@@ -323,32 +323,32 @@ The browser's **Audio effects** shelf has over 100 effects. The most used:
 
 | Group | Effects |
 | --- | --- |
-| **EQ** | Eight Peaks (8-band, **MODEL** for old equalizers), Three Rivers (3-band), Sandstone (passive network), Causeway (fixed 914-style bands), Geode (eight filters on a cube), Rainbow (sixteen tuned bands), Moon Tide (moving filter), Compass (level and width) |
-| **Dynamics** | Boa (compressor, expander, side chain), Old Badger (five compressor types), Wolverine (two compressors), Badlands (five bands), Tundra (spectral), Undertow (drawn ducking), River Stone (peak smoother), Drawbridge (gate), Firmament (look-ahead limiter), Chimera (3-band), Stampede (drum punch), Kingfisher (microdynamics), Timberline (clipper), Bedrock (bass management), Tidemark (LUFS meter) |
+| **EQ** | Eight Peaks (8-band, **MODEL** for old equalizers), Three Rivers (3-band), Passive EQ (passive network), Causeway (fixed 914-style bands), Filter Cube (eight filters on a cube), Tuned Bands (sixteen tuned bands), Moon Tide (moving filter), Compass (level and width) |
+| **Dynamics** | Boa (compressor, expander, side chain), Vintage Comp (five compressor types), Dual Compressor (two compressors), Five-Band Comp (five bands), Spectral Comp (spectral), Drawn Ducker (drawn ducking), River Stone (peak smoother), Drawbridge (gate), Firmament (look-ahead limiter), Chimera (3-band), Stampede (drum punch), Kingfisher (microdynamics), Timberline (clipper), Bedrock (bass management), Tidemark (LUFS meter) |
 | **Star compressors** | X_01 to X_14: Procyon, Sirius, Polaris, Regulus, Scorpius, Altair, Spica, Algol, Capella, Canopus, Deneb, Arcturus, Perseids (drum compressor) and Almanac (instrument compressor). Maths in [Docs/compressors.md](Docs/compressors.md) |
 | **Channel and tone** | Confluence (console), Glowworm (preamp, 13 circuits), Lodestone (tape), Transient, Color (tubes and iron), Hearth (saturation) |
-| **Drive and amps** | Rust Dragon (overdrive, fuzz), Porcupine (six pedals), Bull Elk (amplifier), Hollow Log (speaker cabinet), Twin Buttes (two guitar heads), Two Whales (two bass heads), Wildfire (3-band drive) |
-| **Lo-fi and bits** | Crusher, Termite (bit logic), Garnet (wave grinder), Dust Devil, Fiddlehead (wave folder), Moonflower (low-pass gate) |
-| **Modulation** | Murmuration, BBD chorus, Tall Grass and Jet Stream (chorus and flanger), Jetstream, Quicksilver (phaser), Weathervane (pan and tremolo), Maple Seed (turning speaker), Caterpillar (drawn steps), Passing Star (frequency shift) |
+| **Drive and amps** | Rust Dragon (overdrive, fuzz), Fuzz Pedals (six pedals), Tube Amp (amplifier), Mic Cabinet (speaker cabinet), Twin Buttes (two guitar heads), Two Whales (two bass heads), Wildfire (3-band drive) |
+| **Lo-fi and bits** | Crusher, Bit Logic (bit logic), Garnet (wave grinder), Dust Devil, Fiddlehead (wave folder), Moonflower (low-pass gate) |
+| **Modulation** | Murmuration, BBD chorus, Tall Grass and Jet Stream (chorus and flanger), Jetstream, Quicksilver (phaser), Weathervane (pan and tremolo), Maple Seed (turning speaker), Drawn Steps (drawn steps), Passing Star (frequency shift) |
 | **Delays** | Lost Valley, Twin delay, Pollen (grain echo), Echo Canyon (tape head), Cricket (multitap), Mockingbird (pitch echo), Wolf 16 echo |
-| **Reverbs** | Sunken Temple (freezable), Great Basin, Cistern, Frozen Lake (metal plate), Hot Spring, Hoarfrost (spectral freeze), Fossil (convolution), Crystal Caves (14 rooms), Wolf 16 reverb |
-| **Stutter and time** | Rattlesnake, DICE (modular stutter), Packrat, Oxbow (time bender) |
+| **Reverbs** | Sunken Temple (freezable), Great Basin, Cistern, Frozen Lake (metal plate), Hot Spring, Spectral Freeze (spectral freeze), Fossil (convolution), Crystal Caves (14 rooms), Wolf 16 reverb |
+| **Stutter and time** | Rattlesnake, DICE (modular stutter), Memory Scramble, Time Bender (time bender) |
 | **Pitch and resonance** | North Tuner (chromatic tuner, with CV outputs), Starling (sound to notes), Wind Harp, Cobweb, Sarcophagus |
-| **Spectral and space** | Hoarfrost, Amethyst, Sapphire (around the head), Opal, Garnet |
+| **Spectral and space** | Spectral Freeze, Amethyst, Sapphire (around the head), Opal, Garnet |
 | **Voice** | Ventriloquist (vocoder), Magpie (vintage vocoder), Howler Monkey (talk box), Nightingale (voice tuning), Dawn Chorus (harmony singers), Kelpie (voice disguise), Still Water (voice care), Foghorn (telephone and radio) |
 | **Whole chains** | Box Elder (drum chain), Z1 chain |
 
 Notes on the more involved ones:
 
 - **Amps:** Twin Buttes and Two Whales hold two heads each, in **Mono**, **Stereo** or **Left/right** mode, with **SPLIT HZ** to give lows and highs to different heads. Guitar heads: Prairie, Wheatfield, Salt Flat, Chalk Cliff, Slate, Granite, Lighthouse, Lava Field, Ice Shelf. Bass: Old Harbor, Deep Trench, Peat Bog, Sequoia, Long Canyon, Steel Pier. Parts can be swapped (**PREAMP**, **TONE**, **POWER**, **TUBES**, **SUPPLY**, **CAB**, **MIC**). The circuits are solved in volts and amperes, at four times the sample rate.
-- **Pedals:** Porcupine has six circuits; Bull Elk is a tone network with output tubes and sag; Hollow Log is a speaker and microphone you can move. Put them in that order.
+- **Pedals:** Fuzz Pedals has six circuits; Tube Amp is a tone network with output tubes and sag; Mic Cabinet is a speaker and microphone you can move. Put them in that order.
 - **Reverbs:** Great Basin is sixteen feedback delays with per-band decay. Cistern is a Dattorro-style tank in early digital word lengths. Frozen Lake builds 512 to 2048 metal sheet modes. Fossil convolves up to six seconds of your own sound file.
-- **Compressors:** the mathematics is in [Docs/compressors.md](Docs/compressors.md). The stars and Old Badger models are built from published equations and figures. None is measured from hardware.
+- **Compressors:** the mathematics is in [Docs/compressors.md](Docs/compressors.md). The stars and Vintage Comp models are built from published equations and figures. None is measured from hardware.
 - **Echoes:** Echo Canyon bends its echoes with the tape motor. Cricket has up to 32 taps in a pattern, with a **SEED**.
 - **DICE:** a modular stutter that throws repeats with its own grid, steps and five dice. **Rattlesnake** is the simple version.
 - **Vocoders and voice:** see [Docs/vocoder.md](Docs/vocoder.md) for Magpie and Howler Monkey. Nobody has yet listened by ear.
 
-Cost notes (one core, Apple Silicon): Cistern 0.3 %, Great Basin 0.7 %, Hot Spring 1 %, Frozen Lake 0.6–2 %, Fossil 1–8 % by length. A Porcupine pedal takes 1–5 %, Bull Elk about 2 %. Watershed and River Stone wait for 2048 frames (43 ms at 48 kHz) before they start.
+Cost notes (one core, Apple Silicon): Cistern 0.3 %, Great Basin 0.7 %, Hot Spring 1 %, Frozen Lake 0.6–2 %, Fossil 1–8 % by length. A Fuzz Pedals pedal takes 1–5 %, Tube Amp about 2 %. Watershed and River Stone wait for 2048 frames (43 ms at 48 kHz) before they start.
 
 ## Motion
 
@@ -385,9 +385,9 @@ Main module families:
 | Filters | GLIESE_710 filter (31 models); Z1 filter (20 more); Dragonfly (six outputs); Twin Tied Filter (two tied filters); Icicle, Resin, Mangrove, Toad, Walrus, Shale, Lamprey, Rainfall, Butte (new in Docs/NEW_VOICES_AND_FILTERS.md) |
 | Vintage circuits | Castor 43, Pollux 44, Mira 45, Hydra 41–42, Lyra 46, Ion 47, Rhea 48, Zorya F51 and others, with the SSM2040, CEM3340, CEM3394, IR3109, Korg35 and Moog 904 analog parts. Documented in [Docs/MODULE_IDEAS.md](Docs/MODULE_IDEAS.md) and the rack file |
 | Envelopes and LFOs | ADSR and LFO (36 shapes); Swoop, Phase and RC envelopes |
-| Sequencers and logic | Orb Weaver, Cicada, Stepping Stones, Beaver, Estuary, Whirlpool, Braided River, Beehive, Centipede, Switchback, Crossroads, Burst Gate, Melody Walker, Quad Phase LFO, Caterpillar |
+| Sequencers and logic | Orb Weaver, Cicada, Stepping Stones, Beaver, Estuary, Whirlpool, Braided River, Beehive, Centipede, Switchback, Crossroads, Burst Gate, Melody Walker, Quad Phase LFO, Drawn Steps |
 | Mixers and voices | Tributary (four sounds), River Delta (eight voices apart), Confluence (eight voices on one cable), Vector mixer and Vector path (Four Winds) |
-| Scope and helpers | Osprey (scope), Jay (gate split), Parrot (voltage recorder, 32 beats), Nuthatch (clock multiplier) |
+| Scope and helpers | Dual Scope (scope), Coin Gate (gate split), Volt Recorder (voltage recorder, 32 beats), Clock Multiplier (clock multiplier) |
 | I/O | Clips, Voices, Audio in, Audio out (straight to a pair of outputs), CV In, CV Out |
 
 **Faceplates:** **FACEPLATES** above the rack shows every module as a tall panel between rails, with outputs at the foot.
@@ -771,8 +771,8 @@ All sequencers share CLOCK (Off to 8/1), RATE HZ, SEED, SCALE, ROOT, LOW KEY, SP
 | Twin Tied Filter F05 | Two filters tied together in a row, beside each other, or as a difference. | TIED, APART, CUTOFF, CROSS |
 | Moon Tide E14 | Moving filter whose cutoff follows an envelope and an LFO, with a side input. | MODE, CUTOFF, ENV AMT, LFO HZ |
 | Causeway E15 | Bank of fourteen fixed-frequency bands that can step through patterns like up, down or rain. | PATTERN, STEP, SHIFT, COILS |
-| Geode E16 | Filter cube with six vowel and resonance characters, morphed by X, Y and Z. | CUBE, X, Y, MOVE |
-| Rainbow E17 | Bank of tuned bands set to a scale or chord that can ring, shift and trade places. | TUNED, ROOT, MOVE, TRADE |
+| Filter Cube E16 | Filter cube with six vowel and resonance characters, morphed by X, Y and Z. | CUBE, X, Y, MOVE |
+| Tuned Bands E17 | Bank of tuned bands set to a scale or chord that can ring, shift and trade places. | TUNED, ROOT, MOVE, TRADE |
 
 #### Envelopes
 
@@ -876,7 +876,7 @@ Section draft for the Symbiosis README. Devices in this file are cable-routed CV
 | Melody Walker | Wandering melody: a clock-driven random walk through scale notes with phrases and rests. | RULE, LEAP, PHRASE, SCALE |
 | Burst Gate | Fires a burst of evenly spaced hits on each trigger, with fade, hurry and scatter. | HITS, GAP MS, FADE, MODE |
 | Switchback | Six-stage envelope where each stage has its own level, time and curve; loops are optional. | STAGES, LEVEL 1-6, MS 1-6, LOOP |
-| Nuthatch | Clock follower that doubles, halves or delays incoming clock pulses by a set ratio. | TIMES, LATER %, WIDTH % |
+| Clock Multiplier | Clock follower that doubles, halves or delays incoming clock pulses by a set ratio. | TIMES, LATER %, WIDTH % |
 
 #### Logic and processing
 
@@ -893,14 +893,14 @@ Section draft for the Symbiosis README. Devices in this file are cable-routed CV
 | Math Lab | Applies one operation (add, multiply, fold, sine and more) to two CV inputs. | OP, BIAS |
 | Mod Matrix | Four CV routes, each with its own source, depth, curve, steps and mode. | A/B/C/D FROM, DEPTH, CURVE, MODE |
 | Crossroads | Routes four audio inputs to outputs A to D, stepping or placing by clock or CV. | STEP BY, WALK, PLACE, WAYS |
-| Jay | Coin toss: each gate sends to heads or tails by chance, or takes turns. | CHANCE, MODE, OUT |
-| Parrot | Records incoming CV for a set number of beats, then plays it back at any speed. | BEATS, SPEED %, RECORD |
+| Coin Gate | Coin toss: each gate sends to heads or tails by chance, or takes turns. | CHANCE, MODE, OUT |
+| Volt Recorder | Records incoming CV for a set number of beats, then plays it back at any speed. | BEATS, SPEED %, RECORD |
 
 #### Scope and helpers
 
 | Device | What it does | Key controls |
 | --- | --- | --- |
-| Osprey | Oscilloscope: shows two audio signals against time, triggered on rising edges or free-running. | TIME MS, LEVEL, RANGE, TRIGGER |
+| Dual Scope | Oscilloscope: shows two audio signals against time, triggered on rising edges or free-running. | TIME MS, LEVEL, RANGE, TRIGGER |
 | Audio Analysis | Reads audio and outputs level, transient, low and high band CVs to drive other devices. | ATTACK MS, FALL MS, THRESH |
 
 #### Control and hardware
@@ -994,7 +994,7 @@ Every drum device in Symbiosis. Most take notes, a gate and velocity, and send a
 | --- | --- | --- |
 | Peaks E08 (8-band EQ) | Eight fully parametric bands, each with its own filter type, frequency, gain and Q. | TYPE 1 to 8, FREQ, GAIN, Q, MODEL |
 | Rivers E03 (3-band EQ) | Simple low, mid and high control with two switchable cut filters and adjustable crossover points. | LOW, MID, HIGH, LOW HZ, HIGH HZ, CUT LOW/MID/HIGH |
-| Sandstone E12 (passive EQ) | Passive-style EQ with a low lift and cut, a mid bell, and high lift and top cut. | LOW HZ, LOW LIFT, MID HZ, MID DB, HI LIFT, TOP CUT |
+| Passive EQ E12 (passive EQ) | Passive-style EQ with a low lift and cut, a mid bell, and high lift and top cut. | LOW HZ, LOW LIFT, MID HZ, MID DB, HI LIFT, TOP CUT |
 
 Peaks and Rivers both take a **Desk EQ** model in MODEL (Oak 73 to Clay M5, described in the README above), with AMP and DRIVE DB for the colour. The models are not described again here.
 
@@ -1004,11 +1004,11 @@ Peaks and Rivers both take a **Desk EQ** model in MODEL (Oak 73 to Clay M5, desc
 | --- | --- | --- |
 | Boa D01 (compressor) | General-purpose compressor with peak or RMS detection, makeup gain and a choice of what the gain does. | THRESH, RATIO, ATTACK, RELEASE, DETECT, DOES |
 | Badger D02 (vintage compressor) | Vintage-style compressor with five circuit types, a colour control and a key filter. | CELL, THRESH, RATIO, COLOR, MAKEUP |
-| Wolverine D03 (two compressors) | Two compressors in one device, chained, side by side or stacked, each with its own circuit and detector. | ROUTE, CELL A/B, THRESH A/B, RATIO A/B, DRY |
-| Badlands D04 (5-band compressor) | Splits the sound into five bands and compresses each one with its own threshold, ratio and circuit. | EDGE 1 to 4, THRESH 1 to 5, RATIO 1 to 5, HEAR |
-| Tundra D05 (spectral compressor) | Compresses each frequency region to match a target spectral balance, with the option of learning from a side input. | MODE, AMOUNT, TILT, RATIO, LEARN S |
+| Dual Compressor D03 (two compressors) | Two compressors in one device, chained, side by side or stacked, each with its own circuit and detector. | ROUTE, CELL A/B, THRESH A/B, RATIO A/B, DRY |
+| Five-Band Comp D04 (5-band compressor) | Splits the sound into five bands and compresses each one with its own threshold, ratio and circuit. | EDGE 1 to 4, THRESH 1 to 5, RATIO 1 to 5, HEAR |
+| Spectral Comp D05 (spectral compressor) | Compresses each frequency region to match a target spectral balance, with the option of learning from a side input. | MODE, AMOUNT, TILT, RATIO, LEARN S |
 | Pebble D06 (peak smoother) | Tames resonant peaks in the spectrum, or ducks the sound where a side input is loud. | MODE, DEPTH, FROM HZ, TO HZ, HEAR |
-| Undertow D07 (drawn ducking) | Ducks the sound on a rhythm you draw or set, from the beat, side hits or a gate. | START, EVERY, LASTS, DEPTH DB, MIX |
+| Drawn Ducker D07 (drawn ducking) | Ducks the sound on a rhythm you draw or set, from the beat, side hits or a gate. | START, EVERY, LASTS, DEPTH DB, MIX |
 | Chimera D12 (3-band compressor) | Three-band compressor with crossover frequencies, downward and upward thresholds for each band, and overall press and lift. | AMOUNT, LOW HZ, HIGH HZ, PRESS, LIFT |
 | Stampede D13 (drum punch) | Adds punch, crunch and low boom to drums, with a drive stage and an optional squeeze. | DRIVE, TYPE, TRANSIENT, BOOM, BOOM HZ |
 | Finch D10 (microdynamics) | Shapes attack and sustain of the sound, adjusting the transients up or down without a threshold. | ATTACK, SUSTAIN, BASS, MID, HIGH |
@@ -1075,9 +1075,9 @@ These fourteen compressors share one set of controls: THRESH, RATIO, ATTACK, REL
 
 | Device | What it does | Key controls |
 | --- | --- | --- |
-| Porcupine X06 (circuit pedals) | Six pedal circuits, from mid drive and hard clipping to germanium and wall-style distortion. | CIRCUIT, GAIN, TONE, PICKUP |
-| Bull Elk X07 (amplifier) | One guitar amplifier in six models, with a full tone stack, presence, depth and sag. | MODEL, GAIN, MASTER, SAG |
-| Hollow X08 (Hollow Log, speaker cabinet) | Puts a speaker cabinet and microphone in front of any sound, with room and distance. | CAB, MIC, DIST CM, ROOM |
+| Fuzz Pedals X06 (circuit pedals) | Six pedal circuits, from mid drive and hard clipping to germanium and wall-style distortion. | CIRCUIT, GAIN, TONE, PICKUP |
+| Tube Amp X07 (amplifier) | One guitar amplifier in six models, with a full tone stack, presence, depth and sag. | MODEL, GAIN, MASTER, SAG |
+| Hollow X08 (Mic Cabinet, speaker cabinet) | Puts a speaker cabinet and microphone in front of any sound, with room and distance. | CAB, MIC, DIST CM, ROOM |
 | Buttes X18 (Twin Buttes, two guitar amps) | Runs two guitar heads side by side, mono, stereo or left and right, split by a crossover. | MODE, SPLIT HZ, AMP A / AMP B, BLEND |
 | Whales X19 (Two Whales, two bass amps) | Runs two bass heads side by side, mono, stereo or left and right, split by a crossover. | MODE, SPLIT HZ, AMP A / AMP B, BLEND |
 
@@ -1096,7 +1096,7 @@ These fourteen compressors share one set of controls: THRESH, RATIO, ATTACK, REL
 | Device | What it does | Key controls |
 | --- | --- | --- |
 | Crusher X10 | Lowers the sample rate and bit depth, with optional jitter, u-law and filters. | RATE HZ, BITS, JITTER, U-LAW |
-| Termite X11 (bit logic) | Combines the bits of a sound with its side input or noise using logic like XOR, AND and OR. | LOGIC, WITH, CODE, AMOUNT |
+| Bit Logic X11 (bit logic) | Combines the bits of a sound with its side input or noise using logic like XOR, AND and OR. | LOGIC, WITH, CODE, AMOUNT |
 | Garnet X20 (wave grinder) | Rearranges the harmonics of a sound in groups, scrambling, muting or reshaping them. | MODE, GROUP, CHANCE, TOP HZ |
 | Regolith X12 (noise and grit) | Mixes in noise, wide noise or a sine tone at a set frequency, for grit. | TYPE, FREQ, WIDTH, AMOUNT |
 
@@ -1177,7 +1177,7 @@ Device names are Symbiosis names. Aliases: Mockingbird is Mimic T06; Rattlesnake
 
 | Device | What it does | Key controls |
 | --- | --- | --- |
-| Hoarfrost R09 (spectral freeze) | Freezes the sound's spectrum into a sustained, drifting pad that can keep echoing. | FREEZE, BLUR, DRIFT, FEEDBACK |
+| Spectral Freeze R09 (spectral freeze) | Freezes the sound's spectrum into a sustained, drifting pad that can keep echoing. | FREEZE, BLUR, DRIFT, FEEDBACK |
 
 #### Stutters and time bending
 
@@ -1185,8 +1185,8 @@ Device names are Symbiosis names. Aliases: Mockingbird is Mimic T06; Rattlesnake
 | --- | --- | --- |
 | Rattle T07 (stutter) | Repeats a short slice of the sound on a grid while you hold, with pitch and decay. | INTERVAL, GATE, GRID, CHANCE |
 | DICE T11 (modular stutter) | Rolls dice on each step to choose when to repeat, skip, jump or change pitch. | THROW, GRID, CHANCE, KEEP |
-| Packrat T08 (memory scrambler) | Records recent audio and replays it in scrambled ways such as shuffle, reverse or skip. | DOES, LENGTH, CHANCE, PARTS |
-| Oxbow T09 (time bender) | Speeds, reverses, stops or scratches the sound like a turntable or tape deck. | MODE, SPEED, LENGTH, RUN |
+| Memory Scramble T08 (memory scrambler) | Records recent audio and replays it in scrambled ways such as shuffle, reverse or skip. | DOES, LENGTH, CHANCE, PARTS |
+| Time Bender T09 (time bender) | Speeds, reverses, stops or scratches the sound like a turntable or tape deck. | MODE, SPEED, LENGTH, RUN |
 
 #### Whole chains
 

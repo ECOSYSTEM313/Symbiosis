@@ -1,4 +1,4 @@
-//! The parts that turn a sound down in Old Badger, Badlands and Wolverine: a
+//! The parts that turn a sound down in Vintage Comp, Five-Band Comp and Dual Compressor: a
 //! field-effect transistor, a lamp on a light cell, a pair of tubes, a
 //! voltage-controlled amplifier or a bridge of diodes. `Core` is one of them with
 //! what decides how far it turns, and `part` is what the sound goes through.

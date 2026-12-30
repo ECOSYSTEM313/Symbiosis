@@ -1,4 +1,4 @@
-//! Badlands: five compressors, one for each of five bands, and each of them of
+//! Five-Band Comp: five compressors, one for each of five bands, and each of them of
 //! another kind if you like: a VCA for the bass, a light cell for the voice, a
 //! transistor for the edge. Their parts bend the bands for themselves, at twice
 //! the rate. The bands add up to the sound again, turned in phase but not in
@@ -23,7 +23,7 @@ const usual = [bands]struct { cell: i32, thresh: i32, ratio: i32 }{
 pub const first = bands - 1;
 pub const each = 4;
 
-pub const info = d.Info{ .name = "Badlands", .what = "5-band comp", .words = "multiband compressor dynamics mastering crossover vintage fet optical vca tube diode bands", .cv = "Thresh", .env = "Reduce", .params = &([_]d.Param{
+pub const info = d.Info{ .name = "Five-Band Comp", .what = "5-band comp", .words = "multiband compressor dynamics mastering crossover vintage fet optical vca tube diode bands", .cv = "Thresh", .env = "Reduce", .params = &([_]d.Param{
     d.curved("EDGE 1", 30, 300, 90),     d.curved("EDGE 2", 100, 1000, 280),
     d.curved("EDGE 3", 400, 4000, 1200), d.curved("EDGE 4", 2000, 14000, 5000),
 } ++ blk: {

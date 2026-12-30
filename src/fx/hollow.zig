@@ -1,4 +1,4 @@
-//! Hollow Log: a speaker in a box with a microphone in front of it. The speaker
+//! Mic Cabinet: a speaker in a box with a microphone in front of it. The speaker
 //! has its resonance, the few places above where its cone breaks up, and the
 //! fall of its treble. The box is open at the back or closed, the microphone
 //! is one of three kinds, and it stands somewhere between the middle and the
@@ -30,7 +30,7 @@ pub const Mic = enum {
     pub const names = [_][]const u8{ "Dynamic", "Ribbon", "Condenser" };
 };
 
-pub const info = Info{ .name = "Hollow Log", .what = "Speaker cabinet", .words = "cab speaker cabinet microphone guitar bass impulse sm57 ribbon", .mix = 100, .params = &.{
+pub const info = Info{ .name = "Mic Cabinet", .what = "Speaker cabinet", .words = "cab speaker cabinet microphone guitar bass impulse sm57 ribbon", .mix = 100, .params = &.{
     d.choice("CAB", &Cab.names, 2),
     d.choice("MIC", &Mic.names, 0),
     d.knob("EDGE", 30),

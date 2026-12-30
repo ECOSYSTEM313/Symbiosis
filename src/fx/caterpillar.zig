@@ -1,4 +1,4 @@
-//! Caterpillar: up to sixteen steps that you draw, and that move the level, a
+//! Drawn Steps: up to sixteen steps that you draw, and that move the level, a
 //! filter, the place or the drive of a sound in time with the song. So it pumps
 //! without a kick, cuts a pad into pieces, or plays a filter. **Steps** sends the
 //! same curve as CV, which makes it a sequencer for anything else.
@@ -17,7 +17,7 @@ pub const first = 7;
 pub const count = 2;
 const usual = [most]i32{ 0, 45, 85, 100, 0, 45, 85, 100, 0, 45, 85, 100, 0, 45, 85, 100 };
 
-pub const info = d.Info{ .name = "Caterpillar", .what = "Drawn steps", .words = "trance gate step sequencer lfo shaper volume pump sidechain tremolo curve draw rhythm cv", .cv = "Amount", .env = "Steps", .mix = 100, .params = &([_]d.Param{
+pub const info = d.Info{ .name = "Drawn Steps", .what = "Drawn steps", .words = "trance gate step sequencer lfo shaper volume pump sidechain tremolo curve draw rhythm cv", .cv = "Amount", .env = "Steps", .mix = 100, .params = &([_]d.Param{
     d.choice("MOVES", &.{ "Level", "Low pass", "High pass", "Pan", "Drive", "Only CV" }, 0), d.choice("STEP", &d.length_names, 2),
     d.range("STEPS", 1, most, most),                                                         d.knob("AMOUNT", 100),
     d.knob("GLIDE", 40),                                                                     d.range("SWING", 0, 75, 0),

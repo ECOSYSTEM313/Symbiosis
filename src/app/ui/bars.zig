@@ -1,5 +1,5 @@
-//! Rows of bars that are drawn with the mouse: the steps of Caterpillar, the curve
-//! of Undertow, the bands of Rainbow, the notes and chances of Orb Weaver, the
+//! Rows of bars that are drawn with the mouse: the steps of Drawn Steps, the curve
+//! of Drawn Ducker, the bands of Tuned Bands, the notes and chances of Orb Weaver, the
 //! notes of Melody Walker, the steps of DICE, and the four floors of Beehive. A stroke
 //! across them sets every bar on its way, two clicks bring one back to where it
 //! began. One stroke is one thing to undo.
@@ -19,14 +19,14 @@ const Hands = Session.Hands;
 const Row = struct { first: u8, name: []const u8 };
 fn rows(kind: Module.Kind) []const Row {
     return switch (kind) {
-        .caterpillar => &.{.{ .first = fx.Caterpillar.first, .name = "STEPS" }},
-        .undertow => &.{.{ .first = fx.Undertow.first, .name = "CURVE" }},
+        .drawn_steps => &.{.{ .first = fx.Caterpillar.first, .name = "STEPS" }},
+        .drawn_ducker => &.{.{ .first = fx.Undertow.first, .name = "CURVE" }},
         .curve_lab => &.{.{ .first = Module.Motion.curve_start, .name = "CURVE" }},
         .motion_field => &.{.{ .first = Module.Motion.flow_start, .name = "FLOW" }},
         .orb_weaver => &.{ .{ .first = Works.first_note, .name = "NOTES" }, .{ .first = Works.first_chance, .name = "CHANCES" } },
         .melody_walker => &.{.{ .first = Marsh.first_note, .name = "NOTES" }},
         .dice => &.{.{ .first = Module.Dice.first, .name = "STEPS" }},
-        .rainbow => &.{.{ .first = fx.Rainbow.first, .name = "BANDS" }},
+        .tuned_bands => &.{.{ .first = fx.Rainbow.first, .name = "BANDS" }},
         .beehive => &.{ .{ .first = Wilds.first_cell, .name = "FLOOR 1" }, .{ .first = Wilds.first_cell + 16, .name = "FLOOR 2" }, .{ .first = Wilds.first_cell + 32, .name = "FLOOR 3" }, .{ .first = Wilds.first_cell + 48, .name = "FLOOR 4" } },
         else => &.{},
     };
@@ -104,8 +104,8 @@ pub fn draw(ui: *Ui, m: *const Module, x: i32, y: i32, lines: i32) void {
     const each = @divTrunc(tall * beside, @as(i32, @intCast(all.len)));
     // Steps that are not played are dim, and the one that is on now is bright.
     const count: usize = switch (m.kind) {
-        .undertow, .rainbow, .beehive => many,
-        .caterpillar => @intCast(m.nearest(fx.Caterpillar.count)),
+        .drawn_ducker, .tuned_bands, .beehive => many,
+        .drawn_steps => @intCast(m.nearest(fx.Caterpillar.count)),
         .dice => @intCast(m.nearest(Module.Dice.count_at)),
         else => @intCast(m.nearest(3)),
     };
@@ -115,8 +115,8 @@ pub fn draw(ui: *Ui, m: *const Module, x: i32, y: i32, lines: i32) void {
         .marsh => |b| b.shown.load(.monotonic),
         .dice => |b| b.shown.load(.monotonic),
         .fx => |f| switch (f.fx) {
-            .caterpillar => |e| e.state.shown.load(.monotonic),
-            .undertow => |e| e.state.shown.load(.monotonic),
+            .drawn_steps => |e| e.state.shown.load(.monotonic),
+            .drawn_ducker => |e| e.state.shown.load(.monotonic),
             else => null,
         },
         else => null,
@@ -162,8 +162,8 @@ pub fn draw(ui: *Ui, m: *const Module, x: i32, y: i32, lines: i32) void {
             if (i % 4 == 0) g.rect(left, p.y + p.h + 2, step - 2, 1, style.dim);
         }
         // Where the row of levels has wandered to.
-        if (m.state == .fx and m.state.fx.fx == .rainbow) {
-            const moved = @as(f32, @floatFromInt(m.state.fx.fx.rainbow.state.shown.load(.monotonic))) / 100;
+        if (m.state == .fx and m.state.fx.fx == .tuned_bands) {
+            const moved = @as(f32, @floatFromInt(m.state.fx.fx.tuned_bands.state.shown.load(.monotonic))) / 100;
             if (@abs(moved) > 0.02) for (0..many) |i| {
                 const from = @mod(@as(f32, @floatFromInt(i)) - moved, many);
                 const whole: usize = @min(many - 1, @as(usize, @intFromFloat(from)));

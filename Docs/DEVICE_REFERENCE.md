@@ -2535,7 +2535,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | CV AMT | -100 to 100, 50 |
 | MIX | 0 to 100, 100 |
 
-### Wolverine D03, Two compressors
+### Dual Compressor D03, Two compressors
 
 **In:** In (audio), Side (audio), Thresh (cv)  
 **Out:** Out (audio), Reduce (cv)
@@ -2566,7 +2566,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | GAIN DB | -24 to 36, 0 |
 | CV AMT | -100 to 100, 50 |
 
-### Badlands D04, 5-band comp
+### Five-Band Comp D04, 5-band comp
 
 **In:** In (audio), Thresh (cv)  
 **Out:** Out (audio), Reduce (cv)
@@ -2606,7 +2606,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | GAIN DB | -24 to 24, 0 |
 | CV AMT | -100 to 100, 50 |
 
-### Tundra D05, Spectral comp
+### Spectral Comp D05, Spectral comp
 
 **In:** In (audio), Side (audio)  
 **Out:** Out (audio), Reduce (cv)
@@ -2649,7 +2649,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | HEAR | Result*, What goes |
 | MIX | 0 to 100, 100 |
 
-### Undertow D07, Drawn ducking
+### Drawn Ducker D07, Drawn ducking
 
 **In:** In (audio), Side (audio), Gate (cv)  
 **Out:** Out (audio), Curve (cv)
@@ -3313,7 +3313,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | AMP | Off, On* |
 | DRIVE DB | 0 to 24, 0 |
 
-### Sandstone E12, Passive EQ
+### Passive EQ E12, Passive EQ
 
 **In:** In (audio)  
 **Out:** Out (audio)
@@ -3388,7 +3388,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | CV AMT | -100 to 100, 50 |
 | MIX | 0 to 100, 100 |
 
-### Geode E16, Filter cube
+### Filter Cube E16, Filter cube
 
 **In:** In (audio), Morph (cv)  
 **Out:** Out (audio)
@@ -3409,7 +3409,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | CV AMT | -100 to 100, 50 |
 | MIX | 0 to 100, 100 |
 
-### Rainbow E17, Tuned bands
+### Tuned Bands E17, Tuned bands
 
 **In:** In (audio), Side (audio), Shift (cv)  
 **Out:** Out (audio)
@@ -3573,7 +3573,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | CV AMT | -100 to 100, 50 |
 | MIX | 0 to 100, 100 |
 
-### Porcupine X06, Circuit pedals
+### Fuzz Pedals X06, Circuit pedals
 
 **In:** In (audio), Gain (cv)  
 **Out:** Out (audio)
@@ -3587,7 +3587,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | OUT DB | -24 to 24, 0 |
 | CV AMT | -100 to 100, 50 |
 
-### Bull Elk X07, Amplifier
+### Tube Amp X07, Amplifier
 
 **In:** In (audio), Gain (cv)  
 **Out:** Out (audio)
@@ -3778,7 +3778,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | CV AMT | -100 to 100, 50 |
 | MIX | 0 to 100, 100 |
 
-### Termite X11, Bit logic
+### Bit Logic X11, Bit logic
 
 **In:** In (audio), Side (audio), Amount (cv)  
 **Out:** Out (audio)
@@ -4469,7 +4469,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | CV AMT | -100 to 100, 50 |
 | MIX | 0 to 100, 100 |
 
-### Hoarfrost R09, Spectral freeze
+### Spectral Freeze R09, Spectral freeze
 
 **In:** In (audio), Freeze (cv)  
 **Out:** Out (audio)
@@ -4540,7 +4540,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | OUT | Insert*, Mix, Only |
 | LEVEL | 0 to 100, 100 |
 
-### Packrat T08, Memory scrambler
+### Memory Scramble T08, Memory scrambler
 
 **In:** In (audio), Chance (cv)  
 **Out:** Out (audio)
@@ -4560,7 +4560,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | CV AMT | -100 to 100, 50 |
 | MIX | 0 to 100, 100 |
 
-### Oxbow T09, Time bender
+### Time Bender T09, Time bender
 
 **In:** In (audio), Hold (cv)  
 **Out:** Out (audio)
@@ -6284,7 +6284,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | RANGE | 0 to 1*, -1 to 1 |
 | LEVEL | -100 to 100, 100 |
 
-### Osprey, Scope
+### Dual Scope, Scope
 
 **In:** A (audio), B (audio), Trig (cv)  
 **Out:** A (audio), B (audio)
@@ -6296,7 +6296,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | RANGE | 1*, 5, 0.2 |
 | TRIGGER | Rising*, Free |
 
-### Jay, Coin toss
+### Coin Gate, Coin toss
 
 **In:** Gate (cv), Chance (cv)  
 **Out:** Heads (cv), Tails (cv)
@@ -6307,7 +6307,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | MODE | Toss*, Take turns |
 | OUT | As long as the gate*, Stays |
 
-### Parrot, Voltage recorder
+### Volt Recorder, Voltage recorder
 
 **In:** In (cv), Rec (cv)  
 **Out:** Out (cv)
@@ -6318,7 +6318,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | SPEED % | -400 to 400, 100 |
 | RECORD | Off*, On |
 
-### Nuthatch, Clock follower
+### Clock Multiplier, Clock follower
 
 **In:** Clock (cv)  
 **Out:** Times (cv), Later (cv)

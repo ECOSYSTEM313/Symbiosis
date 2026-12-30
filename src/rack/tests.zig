@@ -2642,8 +2642,8 @@ test "the modules of the quarry let sound through, stay in bounds and can be tak
 test "the bench: a scope that lets through, a coin, a recorder of voltages and a clock that listens" {
     const h = try alloc.create(Hand);
     defer alloc.destroy(h);
-    // Osprey: what goes in comes out, and it says the pitch of what it sees.
-    const scope = try Module.create(alloc, .osprey, 1, 48000);
+    // Dual Scope: what goes in comes out, and it says the pitch of what it sees.
+    const scope = try Module.create(alloc, .dual_scope, 1, 48000);
     defer scope.release();
     h.in.count = @splat(0);
     h.in.count[0] = 1;
@@ -2656,10 +2656,10 @@ test "the bench: a scope that lets through, a coin, a recorder of voltages and a
         h.run(scope, 1, 64);
     }
     try equal(h.in.values[0][0][7][0], scope.out[0].audio.data[0][7][0]);
-    const hz: f32 = @bitCast(scope.state.bench.state.osprey.hz.load(.monotonic));
+    const hz: f32 = @bitCast(scope.state.bench.state.dual_scope.hz.load(.monotonic));
     try expect(@abs(hz - 500) < 5);
-    // Jay: each gate comes out on one side, about as often as CHANCE says.
-    const coin = try Module.create(alloc, .jay, 2, 48000);
+    // Coin Gate: each gate comes out on one side, about as often as CHANCE says.
+    const coin = try Module.create(alloc, .coin_gate, 2, 48000);
     defer coin.release();
     try expect(coin.setNamed("CHANCE", 80));
     var heads: usize = 0;
@@ -2677,24 +2677,24 @@ test "the bench: a scope that lets through, a coin, a recorder of voltages and a
         }
     }
     try expect(heads > 740 and heads < 860 and heads + tails == 1000);
-    // Parrot: a ramp over one round comes back in the next.
-    const parrot = try Module.create(alloc, .parrot, 3, 48000);
-    defer parrot.release();
-    try expect(parrot.setNamed("BEATS", 0));
-    try expect(parrot.setNamed("RECORD", 1));
+    // Volt Recorder: a ramp over one round comes back in the next.
+    const volt_recorder = try Module.create(alloc, .volt_recorder, 3, 48000);
+    defer volt_recorder.release();
+    try expect(volt_recorder.setNamed("BEATS", 0));
+    try expect(volt_recorder.setNamed("RECORD", 1));
     // One beat at 120 beats a minute is 24000 frames, or 375 blocks.
     for (0..375) |block| {
         for (&h.in.values[0][0]) |*x| x.* = sig.both(@as(f32, @floatFromInt(block)) / 375);
-        h.run(parrot, 1, 64);
+        h.run(volt_recorder, 1, 64);
     }
-    try expect(parrot.setNamed("RECORD", 0));
+    try expect(volt_recorder.setNamed("RECORD", 0));
     for (&h.in.values[0][0]) |*x| x.* = sig.both(0);
     for (0..375) |block| {
-        h.run(parrot, 1, 64);
-        if (block > 8 and block < 367) try expect(@abs(parrot.out[0].cv.data[0][0] - @as(f32, @floatFromInt(block)) / 375) < 0.02);
+        h.run(volt_recorder, 1, 64);
+        if (block > 8 and block < 367) try expect(@abs(volt_recorder.out[0].cv.data[0][0] - @as(f32, @floatFromInt(block)) / 375) < 0.02);
     }
-    // Nuthatch: two ticks for each one, and one that comes later.
-    const clock = try Module.create(alloc, .nuthatch, 4, 48000);
+    // Clock Multiplier: two ticks for each one, and one that comes later.
+    const clock = try Module.create(alloc, .clock_multiplier, 4, 48000);
     defer clock.release();
     var rises = [2]usize{ 0, 0 };
     var was = [2]bool{ false, false };

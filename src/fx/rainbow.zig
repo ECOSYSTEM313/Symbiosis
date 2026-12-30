@@ -1,4 +1,4 @@
-//! Rainbow: sixteen bands that ring, tuned to a chord, to the overtones of a note or to
+//! Tuned Bands: sixteen bands that ring, tuned to a chord, to the overtones of a note or to
 //! what an ear tells apart. How loud each of them is, is drawn. The row of levels can
 //! wander over the bands, and the bands can trade their loudness: what happens at the
 //! bottom of a sound is then heard at its top, or what happens in a second sound.
@@ -26,7 +26,7 @@ pub const Tuning = enum {
     pub const names = [_][]const u8{ "Ear", "Even", "Overtones", "Odd ones", "Major", "Minor", "Seventh", "Pentatonic", "Fifths", "Bells" };
 };
 const trade_names = [_][]const u8{ "Off", "Neighbors", "Mirror", "Upward", "Downward", "Halves" };
-pub const info = d.Info{ .name = "Rainbow", .what = "Tuned bands", .words = "resonator bank filter bank buchla 296 spectral processor transfer vocoder smr rings chord bark serge resonant eq", .side = "Side", .cv = "Shift", .mix = 100, .params = &(knobs ++ levels) };
+pub const info = d.Info{ .name = "Tuned Bands", .what = "Tuned bands", .words = "resonator bank filter bank buchla 296 spectral processor transfer vocoder smr rings chord bark serge resonant eq", .side = "Side", .cv = "Shift", .mix = 100, .params = &(knobs ++ levels) };
 const knobs = [_]d.Param{
     d.choice("TUNED", &Tuning.names, 4), d.range("ROOT", 24, 72, 36),                                                            d.curved("RING MS", 5, 10000, 300), d.choice("TRADE", &trade_names, 0),
     d.knob("BY", 100),                   d.curved("SPEED MS", 2, 500, 25),                                                       d.range("SHIFT", -16, 16, 0),       d.choice("MOVE", &d.shapes, 0),

@@ -1035,7 +1035,7 @@ test "what comes after a clip of the grid: another one, silence, or by dice" {
 test "what a voltage recorder has on its tape is saved with the song" {
     const s = try Session.create(alloc, 48000);
     defer s.destroy();
-    const id = (try s.load(0, .{ .kind = .parrot }, null)).id;
+    const id = (try s.load(0, .{ .kind = .volt_recorder }, null)).id;
     const tape = s.patch.find(id).?.state.bench.tape().?;
     for (tape, 0..) |*x, i| x.* = @floatFromInt(i % 7);
     const text = try Project.write(alloc, s);

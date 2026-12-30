@@ -1,4 +1,4 @@
-//! Termite: turns each frame into eight bits and works on those. Each bit can be left
+//! Bit Logic: turns each frame into eight bits and works on those. Each bit can be left
 //! out or turned over, all of them can be shifted round, put in the opposite order or
 //! counted another way, and a gate for each bit joins them with the bits of a second
 //! sound. Then they are a sound again.
@@ -17,7 +17,7 @@ const with_names = [_][]const u8{ "Side", "Itself", "Counter", "Noise" };
 const code_names = [_][]const u8{ "Straight", "By size", "Gray", "Back" };
 const bit_names = [_][]const u8{ "Off", "On", "Over" };
 pub const info = d.Info{
-    .name = "Termite",
+    .name = "Bit Logic",
     .what = "Bit logic",
     .words = "binary leibniz digital xor ring modulation bitcrusher gray code rotate reverse bits logic aliasing",
     .side = "Side",

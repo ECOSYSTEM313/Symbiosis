@@ -192,11 +192,11 @@ Older names are search aliases. Existing project identifiers and plug-in IDs sta
 | --- | --- |
 | Rivers E03 | 3-band EQ |
 | Peaks E08 | 8-band EQ |
-| Sandstone E12 | Passive EQ |
+| Passive EQ E12 | Passive EQ |
 | Moon Tide E14 | Moving filter |
 | Causeway E15 | Fixed filters |
-| Geode E16 | Filter cube |
-| Rainbow E17 | Tuned bands |
+| Filter Cube E16 | Filter cube |
+| Tuned Bands E17 | Tuned bands |
 | Bedrock E18 | Bass management |
 | Lumen E19 | Low-pass gate |
 
@@ -206,11 +206,11 @@ Older names are search aliases. Existing project identifiers and plug-in IDs sta
 | --- | --- |
 | Boa D01 | Compressor |
 | Badger D02 | Vintage comp |
-| Wolverine D03 | Two compressors |
-| Badlands D04 | 5-band comp |
-| Tundra D05 | Spectral comp |
+| Dual Compressor D03 | Two compressors |
+| Five-Band Comp D04 | 5-band comp |
+| Spectral Comp D05 | Spectral comp |
 | Pebble D06 | Peak smoother |
-| Undertow D07 | Drawn ducking |
+| Drawn Ducker D07 | Drawn ducking |
 | Airlock D08 | Gate |
 | Firmament D09 | Limiter |
 | Finch D10 | Microdynamics |
@@ -252,12 +252,12 @@ They have numbers of their own, written with a line, and are not part of the X s
 | Lodestone X03 | Tape machine |
 | Hearth X04 | Saturation |
 | Dragon X05 | Drive and fuzz |
-| Porcupine X06 | Circuit pedals |
-| Bull Elk X07 | Amplifier |
+| Fuzz Pedals X06 | Circuit pedals |
+| Tube Amp X07 | Amplifier |
 | Hollow X08 | Speaker cabinet |
 | Wildfire X09 | 3-band drive |
 | Crusher X10 | Fewer bits |
-| Termite X11 | Bit logic |
+| Bit Logic X11 | Bit logic |
 | Regolith X12 | Noise and grit |
 | Color X13 | Tubes and iron |
 | Flux X14 | Chorus to reverb |
@@ -294,8 +294,8 @@ They have numbers of their own, written with a line, and are not part of the X s
 | Cricket T05 | Multitap echo |
 | Mimic T06 | Pitch echo |
 | Rattle T07 | Stutter |
-| Packrat T08 | Memory scrambler |
-| Oxbow T09 | Time bender |
+| Memory Scramble T08 | Memory scrambler |
+| Time Bender T09 | Time bender |
 | Delay T10 | Delay |
 | DICE T11 | Modular stutter |
 | Rainfall T12 | 16-band delay |
@@ -312,7 +312,7 @@ They have numbers of their own, written with a line, and are not part of the X s
 | Spring R06 | Spring tank |
 | Fossil R07 | Convolution |
 | Wolf Echo R08 | Echo and reverb |
-| Hoarfrost R09 | Spectral freeze |
+| Spectral Freeze R09 | Spectral freeze |
 | Sapphire R10 | Around the head |
 
 ## P · Pitch, resonance and tuning

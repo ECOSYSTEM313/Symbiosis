@@ -17,7 +17,7 @@ const Loudness = fx.Loudness;
 pub fn width(kind: Module.Kind) i32 {
     return switch (kind) {
         .loudness => 290,
-        .osprey => 214,
+        .dual_scope => 214,
         .console => 152,
         .great_basin => 190,
         .frozen_lake => 100,
@@ -29,12 +29,12 @@ pub fn width(kind: Module.Kind) i32 {
         .fiddlehead => 110,
         .dandelion => 140,
         .taproot => 108,
-        .porcupine, .mockingbird => 124,
-        .bull_elk, .hollow_log => 150,
+        .fuzz_pedals, .mockingbird => 124,
+        .tube_amp, .mic_cabinet => 150,
         .echo_canyon => 136,
         .cricket => 170,
-        .sandstone => 150,
-        .old_badger, .driftwood, .gossamer, .bulrush, .chameleon => 124,
+        .passive_eq => 150,
+        .vintage_comp, .driftwood, .gossamer, .bulrush, .chameleon => 124,
         .preamp, .dragonfly => 130,
         .switchback => 150,
         .twin_tied_filter, .quad_phase_lfo => 130,
@@ -43,8 +43,8 @@ pub fn width(kind: Module.Kind) i32 {
         .starling => 136,
         .procyon, .sirius, .polaris, .regulus, .scorpius, .altair, .spica, .algol, .capella, .canopus, .deneb, .arcturus => 124,
         .perseids, .almanac => 136,
-        .geode => 178,
-        .badlands => 140,
+        .filter_cube => 178,
+        .five_band_comp => 140,
         .whirlpool => 130,
         .trident, .geyser, .spillway, .headwaters => 118,
         else => 0,
@@ -62,18 +62,18 @@ pub fn draw(ui: *Ui, m: *const Module, x: i32, y: i32, lines: i32) void {
             .great_basin => decay(ui, m, x, y + 2, w, h),
             .frozen_lake => sheet(ui, m, x, y + 2, w, h),
             .fossil => |e| response(ui, m, &e.state, x, y + 2, w, h),
-            .porcupine => wave(ui, m, x, y + 2, w, h),
-            .bull_elk => tone(ui, m, x, y + 2, w, h),
-            .hollow_log => speaker(ui, m, x, y + 2, w, h),
+            .fuzz_pedals => wave(ui, m, x, y + 2, w, h),
+            .tube_amp => tone(ui, m, x, y + 2, w, h),
+            .mic_cabinet => speaker(ui, m, x, y + 2, w, h),
             .echo_canyon => heads(ui, m, x, y + 2, w, h),
             .cricket => taps(ui, m, x, y + 2, w, h),
-            .sandstone => passive(ui, m, x, y + 2, w, h),
+            .passive_eq => passive(ui, m, x, y + 2, w, h),
             inline .procyon, .sirius, .polaris, .regulus, .scorpius, .altair, .spica, .algol, .capella, .canopus, .deneb, .arcturus, .perseids, .almanac => |e, k| starred(ui, &e.state.press.shown, k == .perseids or k == .almanac, x, y + 2, w, h),
-            .old_badger => squeeze(ui, m, x, y + 2, w, h),
-            .badlands => |e| lands(ui, m, &e.state, x, y + 2, w, h),
+            .vintage_comp => squeeze(ui, m, x, y + 2, w, h),
+            .five_band_comp => |e| lands(ui, m, &e.state, x, y + 2, w, h),
             .mockingbird => voices(ui, m, x, y + 2, w, h),
             .preamp => harmonics(ui, m, x, y + 2, w, h),
-            .geode => |e| cube(ui, m, &e.state, x, y + 2, w, h),
+            .filter_cube => |e| cube(ui, m, &e.state, x, y + 2, w, h),
             .sapphire => |e| around(ui, m, &e.state, x, y + 2, w, h),
             else => {},
         },
@@ -90,7 +90,7 @@ pub fn draw(ui: *Ui, m: *const Module, x: i32, y: i32, lines: i32) void {
         .driftwood => rings(ui, m, x, y + 2, w, h),
         .gossamer, .bulrush, .chameleon => sounded(ui, m, x, y + 2, w, h),
         .works => whirl(ui, m, x, y + 2, w, h),
-        .bench => |b| if (b.state == .osprey) screen(ui, m, b, x, y + 2, w, h),
+        .bench => |b| if (b.state == .dual_scope) screen(ui, m, b, x, y + 2, w, h),
         .cabinet => switch (Module.cabinetOf(m.kind).?) {
             .trident => pitches(ui, m, x, y + 2, w, h),
             .geyser => contour(ui, m, x, y + 2, w, h),
@@ -271,10 +271,10 @@ fn wandering(ui: *Ui, m: *const Module, x: i32, y: i32, w: i32, h: i32) void {
     thread(g, values[0..many], x + 6, y + 18 + @divTrunc(tall, 2), tall - 6, style.red);
     g.text(.small, x + 6, y + 5, style.dim, "WAVE");
 }
-/// What Osprey sees: A bright and B behind it, over a middle line.
+/// What Dual Scope sees: A bright and B behind it, over a middle line.
 fn screen(ui: *Ui, m: *const Module, b: *const Bench, x: i32, y: i32, w: i32, h: i32) void {
     const g = &ui.screen;
-    const s = &b.state.osprey;
+    const s = &b.state.dual_scope;
     const tall = Bench.ranges[@intCast(std.math.clamp(m.get(2), 0, 2))];
     const mid = y + @divTrunc(h, 2);
     g.rect(x + 2, mid, w - 4, 1, style.edge);
@@ -639,7 +639,7 @@ fn undertones(ui: *Ui, m: *const Module, x: i32, y: i32, w: i32, h: i32) void {
 /// The last wave that was worked out. A frame is drawn far more often than a
 /// knob is turned, and the germanium fuzz takes a while.
 var waved: struct { settings: [4]f32 = @splat(-1), values: [114]f32 = undefined } = .{};
-/// What Porcupine makes of one cycle of a tone.
+/// What Fuzz Pedals makes of one cycle of a tone.
 fn wave(ui: *Ui, m: *const Module, x: i32, y: i32, w: i32, h: i32) void {
     const g = &ui.screen;
     const settings = [4]f32{ setting(m, "CIRCUIT"), share(m, "GAIN"), share(m, "TONE"), share(m, "PICKUP") };
@@ -687,7 +687,7 @@ fn decades(g: anytype, x: i32, y: i32, w: i32, tall: i32) void {
         g.rect(x + at, y, 1, tall, style.back);
     }
 }
-/// What the tone knobs of Bull Elk leave of each frequency.
+/// What the tone knobs of Tube Amp leave of each frequency.
 fn tone(ui: *Ui, m: *const Module, x: i32, y: i32, w: i32, h: i32) void {
     const g = &ui.screen;
     var impulse: [3072]f32 = undefined;
@@ -697,7 +697,7 @@ fn tone(ui: *Ui, m: *const Module, x: i32, y: i32, w: i32, h: i32) void {
     spectrum(g, &impulse, 48000, x + 6, y + 18, w - 12, tall, 3, 33);
     g.text(.small, x + 6, y + 5, style.dim, "TONE CONTROLS");
 }
-/// What the knobs of Sandstone do together, which is seldom what their names say.
+/// What the knobs of Passive EQ do together, which is seldom what their names say.
 fn passive(ui: *Ui, m: *const Module, x: i32, y: i32, w: i32, h: i32) void {
     const g = &ui.screen;
     var impulse: [4096]f32 = undefined;
@@ -709,7 +709,7 @@ fn passive(ui: *Ui, m: *const Module, x: i32, y: i32, w: i32, h: i32) void {
     g.rect(x + 6, y + 18 + @divTrunc(tall, 2), w - 12, 1, style.edge);
     g.text(.small, x + 6, y + 5, style.dim, "+20 TO -20 dB");
 }
-/// How loud Old Badger lets a sound out for how loud it comes in, and what its
+/// How loud Vintage Comp lets a sound out for how loud it comes in, and what its
 /// two knobs for time mean for the cell that is chosen.
 fn squeeze(ui: *Ui, m: *const Module, x: i32, y: i32, w: i32, h: i32) void {
     const g = &ui.screen;
@@ -839,7 +839,7 @@ fn sounded(ui: *Ui, m: *const Module, x: i32, y: i32, w: i32, h: i32) void {
     trace(g, played.values[0..many], x + 6, mid, tall - 4);
     g.text(.small, x + 6, y + 5, style.dim, "ITS WAVE");
 }
-/// The five bands of Badlands between their edges: how high the threshold of each
+/// The five bands of Five-Band Comp between their edges: how high the threshold of each
 /// stands, and how far it is turned down at the moment.
 fn lands(ui: *Ui, m: *const Module, s: *const fx.Badlands, x: i32, y: i32, w: i32, h: i32) void {
     const g = &ui.screen;
@@ -901,7 +901,7 @@ fn tuned(ui: *Ui, m: *const Module, b: *const Module.Starling, x: i32, y: i32, w
     g.text(.small, x + 56, y + 34, style.dim, style.print(&buf, "{s}{d} ct", .{ if (cents > 0) "+" else "", cents }));
     g.rect(mid + @divTrunc(cents * 11, 10) - 1, base - 18, 3, 18, if (@abs(cents) < 6) style.teal else style.cv);
 }
-/// The response of the speaker and microphone of Hollow Log.
+/// The response of the speaker and microphone of Mic Cabinet.
 fn speaker(ui: *Ui, m: *const Module, x: i32, y: i32, w: i32, h: i32) void {
     const g = &ui.screen;
     var impulse: [2048]f32 = undefined;
@@ -1195,7 +1195,7 @@ fn curveOf(g: anytype, values: []const f32, room: f32, x: i32, y: i32, tall: i32
         before = at;
     }
 }
-/// The response of Geode where its point is now, and the point in its cube.
+/// The response of Filter Cube where its point is now, and the point in its cube.
 fn cube(ui: *Ui, m: *const Module, s: *const fx.Geode, x: i32, y: i32, w: i32, h: i32) void {
     const g = &ui.screen;
     var point: [3]f32 = undefined;

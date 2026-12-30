@@ -95,13 +95,13 @@ test "hearing itself makes Boa quicker, HOLD keeps it down, and AUTO lets go of 
     try expect(env[rate / 4] < 0.06);
 }
 
-test "the bands of Badlands add up to the level that went in, and each is pressed for itself" {
+test "the bands of Five-Band Comp add up to the level that went in, and each is pressed for itself" {
     const s = try t.Sound.init(rate);
     defer s.deinit();
     const calm = [_]Setting{ .{ "COLOR", 0 }, .{ "RATIO 1", 10 }, .{ "RATIO 2", 10 }, .{ "RATIO 3", 10 }, .{ "RATIO 4", 10 }, .{ "RATIO 5", 10 } };
     for ([_]f32{ 40, 90, 180, 280, 600, 1200, 2500, 5000, 9000 }) |hz| {
         t.sine(s.x, hz, 0.25);
-        try play(.badlands, &calm, s);
+        try play(.five_band_comp, &calm, s);
         errdefer std.debug.print("{d} Hz: {d}\n", .{ hz, db(s.y[rate / 2 ..], hz) - d.decibels(0.25) });
         try near(d.decibels(0.25), db(s.y[rate / 2 ..], hz), 0.3);
     }
@@ -110,23 +110,23 @@ test "the bands of Badlands add up to the level that went in, and each is presse
         const at = std.math.tau * @as(f32, @floatFromInt(i % rate)) / rate;
         x.* = both(0.7 * @sin(50 * at) + 0.01 * @sin(9000 * at));
     }
-    try play(.badlands, &(calm ++ [_]Setting{ .{ "THRESH 1", -300 }, .{ "RATIO 1", 100 } }), s);
+    try play(.five_band_comp, &(calm ++ [_]Setting{ .{ "THRESH 1", -300 }, .{ "RATIO 1", 100 } }), s);
     const bass = db(s.y[rate / 2 ..], 50) - d.decibels(0.7);
     const treble = db(s.y[rate / 2 ..], 9000) - d.decibels(0.01);
     errdefer std.debug.print("bass {d}, treble {d}\n", .{ bass, treble });
     try expect(bass < -15 and @abs(treble) < 0.5);
     // One band alone.
-    try play(.badlands, &(calm ++ [_]Setting{.{ "HEAR", 5 }}), s);
+    try play(.five_band_comp, &(calm ++ [_]Setting{.{ "HEAR", 5 }}), s);
     try expect(db(s.y[rate / 2 ..], 50) < -90 and @abs(db(s.y[rate / 2 ..], 9000) - d.decibels(0.01)) < 1);
 }
-test "in Wolverine one compressor hears what the other leaves, or both work at the same sound" {
+test "in Dual Compressor one compressor hears what the other leaves, or both work at the same sound" {
     const s = try t.Sound.init(rate);
     defer s.deinit();
     t.sine(s.x, 1000, 1);
     const plain = [_]Setting{ .{ "CELL A", 3 }, .{ "CELL B", 3 }, .{ "HEARS B", 0 }, .{ "THRESH A", -200 }, .{ "THRESH B", -200 }, .{ "RATIO A", 40 }, .{ "RATIO B", 40 }, .{ "COLOR", 0 }, .{ "MAKEUP", 0 }, .{ "BACK A", 100 }, .{ "BACK B", 100 } };
     var got: [4]f32 = undefined;
     for (&got, 0..) |*g, route| {
-        var r = try rig(.wolverine, &plain);
+        var r = try rig(.dual_compressor, &plain);
         defer r.deinit();
         r.set("ROUTE", @intCast(route));
         r.run(s.x, s.y, .{});
@@ -140,10 +140,10 @@ test "in Wolverine one compressor hears what the other leaves, or both work at t
     try near(-15, got[3], 0.8);
     // The sound as it was can come through beside them, at the same time.
     t.hiss(s.x, 3, 0.2);
-    try play(.wolverine, &.{ .{ "DRY", 100 }, .{ "DB A", -600 }, .{ "MAKEUP", 0 } }, s);
+    try play(.dual_compressor, &.{ .{ "DRY", 100 }, .{ "DB A", -600 }, .{ "MAKEUP", 0 } }, s);
     for (s.x[100 .. rate - 100], s.y[100 + d.Twice.delay .. rate - 100 + d.Twice.delay]) |x, y| try expect(d.loudest(x - y) < 1e-5);
 }
-test "the slower Wolverine hears, the less it cares for a short peak" {
+test "the slower Dual Compressor hears, the less it cares for a short peak" {
     const s = try t.Sound.init(rate / 2);
     defer s.deinit();
     @memset(s.x, both(0));
@@ -152,7 +152,7 @@ test "the slower Wolverine hears, the less it cares for a short peak" {
     defer alloc.free(env);
     var most: [3]f32 = @splat(0);
     for (&most, 0..) |*m, hears| {
-        var r = try rig(.wolverine, &.{ .{ "ROUTE", 1 }, .{ "CELL A", 3 }, .{ "QUICK A", 0 }, .{ "HEARS A", @intCast(hears) }, .{ "THRESH B", 0 }, .{ "DB B", -600 } });
+        var r = try rig(.dual_compressor, &.{ .{ "ROUTE", 1 }, .{ "CELL A", 3 }, .{ "QUICK A", 0 }, .{ "HEARS A", @intCast(hears) }, .{ "THRESH B", 0 }, .{ "DB B", -600 } });
         defer r.deinit();
         r.run(s.x, s.y, .{ .env = env });
         for (env) |e| m.* = @max(m.*, e);
@@ -161,14 +161,14 @@ test "the slower Wolverine hears, the less it cares for a short peak" {
     try expect(most[0] > 1.5 * most[1] and most[1] > 1.3 * most[2]);
 }
 
-test "the curve of Undertow starts with the beat, a hit or a gate, and leaves the treble alone if it is told to" {
+test "the curve of Drawn Ducker starts with the beat, a hit or a gate, and leaves the treble alone if it is told to" {
     const s = try t.Sound.init(rate);
     defer s.deinit();
     @memset(s.x, both(0.5));
     const env = try alloc.alloc(f32, s.x.len);
     defer alloc.free(env);
     {
-        var r = try rig(.undertow, &.{ .{ "LASTS", 9 }, .{ "SOFT MS", 1 }, .{ "DEPTH DB", 200 } });
+        var r = try rig(.drawn_ducker, &.{ .{ "LASTS", 9 }, .{ "SOFT MS", 1 }, .{ "DEPTH DB", 200 } });
         defer r.deinit();
         r.clock.step = 120.0 / 60.0 / 48000.0;
         r.clock.playing = true;
@@ -181,7 +181,7 @@ test "the curve of Undertow starts with the beat, a hit or a gate, and leaves th
         try expect(env[12000] > env[6000] and env[6000] > env[2000]);
     }
     {
-        var r = try rig(.undertow, &.{ .{ "START", 1 }, .{ "LASTS", 0 }, .{ "TIME MS", 200 } });
+        var r = try rig(.drawn_ducker, &.{ .{ "START", 1 }, .{ "LASTS", 0 }, .{ "TIME MS", 200 } });
         defer r.deinit();
         const side = try alloc.alloc(Pair, s.x.len);
         defer alloc.free(side);
@@ -191,7 +191,7 @@ test "the curve of Undertow starts with the beat, a hit or a gate, and leaves th
         try expect(env[9900] > 0.99 and env[10600] < 0.1 and env[10000 + 9600 + 500] > 0.99);
     }
     {
-        var r = try rig(.undertow, &.{ .{ "START", 2 }, .{ "LASTS", 0 } });
+        var r = try rig(.drawn_ducker, &.{ .{ "START", 2 }, .{ "LASTS", 0 } });
         defer r.deinit();
         r.run(s.x[0..4800], s.y[0..4800], .{ .cv = 0, .env = env });
         try expect(env[4799] > 0.999);
@@ -206,7 +206,7 @@ test "the curve of Undertow starts with the beat, a hit or a gate, and leaves th
     var names: [16][4]u8 = undefined;
     for (&flat, &names, 1..) |*f, *n, i| f.* = .{ try std.fmt.bufPrint(n, "S {d}", .{i}), 0 };
     for ([_]struct { i32, f32, f32 }{ .{ 1, 50, 5000 }, .{ 2, 5000, 50 } }) |x| {
-        var r = try rig(.undertow, &flat);
+        var r = try rig(.drawn_ducker, &flat);
         defer r.deinit();
         for ([_]Setting{ .{ "ON", x[0] }, .{ "HZ", 500 }, .{ "DEPTH DB", 240 }, .{ "LASTS", 12 }, .{ "EVERY", 11 } }) |v| r.set(v[0], v[1]);
         r.clock.step = 120.0 / 60.0 / 48000.0;
@@ -218,23 +218,23 @@ test "the curve of Undertow starts with the beat, a hit or a gate, and leaves th
     }
 }
 
-test "Tundra presses what stands over its line, and lifts what lies under it but not silence" {
+test "Spectral Comp presses what stands over its line, and lifts what lies under it but not silence" {
     const s = try t.Sound.init(rate);
     defer s.deinit();
     const plain = [_]Setting{ .{ "TILT", 0 }, .{ "LINE DB", -300 }, .{ "ROOM DB", 0 }, .{ "MOST DB", 360 }, .{ "SHARP", 100 } };
     t.sine(s.x, 1000, 0.5);
-    try play(.tundra, &(plain ++ [_]Setting{.{ "RATIO", 200 }}), s);
+    try play(.spectral_comp, &(plain ++ [_]Setting{.{ "RATIO", 200 }}), s);
     const pressed = db(s.y[rate / 2 ..], 1000);
     t.sine(s.x, 1000, 0.002);
-    try play(.tundra, &(plain ++ [_]Setting{.{ "LIFT", 100 }}), s);
+    try play(.spectral_comp, &(plain ++ [_]Setting{.{ "LIFT", 100 }}), s);
     const lifted = db(s.y[rate / 2 ..], 1000);
     errdefer std.debug.print("{d} {d}\n", .{ pressed, lifted });
     try expect(pressed < -15 and lifted > -54 + 12);
     t.sine(s.x, 1000, 0.000003);
-    try play(.tundra, &(plain ++ [_]Setting{.{ "LIFT", 100 }}), s);
+    try play(.spectral_comp, &(plain ++ [_]Setting{.{ "LIFT", 100 }}), s);
     try expect(db(s.y[rate / 2 ..], 1000) < -104);
 }
-test "Tundra gives a sound the balance of another one, and keeps it when that one ends" {
+test "Spectral Comp gives a sound the balance of another one, and keeps it when that one ends" {
     const s = try t.Sound.init(rate * 4);
     defer s.deinit();
     t.hiss(s.x, 9, 0.2);
@@ -246,7 +246,7 @@ test "Tundra gives a sound the balance of another one, and keeps it when that on
     const setup = d.Svf.Setup.init(.high_shelf, 2000, 0.7, -12, rate);
     for (side) |*x| x.* = low.tick(&setup, x.*);
     @memset(side[2 * rate ..], both(0));
-    var r = try rig(.tundra, &.{ .{ "MODE", 2 }, .{ "LEARN S", 10 }, .{ "MOST DB", 240 }, .{ "SHARP", 0 }, .{ "RELEASE", 100 } });
+    var r = try rig(.spectral_comp, &.{ .{ "MODE", 2 }, .{ "LEARN S", 10 }, .{ "MOST DB", 240 }, .{ "SHARP", 0 }, .{ "RELEASE", 100 } });
     defer r.deinit();
     r.run(s.x, s.y, .{ .side = side });
     const band = struct {
@@ -356,10 +356,10 @@ test "a sound on the left stays on the left where the middle and the edges are w
     defer s.deinit();
     for (s.x, 0..) |*x, i| x.* = .{ 0.01 * @sin(std.math.tau * 440 * @as(f32, @floatFromInt(i)) / rate), 0 };
     // Nothing is loud enough to be turned down, so both have to come out as they were.
-    for ([_]struct { fx.Kind, i32 }{ .{ .old_badger, 1 }, .{ .undertow, 1 }, .{ .undertow, 2 } }) |c| {
+    for ([_]struct { fx.Kind, i32 }{ .{ .vintage_comp, 1 }, .{ .drawn_ducker, 1 }, .{ .drawn_ducker, 2 } }) |c| {
         var r = try rig(c[0], &.{.{ "SIDES", c[1] }});
         defer r.deinit();
-        if (c[0] == .undertow) r.set("DEPTH DB", 0) else for ([_][]const u8{ "COLOR", "THRESH", "MAKEUP" }) |n| r.set(n, 0);
+        if (c[0] == .drawn_ducker) r.set("DEPTH DB", 0) else for ([_][]const u8{ "COLOR", "THRESH", "MAKEUP" }) |n| r.set(n, 0);
         r.run(s.x, s.y, .{});
         const y = s.y[rate / 2 ..];
         errdefer std.debug.print("{t}: {d} and {d}\n", .{ c[0], t.tone(y, 440, 0), t.tone(y, 440, 1) });

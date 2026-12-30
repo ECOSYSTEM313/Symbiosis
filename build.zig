@@ -5,7 +5,9 @@ pub fn build(b: *std.Build) !void {
     // As hardware/ios/Info.plist says. Zig would ask for the newest iPads only.
     if ((wish.os_tag == .ios or wish.os_tag == .maccatalyst) and wish.os_version_min == null) wish.os_version_min = .{ .semver = .{ .major = 15, .minor = 0, .patch = 0 } };
     const target = b.resolveTargetQuery(wish);
-    const optimize = b.standardOptimizeOption(.{});
+    // Optimized unless somebody asks otherwise. A Debug build needs twice as long as
+    // the sound that it makes lasts, so it cannot play.
+    const optimize = b.option(std.builtin.Optimize, "optimize", "Debug, ReleaseSafe, ReleaseFast or ReleaseSmall. Without it: ReleaseSafe") orelse .safe;
     const mac = target.result.os.tag == .macos;
     const link = (b.option(bool, "link", "Enable Ableton Link in the macOS app") orelse true) and mac;
     const pd = (b.option(bool, "pd", "Play Pure Data patches in the app and in the Linux player") orelse true) and (mac or target.result.isGnuLibC());

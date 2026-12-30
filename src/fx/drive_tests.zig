@@ -28,7 +28,7 @@ fn heard(kind: fx.Kind, settings: []const struct { []const u8, i32 }, hz: f32, l
 test "each pedal clips in its own way, and they are about as loud as each other" {
     var all: [6]Heard = undefined;
     for (&all, 0..) |*h, i| {
-        h.* = try heard(.porcupine, &.{.{ "CIRCUIT", @intCast(i) }}, 220, 0.25);
+        h.* = try heard(.fuzz_pedals, &.{.{ "CIRCUIT", @intCast(i) }}, 220, 0.25);
         errdefer std.debug.print("circuit {d}: {any}\n", .{ i, h.* });
         try expect(h.power > 0.15 and h.power < 0.4);
         try expect(h.third > 0.03);
@@ -41,8 +41,8 @@ test "each pedal clips in its own way, and they are about as loud as each other"
     try expect(all[5].second > 0.03);
 }
 test "the germanium fuzz cleans up when less plays into it" {
-    const soft = try heard(.porcupine, &.{.{ "CIRCUIT", 5 }}, 220, 0.01);
-    const loud = try heard(.porcupine, &.{.{ "CIRCUIT", 5 }}, 220, 0.25);
+    const soft = try heard(.fuzz_pedals, &.{.{ "CIRCUIT", 5 }}, 220, 0.01);
+    const loud = try heard(.fuzz_pedals, &.{.{ "CIRCUIT", 5 }}, 220, 0.25);
     errdefer std.debug.print("{any} {any}\n", .{ soft, loud });
     try expect(soft.second + soft.third < 0.6 * (loud.second + loud.third));
 }
@@ -53,7 +53,7 @@ test "the germanium fuzz rests near half its battery, and choosing it makes no t
     try expect(z.x[4] > 4 and z.x[4] < 5.5);
     const s = try t.Sound.init(rate / 2);
     defer s.deinit();
-    var r = try t.Rig.init(.porcupine);
+    var r = try t.Rig.init(.fuzz_pedals);
     defer r.deinit();
     r.run(s.x, s.y, .{});
     r.set("CIRCUIT", 5);
@@ -69,12 +69,12 @@ test "a pedal gives each side the same whether it is worked out once or twice" {
     for ([_]i32{ 0, 3, 5 }) |circuit| {
         // The same on both sides, and then a second time with the right side
         // silent, so that the two go their own ways.
-        var one = try t.Rig.init(.porcupine);
+        var one = try t.Rig.init(.fuzz_pedals);
         defer one.deinit();
         one.set("CIRCUIT", circuit);
         t.sine(s.x, 220, 0.25);
         one.run(s.x, s.y, .{});
-        var two = try t.Rig.init(.porcupine);
+        var two = try t.Rig.init(.fuzz_pedals);
         defer two.deinit();
         two.set("CIRCUIT", circuit);
         for (s.x) |*x| x.* = .{ x[0], 0 };
@@ -114,8 +114,8 @@ test "the tone network scoops the middle, and its knobs pull on each other" {
 }
 test "every amplifier bends more as its gain goes up" {
     for (0..6) |model| {
-        const low = try heard(.bull_elk, &.{ .{ "MODEL", @intCast(model) }, .{ "GAIN", 5 } }, 220, 0.1);
-        const high = try heard(.bull_elk, &.{ .{ "MODEL", @intCast(model) }, .{ "GAIN", 95 } }, 220, 0.1);
+        const low = try heard(.tube_amp, &.{ .{ "MODEL", @intCast(model) }, .{ "GAIN", 5 } }, 220, 0.1);
+        const high = try heard(.tube_amp, &.{ .{ "MODEL", @intCast(model) }, .{ "GAIN", 95 } }, 220, 0.1);
         errdefer std.debug.print("model {d}: {any} {any}\n", .{ model, low, high });
         try expect(high.second + high.third > low.second + low.third + 0.02);
     }
@@ -123,7 +123,7 @@ test "every amplifier bends more as its gain goes up" {
 test "the supply of a tube amplifier gives way to what is loud, and not to what is soft" {
     const tweed = struct {
         fn f(sag: i32, level: f32) !f32 {
-            return (try heard(.bull_elk, &.{ .{ "MODEL", 1 }, .{ "MASTER", 80 }, .{ "SAG", sag } }, 220, level)).power;
+            return (try heard(.tube_amp, &.{ .{ "MODEL", 1 }, .{ "MASTER", 80 }, .{ "SAG", sag } }, 220, level)).power;
         }
     }.f;
     const soft = [2]f32{ try tweed(0, 0.001), try tweed(100, 0.001) };
@@ -139,7 +139,7 @@ fn cabinet(settings: []const struct { []const u8, i32 }, hz: f32) !f32 {
     all[0] = .{ "PUSH", 0 };
     all[1] = .{ "ROOM", 0 };
     @memcpy(all[2..][0..settings.len], settings);
-    return d.decibels((try heard(.hollow_log, all[0 .. settings.len + 2], hz, 0.1)).first / 0.1);
+    return d.decibels((try heard(.mic_cabinet, all[0 .. settings.len + 2], hz, 0.1)).first / 0.1);
 }
 test "each cabinet has no far top and no deep bottom, and the radio has neither bass nor much treble" {
     for (0..6) |cab| {

@@ -1,4 +1,4 @@
-//! Oxbow: bends the time of what goes through. It keeps the last seconds and
+//! Time Bender: bends the time of what goes through. It keeps the last seconds and
 //! plays them at another speed. **Speed** plays each stretch of the song slower
 //! or faster and catches up at the next one, half speed among them. **Backwards**
 //! plays the last stretch from its end. **Stop** brakes like a turntable whose
@@ -21,7 +21,7 @@ pub const Mode = enum {
 pub const speeds = [_]f32{ 0.25, 1.0 / 3.0, 0.5, 2.0 / 3.0, 0.75, 1, 1.5, 2, 3, 4 };
 const longest = 5.0;
 
-pub const info = d.Info{ .name = "Oxbow", .what = "Time bender", .words = "half time halftime speed reverse tape stop brake vinyl scratch double slow turntable", .cv = "Hold", .whole = true, .mix = 100, .params = &.{
+pub const info = d.Info{ .name = "Time Bender", .what = "Time bender", .words = "half time halftime speed reverse tape stop brake vinyl scratch double slow turntable", .cv = "Hold", .whole = true, .mix = 100, .params = &.{
     d.choice("MODE", &Mode.names, 0),              d.choice("SPEED", &.{ "1/4", "1/3", "1/2", "2/3", "3/4", "1x", "3/2", "2x", "3x", "4x" }, 2), d.choice("LENGTH", &d.length_names, 12),
     d.choice("RUN", &.{ "Off", "On", "Jack" }, 1), d.curved("FADE MS", 1, 100, 8),                                                               d.range("BRAKE", -100, 100, 0),
     d.knob("NEEDLE", 0),                           d.curved("KEEP HZ", 20, 500, 20),

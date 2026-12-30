@@ -1,4 +1,4 @@
-//! Wolverine: two compressors in one box, and a choice of how they stand to each
+//! Dual Compressor: two compressors in one box, and a choice of how they stand to each
 //! other. One after the other, a quick one can catch the peaks before a slow one
 //! levels the rest. Side by side, both are mixed under the sound as it was. Or
 //! both only listen, and one part turns down by what the two ask for together, or
@@ -21,7 +21,7 @@ const hears = [_][]const u8{ "Peaks", "RMS", "Average" };
 fn half(comptime n: []const u8, cell: i32, hear: i32, thresh: i32, ratio: i32, quick: i32, back: i32) [7]d.Param {
     return .{ d.choice("CELL" ++ n, &Core.Cell.names, cell), d.choice("HEARS" ++ n, &hears, hear), d.tenths("THRESH" ++ n, -600, 0, thresh), d.fine("RATIO" ++ n, 10, 200, ratio), d.knob("QUICK" ++ n, quick), d.knob("BACK" ++ n, back), d.tenths("DB" ++ n, -600, 240, 0) };
 }
-pub const info = d.Info{ .name = "Wolverine", .what = "Two compressors", .words = "compressor serial parallel new york hybrid dual vintage 1176 la-2a rack dynamics laboratory detector topology", .side = "Side", .cv = "Thresh", .env = "Reduce", .params = &([_]d.Param{d.choice("ROUTE", &route_names, 0)} ++
+pub const info = d.Info{ .name = "Dual Compressor", .what = "Two compressors", .words = "compressor serial parallel new york hybrid dual vintage 1176 la-2a rack dynamics laboratory detector topology", .side = "Side", .cv = "Thresh", .env = "Reduce", .params = &([_]d.Param{d.choice("ROUTE", &route_names, 0)} ++
     half(" A", 0, 0, -160, 40, 30, 20) ++ half(" B", 1, 2, -240, 30, 40, 40) ++ [_]d.Param{
     d.knob("DRY", 0),                                         d.knob("COLOR", 30),      d.curved("KEY CUT", 20, 500, 20),  d.knob("LINK", 100),
     d.choice("SIDE TO", &.{ "Both", "Only A", "Only B" }, 0), d.toggle("MAKEUP", true), d.tenths("GAIN DB", -240, 360, 0),

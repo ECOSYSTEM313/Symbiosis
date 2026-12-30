@@ -1,4 +1,4 @@
-//! Porcupine: six drive and fuzz pedals, each worked out as its circuit. Where
+//! Fuzz Pedals: six drive and fuzz pedals, each worked out as its circuit. Where
 //! diodes clip, their current is solved against the resistors and capacitors
 //! around them at every step, at four times the sample rate. The germanium fuzz
 //! has both of its transistors and the resistor between them solved together, so
@@ -25,7 +25,7 @@ pub const Circuit = enum {
     pub const names = [_][]const u8{ "Mid drive", "Uneven", "Clear blend", "Hard", "Wall", "Germanium" };
 };
 
-pub const info = Info{ .name = "Porcupine", .what = "Circuit pedals", .words = "pedal overdrive distortion fuzz tube screamer sd-1 klon rat big muff fuzz face diode transistor", .cv = "Gain", .params = &.{
+pub const info = Info{ .name = "Fuzz Pedals", .what = "Circuit pedals", .words = "pedal overdrive distortion fuzz tube screamer sd-1 klon rat big muff fuzz face diode transistor", .cv = "Gain", .params = &.{
     d.choice("CIRCUIT", &Circuit.names, 0),
     d.knob("GAIN", 50),
     d.knob("TONE", 50),

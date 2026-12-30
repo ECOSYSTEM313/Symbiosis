@@ -323,32 +323,32 @@ The browser's **Audio effects** shelf has over 100 effects. The most used:
 
 | Group | Effects |
 | --- | --- |
-| **EQ** | Eight Peaks (8-band, **MODEL** for old equalizers), Three Rivers (3-band), Sandstone (passive network), Causeway (fixed 914-style bands), Geode (eight filters on a cube), Rainbow (sixteen tuned bands), Moon Tide (moving filter), Compass (level and width) |
-| **Dynamics** | Boa (compressor, expander, side chain), Old Badger (five compressor types), Wolverine (two compressors), Badlands (five bands), Tundra (spectral), Undertow (drawn ducking), River Stone (peak smoother), Drawbridge (gate), Firmament (look-ahead limiter), Chimera (3-band), Stampede (drum punch), Kingfisher (microdynamics), Timberline (clipper), Bedrock (bass management), Tidemark (LUFS meter) |
+| **EQ** | Eight Peaks (8-band, **MODEL** for old equalizers), Three Rivers (3-band), Passive EQ (passive network), Causeway (fixed 914-style bands), Filter Cube (eight filters on a cube), Tuned Bands (sixteen tuned bands), Moon Tide (moving filter), Compass (level and width) |
+| **Dynamics** | Boa (compressor, expander, side chain), Vintage Comp (five compressor types), Dual Compressor (two compressors), Five-Band Comp (five bands), Spectral Comp (spectral), Drawn Ducker (drawn ducking), River Stone (peak smoother), Drawbridge (gate), Firmament (look-ahead limiter), Chimera (3-band), Stampede (drum punch), Kingfisher (microdynamics), Timberline (clipper), Bedrock (bass management), Tidemark (LUFS meter) |
 | **Star compressors** | X_01 to X_14: Procyon, Sirius, Polaris, Regulus, Scorpius, Altair, Spica, Algol, Capella, Canopus, Deneb, Arcturus, Perseids (drum compressor) and Almanac (instrument compressor). Maths in [Docs/compressors.md](Docs/compressors.md) |
 | **Channel and tone** | Confluence (console), Glowworm (preamp, nine circuits), Lodestone (tape), Transient, Color (tubes and iron), Hearth (saturation) |
-| **Drive and amps** | Rust Dragon (overdrive, fuzz), Porcupine (six pedals), Bull Elk (amplifier), Hollow Log (speaker cabinet), Twin Buttes (two guitar heads), Two Whales (two bass heads), Wildfire (3-band drive) |
-| **Lo-fi and bits** | Crusher, Termite (bit logic), Garnet (wave grinder), Dust Devil, Fiddlehead (wave folder), Moonflower (low-pass gate) |
-| **Modulation** | Murmuration, BBD chorus, Tall Grass and Jet Stream (chorus and flanger), Jetstream, Quicksilver (phaser), Weathervane (pan and tremolo), Maple Seed (turning speaker), Caterpillar (drawn steps), Passing Star (frequency shift) |
+| **Drive and amps** | Rust Dragon (overdrive, fuzz), Fuzz Pedals (six pedals), Tube Amp (amplifier), Mic Cabinet (speaker cabinet), Twin Buttes (two guitar heads), Two Whales (two bass heads), Wildfire (3-band drive) |
+| **Lo-fi and bits** | Crusher, Bit Logic (bit logic), Garnet (wave grinder), Dust Devil, Fiddlehead (wave folder), Moonflower (low-pass gate) |
+| **Modulation** | Murmuration, BBD chorus, Tall Grass and Jet Stream (chorus and flanger), Jetstream, Quicksilver (phaser), Weathervane (pan and tremolo), Maple Seed (turning speaker), Drawn Steps (drawn steps), Passing Star (frequency shift) |
 | **Delays** | Lost Valley, Twin delay, Pollen (grain echo), Echo Canyon (tape head), Cricket (multitap), Mockingbird (pitch echo), Wolf 16 echo |
-| **Reverbs** | Sunken Temple (freezable), Great Basin, Cistern, Frozen Lake (metal plate), Hot Spring, Hoarfrost (spectral freeze), Fossil (convolution), Crystal Caves (14 rooms), Wolf 16 reverb |
-| **Stutter and time** | Rattlesnake, DICE (modular stutter), Packrat, Oxbow (time bender) |
+| **Reverbs** | Sunken Temple (freezable), Great Basin, Cistern, Frozen Lake (metal plate), Hot Spring, Spectral Freeze (spectral freeze), Fossil (convolution), Crystal Caves (14 rooms), Wolf 16 reverb |
+| **Stutter and time** | Rattlesnake, DICE (modular stutter), Memory Scramble, Time Bender (time bender) |
 | **Pitch and resonance** | North Tuner (chromatic tuner, with CV outputs), Starling (sound to notes), Wind Harp, Cobweb, Sarcophagus |
-| **Spectral and space** | Hoarfrost, Amethyst, Sapphire (around the head), Opal, Garnet |
+| **Spectral and space** | Spectral Freeze, Amethyst, Sapphire (around the head), Opal, Garnet |
 | **Voice** | Ventriloquist (vocoder), Magpie (vintage vocoder), Howler Monkey (talk box), Nightingale (voice tuning), Dawn Chorus (harmony singers), Kelpie (voice disguise), Still Water (voice care), Foghorn (telephone and radio) |
 | **Whole chains** | Box Elder (drum chain), Z1 chain |
 
 Notes on the more involved ones:
 
 - **Amps:** Twin Buttes and Two Whales hold two heads each, in **Mono**, **Stereo** or **Left/right** mode, with **SPLIT HZ** to give lows and highs to different heads. Guitar heads: Prairie, Wheatfield, Salt Flat, Chalk Cliff, Slate, Granite, Lighthouse, Lava Field, Ice Shelf. Bass: Old Harbor, Deep Trench, Peat Bog, Sequoia, Long Canyon, Steel Pier. Parts can be swapped (**PREAMP**, **TONE**, **POWER**, **TUBES**, **SUPPLY**, **CAB**, **MIC**). The circuits are solved in volts and amperes, at four times the sample rate.
-- **Pedals:** Porcupine has six circuits; Bull Elk is a tone network with output tubes and sag; Hollow Log is a speaker and microphone you can move. Put them in that order.
+- **Pedals:** Fuzz Pedals has six circuits; Tube Amp is a tone network with output tubes and sag; Mic Cabinet is a speaker and microphone you can move. Put them in that order.
 - **Reverbs:** Great Basin is sixteen feedback delays with per-band decay. Cistern is a Dattorro-style tank in early digital word lengths. Frozen Lake builds 512 to 2048 metal sheet modes. Fossil convolves up to six seconds of your own sound file.
-- **Compressors:** the mathematics is in [Docs/compressors.md](Docs/compressors.md). The stars and Old Badger models are built from published equations and figures. None is measured from hardware.
+- **Compressors:** the mathematics is in [Docs/compressors.md](Docs/compressors.md). The stars and Vintage Comp models are built from published equations and figures. None is measured from hardware.
 - **Echoes:** Echo Canyon bends its echoes with the tape motor. Cricket has up to 32 taps in a pattern, with a **SEED**.
 - **DICE:** a modular stutter that throws repeats with its own grid, steps and five dice. **Rattlesnake** is the simple version.
 - **Vocoders and voice:** see [Docs/vocoder.md](Docs/vocoder.md) for Magpie and Howler Monkey. Nobody has yet listened by ear.
 
-Cost notes (one core, Apple Silicon): Cistern 0.3 %, Great Basin 0.7 %, Hot Spring 1 %, Frozen Lake 0.6–2 %, Fossil 1–8 % by length. A Porcupine pedal takes 1–5 %, Bull Elk about 2 %. Watershed and River Stone wait for 2048 frames (43 ms at 48 kHz) before they start.
+Cost notes (one core, Apple Silicon): Cistern 0.3 %, Great Basin 0.7 %, Hot Spring 1 %, Frozen Lake 0.6–2 %, Fossil 1–8 % by length. A Fuzz Pedals pedal takes 1–5 %, Tube Amp about 2 %. Watershed and River Stone wait for 2048 frames (43 ms at 48 kHz) before they start.
 
 ## Motion
 
@@ -385,9 +385,9 @@ Main module families:
 | Filters | GLIESE_710 filter (31 models); Z1 filter (20 more); Dragonfly (six outputs); Twin Tied Filter (two tied filters); Icicle, Resin, Mangrove, Toad, Walrus, Shale, Lamprey, Rainfall, Butte (new in Docs/NEW_VOICES_AND_FILTERS.md) |
 | Vintage circuits | Castor 43, Pollux 44, Mira 45, Hydra 41–42, Lyra 46, Ion 47, Rhea 48, Zorya F51 and others, with the SSM2040, CEM3340, CEM3394, IR3109, Korg35 and Moog 904 analog parts. Documented in [Docs/MODULE_IDEAS.md](Docs/MODULE_IDEAS.md) and the rack file |
 | Envelopes and LFOs | ADSR and LFO (36 shapes); Swoop, Phase and RC envelopes |
-| Sequencers and logic | Orb Weaver, Cicada, Stepping Stones, Beaver, Estuary, Whirlpool, Braided River, Beehive, Centipede, Switchback, Crossroads, Burst Gate, Melody Walker, Quad Phase LFO, Caterpillar |
+| Sequencers and logic | Orb Weaver, Cicada, Stepping Stones, Beaver, Estuary, Whirlpool, Braided River, Beehive, Centipede, Switchback, Crossroads, Burst Gate, Melody Walker, Quad Phase LFO, Drawn Steps |
 | Mixers and voices | Tributary (four sounds), River Delta (eight voices apart), Confluence (eight voices on one cable), Vector mixer and Vector path (Four Winds) |
-| Scope and helpers | Osprey (scope), Jay (gate split), Parrot (voltage recorder, 32 beats), Nuthatch (clock multiplier) |
+| Scope and helpers | Dual Scope (scope), Coin Gate (gate split), Volt Recorder (voltage recorder, 32 beats), Clock Multiplier (clock multiplier) |
 | I/O | Clips, Voices, Audio in, Audio out (straight to a pair of outputs), CV In, CV Out |
 
 **Faceplates:** **FACEPLATES** above the rack shows every module as a tall panel between rails, with outputs at the foot.

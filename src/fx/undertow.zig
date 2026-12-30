@@ -1,4 +1,4 @@
-//! Undertow: pulls a sound down and lets it come up again along a curve that you
+//! Drawn Ducker: pulls a sound down and lets it come up again along a curve that you
 //! draw, as a bass gives way to a kick. The curve starts with the beat of the song,
 //! with every hit of another sound, or with a gate. It can take only the bass
 //! along, or only what lies in the middle, so that the rest does not pump. Looking
@@ -17,7 +17,7 @@ pub const first = 11;
 const usual = [most]i32{ 0, 2, 8, 20, 36, 52, 66, 77, 86, 92, 96, 99, 100, 100, 100, 100 };
 const aheads = [_]f32{ 0, 2, 5, 10 };
 
-pub const info = d.Info{ .name = "Undertow", .what = "Drawn ducking", .words = "sidechain ducking pump kick bass volume shaper curve trigger midi lfotool kickstart gate", .side = "Side", .cv = "Gate", .whole = true, .env = "Curve", .mix = 100, .params = &([_]d.Param{
+pub const info = d.Info{ .name = "Drawn Ducker", .what = "Drawn ducking", .words = "sidechain ducking pump kick bass volume shaper curve trigger midi lfotool kickstart gate", .side = "Side", .cv = "Gate", .whole = true, .env = "Curve", .mix = 100, .params = &([_]d.Param{
     d.choice("START", &.{ "Beat", "Side hits", "Gate" }, 0),                                                                  d.choice("EVERY", &d.length_names, 8),
     d.choice("LASTS", &([_][]const u8{"In ms"} ++ d.length_names), 9),                                                        d.curved("TIME MS", 20, 4000, 350),
     d.tenths("DEPTH DB", 0, 600, 240),                                                                                        d.choice("ON", &.{ "All", "Below HZ", "Above HZ" }, 0),

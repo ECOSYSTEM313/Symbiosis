@@ -1,5 +1,5 @@
-//! Tests of the rows of bars: the steps of Caterpillar in a chain, the curve of
-//! Undertow, and the notes
+//! Tests of the rows of bars: the steps of Drawn Steps in a chain, the curve of
+//! Drawn Ducker, and the notes
 //! and chances of Orb Weaver in the rack.
 const std = @import("std");
 const Ui = @import("../ui.zig");
@@ -18,12 +18,12 @@ fn row(t: Test, id: u32, first: u8) !@FieldType(Ui.Action, "bars") {
     return error.NotOnScreen;
 }
 
-test "a stroke across the steps of Caterpillar sets each on its way, and one step brings all back" {
+test "a stroke across the steps of Drawn Steps sets each on its way, and one step brings all back" {
     const t = try Test.init();
     defer t.deinit();
     const s = t.s;
     const ui = t.ui;
-    const id = (try s.load(0, .{ .kind = .caterpillar }, null)).id;
+    const id = (try s.load(0, .{ .kind = .drawn_steps }, null)).id;
     ui.tab = .devices;
     ui.low = true;
     ui.draw(s);
@@ -73,11 +73,11 @@ test "the notes of Orb Weaver go up and down from the middle, and its chances st
     ui.up(s, chances.x + 4 * 11 + 1, chances.y + chances.h - 1);
     try equal(0, m.get(Works.first_chance + 4));
 }
-test "a curve that is drawn into Undertow is what it ducks by" {
+test "a curve that is drawn into Drawn Ducker is what it ducks by" {
     const t = try Test.init();
     defer t.deinit();
     const s = t.s;
-    const id = (try s.load(0, .{ .kind = .undertow }, null)).id;
+    const id = (try s.load(0, .{ .kind = .drawn_ducker }, null)).id;
     t.ui.tab = .devices;
     t.ui.low = true;
     t.ui.draw(s);

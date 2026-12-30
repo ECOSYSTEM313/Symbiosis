@@ -27,14 +27,14 @@ fn db(y: []const Pair, hz: f32) f32 {
     return d.decibels(t.tone(y, hz, 0));
 }
 
-test "a corner of Geode is its own filter, the panel draws what is heard, and all corners are about as loud" {
+test "a corner of Filter Cube is its own filter, the panel draws what is heard, and all corners are about as loud" {
     const s = try t.Sound.init(rate);
     defer s.deinit();
     // Down at one corner of the passes there is a low pass, and beside it a high pass.
     var got: [2][2]f32 = undefined;
     for ([_]i32{ 0, 100 }, &got) |x, *g| for ([_]f32{ 100, 6000 }, g) |hz, *v| {
         t.sine(s.x, hz, 0.01);
-        try play(.geode, &.{ .{ "CUBE", 1 }, .{ "X", x }, .{ "Y", 0 }, .{ "Z", 0 } }, s);
+        try play(.filter_cube, &.{ .{ "CUBE", 1 }, .{ "X", x }, .{ "Y", 0 }, .{ "Z", 0 } }, s);
         v.* = db(s.y[rate / 2 ..], hz) + 40;
     };
     errdefer std.debug.print("{any}\n", .{got});
@@ -46,7 +46,7 @@ test "a corner of Geode is its own filter, the panel draws what is heard, and al
         for ([_]usize{ 10, 25, 40, 60 }) |at| {
             const hz = 40 * @exp2(9 * @as(f32, @floatFromInt(at)) / 90);
             t.sine(s.x, hz, 0.003);
-            try play(.geode, &settings, s);
+            try play(.filter_cube, &settings, s);
             errdefer std.debug.print("cube {d} at {d}: {d}, drawn {d}\n", .{ cube, hz, db(s.y[rate / 2 ..], hz) - d.decibels(0.003), curve[at] });
             try near(curve[at], db(s.y[rate / 2 ..], hz) - d.decibels(0.003), 0.6);
         }
@@ -66,7 +66,7 @@ test "a corner of Geode is its own filter, the panel draws what is heard, and al
                     return if (corner == 8) 50 else if (corner >> axis & 1 != 0) 100 else 0;
                 }
             }.f;
-            try play(.geode, &.{ .{ "CUBE", @intCast(cube) }, .{ "X", at(k, 0) }, .{ "Y", at(k, 1) }, .{ "Z", at(k, 2) } }, s);
+            try play(.filter_cube, &.{ .{ "CUBE", @intCast(cube) }, .{ "X", at(k, 0) }, .{ "Y", at(k, 1) }, .{ "Z", at(k, 2) } }, s);
             const change = d.decibels(t.power(s.y[rate / 4 ..]) / t.power(s.x[rate / 4 ..]));
             errdefer std.debug.print("cube {d}, corner {d}: {d} dB\n", .{ cube, k, change });
             // Between them, parts of different filters take from each other.
@@ -74,12 +74,12 @@ test "a corner of Geode is its own filter, the panel draws what is heard, and al
         }
     }
 }
-test "Geode moves by itself and by its cable, without a click" {
+test "Filter Cube moves by itself and by its cable, without a click" {
     const s = try t.Sound.init(rate);
     defer s.deinit();
     t.sine(s.x, 330, 0.1);
     for (1..5) |move| {
-        try play(.geode, &.{ .{ "MOVE", @intCast(move) }, .{ "AMOUNT", 100 }, .{ "RATE HZ", 200 } }, s);
+        try play(.filter_cube, &.{ .{ "MOVE", @intCast(move) }, .{ "AMOUNT", 100 }, .{ "RATE HZ", 200 } }, s);
         var least: f32 = 100;
         var top: f32 = 0;
         var jump: f32 = 0;
@@ -93,12 +93,12 @@ test "Geode moves by itself and by its cable, without a click" {
         try expect(top > 1.15 * least and jump < 0.12);
     }
 }
-test "Packrat plays on untouched without a chance, and each of its tricks moves only what it says" {
+test "Memory Scramble plays on untouched without a chance, and each of its tricks moves only what it says" {
     const s = try t.Sound.init(rate * 2);
     defer s.deinit();
     // Every frame says when it was.
     for (s.x, 0..) |*x, i| x.* = both(@as(f32, @floatFromInt(i)) / 200000);
-    try play(.packrat, &.{.{ "CHANCE", 0 }}, s);
+    try play(.memory_scramble, &.{.{ "CHANCE", 0 }}, s);
     for (s.x, s.y) |a, b| try equal(a, b);
     const plain = [_]Setting{ .{ "SYNC", 0 }, .{ "LENGTH", 200 }, .{ "CHANCE", 100 }, .{ "PARTS", 4 }, .{ "SMOOTH", 1 } };
     const when = struct {
@@ -109,7 +109,7 @@ test "Packrat plays on untouched without a chance, and each of its tricks moves 
     const long = 9600;
     // The stretch from the fourth on, half way through its pieces.
     for (std.enums.values(fx.Packrat.Does)[1..]) |does| {
-        try play(.packrat, &(plain ++ [_]Setting{.{ "DOES", @backingInt(does) }}), s);
+        try play(.memory_scramble, &(plain ++ [_]Setting{.{ "DOES", @backingInt(does) }}), s);
         var late: usize = 0;
         for (4 * long..8 * long) |i| {
             const at = when(s.y[i]);
@@ -135,19 +135,19 @@ test "Packrat plays on untouched without a chance, and each of its tricks moves 
     const first = try alloc.dupe(Pair, s.y);
     defer alloc.free(first);
     const any = plain ++ [_]Setting{ .{ "CHANCE", 80 }, .{ "BITS", 40 }, .{ "LOSS", 20 }, .{ "AGAIN", 50 } };
-    try play(.packrat, &any, s);
+    try play(.memory_scramble, &any, s);
     @memcpy(first, s.y);
-    try play(.packrat, &any, s);
+    try play(.memory_scramble, &any, s);
     try expect(std.mem.eql(u8, std.mem.sliceAsBytes(first), std.mem.sliceAsBytes(s.y)));
-    try play(.packrat, &(any ++ [_]Setting{.{ "SEED", 2 }}), s);
+    try play(.memory_scramble, &(any ++ [_]Setting{.{ "SEED", 2 }}), s);
     try expect(!std.mem.eql(u8, std.mem.sliceAsBytes(first), std.mem.sliceAsBytes(s.y)));
 }
-test "Packrat repeats every piece at any tempo, and a long stretch still runs backward to its end" {
+test "Memory Scramble repeats every piece at any tempo, and a long stretch still runs backward to its end" {
     const s = try t.Sound.init(rate * 2);
     defer s.deinit();
     for (s.x, 0..) |*x, i| x.* = both(@as(f32, @floatFromInt(i)) / 200000);
     for ([_]f32{ 120, 125, 130, 140, 174 }) |tempo| for ([_]i32{ 7, 8, 32 }) |parts| {
-        var r = try rig(.packrat, &.{ .{ "DOES", 1 }, .{ "CHANCE", 100 }, .{ "PARTS", parts }, .{ "SMOOTH", 1 }, .{ "SYNC", 9 } });
+        var r = try rig(.memory_scramble, &.{ .{ "DOES", 1 }, .{ "CHANCE", 100 }, .{ "PARTS", parts }, .{ "SMOOTH", 1 }, .{ "SYNC", 9 } });
         defer r.deinit();
         r.clock.playing = true;
         r.clock.tempo = tempo;
@@ -168,7 +168,7 @@ test "Packrat repeats every piece at any tempo, and a long stretch still runs ba
     const u = try t.Sound.init(rate * 20);
     defer u.deinit();
     for (u.x, 0..) |*x, i| x.* = both(@as(f32, @floatFromInt(i)) / 1000000);
-    var r = try rig(.packrat, &.{ .{ "DOES", 2 }, .{ "CHANCE", 100 }, .{ "SMOOTH", 1 }, .{ "SYNC", @intCast(fx.dsp.lengths.len) } });
+    var r = try rig(.memory_scramble, &.{ .{ "DOES", 2 }, .{ "CHANCE", 100 }, .{ "SMOOTH", 1 }, .{ "SYNC", @intCast(fx.dsp.lengths.len) } });
     defer r.deinit();
     r.clock.playing = true;
     r.clock.tempo = 60;
@@ -179,14 +179,14 @@ test "Packrat repeats every piece at any tempo, and a long stretch still runs ba
     while (i < 20 * rate) : (i += 100) back += @intFromBool(u.y[i][0] < u.y[i - 50][0]);
     try expect(back > 95 * rate / 1000);
 }
-test "Packrat jumps back into the same stretch as if it had just begun, and its fades end in time" {
+test "Memory Scramble jumps back into the same stretch as if it had just begun, and its fades end in time" {
     const s = try t.Sound.init(rate * 2);
     defer s.deinit();
     t.sine(s.x, 220, 0.5);
     // The quickest pieces with the longest fade: no step is larger than a fade's.
     var steps: [2]f32 = undefined;
     for (&steps, [_]i32{ 100, 300 }) |*most, smooth| {
-        try play(.packrat, &.{ .{ "SYNC", 0 }, .{ "LENGTH", 500 }, .{ "DOES", 8 }, .{ "CHANCE", 100 }, .{ "PARTS", 32 }, .{ "SMOOTH", smooth } }, s);
+        try play(.memory_scramble, &.{ .{ "SYNC", 0 }, .{ "LENGTH", 500 }, .{ "DOES", 8 }, .{ "CHANCE", 100 }, .{ "PARTS", 32 }, .{ "SMOOTH", smooth } }, s);
         most.* = 0;
         for (s.y[1..], s.y[0 .. s.y.len - 1]) |a, b| most.* = @max(most.*, @abs(a[0] - b[0]));
     }
@@ -194,7 +194,7 @@ test "Packrat jumps back into the same stretch as if it had just begun, and its 
     try expect(steps[0] < 0.03 and steps[1] < 0.03);
     // Always the same beat of a song: what is read stays as near as it was.
     for (s.x, 0..) |*x, i| x.* = both(@as(f32, @floatFromInt(i)) / 200000);
-    var r = try rig(.packrat, &.{ .{ "DOES", 1 }, .{ "CHANCE", 100 }, .{ "PARTS", 4 }, .{ "SMOOTH", 1 }, .{ "SYNC", 9 } });
+    var r = try rig(.memory_scramble, &.{ .{ "DOES", 1 }, .{ "CHANCE", 100 }, .{ "PARTS", 4 }, .{ "SMOOTH", 1 }, .{ "SYNC", 9 } });
     defer r.deinit();
     r.clock.playing = true;
     r.clock.step = 2.0 / @as(f64, rate);
@@ -207,14 +207,14 @@ test "Packrat jumps back into the same stretch as if it had just begun, and its 
         try expect(far < part + 2);
     }
 }
-test "Packrat does the same at the same place of a song, wherever the song starts" {
+test "Memory Scramble does the same at the same place of a song, wherever the song starts" {
     const s = try t.Sound.init(rate * 2);
     defer s.deinit();
     t.sine(s.x, 440, 0.5);
     const settings = [_]Setting{ .{ "DOES", 8 }, .{ "CHANCE", 50 }, .{ "PARTS", 2 } };
     var quiet: [2]u8 = @splat(0);
     for (&quiet, [_]f64{ 0, 2 }) |*q, start| {
-        var r = try rig(.packrat, &settings);
+        var r = try rig(.memory_scramble, &settings);
         defer r.deinit();
         r.clock.playing = true;
         r.clock.step = 2.0 / 48000.0;
@@ -228,7 +228,7 @@ test "Packrat does the same at the same place of a song, wherever the song start
     }
     try equal(quiet[0], quiet[1]);
 }
-test "Termite counts there and back, and every bit does what bits do" {
+test "Bit Logic counts there and back, and every bit does what bits do" {
     const T = fx.Termite;
     try equal(173, T.encode(T.decode(173)));
     try equal(251, T.gray(173));
@@ -244,25 +244,25 @@ test "Termite counts there and back, and every bit does what bits do" {
     t.sine(s.x, 300, 0.3);
     // With all bits as they were, it is the sound with a little noise, whatever the code.
     for (0..4) |code| {
-        try play(.termite, &.{ .{ "MIX", 100 }, .{ "LOGIC", 0 }, .{ "CODE", @intCast(code) }, .{ "TONE HZ", 20000 } }, s);
+        try play(.bit_logic, &.{ .{ "MIX", 100 }, .{ "LOGIC", 0 }, .{ "CODE", @intCast(code) }, .{ "TONE HZ", 20000 } }, s);
         try near(0, db(s.y[rate / 2 ..], 300) - d.decibels(0.3), 0.2);
     }
     // The sign turned over turns the sound over, and without it there is no tone.
-    try play(.termite, &.{ .{ "MIX", 100 }, .{ "LOGIC", 0 }, .{ "BIT 1", 2 } }, s);
+    try play(.bit_logic, &.{ .{ "MIX", 100 }, .{ "LOGIC", 0 }, .{ "BIT 1", 2 } }, s);
     var up: f64 = 0;
     for (s.x[rate / 2 ..], s.y[rate / 2 ..]) |a, b| up += a[0] * b[0];
     try expect(up < -500);
     // By the bits of itself it is a buzz, and silence stays silent.
-    try play(.termite, &.{.{ "MIX", 100 }}, s);
+    try play(.bit_logic, &.{.{ "MIX", 100 }}, s);
     try expect(t.power(s.y[rate / 2 ..]) > 0.05);
     @memset(s.x, both(0));
     for (0..4) |with| for (0..6) |logic| {
-        try play(.termite, &.{ .{ "MIX", 100 }, .{ "WITH", @intCast(with) }, .{ "LOGIC", @intCast(logic) }, .{ "CODE", 0 } }, s);
+        try play(.bit_logic, &.{ .{ "MIX", 100 }, .{ "WITH", @intCast(with) }, .{ "LOGIC", @intCast(logic) }, .{ "CODE", 0 } }, s);
         errdefer std.debug.print("with {d}, logic {d}: {d}\n", .{ with, logic, t.power(s.y[rate / 2 ..]) });
         try expect(t.power(s.y[rate / 2 ..]) < 0.0001);
     };
 }
-test "the bands of Rainbow stand on their notes, ring as long as they say and trade what they have" {
+test "the bands of Tuned Bands stand on their notes, ring as long as they say and trade what they have" {
     const R = fx.Rainbow;
     // C2 and its chord.
     for ([_]f32{ 36, 43, 48, 52, 55, 60, 64, 67 }, 0..) |key, i| try near(key, 69 + 12 * @log2(R.place(.major, 36, i) / 440), 0.01);
@@ -279,26 +279,26 @@ test "the bands of Rainbow stand on their notes, ring as long as they say and tr
     defer s.deinit();
     const hz = R.place(.major, 36, 4);
     t.sine(s.x, hz, 0.3);
-    try play(.rainbow, &.{.{ "RING MS", 1000 }}, s);
+    try play(.tuned_bands, &.{.{ "RING MS", 1000 }}, s);
     const on = db(s.y[rate / 2 ..], hz);
     t.sine(s.x, hz * 1.03, 0.3);
-    try play(.rainbow, &.{.{ "RING MS", 1000 }}, s);
+    try play(.tuned_bands, &.{.{ "RING MS", 1000 }}, s);
     errdefer std.debug.print("on {d}, beside {d}\n", .{ on, db(s.y[rate / 2 ..], hz * 1.03) });
     try expect(on > db(s.y[rate / 2 ..], hz * 1.03) + 10);
     @memset(s.x, both(0));
     s.x[0] = both(1);
-    try play(.rainbow, &.{ .{ "RING MS", 500 }, .{ "TUNED", 9 } }, s);
+    try play(.tuned_bands, &.{ .{ "RING MS", 500 }, .{ "TUNED", 9 } }, s);
     try near(-24, d.decibels(t.power(s.y[14400..15000]) / t.power(s.y[4800..5400])), 5);
     // A low tone with a soft hiss: mirrored, the top takes the loudness of the bottom.
     var r = d.Noise{};
     for (s.x, 0..) |*x, i| x.* = both(0.4 * @sin(std.math.tau * 60 * @as(f32, @floatFromInt(i)) / rate)) + r.pair() * both(0.01);
     const about = [_]Setting{ .{ "TUNED", 0 }, .{ "RING MS", 5 } };
-    try play(.rainbow, &about, s);
+    try play(.tuned_bands, &about, s);
     const before = t.power(s.y[rate / 2 ..]);
     const cut = about ++ [_]Setting{ .{ "L 1", 0 }, .{ "L 2", 0 }, .{ "L 3", 0 }, .{ "L 4", 0 }, .{ "L 5", 0 }, .{ "L 6", 0 }, .{ "L 7", 0 }, .{ "L 8", 0 } };
-    try play(.rainbow, &cut, s);
+    try play(.tuned_bands, &cut, s);
     const without = t.power(s.y[rate / 2 ..]);
-    try play(.rainbow, &(cut ++ [_]Setting{.{ "TRADE", 2 }}), s);
+    try play(.tuned_bands, &(cut ++ [_]Setting{.{ "TRADE", 2 }}), s);
     const top = t.power(s.y[rate / 2 ..]);
     errdefer std.debug.print("{d} {d} {d}\n", .{ before, without, top });
     try expect(top > 2 * without and before > without);

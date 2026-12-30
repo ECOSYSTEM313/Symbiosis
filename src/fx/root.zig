@@ -79,7 +79,7 @@ const Pair = dsp.Pair;
 const both = dsp.both;
 
 /// The order of the menu.
-pub const Kind = enum { eq8, eq3, sandstone, auto_filter, filter_bank, geode, rainbow, utility, compressor, old_badger, wolverine, badlands, tundra, river_stone, undertow, procyon, sirius, polaris, regulus, scorpius, altair, spica, algol, capella, canopus, deneb, arcturus, perseids, almanac, gate, limiter, microdynamics, clipper, bass_manager, multiband, drum_bus, console, loudness, preamp, tape_machine, saturator, pedal, porcupine, bull_elk, hollow_log, twin_buttes, two_whales, wildfire, crusher, termite, garnet, erosion, chorus, bbd_chorus, tall_grass, flanger, jet_stream, phaser, auto_pan, maple_seed, caterpillar, shifter, echo, twin_delay, pollen, echo_canyon, oil_can, horizon80, cricket, mockingbird, reverb, crystal_caves, great_basin, cistern, frozen_lake, hot_spring, chamber, vesper80, fossil, sapphire, hoarfrost, beat_repeat, packrat, oxbow, resonators, cobweb, body, vocoder, vox330, howler, nightingale, dawn, kelpie, still_water, foghorn, amethyst, wolf_space, elder_bus, z1_chain };
+pub const Kind = enum { eq8, eq3, passive_eq, auto_filter, filter_bank, filter_cube, tuned_bands, utility, compressor, vintage_comp, dual_compressor, five_band_comp, spectral_comp, river_stone, drawn_ducker, procyon, sirius, polaris, regulus, scorpius, altair, spica, algol, capella, canopus, deneb, arcturus, perseids, almanac, gate, limiter, microdynamics, clipper, bass_manager, multiband, drum_bus, console, loudness, preamp, tape_machine, saturator, pedal, fuzz_pedals, tube_amp, mic_cabinet, twin_buttes, two_whales, wildfire, crusher, bit_logic, garnet, erosion, chorus, bbd_chorus, tall_grass, flanger, jet_stream, phaser, auto_pan, maple_seed, drawn_steps, shifter, echo, twin_delay, pollen, echo_canyon, oil_can, horizon80, cricket, mockingbird, reverb, crystal_caves, great_basin, cistern, frozen_lake, hot_spring, chamber, vesper80, fossil, sapphire, spectral_freeze, beat_repeat, memory_scramble, time_bender, resonators, cobweb, body, vocoder, vox330, howler, nightingale, dawn, kelpie, still_water, foghorn, amethyst, wolf_space, elder_bus, z1_chain };
 pub const count = std.enums.values(Kind).len;
 fn Type(comptime kind: Kind) type {
     return switch (kind) {
@@ -90,7 +90,7 @@ fn Type(comptime kind: Kind) type {
         .utility => level.Utility,
         .compressor => level.Compressor,
         .gate => level.Gate,
-        .old_badger => Badger,
+        .vintage_comp => Badger,
         .procyon => stars.Star(.procyon),
         .sirius => stars.Star(.sirius),
         .polaris => stars.Star(.polaris),
@@ -105,18 +105,18 @@ fn Type(comptime kind: Kind) type {
         .arcturus => stars.Star(.arcturus),
         .perseids => harness.Perseids,
         .almanac => harness.Almanac,
-        .wolverine => Wolverine,
-        .badlands => Badlands,
-        .tundra => Tundra,
-        .undertow => Undertow,
+        .dual_compressor => Wolverine,
+        .five_band_comp => Badlands,
+        .spectral_comp => Tundra,
+        .drawn_ducker => Undertow,
         .maple_seed => Seed,
         .cobweb => Cobweb,
         .river_stone => @import("river.zig"),
-        .sandstone => Sandstone,
+        .passive_eq => Sandstone,
         .wildfire => @import("wildfire.zig"),
-        .caterpillar => Caterpillar,
-        .hoarfrost => Hoarfrost,
-        .oxbow => Oxbow,
+        .drawn_steps => Caterpillar,
+        .spectral_freeze => Hoarfrost,
+        .time_bender => Oxbow,
         .limiter => level.Limiter,
         .multiband => level.Multiband,
         .microdynamics => master.Kingfisher,
@@ -126,10 +126,10 @@ fn Type(comptime kind: Kind) type {
         .console => Console,
         .loudness => Loudness,
         .preamp => Preamp,
-        .geode => Geode,
-        .rainbow => Rainbow,
-        .packrat => Packrat,
-        .termite => Termite,
+        .filter_cube => Geode,
+        .tuned_bands => Rainbow,
+        .memory_scramble => Packrat,
+        .bit_logic => Termite,
         .garnet => Garnet,
         .sapphire => Sapphire,
         .amethyst => Amethyst,
@@ -137,7 +137,7 @@ fn Type(comptime kind: Kind) type {
         .saturator => tone.Saturator,
         .pedal => tone.Pedal,
         .porcupine => @import("porcupine.zig"),
-        .bull_elk => Elk,
+        .tube_amp => Elk,
         .hollow_log => @import("hollow.zig"),
         .twin_buttes => twins.Buttes,
         .two_whales => twins.Whales,
