@@ -378,7 +378,9 @@ A yellow **CV** output, for example from an LFO, can be dragged onto most knobs.
 3. Press **PANEL** and click the knobs and jacks that belong on the front.
 4. Press **KEEP** to use it in other songs, or **SPLIT** to take it apart again.
 
-**⌘7** opens the **lab**, where you build your own devices, called **Proteins**, from blocks and cables or as text, while the song plays. There are 31 to start from. A Protein with an error only silences itself.
+**A drum machine in the rack:** drag **Barnyard** from the premade modules and connect its **Out**. Click the steps while the song plays. A second click makes a step loud, and a third clears it. To build your own, use the sequencer **Millipede** and connect its outputs **1** to **8** to the **Gate** of drum modules. See [Drum circuits](../README.md#drum-circuits).
+
+**⌘7** opens the **lab**, where you build your own devices, called **Proteins**, from blocks and cables or as text, while the song plays. There are 32 to start from. A Protein with an error only silences itself.
 
 ## 14. Plug-ins
 

@@ -75,7 +75,7 @@ Requires **Zig 0.17.1** (and Apple Command Line Tools on macOS). On the first ma
 - **Earlier versions** of the song, kept while you work, to look at and to go back to
 - **[Motion](#motion)** with drawn envelopes, particle physics, chaotic and evolving patterns, MIDI generators and Capture to Clip
 - **A rack** of oscillators, filters and vintage circuits that you connect as you like
-- [**Premade modules**](#premade-modules): several modules behind one panel of your choice, 16 to start with, and your own
+- [**Premade modules**](#premade-modules): several modules behind one panel of your choice, 17 to start with, and your own
 - **Proteins**: devices that you build yourself in the lab, from blocks and cables or as text, while the song plays
 
 ## Visual Feature Showcase
@@ -1252,7 +1252,7 @@ Three more are [physical models](#strings-pipes-and-things-that-are-hit) and hav
 - On a pad, on the drum lane or with a **KEY** of its own, a Wolf 16 plays every note at the pitch of the sound itself. **TUNE** moves that.
 - Samples are played in stereo, or in mono if both sides are the same. They are up to 30 seconds long, or about 15 at 96 kHz.
 - Eight voices take 1.2 to 2.2 % of a processor core on an M-series Mac, depending on the model and the pitch.
-- **MODEL** chooses the machine that a sound seems to come from. The designs use techniques from several generations of sampler hardware. On the four new models, **DRIVE** precedes conversion, **BITS** can lower the bit depth to four and **CRUSH** slows the clock down to 4 kHz.
+- **MODEL** chooses the machine that a sound seems to come from. The designs use techniques from several generations of sampler hardware. On **Studio 16**, **Punch 12**, **Pocket 8**, **Variable** and **Snap 8**, **DRIVE** precedes conversion, **BITS** can lower the bit depth to four and **CRUSH** slows the clock down to 4 kHz.
 
 | Model | How it plays |
 | --- | --- |
@@ -1266,12 +1266,47 @@ Three more are [physical models](#strings-pipes-and-things-that-are-hit) and hav
 | Punch 12 | 26.04 kHz, up to 12 bits, held output with converter mismatch and four-pole filtering |
 | Pocket 8 | 16 kHz, up to 8 bits, held output with stronger mismatch and two-pole filtering |
 | Variable | Up to 48 kHz and 4–16 bits with a two-pole filter |
+| Snap 8 | 26 kHz and eight bits that are finer where the sound is quiet, held, behind a four-pole filter. Short and hard |
 
 **Loops:** **LOOP** goes round between **L FROM** and **L TO** for as long as a key is held, **Forward** or **To and fro**. **L FADE** blends the end of the loop into its beginning. Without a fade, Wolf 16 looks for a place nearby where nobody hears the seam. If a file says where its loop is, Wolf 16 takes that over and switches **LOOP** on. A click on a pad plays its sound once.
 
 **One instrument from many sounds:** drop several files or a folder on a Wolf 16 on a MIDI track. Every sound gets its own keys. Which ones, it reads from the file, or from its name: `Piano C3 v2.wav` is the second of the layers at C3, and `rr1`, `rr2` take turns. Without either, it listens for the pitch. **KEYS** shows who has which keys and how hard they have to be struck. Drag the edges and the middle to change that, **ROOT** moves the key at which a sound plays as it is, and **×** takes it out. There is room for 128 sounds.
 
 - The project keeps the samples, so it does not need the files any more. It keeps them in sixteen bits beside the squeezed blocks, which makes it larger. A sample that was saved by an earlier version, or read from `.brr` blocks, only has its four bits, under every model.
+
+### Drum circuits
+
+![Eight drum modules in housings of different decades, and the drum machine Barnyard with its step grid](src/app/assets/drums.png)
+
+Eleven drums after classic circuits stand on the shelf **Drums**. Each is an instrument for a track, a pad in Drum Canyon and a module with jacks. How they work is in [Drum modules](Docs/DRUM_MODULES.md).
+
+| Module | What you hear |
+| --- | --- |
+| Hammerhead K24 | Three kicks. **Struck** booms, **Bent** knocks and **Tight** is short and exact. **HOLD MS** keeps the pitch up before it falls |
+| Cowbird K25 | A cowbell, a rim shot and a snare. **SPREAD** moves their two tones apart |
+| Razorbill K26 | Metal, wood and lasers. **RATIO** and **INDEX** choose which, **FOLD** makes it harder |
+| Hailstone K27 | An electronic tom of the eighties |
+| Starfall K28 | Disco toms and lasers. **LFO HZ** goes up to 2 kHz |
+| Taiga K29 | A dark drum with a filter that howls and tears |
+| Gale K30 | A tone with wind in it. Slow wind rattles, fast wind hisses |
+| Cinder K31 | A tube that starves. It chokes on loud hits and recovers over **BACK MS** |
+| Mantis K32 | Eight sounds of an FM chip, from kick to clang, with the rough output of an old console |
+| Locust K33 | Hats, a cymbal and a snare from such a chip |
+| Coyote K34 | A skin or a stiff bar. **STRETCH** moves the overtones apart, **PLACE** is where it is hit |
+
+- **Every one has the same jacks:** **Notes**, **Gate**, **Velo** and **Pitch**. A gate strikes it, and without a cable in **Velo** the height of the gate is the force.
+- Set **KEYS** to **Follow** to play melodies on it. On **Fixed**, every note has the pitch of the knob.
+- Each comes in a housing of its time. [**SKIN**](#skins) puts another one over it, or takes it off.
+
+**Millipede** is the drum sequencer: eight rows of sixteen steps.
+
+1. Drag it into the rack and connect **1** to the **Gate** of a drum, **2** to the next, and so on. **Notes** plays all rows on one cable instead, for example into Drum Canyon.
+2. Click a step for a hit, again for a loud one, and again to clear it. Drag to draw several. A click on the name of a row mutes it.
+3. **PATTERN** switches between A, B, C and D. **CHAIN** plays two or all four in turn.
+
+It runs with the song. **SYNC** sets the length of a step, and a cable in **Clock** drives it from another module. **SWING**, **ACCENT** and **CHANCE** apply to all rows. For drum patterns in clips, with repeats and a chance for every hit, use the [pattern editor of Drum Canyon](#drum-canyon).
+
+**Barnyard**, under [Premade modules](#premade-modules), is Millipede with eight drums and a mixer behind one panel. Connect **Out** and press play.
 
 ## MIDI effects
 
@@ -2009,7 +2044,7 @@ Set **SYNC** on Orb Weaver or Cicada to **8/1** for one step every 32 beats. Mot
 
 ![The rack with the shelf of premade modules, folded ones, and two that are open](src/app/assets/premade.png)
 
-A premade module is several modules behind one panel. The panel shows only the knobs and jacks that matter, and everything behind it is still there to change. The shelf **Premade modules** in the browser has 16. Drag one into the rack.
+A premade module is several modules behind one panel. The panel shows only the knobs and jacks that matter, and everything behind it is still there to change. The shelf **Premade modules** in the browser has 17. Drag one into the rack.
 
 | Module | What it is |
 | --- | --- |
@@ -2028,6 +2063,7 @@ A premade module is several modules behind one panel. The panel shows only the k
 | Ferry | An envelope and an amplifier, for the end of a voice |
 | Sandpiper | Random melodies in a scale, with their gates |
 | Weathervane | Four voltages that drift |
+| Barnyard | A [drum machine](#drum-circuits) with eight rows, a sequencer and a mixer |
 | Heron | A burst of envelopes from one gate |
 
 **OPEN** shows the modules behind the panel, beside a narrow plate:
@@ -2126,7 +2162,7 @@ There are four types, and each of them only offers the blocks that make sense fo
 | Effect | `in`, `side`, `mod` | On any track |
 | Modulator | `gate`, `pitch`, `in`, `mod` | Into the rack, where its cable moves other modules |
 
-Begin with an empty one, or copy one of the 31 that are there: plucked strings, bells and drums, a filter that speaks, a compressor, a gate, a phaser, echoes and a room, a sequencer that remembers its own notes, and more. **COPY** makes another one of what is open, so nothing is lost if you try something. They are also in the folder **Proteins** of the browser, and **EDIT** in the head of a Protein leads here.
+Begin with an empty one, or copy one of the 32 that are there: plucked strings, bells and drums, a filter that speaks, a compressor, a gate, a phaser, echoes and a room, a sequencer that remembers its own notes, and more. **COPY** makes another one of what is open, so nothing is lost if you try something. They are also in the folder **Proteins** of the browser, and **EDIT** in the head of a Protein leads here.
 
 **The patch and the text are the same thing.** Whatever you do in one of them is there in the other. **PATCH**, **BOTH** and **CODE** choose what you see.
 
@@ -2149,7 +2185,7 @@ out = mix(in, tail, 0.35)
 - `+ - * / < >` and brackets work as usual. A comparison gives 1 or 0.
 - `prev(name)` is what a line was one frame ago. This is how things go in circles, and a cable that you draw backwards writes it for you.
 - `out` is what comes out. `#` begins a comment. `# skin Tropical` near the top gives the device that [skin](#skins).
-- Besides the usual oscillators, filters, delays and envelopes, there are blocks such as `lowgate` (a low-pass gate with a lamp), `ring` (something that rings when it is struck), `shift` and `tune` (other frequencies and other pitches), `slope`, `drift`, `chaos`, `euclid` and `riff`, and circuits such as `tubes` (gas tubes) and the filters `howl`, `logic` and `bridge`. The list on the left explains all of them.
+- Besides the usual oscillators, filters, delays and envelopes, there are blocks such as `lowgate` (a low-pass gate with a lamp), `ring` (something that rings when it is struck), `shift` and `tune` (other frequencies and other pitches), `slope`, `drift`, `chaos`, `euclid`, `riff` and `steps` (a row of drum steps), and circuits such as `tubes` (gas tubes) and the filters `howl`, `logic` and `bridge`. The list on the left explains all of them.
 - Pitch is in octaves with 0 at middle C, and `hz` makes hertz of it. Every value has a left and a right side.
 
 Below, there are the knobs, a picture of the box that is chosen, and the result of the trial: whether it is silent, very loud or not around zero, and what its voices cost. **TEST** tries it again and shows what the trial has heard.

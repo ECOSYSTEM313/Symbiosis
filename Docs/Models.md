@@ -342,4 +342,16 @@ They have numbers of their own, written with a line, and are not part of the X s
 | Pulsar BD K21 | Tuned FM kick |
 | Pulsar SD K22 | Tuned FM snare |
 | Drumskin K23 | Acoustic drum |
+| Hammerhead K24 | Three kicks |
+| Cowbird K25 | Bell, rim, snare |
+| Razorbill K26 | Folded FM drum |
+| Hailstone K27 | Swept tom |
+| Starfall K28 | Disco tom |
+| Taiga K29 | Howling drum |
+| Gale K30 | Windy tone |
+| Cinder K31 | Starved tube drum |
+| Mantis K32 | Chip FM drums |
+| Locust K33 | Chip cymbals |
+| Coyote K34 | Stiff looped skin |
+| Millipede | Drum sequencer |
 | TON 618 | Impacts |

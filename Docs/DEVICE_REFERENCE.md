@@ -162,7 +162,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | CRUSH | 0 to 100, 0 |
 | PAN | -100 to 100, 0 |
 | OUTPUT | 0 to 100, 82 |
-| MODEL | Console 4*, Clean 16, Home 8, Beat 12, Rack 12, Early 8, Studio 16, Punch 12, Pocket 8, Variable |
+| MODEL | Console 4*, Clean 16, Home 8, Beat 12, Rack 12, Early 8, Studio 16, Punch 12, Pocket 8, Variable, Snap 8 |
 | LOOP | Off*, Forward, To and fro |
 | L FROM | 0 to 99, 0 |
 | L TO | 1 to 100, 100 |
@@ -1731,7 +1731,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Dust Kick K18, Analog kick
 
-**In:** Notes (notes), Gate (cv), Velo (cv)  
+**In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)  
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -1745,7 +1745,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Dust SD K19, Analog snare
 
-**In:** Notes (notes), Gate (cv), Velo (cv)  
+**In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)  
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -1759,7 +1759,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Dust Hat K20, Metallic hat
 
-**In:** Notes (notes), Gate (cv), Velo (cv)  
+**In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)  
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -1772,7 +1772,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Pulsar BD K21, Tuned FM kick
 
-**In:** Notes (notes), Gate (cv), Velo (cv)  
+**In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)  
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -1791,7 +1791,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Pulsar SD K22, Tuned FM snare
 
-**In:** Notes (notes), Gate (cv), Velo (cv)  
+**In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)  
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -1822,6 +1822,239 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | POSITION | 0 to 100, 35 |
 | LEVEL | 0 to 100, 80 |
 | KEY | 0 to 127, 0 |
+
+### Hammerhead K24, Three kicks
+
+**In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| CORE | Struck*, Bent, Tight |
+| PITCH HZ | 25 to 200, 50 |
+| SWEEP | 0 to 5, 1.6 |
+| FALL MS | 5 to 600, 60 |
+| HOLD MS | 0 to 20, 2.5 |
+| DECAY MS | 30 to 4000, 700 |
+| CLICK | 0 to 100, 35 |
+| DRIVE | 0 to 100, 25 |
+| LEVEL | 0 to 100, 80 |
+| KEYS | Fixed*, Follow |
+| KEY | 0 to 127, 0 |
+
+### Cowbird K25, Bell, rim, snare
+
+**In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| SOUND | Bell*, Rim, Snare |
+| PITCH | -24 to 24, 0 |
+| SPREAD | 50 to 200, 100 |
+| DECAY | 10 to 400, 100 |
+| COLOR | 0 to 100, 50 |
+| SNAP | 0 to 100, 50 |
+| DRIVE | 0 to 100, 20 |
+| LEVEL | 0 to 100, 80 |
+| KEYS | Fixed*, Follow |
+| KEY | 0 to 127, 0 |
+
+### Razorbill K26, Folded FM drum
+
+**In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| WAY | Through 0*, Phase |
+| PITCH HZ | 25 to 2000, 180 |
+| SWEEP | -3 to 5, 0.8 |
+| FALL MS | 3 to 1500, 50 |
+| DECAY MS | 20 to 5000, 450 |
+| RATIO | 0.1 to 16, 1.62 |
+| INDEX | 0 to 100, 55 |
+| INDEX MS | 3 to 3000, 160 |
+| FEEDBACK | 0 to 100, 10 |
+| FOLD | 0 to 100, 30 |
+| LEAN | 0 to 100, 15 |
+| LEVEL | 0 to 100, 80 |
+| KEYS | Fixed*, Follow |
+| KEY | 0 to 127, 0 |
+
+### Hailstone K27, Swept tom
+
+**In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| PITCH HZ | 25 to 1200, 110 |
+| SWEEP | -3 to 4, 1.1 |
+| FALL MS | 5 to 3000, 240 |
+| DECAY MS | 20 to 5000, 450 |
+| NOISE | 0 to 100, 25 |
+| CLICK | 0 to 100, 40 |
+| CUTOFF | 40 to 14000, 1400 |
+| RESO | 0 to 100, 25 |
+| F SWEEP | -4 to 6, 2 |
+| LEVEL | 0 to 100, 80 |
+| KEYS | Fixed*, Follow |
+| KEY | 0 to 127, 0 |
+
+### Starfall K28, Disco tom
+
+**In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| WAVE | Triangle*, Sine, Saw, Square |
+| PITCH HZ | 25 to 1200, 220 |
+| SWEEP | -3 to 4, 2 |
+| FALL MS | 5 to 3000, 500 |
+| DECAY MS | 20 to 5000, 700 |
+| NOISE | 0 to 100, 0 |
+| LFO HZ | 0.1 to 2000, 6 |
+| LFO AMT | 0 to 100, 0 |
+| RING | 0 to 100, 0 |
+| CUTOFF | 40 to 14000, 3500 |
+| RESO | 0 to 100, 25 |
+| LEVEL | 0 to 100, 80 |
+| KEYS | Fixed*, Follow |
+| KEY | 0 to 127, 0 |
+
+### Taiga K29, Howling drum
+
+**In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| PITCH HZ | 25 to 1200, 72 |
+| SWEEP | 0 to 4, 1.5 |
+| FALL MS | 5 to 3000, 90 |
+| DECAY MS | 20 to 5000, 500 |
+| NOISE | 0 to 100, 12 |
+| CUTOFF | 40 to 14000, 700 |
+| HOWL | 0 to 100, 75 |
+| F SWEEP | -4 to 6, 1.5 |
+| LEVEL | 0 to 100, 80 |
+| KEYS | Fixed*, Follow |
+| KEY | 0 to 127, 0 |
+
+### Gale K30, Windy tone
+
+**In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| PITCH HZ | 25 to 1200, 130 |
+| SWEEP | -3 to 4, 1 |
+| FALL MS | 5 to 3000, 200 |
+| DECAY MS | 20 to 5000, 600 |
+| WIND | 0 to 100, 45 |
+| WIND HZ | 5 to 12000, 900 |
+| NOISE | 0 to 100, 30 |
+| LEVEL | 0 to 100, 80 |
+| KEYS | Fixed*, Follow |
+| KEY | 0 to 127, 0 |
+
+### Cinder K31, Starved tube drum
+
+**In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| PITCH HZ | 25 to 1200, 58 |
+| SWEEP | 0 to 4, 1.4 |
+| FALL MS | 5 to 3000, 70 |
+| DECAY MS | 20 to 5000, 550 |
+| STARVE | 0 to 100, 45 |
+| SAG | 0 to 100, 50 |
+| BACK MS | 10 to 2000, 220 |
+| CHAOS | 0 to 100, 15 |
+| NOISE | 0 to 100, 8 |
+| LEVEL | 0 to 100, 80 |
+| KEYS | Fixed*, Follow |
+| KEY | 0 to 127, 0 |
+
+### Mantis K32, Chip FM drums
+
+**In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| SOUND | Kick*, Snare, Tom, Hat, Bell, Block, Zap, Clang |
+| PITCH | -24 to 24, 0 |
+| SWEEP | 0 to 200, 100 |
+| DECAY | 10 to 400, 100 |
+| WAVE | Sine*, Half, Humps, Quarters, Double, Two humps, Square, Drop |
+| BRIGHT | 0 to 100, 50 |
+| FEEDBACK | 0 to 100, 0 |
+| OUTPUT | 9 bit*, 12 bit, Clean |
+| LEVEL | 0 to 100, 80 |
+| KEYS | Fixed*, Follow |
+| KEY | 0 to 127, 0 |
+
+### Locust K33, Chip cymbals
+
+**In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| SOUND | Hat*, Open hat, Cymbal, Snare |
+| PITCH HZ | 40 to 6000, 262 |
+| SPREAD | 0.25 to 16, 1.5 |
+| DECAY | 10 to 400, 100 |
+| NOISE | 0 to 100, 100 |
+| WAVE | Sine*, Half, Humps, Quarters, Double, Two humps, Square, Drop |
+| LOW CUT | 20 to 12000, 3000 |
+| OUTPUT | 9 bit*, 12 bit, Clean |
+| LEVEL | 0 to 100, 80 |
+| KEYS | Fixed*, Follow |
+| KEY | 0 to 127, 0 |
+
+### Coyote K34, Stiff looped skin
+
+**In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| PITCH HZ | 30 to 1200, 120 |
+| TENSION | 0 to 100, 35 |
+| DECAY MS | 30 to 6000, 600 |
+| STRETCH | 0 to 100, 55 |
+| DAMP | 0 to 100, 40 |
+| HARD | 0 to 100, 50 |
+| PLACE | 5 to 50, 30 |
+| LEVEL | 0 to 100, 80 |
+| KEYS | Fixed*, Follow |
+| KEY | 0 to 127, 0 |
+
+### Millipede, Drum sequencer
+
+**In:** Clock (cv), Reset (cv)  
+**Out:** Notes (notes), 1 (cv), 2 (cv), 3 (cv), 4 (cv), 5 (cv), 6 (cv), 7 (cv), 8 (cv), Accent (cv)
+
+| Setting | Values |
+| --- | --- |
+| SYNC | Off, 1/32, 1/16*, 1/8, 1/4, 1/2, 1/1, 2/1, 4/1, 8/1 |
+| RATE HZ | 0.05 to 50, 4 |
+| RUN | With song*, Always |
+| PATTERN | A*, B, C, D |
+| CHAIN | Off*, Pair, A to D |
+| STEPS | 1 to 16, 16 |
+| SWING | 0 to 100, 0 |
+| LENGTH | 1 to 100, 50 |
+| ACCENT | 0 to 100, 60 |
+| CHANCE | 0 to 100, 100 |
+| KEYS | Drum map*, 36 to 43 |
 
 ## MIDI effects
 

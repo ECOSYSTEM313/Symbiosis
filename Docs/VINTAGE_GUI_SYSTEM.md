@@ -68,6 +68,23 @@ The code is in [src/app/ui/theme](../src/app/ui/theme) and [ink.zig](../src/app/
 
 These are drawings after the type, and not after one product. No part carries the name of a maker.
 
+## Housings
+
+The drum modules of 2026-12-30 begin in a skin that suits the time of their circuits:
+
+| Module | Skin | Module | Skin |
+| --- | --- | --- | --- |
+| Hammerhead | Ember | Gale | Polar Night |
+| Cowbird | Amber Glow | Cinder | Volcano |
+| Razorbill | Silver | Mantis | Midnight |
+| Hailstone | Graphite | Locust | Clear Dark |
+| Starfall | Neon | Coyote | Walnut |
+| Taiga | Blue Steel | Millipede | Rack Grey |
+
+- A skin that you choose for the module goes over its housing. Taking the skin off gives it the look of its track.
+- A song only stores a skin if it is not the housing. The sign `-` stands for "no housing".
+- To give one to another module, add it to `housing` in [theme/root.zig](../src/app/ui/theme/root.zig).
+
 ## Not done
 
 - The workshop for control surfaces wears the skin of the window. A surface has none of its own.

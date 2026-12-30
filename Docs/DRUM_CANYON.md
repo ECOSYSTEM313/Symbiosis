@@ -29,9 +29,11 @@ Open [Canyon48.symbiosis](Canyon48.symbiosis), select **DRUMS** and press **PAD 
 | Pulsar Kick and Snare | Tune the sustained note with **ROOT**, **OCTAVE** and **CENTS**. The FM envelope has its own duration. Shorten **FM MS** to leave a clean, pitched tail |
 | Drumskin | **SHELL** selects tom, snare or bass drum. Set **STICK** and **POSITION** for the strike. The bass setting sounds an octave below **PITCH HZ**. Pad labels show the resulting tuning |
 
-All six can also be used as instruments outside the drum rack. The Dust voices keep the controls compact. Pulsar uses oversampled FM, and Drumskin uses the coupled drum model in Bullfrog.
+The eleven [drum circuits](../README.md#drum-circuits), Hammerhead to Coyote, can be put on pads too. There, the key only chooses the pad, so **KEYS** and the jack **Pitch** do nothing.
 
-In Wolf 16, **SOUND** adds fifteen Grain one-shots after **Own sample**. Each gets Wolf’s tuning, filter, envelope and [converter models](../README.md#drums). For a direct comparison, try the same sound with **Studio 16**, **Punch 12** and **Pocket 8**. **Variable** lets you sweep **BITS** from 4 to 16. **CRUSH** reduces the sampling clock, while **DRIVE** pushes the input before conversion. The four designs model converter and filter behavior. They have not been matched to measurements from individual vintage units.
+All of these can also be used as instruments outside the drum rack. The Dust voices keep the controls compact. Pulsar uses oversampled FM, and Drumskin uses the coupled drum model in Bullfrog.
+
+In Wolf 16, **SOUND** adds fifteen Grain one-shots after **Own sample**. Each gets Wolf’s tuning, filter, envelope and [converter models](../README.md#drums). For a direct comparison, try the same sound with **Studio 16**, **Punch 12**, **Pocket 8** and **Snap 8**. **Variable** lets you sweep **BITS** from 4 to 16. **CRUSH** reduces the sampling clock, while **DRIVE** pushes the input before conversion. The four designs model converter and filter behavior. They have not been matched to measurements from individual vintage units.
 
 ## Probability and repeats
 

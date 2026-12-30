@@ -191,3 +191,23 @@ test "the song looks the same after a device is drawn, and the page fits into sm
         for ([_]Dresser.Press{ .copy, .folder, .{ .kit = .toy }, .{ .tone = .mark }, .{ .axis = .light }, .{ .text = .hex } }) |what| _ = try x.t.spot(.{ .look = what });
     }
 }
+test "a drum module comes in a housing of its time, which can be changed and taken off" {
+    var x = try Shop.init();
+    defer x.deinit();
+    const s = x.t.s;
+    // Every housing is on the shelf.
+    for (std.enums.values(@import("../../rack/module.zig").Kind)) |kind| {
+        const name = Theme.housing(kind);
+        if (name.len > 0) try std.testing.expect(x.shelf().find(name) != null);
+    }
+    const m = try s.addModule(.taiga, 1);
+    try std.testing.expectEqualStrings("Blue Steel", Theme.nameOf(m));
+    try Dresser.give(x.t.ui, s, m, x.shelf().at(x.shelf().find("Paper").?));
+    try std.testing.expectEqualStrings("Paper", Theme.nameOf(m));
+    // Without one it looks like the window, and not like the housing again.
+    try Dresser.give(x.t.ui, s, m, null);
+    try std.testing.expectEqualStrings("", Theme.nameOf(m));
+    const plain = try s.addModule(.lfo, 1);
+    try Dresser.give(x.t.ui, s, plain, null);
+    try std.testing.expectEqual(0, plain.skin.len);
+}
