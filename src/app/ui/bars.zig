@@ -1,6 +1,6 @@
 //! Rows of bars that are drawn with the mouse: the steps of Caterpillar, the curve
 //! of Undertow, the bands of Rainbow, the notes and chances of Orb Weaver, the
-//! notes of Bowerbird, the steps of DICE, and the four floors of Beehive. A stroke
+//! notes of Melody Walker, the steps of DICE, and the four floors of Beehive. A stroke
 //! across them sets every bar on its way, two clicks bring one back to where it
 //! began. One stroke is one thing to undo.
 const std = @import("std");
@@ -24,7 +24,7 @@ fn rows(kind: Module.Kind) []const Row {
         .curve_lab => &.{.{ .first = Module.Motion.curve_start, .name = "CURVE" }},
         .motion_field => &.{.{ .first = Module.Motion.flow_start, .name = "FLOW" }},
         .orb_weaver => &.{ .{ .first = Works.first_note, .name = "NOTES" }, .{ .first = Works.first_chance, .name = "CHANCES" } },
-        .bowerbird => &.{.{ .first = Marsh.first_note, .name = "NOTES" }},
+        .melody_walker => &.{.{ .first = Marsh.first_note, .name = "NOTES" }},
         .dice => &.{.{ .first = Module.Dice.first, .name = "STEPS" }},
         .rainbow => &.{.{ .first = fx.Rainbow.first, .name = "BANDS" }},
         .beehive => &.{ .{ .first = Wilds.first_cell, .name = "FLOOR 1" }, .{ .first = Wilds.first_cell + 16, .name = "FLOOR 2" }, .{ .first = Wilds.first_cell + 32, .name = "FLOOR 3" }, .{ .first = Wilds.first_cell + 48, .name = "FLOOR 4" } },

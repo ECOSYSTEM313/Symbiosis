@@ -360,8 +360,8 @@ test "our devices have names of their own, and are found by what they are" {
         .{ "tam-tam", .comet },                .{ "tambourine", .pine_cone },       .{ "morpheus", .geode },             .{ "chord bands", .rainbow },
         .{ "bit logic", .termite },            .{ "data bender", .packrat },        .{ "macro oscillator", .chameleon }, .{ "basimilus", .scorpion },
         .{ "multiphase", .dragonfly },         .{ "3d sequencer", .beehive },       .{ "turing", .centipede },           .{ "multistage", .switchback },
-        .{ "sequential switch", .crossroads }, .{ "burst", .sapsucker },            .{ "markov", .bowerbird },           .{ "quadrature oscillator", .water_strider },
-        .{ "linked pair", .damselfly },        .{ "vela 08", .sh101 },              .{ "SH-101", .sh101 },               .{ "sandstone e12", .sandstone },
+        .{ "sequential switch", .crossroads }, .{ "burst", .burst_gate },            .{ "markov", .melody_walker },           .{ "quadrature oscillator", .quad_phase_lfo },
+        .{ "linked pair", .twin_tied_filter },        .{ "vela 08", .sh101 },              .{ "SH-101", .sh101 },               .{ "sandstone e12", .sandstone },
         .{ "eight peaks", .eq8 },              .{ "peaks e08", .eq8 },              .{ "flock m01", .chorus },           .{ "murmuration", .chorus },
 
         .{ "frankenstein", .twin_buttes },     .{ "biamp", .two_whales },           .{ "scanned synthesis", .opal },     .{ "xenakis", .ruby },

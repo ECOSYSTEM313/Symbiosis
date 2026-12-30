@@ -123,7 +123,7 @@ test "a second trigger begins a burst anew, waits for it, or keeps it going" {
     try equal(rows[0], rows[1]);
     try expect(rows[0] != rows[2]);
 }
-test "Bowerbird stays, leaps and comes home as often as it is told" {
+test "Melody Walker stays, leaps and comes home as often as it is told" {
     const plain = Bird.Plan{ .many = 8, .stay = 0, .home = 0, .reach = Bird.Plan.far(0), .growth = 3.9, .phrase = 0, .repeat = 0, .seed = 3 };
     const Count = struct { stays: f32 = 0, homes: f32 = 0, far: f32 = 0 };
     const walk = struct {
@@ -166,7 +166,7 @@ test "Bowerbird stays, leaps and comes home as often as it is told" {
         try equal(@as(u32, @intCast(n % 2)), b.note);
     }
 }
-test "Bowerbird sings its first phrase again, and the same place of a song always sounds the same" {
+test "Melody Walker sings its first phrase again, and the same place of a song always sounds the same" {
     var plan = Bird.Plan{ .many = 12, .stay = 0.1, .home = 0.1, .reach = Bird.Plan.far(0.5), .growth = 3.99, .phrase = 8, .repeat = 1, .seed = 5 };
     var b = Bird{};
     var first: [8]Bird = undefined;
@@ -189,7 +189,7 @@ test "Bowerbird sings its first phrase again, and the same place of a song alway
     // The same with the whole module, which looks up its notes and rests.
     var heard: [2][3]f32 = undefined;
     for (&heard, [_]f64{ 0, 960 * 5.5 }) |*h, start| {
-        const s = try Song.init(.bowerbird, &.{ .{ "REST", 0 }, .{ "RULE", 1 }, .{ "SCALE", 2 } });
+        const s = try Song.init(.melody_walker, &.{ .{ "REST", 0 }, .{ "RULE", 1 }, .{ "SCALE", 2 } });
         defer s.deinit();
         s.play(start, 960 * 9.1);
         for (h, 0..) |*v, k| v.* = s.at(k, 0);
@@ -198,8 +198,8 @@ test "Bowerbird sings its first phrase again, and the same place of a song alway
     }
     try equal(heard[0], heard[1]);
 }
-test "the legs of Water Strider stand a quarter apart, go slower or go faster, in time with a song" {
-    const s = try Song.init(.water_strider, &.{.{ "SYNC", 5 }});
+test "the legs of Quad Phase LFO stand a quarter apart, go slower or go faster, in time with a song" {
+    const s = try Song.init(.quad_phase_lfo, &.{.{ "SYNC", 5 }});
     defer s.deinit();
     // One bar for a round, so after a beat it is a quarter of the way.
     s.play(960 * 8, 960 * 9);
@@ -231,7 +231,7 @@ test "the legs of Water Strider stand a quarter apart, go slower or go faster, i
         try near(1, high, 0.06);
     };
 }
-test "Damselfly filters as its panel draws it, however the two are tied" {
+test "Twin Tied Filter filters as its panel draws it, however the two are tied" {
     const n = 9600;
     const middle = 1000;
     for (std.enums.values(Two.Tie)) |tie| for ([_]f32{ 0, 0.4, -0.4 }) |cross| for ([_]f32{ 0, -0.5, 1 }) |balance| {
@@ -255,7 +255,7 @@ test "Damselfly filters as its panel draws it, however the two are tied" {
         }
     };
 }
-test "Damselfly stays in its bounds however hard its two filters push each other" {
+test "Twin Tied Filter stays in its bounds however hard its two filters push each other" {
     var random = std.Random.DefaultPrng.init(6);
     const dice = random.random();
     for (0..60) |_| {
@@ -293,10 +293,10 @@ test "the marsh stays finite in a rack at any setting" {
 }
 test "a key between two steps opens a gate at once, and a second one opens it again" {
     // So late is the key, in shares of a step.
-    for ([_]Module.Kind{ .beehive, .bowerbird }, [_]u8{ 3, 1 }) |kind, reset| for ([_]f64{ 0, 0.3, 0.6, 0.9 }) |late| {
+    for ([_]Module.Kind{ .beehive, .melody_walker }, [_]u8{ 3, 1 }) |kind, reset| for ([_]f64{ 0, 0.3, 0.6, 0.9 }) |late| {
         const s = try Song.init(kind, &.{.{ "SYNC", 2 }});
         defer s.deinit();
-        if (kind == .bowerbird) try expect(s.m.setNamed("REST", 0) and s.m.setNamed("PHRASE", 0));
+        if (kind == .melody_walker) try expect(s.m.setNamed("REST", 0) and s.m.setNamed("PHRASE", 0));
         s.hand.in.count[reset] = 1;
         for (0..2) |again| {
             const from = 960 * 4 + 240 * (late + 4 * @as(f64, @floatFromInt(again)));
@@ -318,7 +318,7 @@ test "a key between two steps opens a gate at once, and a second one opens it ag
     };
 }
 
-test "long sync holds a Sapsucker burst for eight whole notes at forty BPM" {
+test "long sync holds a Burst Gate burst for eight whole notes at forty BPM" {
     var b: Burst = .{};
     const plan = Burst.Plan{ .hits = 2, .gap = 48, .hurry = 0, .fade = 0 };
     _ = b.next(&plan, true, 0, 1, rate, 0);

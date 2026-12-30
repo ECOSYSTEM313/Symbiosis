@@ -230,7 +230,7 @@ const all = blk: {
         }, .{ .{ .out, "WIDTH" }, .{ .out, "PAN" }, .{ .out, "GAIN DB" }, .{ .out, "BASS MONO" } }, .{.{ .apart, "In" }}, .{.{ .out, "Out" }}),
         // Four waves a quarter apart let one sound after the other come up.
         .crosswind = made("Crosswind", "Four sounds in turn", "quadrature crossfade scan rotate vca mixer lfo", .{
-            .turns = Part{ .kind = .water_strider, .set = &.{ .{ "RATE HZ", 20 }, .{ "RANGE", 1 } } },
+            .turns = Part{ .kind = .quad_phase_lfo, .set = &.{ .{ "RATE HZ", 20 }, .{ "RANGE", 1 } } },
             .mix = Part{ .kind = .tributary },
         }, .{
             .{ .turns, "A", .mix, "CV 1" },
@@ -265,7 +265,7 @@ const all = blk: {
         }, .{ .{ .swirl, "RATE HZ" }, .{ .drift, "RATE HZ" }, .{ .swirl, "CHAOS" }, .{ .out, "SLEW MS" }, .{ .out, "AMT 1" }, .{ .out, "AMT 2" }, .{ .out, "AMT 3" }, .{ .out, "AMT 4" } }, .{.{ .swirl, "Rate" }}, .{ .{ .out, "1" }, .{ .out, "2" }, .{ .out, "3" }, .{ .out, "4" }, .{ .out, "Sum" } }),
         // One knock becomes many, and each is an envelope that is as strong as its turn.
         .heron = made("Heron", "Burst of envelopes", "burst ratchet roll flam repeat envelope trigger", .{
-            .burst = Part{ .kind = .sapsucker, .set = &.{ .{ "HITS", 6 }, .{ "GAP MS", 80 }, .{ "HURRY", 25 } } },
+            .burst = Part{ .kind = .burst_gate, .set = &.{ .{ "HITS", 6 }, .{ "GAP MS", 80 }, .{ "HURRY", 25 } } },
             .shape = Part{ .kind = .geyser, .set = &.{ .{ "ATTACK", 2 }, .{ "RELEASE", 90 }, .{ "MODE", 1 }, .{ "VELO", 100 } } },
         }, .{
             .{ .burst, "Pulse", .shape, "Trig" },

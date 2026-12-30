@@ -5607,7 +5607,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | BLEND | 0 to 100, 0 |
 | SPREAD | -100 to 100, 0 |
 
-### Damselfly F05, Two tied filters
+### Twin Tied Filter F05, Two tied filters
 
 **In:** In (audio), Cutoff (cv), Pitch (cv), Apart (cv)  
 **Out:** Out (audio), A (audio), B (audio)
@@ -6485,7 +6485,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | MS 6 | 1 to 20000, 300 |
 | CURVE 6 | -100 to 100, 40 |
 
-### Sapsucker, Burst of hits
+### Burst Gate, Burst of hits
 
 **In:** Trig (cv), Hits (cv), Time (cv)  
 **Out:** Pulse (cv), Level (cv), Busy (cv), End (cv)
@@ -6503,7 +6503,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | TIME CV | -100 to 100, 50 |
 | MODE | Start anew*, Let finish, While held |
 
-### Bowerbird, Wandering melody
+### Melody Walker, Wandering melody
 
 **In:** Clock (cv), Reset (cv), Add (cv), Leap (cv)  
 **Out:** Pitch (cv), Gate (cv), Value (cv), Phrase (cv)
@@ -6526,7 +6526,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | ROOT | C*, C#, D, D#, E, F, F#, G, G#, A, A#, B |
 | SEED | 0 to 999, 1 |
 
-### Water Strider, Four phases
+### Quad Phase LFO, Four phases
 
 **In:** Rate (cv), Reset (cv)  
 **Out:** A (cv), B (cv), C (cv), D (cv), Round (cv)

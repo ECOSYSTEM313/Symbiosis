@@ -1106,13 +1106,13 @@ const ready = blk: {
         // in bursts, and has a mouth of two filters that open against each other.
         .marsh_frogs = .{ .name = "Marsh Frogs", .what = "Keys wake a chorus", .words = "generative markov sequence burst ratchet formant arpeggio modular pluck", .patch = build(.{
             .voices = Part{ .kind = .voices },
-            .bird = Part{ .kind = .bowerbird, .set = &.{ .{ "SYNC", 3 }, .{ "CHOICES", 6 }, .{ "HOME", 30 }, .{ "REST", 25 }, .{ "PHRASE", 16 }, .{ "REPEAT", 65 } } },
-            .legs = Part{ .kind = .water_strider, .set = &.{ .{ "SYNC", 7 }, .{ "APART", 25 } } },
-            .croak = Part{ .kind = .sapsucker, .set = &.{ .{ "HITS", 3 }, .{ "SYNC", 1 }, .{ "FADE", 60 }, .{ "CHANCE", 45 }, .{ "WIDTH", 50 } } },
+            .bird = Part{ .kind = .melody_walker, .set = &.{ .{ "SYNC", 3 }, .{ "CHOICES", 6 }, .{ "HOME", 30 }, .{ "REST", 25 }, .{ "PHRASE", 16 }, .{ "REPEAT", 65 } } },
+            .legs = Part{ .kind = .quad_phase_lfo, .set = &.{ .{ "SYNC", 7 }, .{ "APART", 25 } } },
+            .croak = Part{ .kind = .burst_gate, .set = &.{ .{ "HITS", 3 }, .{ "SYNC", 1 }, .{ "FADE", 60 }, .{ "CHANCE", 45 }, .{ "WIDTH", 50 } } },
             .strike = Part{ .kind = .adsr, .set = &.{ .{ "ATTACK", 1 }, .{ "DECAY", 130 }, .{ "SUSTAIN", 0 }, .{ "RELEASE", 130 } } },
             .hold = Part{ .kind = .adsr, .set = &.{ .{ "ATTACK", 1 }, .{ "DECAY", 10 }, .{ "SUSTAIN", 100 }, .{ "RELEASE", 160 } } },
             .throat = Part{ .kind = .lyrebird, .under = true, .set = &.{ .{ "FOLD", 30 }, .{ "SYMMETRY", 25 }, .{ "MOD AMT", 30 } } },
-            .mouth = Part{ .kind = .damselfly, .under = true, .set = &.{ .{ "CUTOFF", 620 }, .{ "APART", 22 }, .{ "SHAPE A", 33 }, .{ "SHAPE B", 33 }, .{ "RESO A", 55 }, .{ "RESO B", 50 }, .{ "TIED", 1 }, .{ "CV AMT", 30 }, .{ "KEY", 30 } } },
+            .mouth = Part{ .kind = .twin_tied_filter, .under = true, .set = &.{ .{ "CUTOFF", 620 }, .{ "APART", 22 }, .{ "SHAPE A", 33 }, .{ "SHAPE B", 33 }, .{ "RESO A", 55 }, .{ "RESO B", 50 }, .{ "TIED", 1 }, .{ "CV AMT", 30 }, .{ "KEY", 30 } } },
             .step = Part{ .kind = .amp, .under = true, .set = &.{ .{ "LEVEL", 100 }, .{ "VELO", 60 } } },
             .amp = Part{ .kind = .amp, .under = true, .set = &.{ .{ "LEVEL", 100 }, .{ "VELO", 55 } } },
         }, .{

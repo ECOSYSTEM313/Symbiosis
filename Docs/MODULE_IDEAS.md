@@ -11,8 +11,8 @@ This compares what the modules are said to do with what our rack has. The other 
 | Plaits | Many sound engines behind three knobs | Chameleon |
 | Rings, Elements | Struck and bowed resonators | Driftwood, Gossamer, Wind Harp |
 | Clouds | Grains of what comes in | Pollen, Hoarfrost |
-| Marbles | Random gates and voltages that repeat | Dandelion, Centipede, Bowerbird |
-| Tides, Stages | Slopes and envelopes of several stages | Foothills, Switchback, Water Strider |
+| Marbles | Random gates and voltages that repeat | Dandelion, Centipede, Melody Walker |
+| Tides, Stages | Slopes and envelopes of several stages | Foothills, Switchback, Quad Phase LFO |
 | Warps | Two sounds that shape each other | Ring mod, Amethyst, Magpie |
 | Clock modules | Swing, divisions, rhythms | Cicada, Euclid Seq |
 | Sequential switches | One of several, step by step | Crossroads |

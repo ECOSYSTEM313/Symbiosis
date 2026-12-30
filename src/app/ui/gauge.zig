@@ -37,8 +37,8 @@ pub fn width(kind: Module.Kind) i32 {
         .old_badger, .driftwood, .gossamer, .bulrush, .chameleon => 124,
         .preamp, .dragonfly => 130,
         .switchback => 150,
-        .damselfly, .water_strider => 130,
-        .sapsucker => 124,
+        .twin_tied_filter, .quad_phase_lfo => 130,
+        .burst_gate => 124,
         .tuner => 330,
         .starling => 136,
         .procyon, .sirius, .polaris, .regulus, .scorpius, .altair, .spica, .algol, .capella, .canopus, .deneb, .arcturus => 124,
@@ -105,10 +105,10 @@ pub fn draw(ui: *Ui, m: *const Module, x: i32, y: i32, lines: i32) void {
         .tuner => |b| tuner(ui, m, b.reading(), x, y + 2, w, h),
         .starling => |b| tuned(ui, m, b, x, y + 2, w, h),
         .marsh => |b| switch (b.state) {
-            .sapsucker => hits(ui, m, b.shown.load(.monotonic), x, y + 2, w, h),
-            .water_strider => fourLegs(ui, m, x, y + 2, w, h),
-            .damselfly => tied(ui, m, x, y + 2, w, h),
-            .bowerbird => {},
+            .burst_gate => hits(ui, m, b.shown.load(.monotonic), x, y + 2, w, h),
+            .quad_phase_lfo => fourLegs(ui, m, x, y + 2, w, h),
+            .twin_tied_filter => tied(ui, m, x, y + 2, w, h),
+            .melody_walker => {},
         },
         .west => |b| switch (b.state) {
             .fiddlehead => transfer(ui, m, x, y + 2, w, h),
@@ -1242,7 +1242,7 @@ fn wings(ui: *Ui, m: *const Module, x: i32, y: i32, w: i32, h: i32) void {
     curveOf(g, values[0..many], 36, x + 6, y + 18, tall);
     g.text(.small, x + 6, y + 5, style.dim, "OUT");
 }
-/// What comes out at the first jack of Damselfly, and where its two filters stand.
+/// What comes out at the first jack of Twin Tied Filter, and where its two filters stand.
 fn tied(ui: *Ui, m: *const Module, x: i32, y: i32, w: i32, h: i32) void {
     const g = &ui.screen;
     const s = Module.Marsh.pairOf(m);
@@ -1266,7 +1266,7 @@ fn tied(ui: *Ui, m: *const Module, x: i32, y: i32, w: i32, h: i32) void {
     curveOf(g, values[0..many], 36, x + 6, y + 18, tall);
     g.text(.small, x + 6, y + 5, style.dim, "OUT");
 }
-/// Two rounds of Water Strider, and what each of its legs does in the meantime.
+/// Two rounds of Quad Phase LFO, and what each of its legs does in the meantime.
 fn fourLegs(ui: *Ui, m: *const Module, x: i32, y: i32, w: i32, h: i32) void {
     const g = &ui.screen;
     const Leg = Module.Marsh.Leg;
@@ -1284,7 +1284,7 @@ fn fourLegs(ui: *Ui, m: *const Module, x: i32, y: i32, w: i32, h: i32) void {
     }
     g.text(.small, x + 6, y + 5, style.dim, "A TO D");
 }
-/// The hits of Sapsucker, as far apart and as loud as they come. With SCATTER, each
+/// The hits of Burst Gate, as far apart and as loud as they come. With SCATTER, each
 /// row is another one, so this is the row without.
 fn hits(ui: *Ui, m: *const Module, now: u32, x: i32, y: i32, w: i32, h: i32) void {
     const g = &ui.screen;

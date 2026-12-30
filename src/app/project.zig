@@ -894,7 +894,7 @@ fn numbersOf(f: *const File, near: ?*const Session) Numbers {
 }
 /// The module that an entry describes, on its row.
 pub fn build(alloc: std.mem.Allocator, s: *Session, e: *const File.Entry, numbers: *Numbers) !*Module {
-    const kind = std.meta.stringToEnum(Module.Kind, e.kind) orelse return error.NewerVersion;
+    const kind = Module.kindNamed(e.kind) orelse return error.NewerVersion;
     if (numbers.* != .next) s.patch.last_id = e.id - 1;
     const m = try s.put(kind, @min(e.row, Session.rows - 1), 0);
     if (e.plugin) |u| {
@@ -952,7 +952,7 @@ pub fn build(alloc: std.mem.Allocator, s: *Session, e: *const File.Entry, number
     m.skin = .from(e.skin);
     if (e.bundle) |*b| s.places.items[s.places.items.len - 1].bundle = Bundle.heard(b, m);
     for (e.pads) |x| {
-        const what = std.meta.stringToEnum(Module.Kind, x.kind) orelse return error.NewerVersion;
+        const what = Module.kindNamed(x.kind) orelse return error.NewerVersion;
         if (kind != .drums or x.pad >= Drum.pads or Module.synthOf(what) == null or s.patch.onPad(m.id, @intCast(x.pad)) != null) return error.NotAProject;
         switch (numbers.*) {
             .next => {},
@@ -1049,7 +1049,7 @@ pub fn takePreset(alloc: std.mem.Allocator, s: *Session, id: u32, text: []const 
     const e = &parsed.value.device;
     const old = s.patch.find(id) orelse return error.Gone;
     if (s.fixed(id) or old.parent != 0) return error.Gone;
-    if (!std.mem.eql(u8, e.kind, @tagName(old.kind))) return error.OtherDevice;
+    if (Module.kindNamed(e.kind) != old.kind) return error.OtherDevice;
     if (old.kind == .plugin) {
         const u = &(e.plugin orelse return error.NoPreset);
         const p = old.state.plugin;
@@ -1305,7 +1305,7 @@ pub fn takeChain(alloc: std.mem.Allocator, s: *Session, text: []const u8, title:
     for (f.devices) |entry| {
         var e = entry;
         if (e.id == 0 or ids.contains(e.id)) return error.NoPreset;
-        const kind = std.meta.stringToEnum(Module.Kind, e.kind) orelse return error.NewerVersion;
+        const kind = Module.kindNamed(e.kind) orelse return error.NewerVersion;
         switch (kind) {
             .channel, .out, .track, .tape => return error.NoPreset,
             .plugin => if (e.plugin == null) return error.NoPreset,
@@ -1390,7 +1390,7 @@ pub fn takePremade(alloc: std.mem.Allocator, s: *Session, text: []const u8, name
     var made: ?*Module = null;
     for (f.devices) |entry| {
         var e = entry;
-        const kind = std.meta.stringToEnum(Module.Kind, e.kind) orelse return error.NewerVersion;
+        const kind = Module.kindNamed(e.kind) orelse return error.NewerVersion;
         switch (kind) {
             .channel, .out, .track, .tape => return error.NoPreset,
             .plugin => if (e.plugin == null) return error.NoPreset,
@@ -1592,7 +1592,7 @@ const Divisions = struct {
             .arpeggiator, .euclid => if (eq(u8, name, "RATE")) 14 else return null,
             .ratchet => if (eq(u8, name, "SPAN")) 14 else return null,
             .note_echo, .note_length => if (eq(u8, name, "SYNC")) 15 else return null,
-            .orb_weaver, .cicada, .beehive, .centipede, .sapsucker, .bowerbird, .dandelion, .millipede => if (eq(u8, name, "SYNC")) 6 else return null,
+            .orb_weaver, .cicada, .beehive, .centipede, .burst_gate, .melody_walker, .dandelion, .millipede => if (eq(u8, name, "SYNC")) 6 else return null,
             .crossroads => if (eq(u8, name, "STEP BY")) 6 else return null,
             .grain => if (eq(u8, name, "Trigger")) 4 else if (eq(u8, name, "Grid") or eq(u8, name, "RND clock") or eq(u8, name, "CV clock")) 3 else return null,
             else => if (Module.motionOf(m.kind) != null and (eq(u8, name, "SYNC") or eq(u8, name, "CLOCK"))) 6 else return null,
@@ -1689,7 +1689,7 @@ fn takeSurface(s: *Session, ids: *const std.AutoHashMapUnmanaged(u32, *Module), 
             if (item.module == 0) continue;
             const k = knobAt(s, ids, item.module, item.pad, item.setting) orelse continue;
             const m = s.patch.find(k.id) orelse continue;
-            if (!std.mem.eql(u8, item.device, @tagName(m.kind))) continue;
+            if (Module.kindNamed(item.device) != m.kind) continue;
             // Whether it can be played now is asked each time it is used.
             slot.index = std.math.cast(u16, k.index) orelse continue;
             slot.id = k.id;

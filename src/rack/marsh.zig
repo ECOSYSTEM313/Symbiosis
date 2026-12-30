@@ -15,7 +15,7 @@ const Pair = sig.Pair;
 const both = sig.both;
 const Marsh = @This();
 
-pub const Kind = enum { sapsucker, bowerbird, water_strider, damselfly };
+pub const Kind = enum { burst_gate, melody_walker, quad_phase_lfo, twin_tied_filter };
 
 fn audio(name: []const u8) Module.Port {
     return .{ .name = name, .type = .audio };
@@ -36,7 +36,7 @@ fn choice(name: []const u8, comptime labels: []const []const u8, initial: i32) P
     return .{ .name = name, .max = labels.len - 1, .initial = initial, .labels = labels };
 }
 
-/// Notes of Bowerbird. They are drawn on the panel and not turned.
+/// Notes of Melody Walker. They are drawn on the panel and not turned.
 pub const notes = 16;
 pub const first_note = 15;
 const bower_params = blk: {
@@ -61,7 +61,7 @@ const bower_params = blk: {
     break :blk a;
 };
 
-/// Water Strider's saved divisions start at a sixteenth.
+/// Quad Phase LFO's saved divisions start at a sixteenth.
 const rounds = Works.beats[1..];
 const round_names = [_][]const u8{"Off"} ++ Works.division_names[2..].*;
 pub const legs = 4;
@@ -69,7 +69,7 @@ pub const legs = 4;
 const table = blk: {
     @setEvalBranchQuota(20000);
     break :blk std.enums.EnumArray(Kind, Module.Descriptor).init(.{
-        .sapsucker = .{ .name = "Sapsucker", .what = "Burst of hits", .words = "burst generator ratchet roll flam trigger repeat bouncing ball drum fill clock", .in = &.{ cv("Trig"), cv("Hits"), cv("Time") }, .out = &.{ cv("Pulse"), cv("Level"), cv("Busy"), cv("End") }, .params = &.{
+        .burst_gate = .{ .name = "Burst Gate", .what = "Burst of hits", .words = "burst generator ratchet roll flam trigger repeat bouncing ball drum fill clock", .in = &.{ cv("Trig"), cv("Hits"), cv("Time") }, .out = &.{ cv("Pulse"), cv("Level"), cv("Busy"), cv("End") }, .params = &.{
             range("HITS", 1, 32, 5),
             choice("SYNC", &Works.division_names, 0),
             curved("GAP MS", 2, 2000, 90),
@@ -81,8 +81,8 @@ const table = blk: {
             range("TIME CV", -100, 100, 50),
             choice("MODE", &.{ "Start anew", "Let finish", "While held" }, 0),
         } },
-        .bowerbird = .{ .name = "Bowerbird", .what = "Wandering melody", .words = "markov chain logistic map chaos random generative sequencer probability melody turing marbles", .in = &.{ cv("Clock"), cv("Reset"), cv("Add"), cv("Leap") }, .out = &.{ cv("Pitch"), cv("Gate"), cv("Value"), cv("Phrase") }, .params = &bower_params },
-        .water_strider = .{ .name = "Water Strider", .what = "Four phases", .words = "quadrature oscillator lfo batumi 281 quad phase harmonic divide multiply modulation", .in = &.{ cv("Rate"), cv("Reset") }, .out = &.{ cv("A"), cv("B"), cv("C"), cv("D"), cv("Round") }, .params = &.{
+        .melody_walker = .{ .name = "Melody Walker", .what = "Wandering melody", .words = "markov chain logistic map chaos random generative sequencer probability melody turing marbles", .in = &.{ cv("Clock"), cv("Reset"), cv("Add"), cv("Leap") }, .out = &.{ cv("Pitch"), cv("Gate"), cv("Value"), cv("Phrase") }, .params = &bower_params },
+        .quad_phase_lfo = .{ .name = "Quad Phase LFO", .what = "Four phases", .words = "quadrature oscillator lfo batumi 281 quad phase harmonic divide multiply modulation", .in = &.{ cv("Rate"), cv("Reset") }, .out = &.{ cv("A"), cv("B"), cv("C"), cv("D"), cv("Round") }, .params = &.{
             choice("SYNC", &round_names, 0),
             .{ .name = "RATE HZ", .min = 1, .max = 100000, .initial = 50, .log = true, .digits = 2 },
             range("CV AMT", -100, 100, 50),
@@ -93,7 +93,7 @@ const table = blk: {
             knob("AMOUNT", 100),
             choice("RANGE", &.{ "-1 to 1", "0 to 1" }, 0),
         } },
-        .damselfly = .{ .name = "Damselfly", .what = "Two tied filters", .words = "dual filter linked pair coupled serial parallel twin peaks bandpass vcf resonance stereo formant", .in = &.{ audio("In"), cv("Cutoff"), cv("Pitch"), cv("Apart") }, .out = &.{ audio("Out"), audio("A"), audio("B") }, .params = &.{
+        .twin_tied_filter = .{ .name = "Twin Tied Filter", .what = "Two tied filters", .words = "dual filter linked pair coupled serial parallel twin peaks bandpass vcf resonance stereo formant", .in = &.{ audio("In"), cv("Cutoff"), cv("Pitch"), cv("Apart") }, .out = &.{ audio("Out"), audio("A"), audio("B") }, .params = &.{
             curved("CUTOFF", 20, 18000, 700),
             range("APART", -60, 60, 24),
             knob("SHAPE A", 67),
@@ -329,10 +329,10 @@ pub const Two = struct {
 const Pecker = struct { burst: Burst = .{}, count: u64 = 0, left: u32 = 0 };
 const Singer = struct { beat: Beat = .{}, opening: Wilds.Opening = .{}, bird: Bird = .{}, tick: ?u64 = null, sounds: bool = false, pitch: f32 = 0 };
 pub const State = union(Kind) {
-    sapsucker: [sig.voices]Pecker,
-    bowerbird: [sig.voices]Singer,
-    water_strider: [sig.voices]Beat,
-    damselfly: [sig.voices]Two,
+    burst_gate: [sig.voices]Pecker,
+    melody_walker: [sig.voices]Singer,
+    quad_phase_lfo: [sig.voices]Beat,
+    twin_tied_filter: [sig.voices]Two,
 };
 
 state: State,
@@ -342,10 +342,10 @@ shown: std.atomic.Value(u32) = .init(std.math.maxInt(u32)),
 pub fn create(alloc: std.mem.Allocator, kind: Kind) !*Marsh {
     const w = try alloc.create(Marsh);
     w.* = .{ .state = switch (kind) {
-        .sapsucker => .{ .sapsucker = @splat(.{}) },
-        .bowerbird => .{ .bowerbird = @splat(.{}) },
-        .water_strider => .{ .water_strider = @splat(.{}) },
-        .damselfly => .{ .damselfly = @splat(.{}) },
+        .burst_gate => .{ .burst_gate = @splat(.{}) },
+        .melody_walker => .{ .melody_walker = @splat(.{}) },
+        .quad_phase_lfo => .{ .quad_phase_lfo = @splat(.{}) },
+        .twin_tied_filter => .{ .twin_tied_filter = @splat(.{}) },
     } };
     return w;
 }
@@ -356,11 +356,11 @@ fn finite(x: f32) f32 {
 fn flag(yes: bool) f32 {
     return if (yes) 1 else 0;
 }
-/// What the settings of Sapsucker say, with gaps of so many seconds.
+/// What the settings of Burst Gate say, with gaps of so many seconds.
 pub fn burstOf(m: *const Module, gap: f32) Burst.Plan {
     return .{ .hits = @intCast(m.nearest(0)), .gap = gap, .hurry = m.heard(3) * 0.01, .fade = m.heard(4) * 0.01, .chance = m.heard(5) * 0.01, .scatter = m.heard(6) * 0.01, .mode = @fromBackingInt(@intCast(m.nearest(9))) };
 }
-/// What the settings of Damselfly say.
+/// What the settings of Twin Tied Filter say.
 pub fn pairOf(m: *const Module) Two.Setup {
     return .{ .shapes = .{ m.heard(2) * 0.01, m.heard(3) * 0.01 }, .resos = .{ m.heard(4) * 0.01, m.heard(5) * 0.01 }, .tie = @fromBackingInt(@intCast(m.nearest(6))), .cross = m.heard(7) * 0.01, .balance = m.heard(8) * 0.01 };
 }
@@ -370,7 +370,7 @@ pub fn process(w: *Marsh, m: *Module, in: *const Module.Inputs, ctx: *const sig.
     const s = m.smooth;
     const rate = m.rate;
     switch (w.state) {
-        .sapsucker => |*voices| {
+        .burst_gate => |*voices| {
             const sync: usize = @intCast(m.nearest(1));
             const plain = burstOf(m, if (sync > 0) @floatCast(60 / @max(1, ctx.tempo) * Works.beats[sync - 1]) else @exp2(s[2]) * 0.001);
             for (0..in.voices) |v| {
@@ -396,7 +396,7 @@ pub fn process(w: *Marsh, m: *Module, in: *const Module.Inputs, ctx: *const sig.
             }
             w.shown.store(voices[0].burst.hit orelse std.math.maxInt(u32), .monotonic);
         },
-        .bowerbird => |*voices| {
+        .melody_walker => |*voices| {
             const sync: usize = @intCast(m.nearest(0));
             const hz = @exp2(s[1]) * 0.01;
             const grows = m.nearest(2) == 1;
@@ -438,7 +438,7 @@ pub fn process(w: *Marsh, m: *Module, in: *const Module.Inputs, ctx: *const sig.
                 }
             }
         },
-        .water_strider => |*voices| {
+        .quad_phase_lfo => |*voices| {
             const sync: usize = @intCast(m.nearest(0));
             const hz = @exp2(s[1]) * 0.01;
             const way: u32 = @intCast(m.nearest(3));
@@ -457,7 +457,7 @@ pub fn process(w: *Marsh, m: *Module, in: *const Module.Inputs, ctx: *const sig.
                 m.out[legs].cv.data[v][i] = flag(at - @floor(at) < 0.5);
             };
         },
-        .damselfly => |*voices| {
+        .twin_tied_filter => |*voices| {
             const drive = 1 + s[11] * s[11] * 0.0007;
             const quiet = 1 / @sqrt(drive);
             const setup = Two.Setup{ .shapes = .{ s[2] * 0.01, s[3] * 0.01 }, .resos = .{ s[4] * 0.01, s[5] * 0.01 }, .tie = @fromBackingInt(@intCast(m.nearest(6))), .cross = s[7] * 0.01, .balance = s[8] * 0.01 };

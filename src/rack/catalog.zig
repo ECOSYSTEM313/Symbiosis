@@ -149,7 +149,7 @@ fn series(kind: Module.Kind) ?[]const u8 {
         .protein_osc => "21",
         .protein_filter => "F03",
         .dragonfly => "F04",
-        .damselfly => "F05",
+        .twin_tied_filter => "F05",
 
         // Tone, filtering and dynamics.
         .sandstone => "E12",

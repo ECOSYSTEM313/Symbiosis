@@ -137,7 +137,7 @@ Older names are search aliases. Existing project identifiers and plug-in IDs sta
 | Flux F02 | Hybrid filter |
 | Protein filter F03 | Build it yourself |
 | Dragonfly F04 | Six-way filter |
-| Damselfly F05 | Two tied filters |
+| Twin Tied Filter F05 | Two tied filters |
 | Hydra F41 | Ladder VCF |
 | Hydra F42 | Dual ladder VCF |
 | Castor F43 | Four-pole VCF |

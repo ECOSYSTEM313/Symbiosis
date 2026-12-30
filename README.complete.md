@@ -382,10 +382,10 @@ Main module families:
 | Family | Modules |
 | --- | --- |
 | Oscillators | Analog, FM, 3D, Wavetable, Terrain, Granular, String (GLIESE_710); Katydid (pulsar); Aspen Grove (64-partial additive); Opal and Ruby (scanned and stochastic); Lyrebird, Taproot (complex and subharmonic); Chip osc (nine sound chips); Arcade FM osc (nine FM chips); Chameleon (eighteen engines); Driftwood; Gossamer and Bulrush (physical) |
-| Filters | GLIESE_710 filter (31 models); Z1 filter (20 more); Dragonfly (six outputs); Damselfly (two tied filters); Icicle, Resin, Mangrove, Toad, Walrus, Shale, Lamprey, Rainfall, Butte (new in Docs/NEW_VOICES_AND_FILTERS.md) |
+| Filters | GLIESE_710 filter (31 models); Z1 filter (20 more); Dragonfly (six outputs); Twin Tied Filter (two tied filters); Icicle, Resin, Mangrove, Toad, Walrus, Shale, Lamprey, Rainfall, Butte (new in Docs/NEW_VOICES_AND_FILTERS.md) |
 | Vintage circuits | Castor 43, Pollux 44, Mira 45, Hydra 41–42, Lyra 46, Ion 47, Rhea 48, Zorya F51 and others, with the SSM2040, CEM3340, CEM3394, IR3109, Korg35 and Moog 904 analog parts. Documented in [Docs/MODULE_IDEAS.md](Docs/MODULE_IDEAS.md) and the rack file |
 | Envelopes and LFOs | ADSR and LFO (36 shapes); Swoop, Phase and RC envelopes |
-| Sequencers and logic | Orb Weaver, Cicada, Stepping Stones, Beaver, Estuary, Whirlpool, Braided River, Beehive, Centipede, Switchback, Crossroads, Sapsucker, Bowerbird, Water Strider, Caterpillar |
+| Sequencers and logic | Orb Weaver, Cicada, Stepping Stones, Beaver, Estuary, Whirlpool, Braided River, Beehive, Centipede, Switchback, Crossroads, Burst Gate, Melody Walker, Quad Phase LFO, Caterpillar |
 | Mixers and voices | Tributary (four sounds), River Delta (eight voices apart), Confluence (eight voices on one cable), Vector mixer and Vector path (Four Winds) |
 | Scope and helpers | Osprey (scope), Jay (gate split), Parrot (voltage recorder, 32 beats), Nuthatch (clock multiplier) |
 | I/O | Clips, Voices, Audio in, Audio out (straight to a pair of outputs), CV In, CV Out |
@@ -768,7 +768,7 @@ All sequencers share CLOCK (Off to 8/1), RATE HZ, SEED, SCALE, ROOT, LOW KEY, SP
 | Shale F60 | Early-style filter, ladder or diode with a band-pass blend. | MODEL, MODE, CUTOFF, BAND MIX |
 | Lamprey F61 | Diode-ladder filter with drive and a lean control that tilts the tone. | CUTOFF, RESO, DRIVE, LEAN |
 | Dragonfly F04 | Six-way filter giving low, soft, band, high, notch and main outputs together. | CUTOFF, RESO, BLEND, SPREAD |
-| Damselfly F05 | Two filters tied together in a row, beside each other, or as a difference. | TIED, APART, CUTOFF, CROSS |
+| Twin Tied Filter F05 | Two filters tied together in a row, beside each other, or as a difference. | TIED, APART, CUTOFF, CROSS |
 | Moon Tide E14 | Moving filter whose cutoff follows an envelope and an LFO, with a side input. | MODE, CUTOFF, ENV AMT, LFO HZ |
 | Causeway E15 | Bank of fourteen fixed-frequency bands that can step through patterns like up, down or rain. | PATTERN, STEP, SHIFT, COILS |
 | Geode E16 | Filter cube with six vowel and resonance characters, morphed by X, Y and Z. | CUBE, X, Y, MOVE |
@@ -834,7 +834,7 @@ Section draft for the Symbiosis README. Devices in this file are cable-routed CV
 | Function Generator | Attack-and-decay envelope shape that loops or fires once on each trigger or clock. | ATTACK, BEND, LOOP, SYNC |
 | Rhythm Shaper | Turns a wave into a rhythm by polymeter: beats against an over-count of steps. | BEATS, OVER, SYNC, DEPTH |
 | Harmonic LFO | Adds up a base wave with up to three extra harmonics for a richer, bent modulation shape. | SECOND, THIRD, FOURTH, WAVE |
-| Water Strider | Four legs that step around a cycle at different phases, with optional lean and speed differences. | RATE HZ, APART, LEAN, WAVE |
+| Quad Phase LFO | Four legs that step around a cycle at different phases, with optional lean and speed differences. | RATE HZ, APART, LEAN, WAVE |
 
 #### Chaos and life
 
@@ -873,8 +873,8 @@ Section draft for the Symbiosis README. Devices in this file are cable-routed CV
 | Cicada | Clock divider with four Euclidean-style rhythm lanes (A to D) and a ramp output. | SYNC, DIVIDE/HITS/OF per lane, SWING, WIDTH |
 | Beehive | 3D sequencer: X, Y and Z step through a grid of pitches, with per-axis walk direction. | SIZE X/Y/Z, WAY X/Y/Z, SCALE, ROOT |
 | Centipede | Shift register that loops or mutates a bit pattern and reads four outputs as notes or CVs. | RULE, LONG, CHANGE, SCALE |
-| Bowerbird | Wandering melody: a clock-driven random walk through scale notes with phrases and rests. | RULE, LEAP, PHRASE, SCALE |
-| Sapsucker | Fires a burst of evenly spaced hits on each trigger, with fade, hurry and scatter. | HITS, GAP MS, FADE, MODE |
+| Melody Walker | Wandering melody: a clock-driven random walk through scale notes with phrases and rests. | RULE, LEAP, PHRASE, SCALE |
+| Burst Gate | Fires a burst of evenly spaced hits on each trigger, with fade, hurry and scatter. | HITS, GAP MS, FADE, MODE |
 | Switchback | Six-stage envelope where each stage has its own level, time and curve; loops are optional. | STAGES, LEVEL 1-6, MS 1-6, LOOP |
 | Nuthatch | Clock follower that doubles, halves or delays incoming clock pulses by a set ratio. | TIMES, LATER %, WIDTH % |
 
@@ -1294,7 +1294,7 @@ Every instrument that takes notes from the keyboard, a MIDI controller or a clip
 | Loon 55 | A woodwind with breath and reed, like a clarinet or flute. | An ADSR envelope, two Bulrush blown-pipe models, a mixer and an amplifier. |
 | Trumpeter 56 | A brass section with a fanfare attack. | An ADSR envelope, two Bulrush blown-pipe models, a mixer and an amplifier. |
 | Ant Colony 59 | Keys play a cube: a generative, Cartesian sequence of plucks in a 3D pattern. | A Beehive 3D sequencer, two ADSR envelopes, a Chameleon sound engine, a six-way filter (Dragonfly) and two amplifiers. |
-| Marsh Frogs 60 | Keys wake a chorus of generative bursts and formant arpeggios. | A Bowerbird wandering-melody generator, a Water Strider four-phase module, a Sapsucker burst generator, two ADSR envelopes, a Lyrebird complex oscillator, a two-tied filter (Damselfly) and two amplifiers. |
+| Marsh Frogs 60 | Keys wake a chorus of generative bursts and formant arpeggios. | A Melody Walker wandering-melody generator, a Quad Phase LFO four-phase module, a Burst Gate burst generator, two ADSR envelopes, a Lyrebird complex oscillator, a two-tied filter (Twin Tied Filter) and two amplifiers. |
 
 #### Celestial patches
 

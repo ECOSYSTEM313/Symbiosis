@@ -190,7 +190,7 @@ test "long divisions preserve MIDI map endpoints and raw menu settings on affect
         .{ .grain, "Trigger", 4, 8 },
         .{ .grain, "RND clock", 3, 7 },
         .{ .grain, "CV clock", 3, 7 },
-        .{ .water_strider, "SYNC", 8, 8 },
+        .{ .quad_phase_lfo, "SYNC", 8, 8 },
         .{ .model_d, "SYNC", 2, 2 },
     };
     for (cases, 0..) |entry, n| {
