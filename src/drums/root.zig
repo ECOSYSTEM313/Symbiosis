@@ -27,9 +27,20 @@ pub const DustHat = canyon.DustHat;
 pub const PulsarKick = canyon.PulsarKick;
 pub const PulsarSnare = canyon.PulsarSnare;
 pub const Drumskin = canyon.Drumskin;
+pub const Hammerhead = @import("hammerhead.zig");
+pub const Cowbird = @import("hammerhead.zig").Cowbird;
+pub const Razorbill = @import("razorbill.zig");
+pub const Hailstone = @import("pads.zig").Hailstone;
+pub const Starfall = @import("pads.zig").Starfall;
+pub const Taiga = @import("pads.zig").Taiga;
+pub const Gale = @import("pads.zig").Gale;
+pub const Cinder = @import("pads.zig").Cinder;
+pub const Mantis = @import("mantis.zig");
+pub const Locust = @import("mantis.zig").Locust;
+pub const Coyote = @import("coyote.zig");
 pub const Cue = Wolf16.Cue;
 
-pub const Kind = enum { vampyre, mutant_snare, dark_wizard, monster_clap, monster_hat, butterfly_snare, butterfly_fm, butterfly_fx, ton618, tree_of_life, water_temple, stone_temple, neutron_death, butterfly_nest, wolf16, bullfrog, comet, pine_cone, scorpion, dust_kick, dust_snare, dust_hat, pulsar_kick, pulsar_snare, drumskin };
+pub const Kind = enum { vampyre, mutant_snare, dark_wizard, monster_clap, monster_hat, butterfly_snare, butterfly_fm, butterfly_fx, ton618, tree_of_life, water_temple, stone_temple, neutron_death, butterfly_nest, wolf16, bullfrog, comet, pine_cone, scorpion, dust_kick, dust_snare, dust_hat, pulsar_kick, pulsar_snare, drumskin, hammerhead, cowbird, razorbill, hailstone, starfall, taiga, gale, cinder, mantis, locust, coyote };
 pub const count = std.enums.values(Kind).len;
 
 pub fn name(kind: Kind) []const u8 {
@@ -59,6 +70,17 @@ pub fn name(kind: Kind) []const u8 {
         .pulsar_kick => "Pulsar Kick",
         .pulsar_snare => "Pulsar Snare",
         .drumskin => "Drumskin",
+        .hammerhead => "Hammerhead",
+        .cowbird => "Cowbird",
+        .razorbill => "Razorbill",
+        .hailstone => "Hailstone",
+        .starfall => "Starfall",
+        .taiga => "Taiga",
+        .gale => "Gale",
+        .cinder => "Cinder",
+        .mantis => "Mantis",
+        .locust => "Locust",
+        .coyote => "Coyote",
     };
 }
 /// What it sounds like, where the name does not say.
@@ -85,6 +107,17 @@ pub fn what(kind: Kind) []const u8 {
         .pulsar_kick => "Tuned FM kick",
         .pulsar_snare => "Tuned FM snare",
         .drumskin => "Acoustic drum",
+        .hammerhead => "Three kicks",
+        .cowbird => "Bell, rim, snare",
+        .razorbill => "Folded FM drum",
+        .hailstone => "Swept tom",
+        .starfall => "Disco tom",
+        .taiga => "Howling drum",
+        .gale => "Windy tone",
+        .cinder => "Starved tube drum",
+        .mantis => "Chip FM drums",
+        .locust => "Chip cymbals",
+        .coyote => "Stiff looped skin",
         .mutant_snare, .monster_clap, .monster_hat => "",
     };
 }
@@ -105,6 +138,17 @@ pub fn words(kind: Kind) []const u8 {
         .pulsar_kick => "bass drum bd fm frequency modulation chromatic tuned sub",
         .pulsar_snare => "fm frequency modulation chromatic tuned noise sd",
         .drumskin => "physical modeling drum skin tom snare wires shell acoustic kick bass drum simple",
+        .hammerhead => "bass drum bd 808 909 bridged t triangle pitch hold analog drum machine modular",
+        .cowbird => "cowbell rimshot rim shot snare shell bridged t 808 909 analog drum machine",
+        .razorbill => "tzfm through zero linear fm wavefolder west coast percussion metal laser bongo clang industrial",
+        .hailstone => "simmons sds tom electronic pad hexagon noise click tone 24 db synth drum",
+        .starfall => "syndrum disco tom laser space ring modulation lfo synth drum zap pew",
+        .taiga => "polivoks formanta uds soviet russian howl resonance slew drum",
+        .gale => "noise fm elsita rmif soviet audio rate wind crackle drum",
+        .cinder => "tube valve sag starved plate metasonix broken chaos distorted drum",
+        .mantis => "ym2612 opl opz opn opm 4 operator op fm log sine genesis mega drive ladder dac 9 bit 12 bit drums",
+        .locust => "opl ym3812 ym2413 rhythm mode hihat hi-hat cymbal snare phase bits metal",
+        .coyote => "karplus strong dispersion allpass membrane physical modeling tom conga timbale plate bar",
         else => "",
     };
 }
@@ -136,6 +180,17 @@ pub fn short(kind: Kind) []const u8 {
         .pulsar_kick => "P KICK",
         .pulsar_snare => "P SNARE",
         .drumskin => "DRUMSKIN",
+        .hammerhead => "HAMMER",
+        .cowbird => "COWBIRD",
+        .razorbill => "RAZOR",
+        .hailstone => "HAIL",
+        .starfall => "STARFALL",
+        .taiga => "TAIGA",
+        .gale => "GALE",
+        .cinder => "CINDER",
+        .mantis => "MANTIS",
+        .locust => "LOCUST",
+        .coyote => "COYOTE",
     };
 }
 /// Brings the synths to about the same peak with the settings they start with.
@@ -158,7 +213,8 @@ pub fn trim(synth: Synth) f32 {
         .bullfrog => 0.25,
         .comet => 0.7,
         .scorpion => 0.8,
-        .dust_kick, .dust_snare, .dust_hat, .pulsar_kick, .pulsar_snare, .drumskin => 1,
+        .dust_kick, .dust_snare, .dust_hat, .pulsar_kick, .pulsar_snare, .drumskin, .hammerhead, .cowbird, .razorbill, .hailstone, .starfall, .taiga, .gale, .cinder, .mantis, .locust => 1,
+        .coyote => 1.6,
         .pine_cone => |s| switch (s.parameters.thing) {
             .maraca => 2.4,
             .shaker => 1.3,
@@ -223,6 +279,17 @@ pub const Synth = union(Kind) {
     pulsar_kick: *PulsarKick,
     pulsar_snare: *PulsarSnare,
     drumskin: *Drumskin,
+    hammerhead: *Hammerhead,
+    cowbird: *Cowbird,
+    razorbill: *Razorbill,
+    hailstone: *Hailstone,
+    starfall: *Starfall,
+    taiga: *Taiga,
+    gale: *Gale,
+    cinder: *Cinder,
+    mantis: *Mantis,
+    locust: *Locust,
+    coyote: *Coyote,
 
     pub fn create(alloc: std.mem.Allocator, kind: Kind, rate: f64) !Synth {
         switch (kind) {
@@ -280,6 +347,22 @@ pub const Synth = union(Kind) {
             },
         }
     }
+    /// Whether a voltage for the pitch reaches it, as an oscillator's does. Those that have
+    /// come since the rack became a modular system all listen to one.
+    pub fn tunes(comptime kind: Kind) bool {
+        return @hasDecl(Type(kind), "tune");
+    }
+    /// Whether it can follow the keys of a melody as well. The older ones have no setting
+    /// for that, and get none, because it would move the others.
+    pub fn follows(kind: Kind) bool {
+        return @backingInt(kind) >= @backingInt(Kind.hammerhead);
+    }
+    /// Octaves away from where its knobs have put it.
+    pub fn tune(synth: Synth, octaves: f64) void {
+        switch (synth) {
+            inline else => |s, tag| if (comptime here(tag) and tunes(tag)) s.tune(octaves),
+        }
+    }
     pub fn release(synth: Synth) void {
         switch (synth) {
             inline .water_temple, .wolf16 => |s, tag| if (comptime here(tag)) s.release(),
@@ -318,4 +401,6 @@ test {
     _ = @import("tests.zig");
     _ = @import("physical_tests.zig");
     _ = @import("canyon_tests.zig");
+    _ = @import("strike.zig");
+    _ = @import("circuit_tests.zig");
 }

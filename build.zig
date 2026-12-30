@@ -305,6 +305,8 @@ const Parts = struct {
         const analog = module(b, "src/analog/root.zig", target, optimize);
         // The drive circuits run at four times the rate, as the analog filters do.
         fx.addImport("analog", analog);
+        // One of the pads goes through the filter without capacitors.
+        drums.addImport("analog", analog);
         const theory = module(b, "src/theory/root.zig", target, optimize);
         theory.addImport("chrono", music);
         const midi = module(b, "src/midi/root.zig", target, optimize);
@@ -318,6 +320,8 @@ const Parts = struct {
         }
         const starling = module(b, "src/starling/root.zig", target, optimize);
         const protein = module(b, "src/protein/root.zig", target, optimize);
+        // Some blocks are circuits that the vintage modules use as well.
+        protein.addImport("analog", analog);
         // Controllers and other computers, over Bluetooth, Ethernet and Wi-Fi.
         const control = module(b, "src/control/root.zig", target, optimize);
         control.link_libc = true;

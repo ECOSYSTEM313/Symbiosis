@@ -5723,6 +5723,71 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | PAN | -100 to 100, 0 |
 | PAN AMT | 0 to 100, 100 |
 
+### Zorya F51, Howling KR140UD12
+
+**In:** In (audio), Cutoff (cv), Pitch (cv), Reso (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| MODE | Low pass*, Band pass, High pass, Low + high |
+| CUTOFF | 20 to 20000, 900 |
+| RESO | 0 to 100, 30 |
+| CV AMT | -100 to 100, 40 |
+| KEY | 0 to 100, 30 |
+| DRIVE DB | -24 to 24, 0 |
+| AGE | 0 to 100, 25 |
+
+### Mimosa F52, Dirty CD4069
+
+**In:** In (audio), Cutoff (cv), Pitch (cv), Reso (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| MODE | Low pass*, Band pass, High pass, Low + high |
+| CUTOFF | 20 to 20000, 900 |
+| RESO | 0 to 100, 30 |
+| CV AMT | -100 to 100, 40 |
+| KEY | 0 to 100, 30 |
+| DRIVE DB | -24 to 24, 0 |
+| AGE | 0 to 100, 25 |
+
+### Nunki F53, Vocal diode bridge
+
+**In:** In (audio), Cutoff (cv), Pitch (cv), Reso (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| MODE | Low pass*, Band pass, High pass, Low + high |
+| CUTOFF | 20 to 20000, 900 |
+| RESO | 0 to 100, 30 |
+| CV AMT | -100 to 100, 40 |
+| KEY | 0 to 100, 30 |
+| DRIVE DB | -24 to 24, 0 |
+| AGE | 0 to 100, 25 |
+
+### Kraz 54 osc, Buzzing gas tubes
+
+**In:** Pitch (cv), Sync (audio), FM (cv), Lock (cv)  
+**Out:** Out (audio), Master (audio), Tube 1 (audio), Tube 2 (audio)
+
+| Setting | Values |
+| --- | --- |
+| OCTAVE | -4 to 4, 0 |
+| TUNE | -12 to 12, 0 |
+| FINE | -100 to 100, 0 |
+| FM AMT | 0 to 100, 0 |
+| MASTER | 0 to 100, 50 |
+| DIVIDE 1 | 1 to 24, 2 |
+| LEVEL 1 | 0 to 100, 60 |
+| DIVIDE 2 | 1 to 24, 3 |
+| LEVEL 2 | 0 to 100, 40 |
+| LOCK | 0 to 100, 50 |
+| CURVE | 0 to 100, 30 |
+| HAZE | 0 to 100, 10 |
+
 ## Envelopes and LFOs
 
 ### ADSR
@@ -6851,6 +6916,27 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | RANGE V | 0.1 to 12, 5 |
 | ATK MS | 1 to 1000, 5 |
 | REL MS | 1 to 5000, 100 |
+
+### Tributary, Mixer with CV
+
+**In:** 1 (audio), 2 (audio), 3 (audio), 4 (audio), CV 1 (cv), CV 2 (cv), CV 3 (cv), CV 4 (cv), Master (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| LEVEL 1 to 4 | 0 to 100, 80 |
+| PAN 1 to 4 | -100 to 100, 0 |
+| MASTER | 0 to 200, 100 |
+
+### River Delta, Voices apart
+
+**In:** In (audio)  
+**Out:** 1 (audio), 2 (audio), 3 (audio), 4 (audio), 5 (audio), 6 (audio), 7 (audio), 8 (audio)
+
+### Confluence, Voices together
+
+**In:** 1 (audio), 2 (audio), 3 (audio), 4 (audio), 5 (audio), 6 (audio), 7 (audio), 8 (audio)  
+**Out:** Out (audio)
 
 ## Proteins
 

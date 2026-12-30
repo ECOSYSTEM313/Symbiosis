@@ -8,6 +8,8 @@ const Module = @import("../../rack/module.zig");
 const Files = @import("files.zig");
 const Shapes = @import("shapes.zig");
 const Lab = @import("lab.zig");
+const Bundles = @import("bundles.zig");
+const premade = @import("../premade.zig");
 pub const Shape = Shapes.Shape;
 const Catalogue = @import("../plugins.zig");
 const voice = @import("../voice.zig");
@@ -26,6 +28,7 @@ pub const Shelf = enum {
     midi,
     effects,
     modules,
+    premade,
     proteins,
     plugins,
     sounds,
@@ -58,6 +61,7 @@ pub const Shelf = enum {
             .midi => "MIDI effects",
             .effects => "Audio effects",
             .modules => "Modules",
+            .premade => "Premade modules",
             .proteins => "Proteins",
             .plugins => "Plug-ins",
             .sounds => "Sounds",
@@ -87,7 +91,7 @@ pub const Shelf = enum {
     /// The folder that this one is in.
     pub fn above(x: Shelf) ?Shelf {
         return switch (x) {
-            .instruments, .drums, .drum_samples, .midi, .effects, .modules, .proteins, .plugins, .sounds, .songs => null,
+            .instruments, .drums, .drum_samples, .midi, .effects, .modules, .premade, .proteins, .plugins, .sounds, .songs => null,
             .dynamics, .tone, .drive, .motion, .space, .pitch, .voice, .strips => .effects,
             .celestial, .cabinets => .instruments,
             .sources, .filters, .vintage, .control, .tools, .generators, .nature, .chaos, .life, .processors => .modules,
@@ -99,7 +103,7 @@ pub fn shelfOf(kind: Module.Kind) ?Shelf {
     return switch (kind) {
         .track, .tape, .channel, .out, .plugin => null,
         .mega_parsec, .nimbus, .sh101, .reef, .grain, .wolf16, .pigeon, .fm1_pocket, .fm1_analog, .fm1_lofi, .fm1_noise, .fm1_phase, .fm1_trio, .fm1_wheel => .instruments,
-        .drums, .vampyre, .mutant_snare, .dark_wizard, .monster_clap, .monster_hat, .butterfly_snare, .butterfly_fm, .butterfly_fx, .ton618, .tree_of_life, .water_temple, .stone_temple, .neutron_death, .butterfly_nest, .bullfrog, .comet, .pine_cone, .scorpion, .dust_kick, .dust_snare, .dust_hat, .pulsar_kick, .pulsar_snare, .drumskin => .drums,
+        .drums, .vampyre, .mutant_snare, .dark_wizard, .monster_clap, .monster_hat, .butterfly_snare, .butterfly_fm, .butterfly_fx, .ton618, .tree_of_life, .water_temple, .stone_temple, .neutron_death, .butterfly_nest, .bullfrog, .comet, .pine_cone, .scorpion, .dust_kick, .dust_snare, .dust_hat, .pulsar_kick, .pulsar_snare, .drumskin, .hammerhead, .cowbird, .razorbill, .hailstone, .starfall, .taiga, .gale, .cinder, .mantis, .locust, .coyote, .millipede => .drums,
         .arpeggiator, .chord, .scale, .pitch, .velocity, .random, .chance, .note_length, .note_echo, .ratchet, .euclid, .flyway, .courier, .zones => .midi,
         .compressor, .old_badger, .wolverine, .badlands, .tundra, .river_stone, .undertow, .procyon, .sirius, .polaris, .regulus, .scorpius, .altair, .spica, .algol, .capella, .canopus, .deneb, .arcturus, .perseids, .almanac, .gate, .limiter, .microdynamics, .clipper, .multiband, .drum_bus, .loudness, .transient, .utility, .macros => .dynamics,
         .eq8, .eq3, .sandstone, .auto_filter, .filter_bank, .geode, .rainbow, .bass_manager, .moonflower => .tone,
@@ -112,7 +116,7 @@ pub fn shelfOf(kind: Module.Kind) ?Shelf {
         .analog, .fm, .space, .wavetable, .terrain, .granular, .string, .chip, .arcade, .katydid, .aspen_grove, .opal, .ruby, .lyrebird, .taproot, .driftwood, .gossamer, .bulrush, .chameleon => .sources,
         .protein_osc, .protein_filter, .protein_effect, .protein_control => .proteins,
         .filter, .z1_filter, .dragonfly, .damselfly => .filters,
-        .model_d, .moog921, .cem3340, .ssm2030, .discrete_vco, .juno_dco, .acid_vco, .ms_vco, .cem3394, .ladder, .moog904, .ssm2040, .cem3320, .sem_vcf, .pole_vcf, .ir3109, .diode_ladder, .korg35, .rc_envelope, .cem3310, .moog911, .swoop, .ba662, .cem3360, .poly_mod, .vector_mixer, .vector_path, .noise, .ring_mod, .trident, .headwaters, .spillway => .vintage,
+        .model_d, .moog921, .cem3340, .ssm2030, .discrete_vco, .juno_dco, .acid_vco, .ms_vco, .cem3394, .ladder, .moog904, .ssm2040, .cem3320, .sem_vcf, .pole_vcf, .ir3109, .diode_ladder, .korg35, .rc_envelope, .cem3310, .moog911, .swoop, .ba662, .cem3360, .poly_mod, .vector_mixer, .vector_path, .noise, .ring_mod, .trident, .headwaters, .spillway, .bare_vcf, .logic_vcf, .bridge_vcf, .gas_tubes => .vintage,
         .adsr, .lfo, .foothills, .dandelion, .orb_weaver, .cicada, .stepping_stones, .beaver, .whirlpool, .beehive, .centipede, .switchback, .sapsucker, .bowerbird, .water_strider, .geyser => .control,
         .universal_lfo, .curve_lab, .wave_morph, .phase_bank, .random_walk, .function_generator, .rhythm_shaper, .harmonic_lfo => .generators,
         .motion_field, .gravity, .orbit, .pendulum, .swarm, .springs, .wind, .ripple => .nature,
@@ -120,13 +124,13 @@ pub fn shelfOf(kind: Module.Kind) ?Shelf {
         .evolution, .forest, .colony, .mycelium, .predator, .migration, .growth, .emergence => .life,
         .gravity_seq, .markov_seq, .memory_seq, .euclid_seq, .orbit_seq, .phase_seq, .cell_seq, .phrase_seq => .midi,
         .motion_mixer, .quantizer, .slew, .comparator, .math_lab, .audio_analysis, .state_grid, .mod_matrix => .processors,
-        .voices, .amp, .mix, .delay, .input, .outward, .cv_out, .cv_in, .estuary, .braided_river, .crossroads, .blend => .tools,
+        .voices, .amp, .mix, .delay, .input, .outward, .cv_out, .cv_in, .estuary, .braided_river, .tributary, .river_delta, .confluence, .crossroads, .blend => .tools,
     };
 }
 /// What a click opens and closes.
 pub const Fold = union(enum) { shelf: Shelf, maker: u32, folder: *Files.Folder };
 /// What can be dragged out.
-pub const Pick = union(enum) { item: Session.Item, file: *const Files.File, protein: *const Shape };
+pub const Pick = union(enum) { item: Session.Item, file: *const Files.File, protein: *const Shape, kept: *const Bundles.Kept };
 
 open: std.enums.EnumSet(Shelf) = .initMany(&.{ .instruments, .effects }),
 /// Those of the plug-ins, by the names of their makers.
@@ -253,10 +257,12 @@ pub fn title(what: Pick, buf: *[64]u8) []const u8 {
     return switch (what) {
         .file => |f| if (f.track != null) (if (f.name.len > 0) f.name else "Track") else std.fs.path.stem(f.name),
         .protein => |x| x.name,
+        .kept => |x| x.name,
         .item => |item| switch (item) {
             .kind => |k| Module.describe(k).name,
             .voice => |k| style.print(buf, "{s} voice", .{voice.name(k)}),
             .ready => |k| voice.about(k).name,
+            .premade => |k| premade.about(k).name,
             .plugin => |e| e.name.text(),
         },
     };
@@ -265,8 +271,10 @@ pub fn colorOf(what: Pick) u32 {
     return switch (what) {
         .file => |f| if (f.track != null) style.audio else if (f.drum_sample) style.drums else style.teal,
         .protein => |x| Lab.colorOfSort(x.sort),
+        .kept => style.teal,
         .item => |item| switch (item) {
             .voice, .ready => style.lanes[1],
+            .premade => style.teal,
             .plugin => |e| style.colorOfSort(e.sort),
             .kind => |k| if (item.role() == .part) (if (Module.describe(k).out.len == 0 or Module.describe(k).out[0].type == .cv) style.cv else style.bright) else style.colorOf(k),
         },
@@ -309,9 +317,10 @@ const Walk = struct {
         const is, const also = if (what == .item) switch (what.item) {
             .kind => |k| .{ Module.describe(k).what, Module.describe(k).words },
             .ready => |k| .{ voice.about(k).what, voice.about(k).words },
+            .premade => |k| .{ premade.about(k).what, premade.about(k).words },
             .voice => |k| .{ Module.describe(k).what, Module.describe(k).words },
             .plugin => .{ "", "" },
-        } else if (what == .protein) .{ what.protein.what, what.protein.sort.name() } else .{ what.file.what, "" };
+        } else if (what == .protein) .{ what.protein.what, what.protein.sort.name() } else if (what == .kept) .{ "Your own", "" } else .{ what.file.what, "" };
         if (w.words.len > 0 and !(if (plugin) |e| e.matches(w.words) else matches(&.{ name, is, also, place }, w.words))) return;
         const y = w.next() orelse return;
         const g = &ui.screen;
@@ -396,6 +405,10 @@ const Walk = struct {
                     var buf: [64]u8 = undefined;
                     w.ui.screen.text(.small, w.left() + 14, y + 3, style.cv, style.print(&buf, "Checking {s} {d} of {d}", .{ if (b.plugins.listing != null) "folder" else "plug-in", @min(p[0] + 1, p[1]), p[1] }));
                 };
+            },
+            .premade => {
+                for (std.enums.values(premade.Id)) |k| w.item(.{ .item = .{ .premade = k } }, x.name());
+                for (w.ui.bundles.all) |*k| w.item(.{ .kept = k }, x.name());
             },
             .proteins => for (w.ui.lab.shapes.all) |*y| w.item(.{ .protein = y }, x.name()),
             .drum_samples => {

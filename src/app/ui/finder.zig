@@ -7,6 +7,7 @@ const Menus = @import("../menus.zig");
 const Module = @import("../../rack/module.zig");
 const Label = @import("../../rack/label.zig");
 const Screen = @import("../screen.zig");
+const premade = @import("../premade.zig");
 const voice = @import("../voice.zig");
 const style = @import("style.zig");
 const grid = @import("grid.zig");
@@ -128,6 +129,8 @@ pub fn look(ui: *Ui, s: *const Session) void {
             x.try_(.{ .add = .{ .item = .{ .kind = k } } }, about.name, &.{ about.what, about.words, shelf.name(), "add" });
         };
         for (std.enums.values(voice.Ready)) |k| x.try_(.{ .add = .{ .item = .{ .ready = k } } }, voice.about(k).name, &.{ voice.about(k).what, voice.about(k).words, "add instruments" });
+        for (std.enums.values(premade.Id)) |k| x.try_(.{ .add = .{ .item = .{ .premade = k } } }, premade.about(k).name, &.{ premade.about(k).what, premade.about(k).words, "add premade modules" });
+        for (ui.bundles.all) |*p| x.try_(.{ .add = .{ .kept = p } }, p.name, &.{"your own add premade modules"});
         for (ui.lab.shapes.all) |*p| x.try_(.{ .add = .{ .protein = p } }, p.name, &.{ p.what, p.sort.name(), "add proteins" });
         for (ui.browser.plugins.all.items) |e| x.try_(.{ .add = .{ .item = .{ .plugin = e } } }, e.name.text(), &.{ e.maker.text(), std.meta.activeTag(e.id).name(), "add plug-ins" });
         std.sort.block(Found, f.found[0..f.count], {}, struct {
@@ -306,8 +309,10 @@ fn describe(ui: *const Ui, s: *const Session, what: What, a: *[128]u8, b: *[160]
                 .item => |item| switch (item) {
                     .kind => |k| if (Browser.shelfOf(k)) |x| x.name() else "",
                     .plugin => |e| std.meta.activeTag(e.id).name(),
+                    .premade => "Premade modules",
                     else => "Instruments",
                 },
+                .kept => "Premade modules",
                 else => "Proteins",
             };
             return .{ .name = style.print(a, "{s}", .{Browser.title(p, &small)}), .side = style.print(b, "Add    {s}", .{place}), .color = Browser.colorOf(p) };

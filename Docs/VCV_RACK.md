@@ -1,5 +1,7 @@
 # VCV Rack and Cardinal in Symbiosis
 
+**Rejected on 2026-12-30.** Symbiosis will not load VCV modules or use their code. It builds its own, and only the ideas come from outside: see [MODULE_IDEAS.md](MODULE_IDEAS.md). The rest of this page is kept as the study it was.
+
 VCV Rack is a free, open-source modular synthesizer that runs on a computer. Cardinal is a build of the same modules as a plug-in, for use inside a host. This page asks how Symbiosis could run them as first-class citizens, meaning as devices that behave like our own: they live in the song, take clips and automation, move and follow knobs, and send and receive cables like any other module. It reads the code as it is today and proposes an order. Nothing here is built yet.
 
 "The rack" in this document means Symbiosis's own module rack (`src/rack/`). "VCV Rack" means the Eurorack emulator by VCV.

@@ -102,6 +102,7 @@ fn Electronic(comptime voice: Voice) type {
         parameters: Parameters = .{},
         rate: f64 = 48000,
         hz: f64 = 0,
+        tuned: f64 = 1,
         decay_keep: f64 = 0,
         bend_keep: f64 = 0,
         click_keep: f64 = 0,
@@ -126,7 +127,7 @@ fn Electronic(comptime voice: Voice) type {
             s.reset();
         }
         pub fn reset(s: *Self) void {
-            s.* = .{ .rate = s.rate, .parameters = s.parameters };
+            s.* = .{ .rate = s.rate, .parameters = s.parameters, .tuned = s.tuned };
             s.shape();
         }
         pub fn setParameters(s: *Self, p: Parameters) void {
@@ -134,10 +135,17 @@ fn Electronic(comptime voice: Voice) type {
             s.parameters = p;
             s.shape();
         }
+        /// Octaves away from the knob.
+        pub fn tune(s: *Self, by: f64) void {
+            const to = @exp2(std.math.clamp(by, -6, 6));
+            if (to == s.tuned) return;
+            s.tuned = to;
+            s.shape();
+        }
         fn shape(s: *Self) void {
             const p = s.parameters;
             const hz = if (fm) 440 * @exp2(math.fl(100 * (12 * p.octave + p.note - 57) + p.fine) / 1200) else p.pitch;
-            s.hz = @min(0.38 * s.rate, hz);
+            s.hz = @min(0.38 * s.rate, hz * s.tuned);
             s.decay_keep = keep(p.decay, s.rate);
             s.bend_keep = keep(if (snare) 0.046 else 0.079, s.rate);
             s.click_keep = keep(0.012, s.rate);

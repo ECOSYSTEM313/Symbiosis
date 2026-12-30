@@ -473,6 +473,23 @@ const places = [_]struct { Module.Kind, usize, u32 }{
     .{ .arcturus, 13, 0xd5318479 },
     .{ .perseids, 24, 0xc090bbb5 },
     .{ .almanac, 24, 0xc090bbb5 },
+    .{ .bare_vcf, 7, 0xc14837e3 },
+    .{ .logic_vcf, 7, 0xc14837e3 },
+    .{ .bridge_vcf, 7, 0xc14837e3 },
+    .{ .gas_tubes, 12, 0xd9a44658 },
+    .{ .tributary, 9, 0x7c30ee47 },
+    .{ .hammerhead, 11, 0xdcff1449 },
+    .{ .cowbird, 10, 0x3b986963 },
+    .{ .razorbill, 14, 0xd06af58d },
+    .{ .hailstone, 12, 0x7ad5804f },
+    .{ .starfall, 14, 0x4d15652e },
+    .{ .taiga, 11, 0xdc437438 },
+    .{ .gale, 10, 0xca40b0d3 },
+    .{ .cinder, 12, 0x1869af60 },
+    .{ .mantis, 11, 0x86568b7a },
+    .{ .locust, 11, 0x4007c792 },
+    .{ .coyote, 10, 0x8e22d201 },
+    .{ .millipede, 76, 0x0c49005f },
 };
 fn sumOf(names: []const Module.Param) u32 {
     var h = std.hash.Fnv1a_32.init();

@@ -4,6 +4,7 @@
 const std = @import("std");
 const blocks = @import("blocks.zig");
 const Program = @import("code.zig");
+const analog = @import("analog");
 const Run = @This();
 
 pub const Pair = @Vector(2, f32);
@@ -358,6 +359,39 @@ fn step(r: *Run, s: *const Program.Step, voice: usize, song: *const Song, from: 
             y.* = held;
             cell[2] = now;
         },
+        .tubes => for (out, a, b, c) |*y, pitch, by, lock| {
+            // One frame late, as above.
+            const way = pace(hertz(pitch) * each);
+            const n = @max(both(1), by);
+            const own = way / (n * both(analog.Tubes.slack));
+            // The tube is ready for a push from half a push before the right one.
+            const gap = @max(both(0), @min(both(2), lock * both(2))) * (both(1) - (n - both(0.5)) / (n * both(analog.Tubes.slack)));
+            var held = cell[2];
+            var now: Pair = undefined;
+            inline for (0..2) |side| {
+                var phase = cell[0][side] + way[side];
+                var v = cell[1][side] + own[side];
+                var lit: ?[2]f32 = null;
+                if (phase >= 1) {
+                    phase -= 1;
+                    const ago = @min(1, phase / way[side]);
+                    const there = v - own[side] * ago;
+                    if (there >= 1 - gap[side]) lit = .{ ago, there };
+                }
+                if (lit == null and v >= 1) lit = .{ @min(1, (v - 1) / own[side]), 1 };
+                var bend: f32 = 0;
+                if (lit) |x| {
+                    held[side] -= x[1] * x[0] * x[0];
+                    bend = x[1] * (1 - x[0]) * (1 - x[0]);
+                    v = own[side] * x[0];
+                }
+                cell[0][side] = phase;
+                cell[1][side] = v;
+                now[side] = 2 * v - 1 + bend;
+            }
+            y.* = held;
+            cell[2] = now;
+        },
         .noise => for (out) |*y| {
             y.* = .{ r.chance(cell, s.cell, voice), r.chance(cell, s.cell, voice) };
         },
@@ -396,6 +430,9 @@ fn step(r: *Run, s: *const Program.Step, voice: usize, song: *const Song, from: 
             }
             y.* = v;
         },
+        .howl => circuit(analog.strays.Bare, cell, out, a, b, c, r.rate),
+        .logic => circuit(analog.strays.Logic, cell, out, a, b, c, r.rate),
+        .bridge => circuit(analog.strays.Bridge, cell, out, a, b, c, r.rate),
         .ring => for (out, a, b, c) |*y, x, hz, ms| {
             const g = slope(hz, each);
             // After so many milliseconds a thousandth is left.
@@ -648,6 +685,24 @@ fn step(r: *Run, s: *const Program.Step, voice: usize, song: *const Song, from: 
                 y.* = if (gate[0] > 0.5) cell[3] else both(0);
             }
         },
+        // Sixteen steps, written as one reads them. The height of the gate says how loud.
+        .steps => {
+            const last = regs[s.in[4]][from..to];
+            const third = regs[s.in[3]][from..to];
+            for (out, a, b, c, third, last) |*y, gate, one, two, three, four| {
+                if (rises(cell, gate)) {
+                    const at = if (cell[2][0] == 0) 0 else @mod(cell[1][0] + 1, 16);
+                    cell[2] = both(1);
+                    cell[1] = both(at);
+                    const i: u32 = @intFromFloat(at);
+                    const beats = [4]f32{ one[0], two[0], three[0], four[0] };
+                    const digits: u32 = @intFromFloat(@round(std.math.clamp(finite(beats[i / 4]), 0, 9999)));
+                    const digit = digits / ([4]u32{ 1000, 100, 10, 1 })[i % 4] % 10;
+                    cell[3] = both(if (digit == 0) 0 else if (digit == 1) 0.7 else 1);
+                }
+                y.* = if (gate[0] > 0.5) cell[3] else both(0);
+            }
+        },
         .riff => for (out, a, b, c) |*y, gate, of, change| {
             if (rises(cell, gate)) {
                 const n = @floor(std.math.clamp(finite(of[0]), 1, 16));
@@ -729,6 +784,39 @@ pub fn hertz(pitch: Pair) Pair {
     return both(261.625565) * exp2(@max(both(-12), @min(both(7), pitch)));
 }
 /// The tangent of half of the angle per frame, which is what filters go by.
+/// The filter of a vintage module as a block. It runs at the rate of the
+/// Protein, and two of its eight voices are the left and the right side.
+fn circuit(comptime Core: type, cell: *Cell, out: []Pair, in: []const Pair, hz: []const Pair, res: []const Pair, rate: f32) void {
+    const w = analog.wide;
+    var core = Core{};
+    var n: usize = 0;
+    inline for (.{ true, false }) |load| {
+        n = 0;
+        if (!load) for (out, in, hz, res) |*y, x, f, k| {
+            const control = analog.vcf.Control{ .k = lanes(@max(both(0), @min(both(1), k))) * w.all(Core.top), .rate = rate };
+            const g = w.tune(lanes(@max(both(4), f)), rate) * w.all(Core.bend);
+            const v = core.tick(lanes(@max(both(-ceiling), @min(both(ceiling), x))) * w.all(Core.full), g, &control);
+            y.* = Pair{ v[0], v[1] } * both(1.0 / Core.full);
+        };
+        inline for (comptime std.meta.fieldNames(Core)) |name| {
+            const field = &@field(core, name);
+            switch (@TypeOf(field.*)) {
+                w.V => {
+                    if (load) field.* = lanes(cell[n]) else cell[n] = .{ field[0], field[1] };
+                    n += 1;
+                },
+                usize => {},
+                else => for (field) |*x| {
+                    if (load) x.* = lanes(cell[n]) else cell[n] = .{ x[0], x[1] };
+                    n += 1;
+                },
+            }
+        }
+    }
+}
+fn lanes(x: Pair) analog.wide.V {
+    return .{ x[0], x[1], 0, 0, 0, 0, 0, 0 };
+}
 fn slope(hz: Pair, each: Pair) Pair {
     const x = @max(both(0.00002), @min(both(0.49), hz * each)) * both(0.5);
     return sine(x) / sine(x + both(0.25));

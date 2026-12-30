@@ -9,6 +9,7 @@ const Session = @import("session.zig");
 const Module = @import("../rack/module.zig");
 const Patch = @import("../rack/patch.zig");
 const Label = @import("../rack/label.zig");
+const Bundle = @import("bundle.zig");
 const Layout = @import("../performance/layout.zig");
 const Track = @import("../rack/track.zig");
 const ChronoPattern = @import("chrono_pattern.zig");
@@ -187,12 +188,15 @@ pub const File = struct {
         courier: ?Controller = null,
         layer: u2 = 0,
         skin: []const u8 = "",
+        /// The premade module that it is a part of. Without it, a song sounds the same.
+        bundle: ?Bundle.Told = null,
 
         pub fn jsonStringify(x: Entry, w: *std.json.Stringify) std.json.Stringify.Error!void {
             try w.beginObject();
             inline for (comptime std.meta.fieldNames(Entry)) |name| {
                 if ((!std.mem.eql(u8, name, "courier") or x.courier != null) and
                     (!std.mem.eql(u8, name, "layer") or x.layer != 0) and
+                    (!std.mem.eql(u8, name, "bundle") or x.bundle != null) and
                     (!std.mem.eql(u8, name, "skin") or x.skin.len > 0))
                 {
                     try w.objectField(name);
@@ -851,6 +855,7 @@ pub fn entryOf(a: std.mem.Allocator, s: *const Session, p: Session.Place) !File.
         .courier = if (m.state == .courier) try controllerOf(a, &m.state.courier.config) else null,
         .layer = if (m.state == .pigeon) m.state.pigeon.layer else 0,
         .skin = try a.dupe(u8, m.skin.text()),
+        .bundle = try Bundle.told(a, &p.bundle, m),
     };
 }
 /// Which numbers modules get: the next ones that are free, those of the project
@@ -915,6 +920,7 @@ pub fn build(alloc: std.mem.Allocator, s: *Session, e: *const File.Entry, number
     for (e.settings) |x| _ = m.setNamed(x.name, x.value);
     m.off.store(e.off and m.switches(), .monotonic);
     m.skin = .from(e.skin);
+    if (e.bundle) |*b| s.places.items[s.places.items.len - 1].bundle = Bundle.heard(b, m);
     for (e.pads) |x| {
         const what = std.meta.stringToEnum(Module.Kind, x.kind) orelse return error.NewerVersion;
         if (kind != .drums or x.pad >= Drum.pads or Module.synthOf(what) == null or s.patch.onPad(m.id, @intCast(x.pad)) != null) return error.NotAProject;
@@ -1000,6 +1006,7 @@ pub fn writePreset(alloc: std.mem.Allocator, s: *const Session, id: u32) ![]u8 {
     // The slot belongs to the track. An individual preset only supplies sound and routing.
     e.layer = 0;
     e.off = false;
+    e.bundle = null;
     return std.json.Stringify.valueAlloc(alloc, Preset{ .symbiosis_preset = presetVersion(s.patch.find(id).?, &e), .device = e }, .{});
 }
 /// A device becomes what a file says, and tells which module it is then. A plug-in stays
@@ -1264,6 +1271,7 @@ pub fn takeChain(alloc: std.mem.Allocator, s: *Session, text: []const u8, title:
     try ids.put(alloc, f.channel, channel);
     var numbers: Numbers = .next;
     const row = s.places.items[start].row;
+    const above = Bundle.top(s);
     for (f.devices) |entry| {
         var e = entry;
         if (e.id == 0 or ids.contains(e.id)) return error.NoPreset;
@@ -1276,6 +1284,7 @@ pub fn takeChain(alloc: std.mem.Allocator, s: *Session, text: []const u8, title:
         e.row = @min(Session.rows - 1, row +| e.row);
         const m = try build(alloc, s, &e, &numbers);
         s.places.items[s.places.items.len - 1].owner = track.id;
+        Bundle.renumber(&s.places.items[s.places.items.len - 1], above);
         @import("hardware_stack.zig").bind(s, m, track, channel) catch return error.NoPreset;
         try ids.put(alloc, e.id, m);
     }
@@ -1292,6 +1301,94 @@ pub fn takeChain(alloc: std.mem.Allocator, s: *Session, text: []const u8, title:
     s.attend();
     return ids.get(f.devices[0].id).?.id;
 }
+/// A module that somebody has made of others, for a file of its own. Cables and macros
+/// that lead out of it stay behind.
+const Premade = struct {
+    symbiosis_premade: u32 = 1,
+    devices: []const File.Entry,
+    cables: []const [4]u32,
+    cable_settings: []const CableSetting = &.{},
+    macros: []const File.Rein = &.{},
+    pub const jsonStringify = writeWiring;
+};
+pub const premade_version = 1;
+/// The caller frees the text.
+pub fn writePremade(alloc: std.mem.Allocator, s: *const Session, number: u32) ![]u8 {
+    var arena = std.heap.ArenaAllocator.init(alloc);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const row = (Bundle.first(s, number) orelse return error.Gone).row;
+    var devices: std.ArrayList(File.Entry) = .empty;
+    for (s.places.items) |p| if (p.bundle.number == number) {
+        var e = try dressed(a, &try entryOf(a, s, p), .whole);
+        e.row -|= row;
+        e.track = 0;
+        e.layer = 0;
+        e.bundle.?.number = 1;
+        e.bundle.?.folded = true;
+        try devices.append(a, e);
+    };
+    var cables: std.ArrayList([4]u32) = .empty;
+    var settings: std.ArrayList(CableSetting) = .empty;
+    for (s.patch.cables.items) |c| if (Bundle.within(s, number, c.from) and Bundle.within(s, number, c.to)) {
+        try keepSetting(a, &settings, cables.items.len, c);
+        try cables.append(a, .{ c.from, c.output, c.to, c.input });
+    };
+    var links: std.ArrayList(File.Rein) = .empty;
+    for (try reinsOf(a, s)) |r| if (Bundle.within(s, number, r.from) and Bundle.within(s, number, r.module)) try links.append(a, r);
+    return std.json.Stringify.valueAlloc(alloc, Premade{ .devices = devices.items, .cables = cables.items, .cable_settings = settings.items, .macros = links.items }, .{});
+}
+/// Its modules stand at the end of a row, and it tells the first one. The caller publishes.
+pub fn takePremade(alloc: std.mem.Allocator, s: *Session, text: []const u8, name: []const u8, row: u16, owner: u32) !*Module {
+    const parsed = std.json.parseFromSlice(Premade, alloc, text, .{ .ignore_unknown_fields = true }) catch |e| return if (e == error.OutOfMemory) e else error.NoPreset;
+    defer parsed.deinit();
+    const f = parsed.value;
+    if (f.symbiosis_premade < 1) return error.NoPreset;
+    if (f.symbiosis_premade > premade_version) return error.NewerVersion;
+    if (f.devices.len == 0 or f.devices.len > Bundle.most) return error.NoPreset;
+    validateWiring(f.cables, f.cable_settings, true) catch return error.NoPreset;
+    const start = s.places.items.len;
+    const last = s.patch.last_id;
+    errdefer {
+        while (s.places.items.len > start) s.drop(s.places.items[s.places.items.len - 1].id);
+        s.patch.last_id = last;
+    }
+    const number = Bundle.top(s) + 1;
+    var ids: Copies = .empty;
+    defer ids.deinit(alloc);
+    var numbers: Numbers = .next;
+    var made: ?*Module = null;
+    for (f.devices) |entry| {
+        var e = entry;
+        const kind = std.meta.stringToEnum(Module.Kind, e.kind) orelse return error.NewerVersion;
+        switch (kind) {
+            .channel, .out, .track, .tape => return error.NoPreset,
+            .plugin => if (e.plugin == null) return error.NoPreset,
+            else => {},
+        }
+        if (e.id == 0 or e.layer != 0 or ids.contains(e.id)) return error.NoPreset;
+        e.row = @min(Session.rows - 1, row +| e.row);
+        const m = build(alloc, s, &e, &numbers) catch |x| return switch (x) {
+            error.OutOfMemory, error.NewerVersion, error.TooManyModules => x,
+            else => error.NoPreset,
+        };
+        const p = &s.places.items[s.places.items.len - 1];
+        p.owner = owner;
+        p.bundle.number = number;
+        p.bundle.name = .from(name);
+        p.bundle.folded = true;
+        try ids.put(alloc, e.id, m);
+        made = made orelse m;
+    }
+    for (f.cables, 0..) |raw, i| {
+        var c = cableAt(raw, f.cable_settings, i);
+        c.from = (ids.get(c.from) orelse return error.NoPreset).id;
+        c.to = (ids.get(c.to) orelse return error.NoPreset).id;
+        s.patch.connectCable(c) catch |x| return if (x == error.OutOfMemory) x else error.NoPreset;
+    }
+    try takeReins(s, &ids, f.macros);
+    return made.?;
+}
 /// Another track like this one, with its devices and its clips. It belongs to the
 /// same group, or else it goes behind all others. A group comes with its tracks.
 pub fn copyTrack(alloc: std.mem.Allocator, s: *Session, i: usize) !void {
@@ -1306,7 +1403,8 @@ pub fn copyTrack(alloc: std.mem.Allocator, s: *Session, i: usize) !void {
     errdefer while (s.strips.items.len > had) s.removeStrip(first + s.strips.items.len - had - 1) catch break;
     // What has become of the modules.
     var ids: Copies = .empty;
-    for (i..last) |t| try copyDevices(alloc, a, s, t, try s.addTrack(s.strips.items[t].sort()), &ids);
+    const above = Bundle.top(s);
+    for (i..last) |t| try copyDevices(alloc, a, s, t, try s.addTrack(s.strips.items[t].sort()), above, &ids);
     try copyCables(a, s, i, last, first, &ids);
     try copyReins(a, s, &ids);
     for (i..last, first..) |t, k| {
@@ -1335,7 +1433,7 @@ pub fn copyTrack(alloc: std.mem.Allocator, s: *Session, i: usize) !void {
 }
 pub const Copies = std.AutoHashMapUnmanaged(u32, *Module);
 /// Everything that stands on the track `i` stands on the empty track `k` as well.
-fn copyDevices(alloc: std.mem.Allocator, a: std.mem.Allocator, s: *Session, i: usize, k: usize, ids: *Copies) !void {
+fn copyDevices(alloc: std.mem.Allocator, a: std.mem.Allocator, s: *Session, i: usize, k: usize, above: u32, ids: *Copies) !void {
     const from = s.strips.items[i];
     const to = s.strips.items[k];
     for ([_]*Module{ from.module, from.channel }, [_]*Module{ to.module, to.channel }) |x, y| {
@@ -1358,6 +1456,7 @@ fn copyDevices(alloc: std.mem.Allocator, a: std.mem.Allocator, s: *Session, i: u
             var numbers: Numbers = .next;
             const m = try build(alloc, s, &try dressed(a, &try entryOf(a, s, p), .whole), &numbers);
             s.places.items[s.places.items.len - 1].owner = to.module.id;
+            Bundle.renumber(&s.places.items[s.places.items.len - 1], above);
             try @import("hardware_stack.zig").bind(s, m, to.module, to.channel);
             try ids.put(a, p.id, m);
             break :blk m;
@@ -1463,7 +1562,7 @@ const Divisions = struct {
             .arpeggiator, .euclid => if (eq(u8, name, "RATE")) 14 else return null,
             .ratchet => if (eq(u8, name, "SPAN")) 14 else return null,
             .note_echo, .note_length => if (eq(u8, name, "SYNC")) 15 else return null,
-            .orb_weaver, .cicada, .beehive, .centipede, .sapsucker, .bowerbird, .dandelion => if (eq(u8, name, "SYNC")) 6 else return null,
+            .orb_weaver, .cicada, .beehive, .centipede, .sapsucker, .bowerbird, .dandelion, .millipede => if (eq(u8, name, "SYNC")) 6 else return null,
             .crossroads => if (eq(u8, name, "STEP BY")) 6 else return null,
             .grain => if (eq(u8, name, "Trigger")) 4 else if (eq(u8, name, "Grid") or eq(u8, name, "RND clock") or eq(u8, name, "CV clock")) 3 else return null,
             else => if (Module.motionOf(m.kind) != null and (eq(u8, name, "SYNC") or eq(u8, name, "CLOCK"))) 6 else return null,

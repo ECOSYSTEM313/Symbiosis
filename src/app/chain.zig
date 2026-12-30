@@ -10,6 +10,7 @@ const Patch = @import("../rack/patch.zig");
 const Module = @import("../rack/module.zig");
 const Track = @import("../rack/track.zig");
 const voice = @import("voice.zig");
+const premade = @import("premade.zig");
 const Plugin = Module.Plugin;
 pub const longest = 64;
 
@@ -20,12 +21,15 @@ pub const Item = union(enum) {
     voice: Module.Kind,
     /// A whole synthesizer, which is a patch as well.
     ready: voice.Ready,
+    /// A module that is made of others, only for the rack.
+    premade: premade.Id,
     plugin: *const Plugin.Entry,
     /// Where it goes. Parts only stand in the rack until somebody wires them.
     pub const Role = enum { device, instrument, effect, part };
     pub fn role(x: Item) Role {
         return switch (x) {
             .voice, .ready => .instrument,
+            .premade => .part,
             .plugin => |e| switch (e.sort) {
                 .instrument => .instrument,
                 .effect => .effect,
@@ -39,6 +43,7 @@ pub const Item = union(enum) {
         return switch (x) {
             .voice => |k| voice.of(k),
             .ready => |k| &voice.about(k).patch,
+            .premade => |k| &premade.about(k).patch,
             .kind, .plugin => null,
         };
     }
@@ -46,7 +51,7 @@ pub const Item = union(enum) {
     pub fn word(x: Item) ?[]const u8 {
         return switch (x) {
             inline .voice, .ready => |k| @tagName(k),
-            .kind, .plugin => null,
+            .premade, .kind, .plugin => null,
         };
     }
     pub fn from(text: []const u8) ?Item {
@@ -528,7 +533,7 @@ pub fn restore(s: *Session, old: []const Patch.Cable) void {
 fn make(s: *Session, item: Item, row: u16, owner: u32) !*Module {
     switch (item) {
         .kind => |k| return if (k == .drums) s.putKit(row, owner) else s.put(k, row, owner),
-        .voice, .ready => unreachable,
+        .voice, .ready, .premade => unreachable,
         .plugin => |e| {
             const m = try s.put(.plugin, row, owner);
             errdefer s.drop(m.id);
@@ -565,6 +570,7 @@ fn build(s: *Session, item: Item, row: u16, owner: u32) !struct { *Module, *Modu
         return .{ m, m };
     };
     var made: [longest]*Module = undefined;
+    const number = Session.Bundle.top(s) + 1;
     for (patch.parts, made[0..patch.parts.len]) |part, *m| {
         m.* = try s.put(part.kind, if (part.under) @min(row + 1, Session.rows - 1) else row, owner);
         for (part.set) |set| std.debug.assert(m.*.setNamed(set[0], set[1]));
@@ -574,6 +580,10 @@ fn build(s: *Session, item: Item, row: u16, owner: u32) !struct { *Module, *Modu
         const to = made[c[2]];
         try s.patch.connect(from, jack(Module.describe(from.kind).out, c[1]), to, jack(Module.describe(to.kind).in, c[3]));
     }
+    if (item == .premade) for (s.places.items[count..], 0..) |*p, i| {
+        p.bundle = premade.faceOf(item.premade, i);
+        p.bundle.number = number;
+    };
     return .{ made[0], made[patch.parts.len - 1] };
 }
 fn jack(list: []const Module.Port, word: []const u8) u8 {

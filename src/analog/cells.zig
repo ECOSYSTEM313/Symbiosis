@@ -16,22 +16,22 @@ const Four = vcf.Four;
 pub const Mode = enum { low24, low18, low12, low6, band, high };
 const Way = enum { low, high };
 /// A curve at one point: how high it is, and how steep.
-const Law = struct { value: V, slope: V };
+pub const Law = struct { value: V, slope: V };
 
 /// Two straight lines with a soft corner between them: nothing below the edge,
 /// and all of what is above it. Written so that nothing gets lost far from it.
-fn edge(x: V, comptime soft: f32) Law {
+pub fn edge(x: V, comptime soft: f32) Law {
     const root = @sqrt(x * x + all(soft * soft));
     return .{ .value = @max(all(0), x) + all(0.5 * soft * soft) / (root + @abs(x)), .slope = all(0.5) + all(0.5) * x / root };
 }
 
 /// What such a corner does at rest, where nothing should happen yet. Rounded in
 /// the same way, so that silence stays silent.
-fn Rest(comptime far: f32, comptime width: f32) type {
+pub fn Rest(comptime far: f32, comptime width: f32) type {
     const root = @sqrt(far * far + width * width);
     return struct {
         const soft = width;
-        const value = 0.5 * width * width / (root + far);
+        pub const value = 0.5 * width * width / (root + far);
         const slope = 0.5 * width * width / (root * (root + far));
     };
 }

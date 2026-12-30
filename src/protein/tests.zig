@@ -63,6 +63,40 @@ test "every source is in tune, at every size of block" {
         try testing.expectApproxEqRel(261.625565 * @exp2(pitch), tone(&out), 0.0005);
     };
 }
+test "a tube lights with every so many pushes, and drifts away without them" {
+    var out: [24000]f32 = undefined;
+    for ([_][]const u8{ "tubes(pitch, 1)", "tubes(pitch, 5)", "tubes(pitch, 24)", "tubes(pitch, 5, 0)" }, [_]f32{ 1, 5, 24, 5 * 1.03 }) |word, by| {
+        var buf: [100]u8 = undefined;
+        const r = try make(try std.fmt.bufPrint(&buf, "protein osc X\nout = {s}", .{word}));
+        defer r.destroy();
+        try play(r, &.{ 2, 1, 0, 0 }, &out, 64);
+        // The first one still finds its place.
+        try testing.expectApproxEqRel(261.625565 * 4 / by, tone(out[4000..]), 0.002);
+    }
+}
+test "the circuits among the blocks let lows through, take highs away, and stay in bounds" {
+    var out: [12000]f32 = undefined;
+    for ([_][]const u8{ "howl", "logic", "bridge" }) |word| {
+        errdefer std.debug.print("{s}\n", .{word});
+        var level: [3]f32 = undefined;
+        for ([_][]const u8{ "sine(-1) * 0.1, 1000, 0.3", "sine(4) * 0.1, 1000, 0.3", "saw(-1) * 6, 1000, 1" }, &level) |args, *to| {
+            var buf: [100]u8 = undefined;
+            const r = try make(try std.fmt.bufPrint(&buf, "protein osc X\nout = {s}({s})", .{ word, args }));
+            defer r.destroy();
+            try play(r, &.{ 0, 1, 0, 0 }, &out, 64);
+            to.* = loudness(out[4000..]);
+            var other: [12000]f32 = undefined;
+            const again = try make(try std.fmt.bufPrint(&buf, "protein osc X\nout = {s}({s})", .{ word, args }));
+            defer again.destroy();
+            try play(again, &.{ 0, 1, 0, 0 }, &other, 1);
+            try testing.expectEqualSlices(f32, &out, &other);
+        }
+        errdefer std.debug.print("{any}\n", .{level});
+        try testing.expect(level[0] > 0.04 and level[0] < 0.14);
+        try testing.expect(level[1] < level[0] / 8);
+        try testing.expect(level[2] > 0.2 and level[2] < 4);
+    }
+}
 test "frame by frame or in blocks, the result is the same" {
     const text = "protein effect X\nknob t 1 to 90 at 7.3\nsum = low(in, 900, 0.8) + prev(tail) * 0.7\nw = env(in, 3, 40, 0.4, 30) * lfo(3) + follow(in, 20)\ntail = diffuse(delay(sum, t), 5) + comb(w, 11) * 0.2 + last\nout = tanh(tail) + ladder(sum, 2000, 0.9)\n";
     var fixed: [512]u8 = undefined;
@@ -205,6 +239,9 @@ test "gates become rhythms and riffs" {
     try testing.expectEqual([8]f32{ 0, 0, 1, 0, 0, 1, 0, 1 }, try gates("euclid(gate, 3, 8, 1)", 8));
     try testing.expectEqual([8]f32{ 1, 1, 1, 1, 1, 1, 1, 1 }, try gates("euclid(gate, 9, 4)", 8));
     try testing.expectEqual([4]f32{ 0, 0, 0, 0 }, try gates("euclid(gate, 0, 4)", 4));
+    // Digits as they are written, over and over.
+    const steps = try gates("steps(gate, 1000, 0020, 1, 2222)", 20);
+    try testing.expectEqualSlices(f32, &.{ 0.7, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0.7, 1, 1, 1, 1, 0.7, 0, 0, 0 }, &steps);
     const same = try gates("riff(gate, 16)", 48);
     try testing.expectEqualSlices(f32, same[0..16], same[16..32]);
     try testing.expectEqualSlices(f32, same[0..16], same[32..48]);

@@ -190,6 +190,7 @@ pub fn run(system: std.Io, alloc: std.mem.Allocator, s: *Session, sockets: *Inte
     exportTo(chosen orelse stringOf(try beside(arena.allocator(), "Music/Symbiosis/Exports")) orelse return error.OutOfMemory);
     defer alloc.free(exports);
     ui.lab.shapes.folder = try beside(arena.allocator(), "Music/Symbiosis/Proteins");
+    ui.bundles.folder = try beside(arena.allocator(), "Music/Symbiosis/Premade");
     ui.dj.path = try beside(arena.allocator(), "Music/Symbiosis/DJ Library.json");
     ui.presets.list.folder = try beside(arena.allocator(), "Music/Symbiosis/Presets");
     ui.presets.list.shared = .{ try beside(arena.allocator(), "Library/Audio/Presets"), "/Library/Audio/Presets" };

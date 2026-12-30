@@ -49,6 +49,7 @@ pub const Browser = @import("ui/browser.zig");
 pub const grid = @import("ui/grid.zig");
 pub const rack = @import("ui/rack.zig");
 pub const Cables = @import("ui/cables.zig");
+pub const Bundles = @import("ui/bundles.zig");
 pub const clip = @import("ui/clip.zig");
 pub const notes = @import("ui/notes.zig");
 pub const FmPanel = @import("ui/fm1_panel.zig");
@@ -78,6 +79,7 @@ const pins = @import("ui/pins.zig");
 const Slicer = @import("slicer.zig");
 const stick = @import("ui/stick.zig");
 const bars = @import("ui/bars.zig");
+const treads = @import("ui/treads.zig");
 const Packs = @import("ui/pack.zig");
 const Packer = @import("pack.zig");
 const gauge = @import("ui/gauge.zig");
@@ -202,6 +204,7 @@ pub const Action = union(enum) {
     /// Everything that a plug-in has, for its knobs and jacks.
     bay: Bay.Press,
     cables: Cables.Press,
+    bundle: Bundles.Press,
     /// What the macros lead.
     rein: Reins.Press,
     parsec: Parsec.Action,
@@ -227,6 +230,8 @@ pub const Action = union(enum) {
     stick: stick.Point,
     /// A row of bars that a stroke of the mouse sets.
     bars: bars.Place,
+    /// The steps of a drum sequencer, and the names of its rows.
+    treads: treads.Place,
     pack: Packs.Action,
     /// The display of a loudness meter, which begins again.
     gauge: u32,
@@ -375,7 +380,7 @@ const Bound = struct { to: Remote.Target, high: bool };
 const Times = enum { half, double };
 pub const Hit = struct { at: Area, action: Action };
 /// What the mouse takes along.
-pub const Carried = union(enum) { pick: Browser.Pick, module: u32, cell: Session.Spot, block: u32, track: usize };
+pub const Carried = union(enum) { pick: Browser.Pick, module: u32, bundle: u32, cell: Session.Spot, block: u32, track: usize };
 pub const Drag = union(enum) {
     bubble: Board.Grip,
     canyon: Canyon.Grip,
@@ -386,6 +391,7 @@ pub const Drag = union(enum) {
     knob: struct { what: union(enum) { mix: Mix.Slide, tempo: usize, setting: Setting, fader: u32, clip: clip.Handle, offset: Ports.Port, bound: Bound, start, click, inside: struct { id: u32, index: u32 }, rein: struct { of: Setting, part: Reins.Part } }, value: f32, x: i32, y: i32, way: f32 = 180, held: bool = false, vertical: bool = false },
     stick: stick.Grip,
     bars: bars.Grip,
+    treads: treads.Grip,
     pack: Packs.Grip,
     carry: struct { what: Carried, x: i32, y: i32, moved: bool = false },
     /// One end is plugged in. The other follows the mouse.
@@ -516,7 +522,7 @@ slicing: u32 = 0,
 /// What Delete, Duplicate and Rename are about.
 focus: Focus = .clip,
 /// A clip goes by its number, or by that of its block.
-typing: union(enum) { none, board: Board.Edit, search, dj_search, dj_tags, track: usize, clip: u32, bounce, draft, version, mark: usize, tempo: usize, link_tempo, code, field, surface, chord, verse, sung, bay, preset, skin: Dresser.Field, courier: CourierPanel.Edit, set_entry: Show.Edit } = .none,
+typing: union(enum) { none, board: Board.Edit, search, dj_search, dj_tags, track: usize, clip: u32, bounce, draft, version, mark: usize, tempo: usize, link_tempo, code, field, surface, chord, verse, sung, bay, preset, skin: Dresser.Field, courier: CourierPanel.Edit, set_entry: Show.Edit, bundle: u32 } = .none,
 text: Label = .{},
 /// The browser and the lower part can be put away.
 side: bool = true,
@@ -540,6 +546,9 @@ turned: i32 = 0,
 boxes: [Patch.max_modules]rack.Box = undefined,
 box_count: usize = 0,
 cables: Cables = .{},
+bundles: Bundles = .{},
+/// A knob is called this, and not what its module calls it.
+alias: ?[]const u8 = null,
 scroll_x: i32 = 0,
 scroll_y: i32 = 0,
 shown: [3 * Session.longest]devices.Shown = undefined,
@@ -639,6 +648,7 @@ pub fn deinit(ui: *Ui, s: *Session) void {
     ui.dj.library.deinit();
     ui.lab.deinit(s.engine.alloc);
     ui.presets.list.deinit();
+    ui.bundles.deinit();
     ui.score.deinit(s.engine.alloc);
     ui.exports.deinit(s.engine.alloc);
     ui.players.deinit();
@@ -923,6 +933,9 @@ pub fn say(ui: *Ui, result: anyerror!void) void {
             error.NeedsAudio => "This needs an audio track.",
             error.NeedsSound => "Drop a sound here, from the browser or the Finder.",
             error.NeedsDrum => "Only drum synths and sounds go on a pad.",
+            error.NeedsMore => "Choose two modules or more. They become one.",
+            error.TooManyInside => "No more modules fit behind one panel.",
+            error.NotInside => "A track, its channel and what is in another module cannot be in this one.",
             error.NeedsRack => "This is a part for the rack. Drop it there and connect it with cables.",
             error.NoClips => "Returns and the master have no clips.",
             error.NoGroupClips => "A group has no clips of its own. Put them on one of its tracks.",
@@ -1373,6 +1386,7 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
         .cables => |p| if (p == .inspect) {
             ui.drag = .{ .cable_pin = .{ .cable = p.inspect, .x = x, .y = y } };
         } else Cables.press(ui, s, p, x, y, twice),
+        .bundle => |p| Bundles.press(ui, s, p, x, y, twice),
         .head => |r| if (s.patch.find(r.id)) |m| {
             if (Stacks.has(m.kind)) m.chosen = r.head;
         },
@@ -1422,6 +1436,7 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
         .gauge => |id| gauge.again(s, id),
         .stick => |p| stick.down(ui, s, p, h.at, x, y, twice),
         .bars => |p| bars.down(ui, s, p, x, y, twice),
+        .treads => |p| treads.down(ui, s, p, x, y),
         .pack => |a| ui.say(Packs.down(ui, s, a, h.at, x, y)),
         .pad => |p| if (s.patch.find(p.id)) |m| {
             m.chosen = @intCast(p.index);
@@ -1855,6 +1870,7 @@ pub fn move(ui: *Ui, s: *Session, x: i32, y: i32) void {
         .skin => Dresser.move(ui, s, x, y),
         .stick => stick.move(ui, s, x, y),
         .bars => bars.move(ui, s, x, y),
+        .treads => treads.move(ui, s, x, y),
         .pack => Packs.move(ui, x, y),
         .piano => notes.press(ui, s, y),
         .pin => pins.move(ui, s, x),
@@ -2027,7 +2043,9 @@ fn cargoOf(s: *const Session, what: Carried) Cargo {
             .file => |f| return if (f.track != null) .guest else if (papers.isPaper(f.path)) .paper else .file,
             .item => |i| i,
             .protein => |x| Lab.itemOf(x.sort, false),
+            .kept => return .part,
         },
+        .bundle => return .part,
         .module => |id| blk: {
             const m = s.patch.find(id) orelse return .part;
             if (m.kind != .plugin) break :blk .{ .kind = m.kind };
@@ -2181,6 +2199,7 @@ fn moduleOf(action: Action) ?u32 {
         .voice_count => |p| p.id,
         .stick => |k| k.id,
         .bars => |k| k.id,
+        .treads => |k| k.id,
         .pack => |k| k.id,
         .jack => |j| j.id,
         else => null,
@@ -2196,7 +2215,9 @@ fn deliver(ui: *Ui, s: *Session, what: Carried, to: Target) !void {
                 try ui.give(s, Lab.itemOf(x.sort, to == .rack), to);
                 _ = try Lab.dress(ui, s, x, last);
             },
+            .kept => |k| if (to == .rack) try Bundles.load(ui, s, k, to.rack.row, to.rack.before) else return error.NeedsRack,
         },
+        .bundle => |n| if (to == .rack) Session.Bundle.move(s, n, to.rack.row, to.rack.before),
         .cell => |from| {
             const c = s.at(from) orelse return;
             if (to == .lane) return Timeline.add(ui, s, c, to.lane);
@@ -2248,7 +2269,7 @@ fn give(ui: *Ui, s: *Session, item: Session.Item, to: Target) !void {
         },
         .rack => |r| {
             const m = try s.loose(devices.strip(ui, s), item, r.row);
-            if (item.patch() == null) s.moveModule(m.id, r.row, r.before);
+            if (item == .premade) Session.Bundle.move(s, Session.Bundle.of(s, m.id).?.number, r.row, r.before) else if (item.patch() == null) s.moveModule(m.id, r.row, r.before);
             ui.show(s, m.id);
         },
         .fresh => {
@@ -2290,6 +2311,10 @@ pub fn put(ui: *Ui, s: *Session, p: Browser.Pick) !void {
             const last = Lab.newest(s);
             try ui.settleShape(s, Lab.itemOf(x.sort, false), x.sort);
             _ = try Lab.dress(ui, s, x, last);
+        },
+        .kept => |k| {
+            ui.visit(s, .rack);
+            try Bundles.load(ui, s, k, ui.spare(s), null);
         },
         .item => |item| switch (item.role()) {
             .effect => try ui.give(s, item, .{ .chain = .{ .strip = i } }),
@@ -2910,6 +2935,7 @@ pub fn finish(ui: *Ui, s: *Session, keep: bool) void {
         .field => Lab.finish(ui, s),
         .surface => Maker.finish(ui, s),
         .set_entry => |edit| Show.finish(ui, s, edit),
+        .bundle => |n| Session.Bundle.rename(s, n, ui.text),
     }
 }
 /// A key while something is typed. The others wait.
@@ -3384,7 +3410,7 @@ fn perform(ui: *Ui, s: *Session, what: Command) void {
             .takes => ui.say(Session.Takes.do(s, .remove)),
             .track => if (!ui.master) ui.say(ui.removeTracks(s, ui.picked(s))),
             .device => |id| {
-                ui.say(s.removeModule(id));
+                ui.say(if (Session.Bundle.hidden(s, id)) |n| Session.Bundle.remove(s, n) else s.removeModule(id));
                 ui.focus = .track;
             },
             .bounce, .timeline, .lab, .lyrics => {},
@@ -3398,6 +3424,12 @@ fn perform(ui: *Ui, s: *Session, what: Command) void {
         } else if ((ui.focus == .clip or ui.focus == .notes or ui.focus == .score or ui.focus == .lane or ui.focus == .takes) and s.opened() != null) {
             ui.typing = .{ .clip = s.opened().?.id() };
             ui.text = s.opened().?.name;
+        } else if (ui.view == .rack and ui.focus == .device and Session.Bundle.of(s, ui.focus.device) != null) {
+            const b = Session.Bundle.of(s, ui.focus.device).?;
+            // One types on its plate.
+            Session.Bundle.fold(s, b.number, false);
+            ui.typing = .{ .bundle = b.number };
+            ui.text = b.name;
         } else if (!ui.master) {
             ui.typing = .{ .track = s.open.strip };
             ui.text = s.strip().name;
@@ -3640,6 +3672,8 @@ pub fn draw(ui: *Ui, s: *const Session) void {
     if (ui.set_list.on) return Show.draw(ui, s);
     Bay.check(ui, s);
     if (!Cables.active(ui)) ui.cables.open = false;
+    Bundles.look(ui, s);
+    Bundles.settle(ui, s);
     // Whatever waits for the song blinks with the bars that are counted before it.
     ui.beats = (s.engine.where() orelse @as(f64, @floatFromInt(Session.Timeline.counted(s) orelse 0))) / 960;
     g.rect(0, 0, g.w, g.h, style.back);
@@ -3922,6 +3956,7 @@ fn drawCarried(ui: *Ui, s: *const Session) void {
     const name = switch (c.what) {
         .pick => |p| Browser.title(p, &small_buf),
         .module => |id| if (s.patch.find(id)) |m| m.title() else "",
+        .bundle => |n| if (Session.Bundle.first(s, n)) |p| p.bundle.name.text() else "",
         .track => |i| if (i < s.strips.items.len) s.title(i, &buf) else "",
         .cell => |spot| if (s.at(spot)) |x| grid.clipName(x, small_buf[0..32]) else "",
         .block => |id| if (Session.Timeline.inside(s, id)) |x| grid.clipName(x, small_buf[0..32]) else "",
@@ -3929,6 +3964,7 @@ fn drawCarried(ui: *Ui, s: *const Session) void {
     const color = switch (c.what) {
         .pick => |p| Browser.colorOf(p),
         .module => |id| if (s.patch.find(id)) |m| style.colorFor(m) else style.dim,
+        .bundle => style.teal,
         .track => |i| grid.colorAt(s, @min(i, s.strips.items.len)),
         .cell => |spot| grid.colorAt(s, spot.strip),
         .block => |id| grid.colorAt(s, s.trackBy(id) orelse s.strips.items.len),
@@ -3989,6 +4025,7 @@ test {
     _ = @import("ui/zones_tests.zig");
     _ = @import("ui/wires_tests.zig");
     _ = @import("ui/bars_tests.zig");
+    _ = @import("ui/treads_tests.zig");
     _ = @import("ui/gauge_tests.zig");
     _ = @import("ui/takes_tests.zig");
     _ = takes;
@@ -3997,6 +4034,7 @@ test {
     _ = Maker;
     _ = @import("ui/script.zig");
     _ = @import("ui/shapes.zig");
+    _ = @import("ui/bundles_tests.zig");
     _ = @import("ui/lab_tests.zig");
     _ = @import("ui/pond_tests.zig");
     _ = @import("ui/pond_objects.zig");

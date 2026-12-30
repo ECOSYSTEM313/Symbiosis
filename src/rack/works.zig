@@ -1,7 +1,8 @@
 //! The works of a modular system: what keeps time, what steps, what decides
 //! and what adds up. A sequencer on a grid, a clock with four hands, a
-//! quantizer, a judge of voltages, a mixer for them, a source of chaos, and a
-//! matrix for sounds. Each works on all voices at once.
+//! quantizer, a judge of voltages, a mixer for them, a source of chaos, a matrix,
+//! a mixer for sounds and a drum sequencer. Each works on all voices at once, but for the two that take the
+//! voices of a cable apart and put them together.
 const std = @import("std");
 const synth = @import("synth");
 const sig = @import("signal.zig");
@@ -11,7 +12,11 @@ const Pair = sig.Pair;
 const both = sig.both;
 const Works = @This();
 
-pub const Kind = enum { orb_weaver, cicada, stepping_stones, beaver, estuary, whirlpool, braided_river };
+pub const Kind = enum { orb_weaver, cicada, stepping_stones, beaver, estuary, whirlpool, braided_river, tributary, river_delta, confluence, millipede };
+/// It has as many voices as somebody has plugged in, whatever comes in, or only one.
+pub fn single(kind: Kind) bool {
+    return kind == .river_delta or kind == .confluence or kind == .millipede;
+}
 
 /// Quarter-note beats per cycle. The index after Off is saved in projects.
 pub const beats = [_]f64{ 0.125, 0.25, 0.5, 1, 2, 4, 8, 16, 32 };
@@ -104,6 +109,62 @@ const river_params = blk: {
     break :blk a;
 };
 
+/// Rows, steps and patterns of Millipede. Each row of a pattern is one number, with a bit
+/// for every step, and another one for those that are louder. They are drawn on the panel,
+/// and no clip moves them.
+pub const mill = struct {
+    pub const rows = 8;
+    pub const patterns = 4;
+    pub const pattern = 3;
+    pub const count = 5;
+    pub const mutes = 11;
+    const first = 12;
+    pub const names = [rows][]const u8{ "Kick", "Snare", "Closed", "Open", "Clap", "Tom", "Rim", "Bell" };
+    /// Where drums are on a keyboard, by the custom of General MIDI.
+    pub const map = [rows]u7{ 36, 38, 42, 46, 39, 45, 37, 56 };
+    pub fn steps_at(p: usize, row: usize) usize {
+        return first + 2 * (p * rows + row);
+    }
+    pub fn loud_at(p: usize, row: usize) usize {
+        return steps_at(p, row) + 1;
+    }
+    pub const all = first + 2 * rows * patterns;
+    /// Which pattern plays in this round.
+    pub fn patternAt(own: usize, chain: usize, round: u64) usize {
+        return switch (chain) {
+            0 => own,
+            // Its neighbour takes turns with it.
+            1 => own ^ @as(usize, @intCast(round & 1)),
+            else => (own + @as(usize, @intCast(round % patterns))) % patterns,
+        };
+    }
+    /// What the panel shows: the pattern, and the step in it. Or that it rests.
+    pub const rests: u32 = 255;
+};
+const mill_params = blk: {
+    @setEvalBranchQuota(100_000);
+    var a: [mill.all]Param = undefined;
+    a[0] = choice("SYNC", &division_names, 2);
+    a[1] = rate_hz;
+    a[2] = choice("RUN", &.{ "With song", "Always" }, 0);
+    a[mill.pattern] = choice("PATTERN", &.{ "A", "B", "C", "D" }, 0);
+    a[4] = choice("CHAIN", &.{ "Off", "Pair", "A to D" }, 0);
+    a[mill.count] = range("STEPS", 1, steps, steps);
+    a[6] = knob("SWING", 0);
+    a[7] = range("LENGTH", 1, 100, 50);
+    a[8] = knob("ACCENT", 60);
+    a[9] = range("CHANCE", 0, 100, 100);
+    a[10] = choice("KEYS", &.{ "Drum map", "36 to 43" }, 0);
+    a[mill.mutes] = .{ .name = "MUTES", .max = 255, .initial = 0, .hidden = true, .fixed = true };
+    const beat = [mill.rows][2]i32{ .{ 0x1111, 0x0101 }, .{ 0x1010, 0x1000 }, .{ 0x3333, 0x1111 }, .{ 0x4444, 0 }, .{ 0x9010, 0 }, .{ 0, 0 }, .{ 0x0480, 0 }, .{ 0, 0 } };
+    for (0..mill.patterns) |p| for (0..mill.rows) |row| {
+        const name = std.fmt.comptimePrint("{c}{d}", .{ 'A' + p, row + 1 });
+        a[mill.steps_at(p, row)] = .{ .name = name ++ " STEPS", .max = 0xffff, .initial = if (p == 0) beat[row][0] else 0, .hidden = true, .fixed = true };
+        a[mill.loud_at(p, row)] = .{ .name = name ++ " LOUD", .max = 0xffff, .initial = if (p == 0) beat[row][1] else 0, .hidden = true, .fixed = true };
+    };
+    break :blk a;
+};
+
 const table = blk: {
     @setEvalBranchQuota(20000);
     break :blk std.enums.EnumArray(Kind, Module.Descriptor).init(.{
@@ -137,6 +198,14 @@ const table = blk: {
             choice("RANGE", &.{ "-1 to 1", "0 to 1" }, 0),
         } },
         .braided_river = .{ .name = "Braided River", .what = "Matrix mixer", .words = "matrix mixer router feedback 4x4 patchbay send", .in = &.{ audio("1"), audio("2"), audio("3"), audio("4") }, .out = &.{ audio("A"), audio("B"), audio("C"), audio("D") }, .params = &river_params },
+        .tributary = .{ .name = "Tributary", .what = "Mixer with CV", .words = "mixer vca voltage controlled level master four channel fader quad", .in = &.{ audio("1"), audio("2"), audio("3"), audio("4"), cv("CV 1"), cv("CV 2"), cv("CV 3"), cv("CV 4"), cv("Master") }, .out = &.{audio("Out")}, .params = &.{
+            knob("LEVEL 1", 80),          knob("LEVEL 2", 80),          knob("LEVEL 3", 80),          knob("LEVEL 4", 80),
+            range("PAN 1", -100, 100, 0), range("PAN 2", -100, 100, 0), range("PAN 3", -100, 100, 0), range("PAN 4", -100, 100, 0),
+            range("MASTER", 0, 200, 100),
+        } },
+        .river_delta = .{ .name = "River Delta", .what = "Voices apart", .words = "split poly polyphonic voices mono channels demultiplex fan out", .in = &.{audio("In")}, .out = &.{ audio("1"), audio("2"), audio("3"), audio("4"), audio("5"), audio("6"), audio("7"), audio("8") }, .params = &.{} },
+        .confluence = .{ .name = "Confluence", .what = "Voices together", .words = "merge join poly polyphonic voices mono channels multiplex", .in = &.{ audio("1"), audio("2"), audio("3"), audio("4"), audio("5"), audio("6"), audio("7"), audio("8") }, .out = &.{audio("Out")}, .params = &.{} },
+        .millipede = .{ .name = "Millipede", .what = "Drum sequencer", .words = "xox 808 909 step trigger gate pattern beat grid programmer drum machine rows sixteen accent swing modular", .in = &.{ cv("Clock"), cv("Reset") }, .out = &.{ .{ .name = "Notes", .type = .notes }, cv("1"), cv("2"), cv("3"), cv("4"), cv("5"), cv("6"), cv("7"), cv("8"), cv("Accent") }, .params = &mill_params },
     });
 };
 pub fn describe(kind: Kind) *const Module.Descriptor {
@@ -341,6 +410,14 @@ const Weaver = struct { beat: Beat = .{}, tick: ?u64 = null, down: u64 = 0, high
 const Stone = struct { held: ?f32 = null, seen: f32 = std.math.nan(f32), at: f32 = 0, trig: bool = false, left: u32 = 0, fresh: bool = true };
 const Judge = struct { over: [2]bool = .{ false, false }, yes: bool = false, flip: bool = false };
 const Pool = struct { eddy: Eddy = .{}, reset: bool = false };
+const Mill = struct {
+    beat: Beat = .{},
+    tick: ?u64 = null,
+    /// The rows that sound, the ones of them that are loud, and their keys.
+    on: u8 = 0,
+    loud: u8 = 0,
+    keys: [mill.rows]?u7 = @splat(null),
+};
 pub const State = union(Kind) {
     orb_weaver: [sig.voices]Weaver,
     cicada: [sig.voices]Beat,
@@ -350,6 +427,11 @@ pub const State = union(Kind) {
     whirlpool: [sig.voices]Pool,
     /// The gains, as they glide.
     braided_river: [lanes * lanes]?f32,
+    /// How loud each of them is on either side, and all together.
+    tributary: [lanes + 1]?Pair,
+    river_delta,
+    confluence,
+    millipede: Mill,
 };
 
 state: State,
@@ -366,12 +448,28 @@ pub fn create(alloc: std.mem.Allocator, kind: Kind) !*Works {
         .estuary => .{ .estuary = @splat(@splat(null)) },
         .whirlpool => .{ .whirlpool = @splat(.{}) },
         .braided_river => .{ .braided_river = @splat(null) },
+        .tributary => .{ .tributary = @splat(null) },
+        .river_delta => .river_delta,
+        .confluence => .confluence,
+        .millipede => .{ .millipede = .{} },
     } };
     return w;
 }
 
+/// Lets go of all keys. A key that finds no room to be let go of tries again.
+fn silence(x: *Mill, notes: *sig.Notes, frame: u16) void {
+    x.on = 0;
+    x.loud = 0;
+    for (&x.keys) |*k| if (k.*) |key| {
+        if (notes.push(.{ .frame = frame, .on = false, .lane = 3, .pitch = key, .velocity = 0, .drum = true })) k.* = null;
+    };
+}
 fn finite(x: f32) f32 {
     return if (std.math.isFinite(x)) x else 0;
+}
+/// What a voltage leaves of a level. Without a cable, that is all of it.
+fn opening(in: *const Module.Inputs, jack: usize, v: usize, i: usize) f32 {
+    return if (in.count[jack] == 0) 1 else std.math.clamp(finite(in.cvAt(jack, v, i)), 0, 1);
 }
 fn high(yes: bool) f32 {
     return if (yes) 1 else 0;
@@ -570,6 +668,105 @@ pub fn process(w: *Works, m: *Module, in: *const Module.Inputs, ctx: *const sig.
                         m.out[out].audio.data[v][i] = sum;
                     }
                 }
+            }
+        },
+        .tributary => |*gains| {
+            const reach = both(1 - @exp(-1 / (0.005 * rate)));
+            for (from..to) |i| {
+                var now: [lanes + 1]Pair = undefined;
+                for (gains, &now, 0..) |*g, *n, k| {
+                    const goal = if (k == lanes) both(m.heard(2 * lanes) * 0.01) else blk: {
+                        // The side that it moves to stays as loud as it was.
+                        const pan = m.heard(lanes + k) * 0.01;
+                        break :blk Pair{ @min(1, 1 - pan), @min(1, 1 + pan) } * both(m.heard(k) * 0.01);
+                    };
+                    const was = g.* orelse goal;
+                    n.* = was + (goal - was) * reach;
+                    g.* = n.*;
+                }
+                for (0..in.voices) |v| {
+                    var sum = both(0);
+                    for (0..lanes) |k| {
+                        if (in.count[k] == 0) continue;
+                        sum += Module.finite(in.get(k, v, i)) * now[k] * both(opening(in, lanes + k, v, i));
+                    }
+                    m.out[0].audio.data[v][i] = sum * now[lanes] * both(opening(in, 2 * lanes, v, i));
+                }
+            }
+        },
+        // A cable with one voice only has the first one.
+        .river_delta => for (m.out, 0..) |*o, v| {
+            const there = v < in.count[0];
+            for (from..to) |i| o.audio.data[0][i] = if (there) Module.finite(in.values[0][v][i]) else both(0);
+        },
+        .confluence => {
+            var many: usize = 1;
+            for (0..sig.voices) |v| if (in.count[v] > 0) {
+                many = v + 1;
+            };
+            const o = &m.out[0].audio;
+            o.voices = many;
+            for (0..many) |v| for (from..to) |i| {
+                o.data[v][i] = Module.finite(in.sum(v, i));
+            };
+        },
+        .millipede => |*x| {
+            const notes = &m.out[0].notes;
+            if (from == 0) notes.clear();
+            const sync: usize = @intCast(m.nearest(0));
+            const hz = @exp2(s[1]) * 0.01;
+            const clocked = in.count[0] > 0;
+            const waits = !clocked and m.nearest(2) == 0 and !ctx.playing;
+            const own: usize = @intCast(m.nearest(mill.pattern));
+            const chain: usize = @intCast(m.nearest(4));
+            const many: u64 = @intCast(m.nearest(mill.count));
+            const swing = 0.5 + 0.25 * @as(f64, s[6]) * 0.01;
+            // There is always a gap, or two steps in a row would be one.
+            const length = @min(0.95, s[7] * 0.01);
+            const plain = 1 - 0.45 * s[8] * 0.01;
+            const chance = @as(f32, @floatFromInt(m.nearest(9))) * 0.01;
+            const mapped = m.nearest(10) == 0;
+            const mutes: u8 = @intCast(m.nearest(mill.mutes));
+            for (from..to) |i| {
+                const raw = if (waits) -1 else x.beat.next(&.{ .clock = if (clocked) in.cvAt(0, 0, i) else null, .reset = in.cvAt(1, 0, i), .cycle = if (sync > 0) beats[sync - 1] else null, .hz = hz, .rate = rate, .ctx = ctx }, i);
+                var share: f64 = 1;
+                if (raw < 0) {
+                    if (waits) x.beat = .{};
+                    x.tick = null;
+                    w.shown.store(mill.rests, .monotonic);
+                } else {
+                    const pairs = @floor(raw / 2);
+                    const inside = raw / 2 - pairs;
+                    const at = 2 * pairs + if (inside < swing) inside / swing else 1 + (inside - swing) / (1 - swing);
+                    const n: u64 = @intFromFloat(@floor(at));
+                    share = at - @floor(at);
+                    if (x.tick != n or i == 0 and ctx.jump) {
+                        x.tick = n;
+                        silence(x, notes, @intCast(i));
+                        const step: u4 = @intCast(n % many);
+                        const p = mill.patternAt(own, chain, n / many);
+                        w.shown.store(@intCast(p << 4 | @as(usize, step)), .monotonic);
+                        for (0..mill.rows) |row| {
+                            if (mutes >> @intCast(row) & 1 != 0) continue;
+                            if (m.nearest(mill.steps_at(p, row)) >> step & 1 == 0) continue;
+                            if (chance < 1 and lot(n, row, 31) >= chance) continue;
+                            const bit = @as(u8, 1) << @intCast(row);
+                            x.on |= bit;
+                            const loud = m.nearest(mill.loud_at(p, row)) >> step & 1 != 0;
+                            if (loud) x.loud |= bit;
+                            const key: u7 = if (mapped) mill.map[row] else @intCast(36 + row);
+                            const force: f32 = if (loud) 1 else plain;
+                            if (notes.push(.{ .frame = @intCast(i), .on = true, .lane = 3, .pitch = key, .velocity = @intFromFloat(@round(127 * force)), .drum = true })) x.keys[row] = key;
+                        }
+                    }
+                }
+                if (x.on != 0 and share >= length) silence(x, notes, @intCast(i));
+                for (0..mill.rows) |row| {
+                    const bit = @as(u8, 1) << @intCast(row);
+                    const y: f32 = if (x.on & bit == 0) 0 else if (x.loud & bit != 0) 1 else plain;
+                    for (0..in.voices) |v| m.out[1 + row].cv.data[v][i] = y;
+                }
+                for (0..in.voices) |v| m.out[1 + mill.rows].cv.data[v][i] = high(x.loud != 0);
             }
         },
     }

@@ -77,6 +77,9 @@ awake: bool = false,
 weight: f32 = 0,
 members: [8]struct { id: u21 = 0, code: u16 = 0 } = @splat(.{}),
 oldest: u3 = 0,
+/// Octaves that the last key and the cable have moved it by, for those that listen.
+key: f32 = 0,
+moved: f32 = 0,
 /// Frames since it was last loud enough to hear. A few of the synths keep up a
 /// faint hiss and never report that they are done.
 faint: f32 = 0,
@@ -88,7 +91,7 @@ pub fn params(comptime kind: drums.Kind) []const Param {
         .monster_hat => &.{.{ .name = "PLAY", .max = 2, .initial = 0, .labels = &.{ "By key", "Closed", "Open" } }},
         .butterfly_snare => &.{.{ .name = "PLAY", .max = 1, .initial = 0, .labels = &.{ "By key", "Voice" } }},
         .wolf16 => &.{ .{ .name = "PITCH", .max = 1, .initial = 0, .labels = &.{ "By key", "Fixed" } }, .{ .name = "VOICES", .min = 1, .max = drums.Wolf16.polyphony, .initial = drums.Wolf16.polyphony } },
-        else => &.{},
+        else => if (drums.Synth.follows(kind)) &.{.{ .name = "KEYS", .max = 1, .initial = 0, .labels = &.{ "Fixed", "Follow" } }} else &.{},
     };
     comptime var list: [settings.len]Param = undefined;
     inline for (settings, 0..) |c, i| list[i] = .{ .name = c.name, .min = c.min, .max = if (c.labels) |l| l.len - 1 else c.max, .initial = c.initial, .labels = c.labels, .log = c.log, .hidden = c.hidden, .digits = c.digits };
@@ -99,7 +102,7 @@ pub fn params(comptime kind: drums.Kind) []const Param {
 /// How many of them count on a pad. The pad decides about the key, and a sampler
 /// has one voice there, at the pitch of its sound.
 pub fn onPad(kind: drums.Kind, count: usize) usize {
-    return if (kind == .wolf16) drums.controls(kind).len else count - 1;
+    return if (kind == .wolf16 or drums.Synth.follows(kind)) drums.controls(kind).len else count - 1;
 }
 pub const rack_params = blk: {
     @setEvalBranchQuota(20000);
@@ -133,9 +136,17 @@ fn wake(d: *Drum) void {
     d.awake = true;
     d.faint = 0;
 }
+/// For a synth that has a pitch.
+fn move(d: *Drum, octaves: f32) void {
+    if (octaves == d.moved) return;
+    d.moved = octaves;
+    d.synth.tune(octaves);
+}
 fn hit(d: *Drum, m: *const Module, velocity: f32, key: i32, cue: drums.Cue) void {
     d.wake();
     const play = d.values[m.params.len - 2];
+    // A pad has a pitch of its own, whatever it played before it came there.
+    if (m.parent != 0) d.move(0);
     switch (d.synth) {
         .wolf16 => |s| s.triggerAs(velocity, cue),
         .monster_hat => d.synth.trigger(velocity, key, play == 2 or play == 0 and key == 46),
@@ -159,7 +170,11 @@ const Hand = struct {
 /// key plays it, that one means no pitch either.
 fn press(d: *Drum, m: *const Module, velocity: f32, key: i32, hand: Hand, cue: drums.Cue) void {
     d.refresh(m);
-    if (d.synth != .wolf16) return d.hit(m, velocity, key, cue);
+    if (d.synth != .wolf16) {
+        const follow = drums.Synth.follows(d.synth) and d.values[m.params.len - 2] == 1 and d.values[m.params.len - 1] == 0;
+        d.key = if (follow) @as(f32, @floatFromInt(hand.shift)) / 12 else 0;
+        return d.hit(m, velocity, key, cue);
+    }
     d.wake();
     const fixed, const count, const only = d.values[m.params.len - 3 ..][0..3].*;
     d.synth.wolf16.pressAs(hand.code, if (fixed != 0 or only > 0) 0 else @floatFromInt(hand.shift), velocity, @intCast(count), cue);
@@ -233,6 +248,7 @@ pub fn process(d: *Drum, m: *Module, in: *const Inputs, from: usize, to: usize) 
         }
         if (m.poked.swap(0, .monotonic) != 0) d.press(m, click, if (key > 0) key else first_key, .mouse, .{ .once = true });
     }
+    const tuned = m.about.in.len > 3;
     for (from..to) |i| {
         for (in.notes[0..in.note_count]) |list| for (list.moves()) |*t| if (t.frame == i) d.turn(t);
         for (in.notes[0..in.note_count]) |list| for (list.slice()) |n| {
@@ -246,9 +262,13 @@ pub fn process(d: *Drum, m: *Module, in: *const Inputs, from: usize, to: usize) 
             } else d.lift(.of(n));
         };
         switch (m.gate(in, 1, 0, i)) {
-            .rise => d.press(m, if (in.count[2] == 0) 1 else std.math.clamp(in.get(2, 0, i)[0], 0, 1), if (key > 0) key else first_key, .gate, .{}),
+            .rise => d.press(m, if (in.count[2] > 0) std.math.clamp(in.get(2, 0, i)[0], 0, 1) else if (drums.Synth.follows(d.synth)) @min(1, in.cvAt(1, 0, i)) else 1, if (key > 0) key else first_key, .gate, .{}),
             .fall => d.lift(.gate),
             .none => {},
+        }
+        if (tuned) {
+            const cable = if (in.count[3] == 0) 0 else in.cvAt(3, 0, i);
+            d.move(d.key + if (std.math.isFinite(cable)) std.math.clamp(cable, -6, 6) else 0);
         }
         // A hit may have brought in another model, which is louder or less so.
         m.out[0].audio.data[0][i] = if (d.awake) d.next(drums.trim(d.synth), 0.5 * m.rate) else both(0);

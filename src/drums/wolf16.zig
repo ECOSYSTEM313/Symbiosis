@@ -53,7 +53,7 @@ pub const Source = enum(i32) {
 /// How a machine holds a sound and reads it back. Console is the four bit blocks
 /// that Wolf 16 began with. The other machines are original designs that
 /// use techniques from vintage samplers. Keep the first six indices stable.
-pub const Model = enum(i32) { console, clean, home, beat, rack, early, studio, punch, pocket, variable };
+pub const Model = enum(i32) { console, clean, home, beat, rack, early, studio, punch, pocket, variable, snap };
 /// What happens where the sound would end, for as long as it is held.
 pub const Loop = enum(i32) { off, forward, swing };
 /// What a tracker asks of one hit, over what the knobs say.
@@ -124,7 +124,7 @@ pub const controls = [_]Control{
     share("crush", "CRUSH", 0),
     .{ .field = "pan", .name = "PAN", .min = -100, .initial = 0 },
     share("output", "OUTPUT", 82),
-    .{ .field = "model", .name = "MODEL", .labels = &.{ "Console 4", "Clean 16", "Home 8", "Beat 12", "Rack 12", "Early 8", "Studio 16", "Punch 12", "Pocket 8", "Variable" }, .initial = 0 },
+    .{ .field = "model", .name = "MODEL", .labels = &.{ "Console 4", "Clean 16", "Home 8", "Beat 12", "Rack 12", "Early 8", "Studio 16", "Punch 12", "Pocket 8", "Variable", "Snap 8" }, .initial = 0 },
     .{ .field = "loop", .name = "LOOP", .labels = &.{ "Off", "Forward", "To and fro" }, .initial = 0 },
     .{ .field = "loop_from", .name = "L FROM", .max = 990, .initial = 0, .per = 1000, .digits = 1 },
     .{ .field = "loop_to", .name = "L TO", .min = 10, .max = 1000, .initial = 1000, .per = 1000, .digits = 1 },
@@ -247,7 +247,7 @@ pub const Sample = struct {
             .rack => return steps(s.whole(i) + (s.whole(i + 1) - s.whole(i)) * f, 12),
             // Eight bits that are finer where the sound is quiet.
             .early => return Curved.at(s.raw(i)),
-            .studio, .punch, .pocket, .variable => return converter.read(s, position),
+            .studio, .punch, .pocket, .variable, .snap => return converter.read(s, position),
         }
     }
     fn steps(x: f32, bits: u4) f32 {
@@ -374,6 +374,7 @@ const Converter = struct {
             .punch => .{ beat_rate, 12, 0.04 },
             .pocket => .{ 16000, 8, 0.075 },
             .variable => .{ 48000, 16, 0 },
+            .snap => .{ 26000, 8, 0 },
             else => return .{ .model = p.model },
         };
         const crush = std.math.clamp(p.crush, 0, 1);
@@ -396,6 +397,13 @@ const Converter = struct {
         }
         // Input amplifier with a soft knee. Unity gain is transparent.
         x = x * c.gain / (1 + (c.gain - 1) * @abs(x));
+        // A drum machine with a bent converter: the drive is in front of the bend, so
+        // it fills the coarse codes at the top and leaves the fine ones for the tail.
+        if (c.model == .snap) {
+            const fine = @as(f32, @floatFromInt(Curved.codes[@as(u16, @bitCast(@as(i16, @intFromFloat(std.math.clamp(x, -1, 1) * 32767))))])) - 128;
+            const coarse = std.math.clamp(@round(fine * c.steps / 128), -c.steps, c.steps - 1);
+            return Curved.values[@intFromFloat(coarse * 128 / c.steps + 128)];
+        }
         const code = std.math.clamp(@round(x * c.steps), -c.steps, c.steps - 1);
         // Model a mismatch between the upper and lower four bits of a DAC
         // ladder. The resulting step error repeats at the carry boundaries.
@@ -963,6 +971,9 @@ const Voice = struct {
             .punch => .{ @min(10600, 0.43 * clock), .{ 1.65, 0.72 }, 2 },
             .pocket => .{ @min(5800, 0.37 * clock), .{ 1.5, 0 }, 1 },
             .variable => .{ 0.44 * clock, .{ 1.414, 0 }, 1 },
+            // Four poles with a small peak. They only go half the way with the pitch,
+            // so a low tom keeps some of its steps and a high one is not dull.
+            .snap => .{ @min(9200 * @sqrt(clock / 44100), 0.45 * clock), .{ 1.7, 0.52 }, 2 },
         };
         // Nobody hears it move by less than two cents.
         if (!(@abs(v.corner.hz - hz) <= 0.001 * hz)) v.corner = .{ .hz = hz, .g = @tan(pi * std.math.clamp(hz, 40, rate * 0.45) / rate) };
@@ -1450,7 +1461,7 @@ test "Wolf 16 capture clocks, code ceilings, preamp and sample hold work in sour
     const t = std.testing;
     const pcm = [_]i16{ 2020, 1200, 3200, 4600, 5500, 6750, 7300, 8200, 9990, 10107, 10655, 12900, 13000, 14000, 16000, 18000 };
     const sample = Sample.init(&pcm, 48000);
-    for ([_]Model{ .studio, .punch, .pocket, .variable }, [_]f32{ 44100, 26040, 16000, 48000 }, [_]f32{ 32768, 2048, 128, 32768 }) |model, hz, n| {
+    for ([_]Model{ .studio, .punch, .pocket, .variable, .snap }, [_]f32{ 44100, 26040, 16000, 48000, 26000 }, [_]f32{ 32768, 2048, 128, 32768, 128 }) |model, hz, n| {
         const base = Converter.init(&.{ .model = model, .drive = 0 });
         const reduced = Converter.init(&.{ .model = model, .drive = 0, .crush = 1, .bits = 5 });
         const hot = Converter.init(&.{ .model = model, .drive = 1 });
@@ -1465,6 +1476,27 @@ test "Wolf 16 capture clocks, code ceilings, preamp and sample hold work in sour
         if (model == .studio) try t.expect(a < b) else try t.expectEqual(a, b);
         try t.expect(b < c);
     }
+}
+
+test "Wolf 16 Snap has fine codes where the sound is quiet, and drive moves it up to the coarse ones" {
+    const t = std.testing;
+    const pcm = [_]i16{ 40, 60, 90, 130, 9000, 9300, 9600, 9900 };
+    const sample = Sample.init(&pcm, 26000);
+    const snap = Converter.init(&.{ .model = .snap, .drive = 0 });
+    const straight = Converter.init(&.{ .model = .pocket, .drive = 0 });
+    // Eight straight bits have 256 to a step, so they lose all of the quiet ones.
+    for (0..4) |i| {
+        const x = @as(f32, @floatFromInt(pcm[i])) / 32768;
+        try t.expectApproxEqRel(x, snap.read(&sample, @floatFromInt(i)), 0.3);
+        try t.expect(@abs(straight.read(&sample, @floatFromInt(i))) < 0.0001);
+    }
+    for (4..8) |i| try t.expectApproxEqRel(@as(f32, @floatFromInt(pcm[i])) / 32768, snap.read(&sample, @floatFromInt(i)), 0.03);
+    const hot = Converter.init(&.{ .model = .snap, .drive = 0.5 });
+    try t.expect(hot.read(&sample, 2) > 4 * snap.read(&sample, 2));
+    try t.expect(hot.read(&sample, 7) < 1);
+    // Four bits are still curved: a middling sound is not lost.
+    const four = Converter.init(&.{ .model = .snap, .drive = 0, .bits = 4 });
+    try t.expect(four.read(&sample, 3) != 0);
 }
 
 test "Wolf 16 Clean gives back the frames as they are, and nothing folds when it plays higher" {
@@ -1591,7 +1623,7 @@ test "Wolf 16 converter precedes velocity even during reverse looping and stops 
     const t = std.testing;
     var soft = Self{};
     var loud = Self{};
-    for ([_]Model{ .studio, .punch, .pocket, .variable }) |model| {
+    for ([_]Model{ .studio, .punch, .pocket, .variable, .snap }) |model| {
         for ([_]*Self{ &soft, &loud }, [_]f64{ 0.25, 1 }) |w, velocity| {
             w.prepare(48000);
             w.setParameters(.{

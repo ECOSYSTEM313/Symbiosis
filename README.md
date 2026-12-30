@@ -15,7 +15,7 @@ Requires **Zig 0.17.1** (and Apple Command Line Tools on macOS). On the first ma
 | --- | --- | --- |
 | **macOS Full DAW** | `zig build -Doptimize=ReleaseSafe` | `zig-out/Symbiosis.app` — full editor, rack, GPU UI, plug-ins, CoreAudio/CoreMIDI, Watershed |
 | **Run Directly (macOS)** | `zig build run` | Opens the window with the starter song (`-- help` lists CLI commands) |
-| **VST3, CLAP & AU Plug-ins** | `zig build plugins -Doptimize=ReleaseFast` | Builds 207 Symbiosis devices as plug-ins; `zig build install-plugins` installs them locally |
+| **VST3, CLAP & AU Plug-ins** | `zig build plugins -Doptimize=ReleaseFast` | Builds 211 Symbiosis devices as plug-ins; `zig build install-plugins` installs them locally |
 | **Akai MPC Plug-ins** | `zig build mpc` | 73 effects and 24 instruments for standalone MPCs, and the effects for the MPC Sample ([guide](Docs/MPC.md)). Not tried on a real MPC yet |
 | **Windows Player** | `zig build player -Dtarget=x86_64-windows -Doptimize=ReleaseFast` | `zig-out/bin/symbiosis-player.exe` — WASAPI playback (also supports `aarch64-windows`) |
 | **Linux Desktop & Appliance** | `zig build player -Dtarget=x86_64-linux-gnu -Doptimize=ReleaseFast` | `zig-out/bin/symbiosis-player` — ALSA/JACK, live input, WAV recording, ALSA MIDI, touch/fb0 (use `aarch64-linux-gnu` for ARM64) |
@@ -67,7 +67,7 @@ Requires **Zig 0.17.1** (and Apple Command Line Tools on macOS). On the first ma
 - **Automation** of every knob, fader, send and wheel, drawn with the mouse or recorded while you turn it
 - **104 audio effects**, return tracks, and 48 pads for 24 drum synths and Wolf 16 samplers
 - **MegaParsec** eight-slot hybrid synthesizer with six oscillator engines, Karplus-Strong & Modal Brigade resonators, 30 LFOs, 62 modulation routes, arpeggiator, `Excite` audio input and 6-node feedback bus
-- **Plug-ins** as Audio Units, CLAP and VST3, with a patch bay that gives any of their settings, meters and extra sounds a jack in the rack, four snapshots to move between, and 207 Symbiosis instruments and effects available in other programs
+- **Plug-ins** as Audio Units, CLAP and VST3, with a patch bay that gives any of their settings, meters and extra sounds a jack in the rack, four snapshots to move between, and 211 Symbiosis instruments and effects available in other programs
 - [**Pure Data**](#pure-data) patches as instruments, effects and note makers, with an editor for them, their sliders as knobs, saved inside the song
 - **Macros** that turn many knobs at once, **zones** that split and layer instruments, and **presets** for every device
 - **Export** of the song, of scenes and clips or of a live set as WAV, AIFF, FLAC or M4A, in one file or track by track
@@ -75,6 +75,7 @@ Requires **Zig 0.17.1** (and Apple Command Line Tools on macOS). On the first ma
 - **Earlier versions** of the song, kept while you work, to look at and to go back to
 - **[Motion](#motion)** with drawn envelopes, particle physics, chaotic and evolving patterns, MIDI generators and Capture to Clip
 - **A rack** of oscillators, filters and vintage circuits that you connect as you like
+- [**Premade modules**](#premade-modules): several modules behind one panel of your choice, 16 to start with, and your own
 - **Proteins**: devices that you build yourself in the lab, from blocks and cables or as text, while the song plays
 
 ## Visual Feature Showcase
@@ -1139,6 +1140,9 @@ With clip automation selected, choose **LATCH** and click **WRITE** in [**MIX**]
 | Luna Moth | A pad that never sounds twice alike: [two Chameleons](#chameleon) into [Dragonfly](#a-cube-a-register-and-a-switch), led by the same slow chaos |
 | Ant Colony | Each key sends [a sequence through a cube](#a-cube-a-register-and-a-switch) of 64 cells and moves it to where the key is |
 | Marsh Frogs | Each key wakes [a melody that chooses its own way](#bursts-wandering-melodies-four-phases-and-tied-filters) around that note, with notes that croak in bursts |
+| Vostok | A howling lead: two raw oscillators beat in front of [Soviet amplifiers](#vintage-circuits). The wheel pushes the filter towards its howl |
+| Mimas | A dirty bass: clocked oscillators into a filter of logic chips. Hard keys make it dirtier |
+| Umbriel | A choir of undertones: gas tubes and two filters that stand still like the vowels of a voice. The wheel loosens the tubes |
 | Voices | A patch of single modules for each oscillator, for up to eight notes at a time |
 | [Cabinets](#cabinets) | Six patchable instruments built around three-oscillator banks, ring modulation, crossed envelopes and linear FM |
 | [Celestial](#celestial) | Twelve playable analog patches, from single-voice basses and leads to eight-voice organs, pads and bells |
@@ -1852,6 +1856,7 @@ Plug-ins use **JACKS** for assigning parameters. Macros keep their own CV inputs
 | Driftwood | A body that is [struck or bowed](#driftwood) |
 | Gossamer, Bulrush | A string and a pipe, [described below](#strings-pipes-and-things-that-are-hit) |
 | Chameleon | [Eighteen sound engines](#chameleon) behind the same three knobs |
+| Tributary, River Delta, Confluence | A mixer whose levels follow voltages, and the eight voices of a cable taken apart and put together, [described below](#a-mixer-and-single-voices) |
 | Orb Weaver, Cicada, Stepping Stones, Beaver, Estuary, Whirlpool, Braided River | A sequencer, a clock, a quantizer, logic, a voltage mixer, chaos and a matrix, [described below](#clocks-steps-and-decisions) |
 | Dragonfly, Beehive, Centipede, Switchback, Crossroads | A filter with six outputs, a sequencer in three directions, a shift register, an envelope of up to six stretches and a switch, [described below](#a-cube-a-register-and-a-switch) |
 | Sapsucker, Bowerbird, Water Strider, Damselfly | Bursts of hits, a melody that chooses its next note by the one before, one slow wave at four places, and two filters that are tied to each other, [described below](#bursts-wandering-melodies-four-phases-and-tied-filters) |
@@ -1994,6 +1999,47 @@ Set **SYNC** on Orb Weaver or Cicada to **8/1** for one step every 32 beats. Mot
 - **Water Strider** is one slow wave at four places. **APART** at 25 puts them a quarter of a round from each other. **LEGS** can also make each one slower than the first or faster, by two, three and four times. A round takes up to eight bars, or runs freely up to 1,000 Hz.
 - **Damselfly** is two of the filters in Dragonfly, **APART** half steps from each other around **CUTOFF**. **SHAPE** makes each a low-pass, a band, a high-pass or a notch. They stand in a row or beside each other, or one is taken from the other, and then **BALANCE** says how much of each you hear. **CROSS** leads each back into the other. The yellow lines show where the two are.
 
+### A mixer and single voices
+
+- **Tributary** mixes four sounds. Each has a level, a place between left and right and a **CV**, and **Master** moves all of them. The voltages work for each voice on its own.
+- **River Delta** takes the eight voices of a cable apart and gives each a jack of its own.
+- **Confluence** puts eight sounds on one cable, one for each voice. Cross the cables between the two, and the voices change places.
+
+### Premade modules
+
+![The rack with the shelf of premade modules, folded ones, and two that are open](src/app/assets/premade.png)
+
+A premade module is several modules behind one panel. The panel shows only the knobs and jacks that matter, and everything behind it is still there to change. The shelf **Premade modules** in the browser has 16. Drag one into the rack.
+
+| Module | What it is |
+| --- | --- |
+| Swift | An oscillator that tears at another one, with an envelope for the scream |
+| Murmuration | Three oscillators, slightly apart |
+| Cuttlefish | A folded pluck through a low-pass gate |
+| Woodpecker | A filter that is struck like a drum |
+| Foxfire | A drone of gas tubes that slip between divisions |
+| Will-o'-Wisp | Plays melodies by itself. **SEED** gives you others |
+| Twin Falls | Two filters that one voltage pulls apart |
+| Tide Pool | A filter that opens with the loudness of the sound |
+| Grotto | An echo with a filter in its loop |
+| Dragonet | A ring modulator with an oscillator of its own |
+| Skein | Puts each voice at another place between left and right |
+| Crosswind | Fades around four sounds |
+| Ferry | An envelope and an amplifier, for the end of a voice |
+| Sandpiper | Random melodies in a scale, with their gates |
+| Weathervane | Four voltages that drift |
+| Heron | A burst of envelopes from one gate |
+
+**OPEN** shows the modules behind the panel, beside a narrow plate:
+
+- **FOLD** closes it again.
+- **PANEL** lets you click the knobs and jacks that belong on the front. Those that are on it have a frame.
+- **KEEP** saves it for other songs in `Music/Symbiosis/Premade`. It then stands on the same shelf.
+- **SPLIT** makes single modules of it again. Nothing is lost.
+- A click on the name lets you change it.
+
+**To make your own,** press **MAKE A MODULE** above the rack, click the modules you want, and press **JOIN**. One can hold up to 48 modules. Cables, automation and mapped knobs stay as they were, because folding only changes what you see. A song keeps its premade modules, and they can be copied with a device or taken along to another song.
+
 ### Vintage circuits
 
 These follow what happens in the circuit instead of imitating its sound. The filters solve the equations of all their capacitors together with the feedback, at twice the sample rate or more. The oscillators shape their waves from the ramp of the timing capacitor.
@@ -2023,6 +2069,10 @@ These follow what happens in the circuit instead of imitating its sound. The fil
 | Lyra F46 | **Silky IR3109**, as 24 or 12 dB low pass, band pass or high pass |
 | Hydra F41 | **Fat transistor ladder** |
 | RC envelope, Lyra A46 | An envelope whose capacitor charges and discharges, and a **punchy BA662** amplifier |
+| Zorya F51 | **Howling KR140UD12.** Two Soviet amplifiers whose speed follows a current, without any capacitor. They distort when a loud sound is faster than they are |
+| Mimosa F52 | **Dirty CD4069.** Logic chips in the place of amplifiers. The louder, the more they grind |
+| Nunki F53 | **Vocal diode bridge.** A string of diodes that screams from about 80 percent of **RESO** on |
+| Kraz 54 osc | **Buzzing gas tubes,** as in the first electronic instruments around 1930. Two lower tubes divide the pitch by **DIVIDE 1** and **DIVIDE 2**, and with less **LOCK** they slip |
 | Noise + S&H, Ring mod | White and pink noise, and a held value. Four diodes |
 
 - **AGE** moves the parts of the eight voices a little apart, as in an instrument that was tuned a while ago. At 0 all voices are alike.
@@ -2058,6 +2108,7 @@ All of these are models of the circuits as published, not measurements of single
 
 - for Sequential and Oberheim, the data sheets of the [SSM2040](https://bitsavers.mirrorservice.org/components/solidStateMusic/SSM2040.pdf), the [SSM2033](https://bitsavers.mirrorservice.org/components/solidStateMusic/SSM2033.pdf), the [SSM2056](https://bitsavers.mirrorservice.org/components/solidStateMusic/SSM2056.pdf) and the [V3320](https://akizukidenshi.com/goodsaffix/v3320.pdf), the [service manual of the Prophet-5](https://archive.org/stream/synthmanual-sequential-circuits-prophet-5-service-manual/sequentialcircuitsprophet-5servicemanual_djvu.txt), the [schematics of the SEM](https://archive.org/details/Oberheim_SEM_1A_Schematics), Electric Druid on the [CEM3320](https://electricdruid.net/cem3320-filter-designs/), and what MAME knows of the [CEM3310](https://raw.githubusercontent.com/mamedev/mame/master/src/devices/sound/cem3310.cpp) and the [CEM3394](https://raw.githubusercontent.com/mamedev/mame/master/src/devices/sound/cem3394.cpp)
 - for Moog, the [patent of the ladder and of the high pass](https://patents.google.com/patent/US3475623A/en), the [service manual of the modular system](https://synthfool.com/docs/Moog/modular/Moog_Modular_System_Service_Manual.pdf) with the drawings of the [904A](https://synthfool.com/docs/Moog/modular/moog_904a.gif), [904B](https://synthfool.com/docs/Moog/modular/moog_904b.gif), [904C](https://synthfool.com/docs/Moog/modular/moog_904c.gif), [914](https://synthfool.com/docs/Moog/modular/moog914schemo.gif) and [921](https://synthfool.com/docs/Moog/modular/moog_921.gif), the [service manual of the Minimoog](https://synthfool.com/docs/Moog/minimoog/Minimoog_Service_Manual.pdf), the [drawing of the Taurus](https://synthfool.com/docs/Moog/taurus1/Moog_Taurus_Schematic.jpg), the page of modularsynthesis.com on the [907A](https://modularsynthesis.com/moog/907/907.htm), a [measured saw of the Voyager](https://link.springer.com/article/10.1155/2011/785103), a [list of synthesizers by chip](https://sdiy.info/wiki/CEM), and Wikipedia on the parts of the [Memorymoog](https://en.wikipedia.org/wiki/Memorymoog), the [Prodigy](https://en.wikipedia.org/wiki/Moog_Prodigy) and the [Voyager](https://en.wikipedia.org/wiki/Minimoog_Voyager)
+- for Zorya, Mimosa, Nunki and Kraz, published schematics of the Polivoks and of the synthesizers with logic filters, a paper of the DAFx conference 2022 on their inverters, the Yusynth version of the diode filter, and descriptions of the Trautonium. How exactly the gas lights, how uneven it is and where the logic chips and Soviet amplifiers reach their ends are partly guesses
 - for the others, Roland's service notes for the SH-101, Tim Stinchcombe's studies of the [diode ladder](https://www.timstinchcombe.co.uk/index.php?pge=diode) and of the [MS-20 filter](http://www.timstinchcombe.co.uk/synth/MS20_study.pdf), Thea Flowers on the [Juno's oscillator](https://blog.thea.codes/the-design-of-the-juno-dco/), and measurements of the [Juno-60's chorus](https://github.com/pendragon-andyh/Juno60)
 
 ## The lab
@@ -2075,7 +2126,7 @@ There are four types, and each of them only offers the blocks that make sense fo
 | Effect | `in`, `side`, `mod` | On any track |
 | Modulator | `gate`, `pitch`, `in`, `mod` | Into the rack, where its cable moves other modules |
 
-Begin with an empty one, or copy one of the 29 that are there: plucked strings, bells and drums, a filter that speaks, a compressor, a gate, a phaser, echoes and a room, a sequencer that remembers its own notes, and more. **COPY** makes another one of what is open, so nothing is lost if you try something. They are also in the folder **Proteins** of the browser, and **EDIT** in the head of a Protein leads here.
+Begin with an empty one, or copy one of the 31 that are there: plucked strings, bells and drums, a filter that speaks, a compressor, a gate, a phaser, echoes and a room, a sequencer that remembers its own notes, and more. **COPY** makes another one of what is open, so nothing is lost if you try something. They are also in the folder **Proteins** of the browser, and **EDIT** in the head of a Protein leads here.
 
 **The patch and the text are the same thing.** Whatever you do in one of them is there in the other. **PATCH**, **BOTH** and **CODE** choose what you see.
 
@@ -2098,7 +2149,7 @@ out = mix(in, tail, 0.35)
 - `+ - * / < >` and brackets work as usual. A comparison gives 1 or 0.
 - `prev(name)` is what a line was one frame ago. This is how things go in circles, and a cable that you draw backwards writes it for you.
 - `out` is what comes out. `#` begins a comment. `# skin Tropical` near the top gives the device that [skin](#skins).
-- Besides the usual oscillators, filters, delays and envelopes, there are blocks such as `lowgate` (a low-pass gate with a lamp), `ring` (something that rings when it is struck), `shift` and `tune` (other frequencies and other pitches), `slope`, `drift`, `chaos`, `euclid` and `riff`. The list on the left explains all of them.
+- Besides the usual oscillators, filters, delays and envelopes, there are blocks such as `lowgate` (a low-pass gate with a lamp), `ring` (something that rings when it is struck), `shift` and `tune` (other frequencies and other pitches), `slope`, `drift`, `chaos`, `euclid` and `riff`, and circuits such as `tubes` (gas tubes) and the filters `howl`, `logic` and `bridge`. The list on the left explains all of them.
 - Pitch is in octaves with 0 at middle C, and `hz` makes hertz of it. Every value has a left and a right side.
 
 Below, there are the knobs, a picture of the box that is chosen, and the result of the trial: whether it is silent, very loud or not around zero, and what its voices cost. **TEST** tries it again and shows what the trial has heard.

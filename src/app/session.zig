@@ -112,7 +112,8 @@ pub const Slot = struct {
 };
 /// Modules stand on rows, side by side in this order. They go together with
 /// the track whose module `owner` names. The master's have no owner.
-pub const Place = struct { id: u32, row: u16, owner: u32 };
+pub const Place = struct { id: u32, row: u16, owner: u32, bundle: Bundle = .{} };
+pub const Bundle = @import("bundle.zig");
 /// A track plays notes or sounds. A return has no clips, and gets what the
 /// others send to it. A group has none either, and its tracks go through it.
 pub const Kind = enum {

@@ -230,7 +230,7 @@ const Line = struct {
 
     fn init(a: std.mem.Allocator, to: *const Module, e: *const Edge, wait: usize) !*Line {
         const l = try a.create(Line);
-        const many = Module.poly(e.from.kind) or e.from.kind == .voices;
+        const many = Module.poly(e.from.kind) or e.from.kind == .voices or e.from.kind == .confluence;
         const voices: usize = if (many) sig.voices else 1;
         l.* = .{ .from = e.from, .output = e.output, .to = to, .input = e.input, .wait = wait, .voices = voices };
         return l;

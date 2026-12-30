@@ -121,6 +121,14 @@ fn recipe(osc: Module.Kind) Recipe {
             .envelope = .{ .kind = .rc_envelope, .set = &.{ .{ "ATTACK", 3 }, .{ "DECAY", 500 }, .{ "SUSTAIN", 35 }, .{ "RELEASE", 200 } } },
             .amp = .{ .kind = .ba662, .set = &.{.{ "LEVEL", 46 }} },
         },
+        // Three buzzing tubes, an octave from each to the next, and a filter that makes
+        // vowels of them.
+        .gas_tubes => .{
+            .osc = &.{ .{ "OCTAVE", 1 }, .{ "MASTER", 35 }, .{ "LEVEL 1", 45 }, .{ "DIVIDE 2", 4 }, .{ "LEVEL 2", 25 } },
+            .filters = &.{.{ .kind = .bridge_vcf, .set = &.{ .{ "CUTOFF", 700 }, .{ "RESO", 45 }, .{ "CV AMT", 32 }, .{ "KEY", 40 } } }},
+            .envelope = .{ .kind = .rc_envelope, .set = &.{ .{ "ATTACK", 12 }, .{ "DECAY", 900 }, .{ "SUSTAIN", 45 }, .{ "RELEASE", 300 } } },
+            .amp = .{ .kind = .ba662, .set = &.{.{ "LEVEL", 40 }} },
+        },
         .cem3340 => .{
             .osc = &.{ .{ "SAW", 70 }, .{ "PULSE", 40 }, .{ "SUB", 35 }, .{ "WIDTH", 42 } },
             .filters = &.{.{ .kind = .ladder, .set = &.{ .{ "CUTOFF", 420 }, .{ "RESO", 32 }, .{ "CV AMT", 42 }, .{ "KEY", 40 }, .{ "DRIVE DB", 4 } } }},
@@ -300,6 +308,9 @@ pub const Ready = enum {
     pleiades,
     rigel,
     hyperion,
+    vostok,
+    mimas,
+    umbriel,
 };
 pub const cabinets = std.enums.values(Ready)[@backingInt(Ready.enceladus) .. @backingInt(Ready.hyperion) + 1];
 pub const celestial = std.enums.values(Ready)[@backingInt(Ready.io) .. @backingInt(Ready.andromeda) + 1];
@@ -349,6 +360,9 @@ const catalog = blk: {
             .pleiades => "84",
             .rigel => "85",
             .hyperion => "86",
+            .vostok => "87",
+            .mimas => "88",
+            .umbriel => "89",
         };
         labeled.getPtr(k).name = legacyReadyName(k) ++ " " ++ id;
     }
@@ -419,6 +433,7 @@ const ready = blk: {
     const bass = @import("celestial_bass.zig");
     const poly = @import("celestial_poly.zig");
     const stars = @import("celestial.zig");
+    const odd = @import("strays.zig");
     break :blk std.enums.EnumArray(Ready, About).init(.{
         .io = bass.io,
         .titan = bass.titan,
@@ -438,6 +453,9 @@ const ready = blk: {
         .pleiades = moog.pleiades,
         .rigel = moog.rigel,
         .hyperion = moog.hyperion,
+        .vostok = odd.vostok,
+        .mimas = odd.mimas,
+        .umbriel = odd.umbriel,
         // Two oscillators, and all that they can do to each other. The second one
         // may set back the first, or bend it together with the filter's envelope.
         .delphi = .{ .name = "Delphi", .what = "Two-oscillator synth", .words = "sequential prophet-5 poly-mod analog brass strings sync", .patch = build(.{

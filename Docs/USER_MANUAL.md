@@ -371,7 +371,14 @@ Open the **MIX** tab or the mixer window (**⌥⌘5**).
 
 A yellow **CV** output, for example from an LFO, can be dragged onto most knobs. Click the dot on the knob to set the depth.
 
-**⌘7** opens the **lab**, where you build your own devices, called **Proteins**, from blocks and cables or as text, while the song plays. There are 29 to start from. A Protein with an error only silences itself.
+**Premade modules** in the browser are several modules behind one panel. **OPEN** shows what is inside, and **FOLD** closes it. To make your own:
+
+1. Press **MAKE A MODULE** above the rack.
+2. Click the modules you want and press **JOIN**.
+3. Press **PANEL** and click the knobs and jacks that belong on the front.
+4. Press **KEEP** to use it in other songs, or **SPLIT** to take it apart again.
+
+**⌘7** opens the **lab**, where you build your own devices, called **Proteins**, from blocks and cables or as text, while the song plays. There are 31 to start from. A Protein with an error only silences itself.
 
 ## 14. Plug-ins
 

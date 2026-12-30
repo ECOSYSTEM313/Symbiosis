@@ -14,6 +14,7 @@ const stick = @import("stick.zig");
 const gauge = @import("gauge.zig");
 const motion = @import("motion.zig");
 const bars = @import("bars.zig");
+const grid = @import("treads.zig");
 const Packs = @import("pack.zig");
 const Reins = @import("reins.zig");
 const Zones = @import("zones.zig");
@@ -98,7 +99,7 @@ fn wide(kind: Module.Kind, m: ?*const Module, lines: i32) i32 {
     var cells: [128]Cell = undefined;
     const params = Module.describe(kind).params;
     const w = arrange(m, if (m == null and kind == .mod_matrix) params[0..11] else params, lines, &cells)[1] * unit;
-    return if (kind == .wolf16) @max(w, 360) else stick.width(kind, lines) + bars.width(kind) + motion.width(kind) + gauge.width(kind) + (if (kind == .pigeon) Pigeon.width else 0) + w;
+    return if (kind == .wolf16) @max(w, 360) else stick.width(kind, lines) + bars.width(kind) + grid.width(kind) + motion.width(kind) + gauge.width(kind) + (if (kind == .pigeon) Pigeon.width else 0) + w;
 }
 /// What an audio track records, whether it is heard, and how loud it is.
 pub fn input(ui: *Ui, s: *const Session, i: usize, x: i32, y: i32) void {
@@ -180,10 +181,11 @@ pub fn draw(ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32, lines:
     if (m.kind == .courier) return Courier.draw(ui, s, m, x, y, lines);
     if (m.kind == .zones) return Zones.draw(ui, s, m, x, y, lines);
     if (Stacks.has(m.kind)) return Stacks.draw(ui, s, m, x, y);
-    const front = stick.width(m.kind, lines) + bars.width(m.kind) + motion.width(m.kind) + gauge.width(m.kind) + (if (m.kind == .pigeon) Pigeon.width else 0);
+    const front = stick.width(m.kind, lines) + bars.width(m.kind) + grid.width(m.kind) + motion.width(m.kind) + gauge.width(m.kind) + (if (m.kind == .pigeon) Pigeon.width else 0);
     if (stick.width(m.kind, lines) > 0) stick.draw(ui, m, x + 2, y, lines);
     if (m.state == .motion) motion.draw(ui, m, x + 2 + bars.width(m.kind), y, lines);
     if (bars.width(m.kind) > 0) bars.draw(ui, m, x + 2, y, lines);
+    if (grid.width(m.kind) > 0) grid.draw(ui, m, x + 2, y, lines);
     if (gauge.width(m.kind) > 0) gauge.draw(ui, m, x + 2, y, lines);
     if (m.kind == .pigeon) Pigeon.draw(ui, s, m, x + 2, y, lines);
     settings(ui, s, m, Module.describe(m.kind).params, x + front, y, lines);
@@ -228,7 +230,7 @@ pub fn setting(ui: *Ui, s: *const Session, m: *const Module, index: usize, x: i3
         ui.screen.frame(x + 1, y, w - 2, 49, if (has) style.teal else style.edge);
     }
     if (p.labels) |labels| {
-        choice(ui, x, y, if (m.kind == .drums) "CHOKE" else p.name, labels[@intCast(v)]);
+        choice(ui, x, y, ui.alias orelse if (m.kind == .drums) "CHOKE" else p.name, labels[@intCast(v)]);
         dot(ui, s, m, index, x + 2 * unit - 9, y + 8);
         for ([_]i32{ -1, 1 }, [_]i32{ x, x + unit }) |by, left| ui.hit(left, y, unit, 48, .{ .choice = .{ .setting = what, .by = by } });
         return;
@@ -242,7 +244,7 @@ pub fn setting(ui: *Ui, s: *const Session, m: *const Module, index: usize, x: i3
     const built: ?*const Module.Protein = if (m.state == .protein) m.state.protein else null;
     const learning = own != null and m.state.plugin.learning == own;
     var led: [48]u8 = undefined;
-    const name = if (m.kind == .courier) nameOf(m, index).? else if (m.kind == .macros) (if (index < Module.Macros.count) Reins.nameOf(s, m.id, index, &led) else null) orelse p.name else if (own) |k| m.state.plugin.knobName(k) orelse if (m.state.plugin.core == null) p.name else "-" else if (built) |z| (z.knobName(index) orelse return) else if (amount(m, index)) |of| style.print(&push, "±{s}", .{style.brief(&brief, of, 7)}) else if (m.kind == .drums) p.name[0..std.mem.findScalar(u8, p.name, ' ').?] else p.name;
+    const name = ui.alias orelse if (m.kind == .courier) nameOf(m, index).? else if (m.kind == .macros) (if (index < Module.Macros.count) Reins.nameOf(s, m.id, index, &led) else null) orelse p.name else if (own) |k| m.state.plugin.knobName(k) orelse if (m.state.plugin.core == null) p.name else "-" else if (built) |z| (z.knobName(index) orelse return) else if (amount(m, index)) |of| style.print(&push, "±{s}", .{style.brief(&brief, of, 7)}) else if (m.kind == .drums) p.name[0..std.mem.findScalar(u8, p.name, ' ').?] else p.name;
     const says = if (learning) "MOVE IT" else if (!turning) name else if (own) |k| actual(m.state.plugin, k, v, &buf) else if (built) |z| z.shown(index, v, &buf) else if (m.kind == .courier) Courier.shown(m, index, v, &buf) else shown(p, v, &buf);
     ui.screen.center(.small, x + unit / 2, y + 7, if (learning) style.cv else if (turning) style.bright else style.dim, if (own != null) style.brief(&brief, says, 8) else fit(says, 8), 0);
     ui.look.drawKnob(&ui.screen, x + unit / 2, y + 31, true, if (p.min < 0) m.shareAt(index, 0) else 0, m.shareAt(index, m.heard(index)), style.colorFor(m));

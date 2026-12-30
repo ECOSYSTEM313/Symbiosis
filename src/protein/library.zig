@@ -126,6 +126,23 @@ pub const all = [_]Entry{
     \\tick = high1(noise(), 2500) * decay(gate, 8) * click
     \\out = tanh((body + tick) * db(drive)) * 0.8
     },
+    .{ .what = "Buzzing tubes from below", .text =
+    \\protein osc Marsh Light
+    \\knob first 1 to 24 at 2 whole
+    \\knob second 1 to 24 at 3 whole
+    \\knob below 0 to 1 at 0.6
+    \\knob hold 0 to 1 at 0.5
+    \\knob throat 200 to 6000 at 1400 log
+    \\knob sing 0 to 0.8 at 0.45
+    \\
+    \\# Each tube waits for its share of the pushes. HOLD lets go of them
+    \\note = pitch + fm
+    \\a = tubes(note, 1, 0.5)
+    \\b = tubes(note, first, hold + mod)
+    \\c = tubes(note, second, hold + mod)
+    \\buzz = a * (1 - below * 0.6) + (b + c) * below
+    \\out = bridge(buzz * 0.4, throat, sing) * 0.7
+    },
     .{ .what = "A lowpass to begin with", .text =
     \\protein filter Riverbed
     \\knob cut 30 to 16000 at 900 log
@@ -137,6 +154,22 @@ pub const all = [_]Entry{
     \\place = cut * db((cutoff * 4 + pitch * key + mod) * 6.0206)
     \\hot = tanh(in * db(drive)) / max(1, db(drive * 0.6))
     \\out = ladder(hot, place, res)
+    },
+    .{ .what = "Three stray circuits", .text =
+    \\protein filter Strays
+    \\knob circuit 0 to 2 at 0 whole
+    \\knob cut 30 to 16000 at 700 log
+    \\knob res 0 to 1 at 0.6
+    \\knob drive 0 to 24 at 6
+    \\knob key 0 to 1 at 0.4
+    \\
+    \\place = cut * db((cutoff * 4 + pitch * key + mod) * 6.0206)
+    \\hot = in * db(drive)
+    \\# 0 howls, 1 is dirty, 2 screams
+    \\one = howl(hot, place, res)
+    \\two = logic(hot, place, res)
+    \\three = bridge(hot, place, res)
+    \\out = high1(pick(circuit, one, two, three), 15) / max(1, db(drive * 0.7))
     },
     .{ .what = "Speaks from a to i", .text =
     \\protein filter Howler
@@ -313,6 +346,15 @@ pub const all = [_]Entry{
     \\turn = ramp(speed, gate)
     \\jump = random(turn < 0.5)
     \\out = slew(mix(lfo(speed), jump, chance), smooth) * depth
+    },
+    .{ .what = "A row of drum steps", .text =
+    \\protein control Footprints
+    \\knob long 0.05 to 0.95 at 0.5
+    \\knob depth 0 to 1 at 1
+    \\
+    \\# A digit for each step: 0 rests, 1 plays, 2 is loud
+    \\tick = beat(0.25) < long
+    \\out = steps(tick, 2000, 1010, 2000, 1021) * depth
     },
     .{ .what = "Four steps in time", .text =
     \\protein control Four Stones

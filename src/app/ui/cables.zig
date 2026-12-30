@@ -193,8 +193,9 @@ pub fn bar(ui: *Ui, s: *const Session) void {
     ui.small(a.x + 8, y + 4, 88, 20, style.print(&buf, "CABLES  {d}", .{s.patch.cables.items.len}), if (ui.view_locked) style.off else style.teal, active(ui), .{ .cables = .list });
     ui.small(a.x + 102, y + 4, 134, 20, if (ui.cables.hide_plugins) "SHOW PLUG-IN WIRES" else "HIDE PLUG-IN WIRES", style.audio, ui.cables.hide_plugins, .{ .cables = .visibility });
     const cv = ui.drag == .cable and ui.drag.cable.cv;
-    const hint = if (cv) "Drop on a highlighted control or input." else "Drag a CV output to a knob or input.";
-    if (style.small(a.w - 250) >= hint.len) g.text(.small, a.x + 248, y + 8, if (cv) style.cv else style.dim, hint);
+    const x = Ui.Bundles.bar(ui, a.x + 242, y + 4);
+    const hint = Ui.Bundles.hint(ui) orelse if (cv) "Drop on a highlighted control or input." else "Drag a CV output to a knob or input.";
+    if (style.small(a.x + a.w - x - 6) >= hint.len) g.text(.small, x + 4, y + 8, if (cv) style.cv else style.dim, hint);
 }
 
 pub fn draw(ui: *Ui, s: *const Session) void {

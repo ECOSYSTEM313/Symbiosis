@@ -179,7 +179,7 @@ pub fn give(ui: *Ui, s: *Session, m: *Module, skin: ?*const Skin) !void {
     if (skin) |x| {
         if (x.group == .own) try s.keepSkin(x);
         m.skin = x.name;
-    } else m.skin = .{};
+    } else m.skin = if (Theme.housing(m.kind).len > 0) .from(Theme.plain) else .{};
     // One that its own text asks for would come back.
     if (m.state == .protein and skin == null and Theme.nameOf(m).len > 0) {
         ui.status = "This device names a skin in its text. Take the line “# skin” out of it in the lab.";

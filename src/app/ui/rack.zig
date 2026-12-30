@@ -10,6 +10,8 @@ const Cables = @import("cables.zig");
 const style = @import("style.zig");
 const panel = @import("panel.zig");
 const Presets = @import("presets.zig");
+const Bundles = @import("bundles.zig");
+const Bundle = Session.Bundle;
 const Jack = Ui.Jack;
 const unit = panel.unit;
 const fit = style.fit;
@@ -24,6 +26,9 @@ pub const Box = struct {
     y: i32,
     w: i32,
     row: u16,
+    /// Several modules look like one, or a plate stands before them.
+    sort: enum { module, folded, plate } = .module,
+    bundle: u32 = 0,
     // Clipped controls drawn on this rack panel, including device-specific layouts.
     first: usize = 0,
     end: usize = 0,
@@ -44,18 +49,41 @@ pub fn place(ui: *Ui, s: *const Session) void {
     for (s.places.items) |p| {
         const m = s.patch.find(p.id) orelse continue;
         const kind = m.kind;
+        if (p.bundle.on()) {
+            const n = p.bundle.number;
+            if (Bundle.first(s, n).?.id == p.id) {
+                const w = if (p.bundle.folded) Bundles.width(s, n) else Bundles.plate_w;
+                stand(ui, .{ .id = p.id, .kind = kind, .x = ends[p.row], .y = a.y + 4 - ui.scroll_y + @as(i32, p.row) * step, .w = w, .row = p.row, .sort = if (p.bundle.folded) .folded else .plate, .bundle = n });
+                ends[p.row] += w + 6;
+            }
+            if (p.bundle.folded) continue;
+        }
         const d = Module.describe(kind);
         // The name of a plugin may be cut off, but not those of our own.
         const head = if (kind == .plugin) 0 else headWidth(m, true);
         const w = @max(panel.width(m, 2) + 8, (many(m, false, d.in.len) + many(m, true, d.out.len)) * unit + 8, head);
-        ui.boxes[ui.box_count] = .{ .id = p.id, .kind = kind, .x = ends[p.row], .y = a.y + 4 - ui.scroll_y + @as(i32, p.row) * step, .w = w, .row = p.row };
-        ui.box_count += 1;
+        stand(ui, .{ .id = p.id, .kind = kind, .x = ends[p.row], .y = a.y + 4 - ui.scroll_y + @as(i32, p.row) * step, .w = w, .row = p.row });
         ends[p.row] += w + 6;
     }
 }
+fn stand(ui: *Ui, b: Box) void {
+    if (ui.box_count == ui.boxes.len) return;
+    ui.boxes[ui.box_count] = b;
+    ui.box_count += 1;
+}
 pub fn box(ui: *const Ui, id: u32) ?*const Box {
-    for (ui.boxes[0..ui.box_count]) |*b| if (b.id == id) return b;
+    for (ui.boxes[0..ui.box_count]) |*b| if (b.id == id and b.sort != .plate) return b;
     return null;
+}
+/// The same for a module that may be behind a panel.
+fn boxOf(ui: *const Ui, s: *const Session, id: u32) ?*const Box {
+    const n = Bundle.hidden(s, id) orelse return box(ui, id);
+    for (ui.boxes[0..ui.box_count]) |*b| if (b.sort == .folded and b.bundle == n) return b;
+    return null;
+}
+/// Where a cable ends.
+fn socket(s: *const Session, m: *const Module, b: *const Box, output: bool, index: u8) ?[2]i32 {
+    return if (b.sort == .folded) Bundles.where(s, b, .{ .id = m.id, .output = output, .index = index }) else jackAt(m, b, output, index);
 }
 /// How many of the first jacks are on the panel.
 fn many(m: *const Module, output: bool, first: usize) i32 {
@@ -63,7 +91,7 @@ fn many(m: *const Module, output: bool, first: usize) i32 {
     for (0..first) |i| n += @intFromBool(m.shows(output, i));
     return n;
 }
-fn jackAt(m: *const Module, b: *const Box, output: bool, index: usize) [2]i32 {
+pub fn jackAt(m: *const Module, b: *const Box, output: bool, index: usize) [2]i32 {
     const n = if (output) many(m, true, m.about.out.len) else 0;
     const i = many(m, output, index);
     return .{ if (output) b.x + b.w - 4 - unit * (n - i) + unit / 2 else b.x + 4 + unit * i + unit / 2, b.y + 146 };
@@ -85,7 +113,7 @@ pub fn between(s: *const Session, a: Jack, b: Jack) ?Patch.Cable {
     if (!out.feeds(input) or (receiver.cvParam(to.index) != null and out != .cv)) return null;
     return .{ .from = from.id, .output = from.index, .to = to.id, .input = to.index };
 }
-fn setting(action: Ui.Action) ?Ui.Setting {
+pub fn setting(action: Ui.Action) ?Ui.Setting {
     return switch (action) {
         .knob => |k| k,
         .choice => |v| v.setting,
@@ -145,7 +173,7 @@ pub fn home(ui: *Ui, s: *const Session) void {
 pub fn reveal(ui: *Ui, s: *const Session, id: u32) void {
     place(ui, s);
     const a = ui.areas().main;
-    const b = box(ui, id) orelse return;
+    const b = boxOf(ui, s, id) orelse return;
     const y = b.y - a.y;
     if (y < 0 or y + row_h > a.h) ui.scroll_y = @as(i32, b.row) * step;
     // On a wide device, reveal its left edge first (pad grid and mixer).
@@ -200,22 +228,24 @@ fn colorOf(m: *const Module, output: usize) u32 {
 fn pin(a: style.Area) [2]i32 {
     return .{ a.x + @min(7, a.w - 1), a.y + @max(0, a.h - 9) };
 }
-fn anchor(ui: *const Ui, b: *const Box, index: usize) [2]i32 {
+fn anchor(ui: *const Ui, b: *const Box, id: u32, index: usize) [2]i32 {
     for (ui.hits[b.first..b.end]) |*h| {
         const k = setting(h.action) orelse continue;
-        if (k.id == b.id and k.index == index) return pin(h.at);
+        if (k.id == id and k.index == index) return pin(h.at);
     }
     // The control is off-screen or another bank is selected.
     return .{ b.x + 10, b.y + 12 };
 }
-fn targets(ui: *Ui, b: *const Box, m: *const Module) void {
+pub fn targets(ui: *Ui, s: *const Session, b: *const Box) void {
     if (ui.drag != .cable or !ui.drag.cable.cv) return;
     const drag = ui.drag.cable;
     const g = &ui.screen;
     var i = b.first;
     while (i < b.end) : (i += 1) {
         const k = setting(ui.hits[i].action) orelse continue;
-        if (k.id != m.id or m.cvInput(k.index) == null) continue;
+        if (b.sort == .module and k.id != b.id) continue;
+        const m = s.patch.find(k.id) orelse continue;
+        if (m.cvInput(k.index) == null) continue;
         var a = ui.hits[i].at;
         if (i + 1 < b.end) if (setting(ui.hits[i + 1].action)) |other| {
             if (std.meta.eql(k, other)) {
@@ -242,26 +272,33 @@ pub fn draw(ui: *Ui, s: *const Session) void {
     g.rect(a.x, a.y, a.w, a.h, style.deep);
     ui.hit(a.x, a.y, a.w, a.h, .rack);
     for (0..Session.rows) |i| g.rect(a.x, a.y + 2 - ui.scroll_y + @as(i32, @intCast(i)) * step, a.w, 1, style.panel);
-    for (ui.boxes[0..ui.box_count]) |*b| if (b.x < a.x + a.w and b.x + b.w > a.x and b.y < a.y + a.h and b.y + row_h > a.y) drawModule(ui, s, b);
+    for (ui.boxes[0..ui.box_count]) |*b| if (b.x < a.x + a.w and b.x + b.w > a.x and b.y < a.y + a.h and b.y + row_h > a.y) switch (b.sort) {
+        .module => drawModule(ui, s, b),
+        .folded => Bundles.drawFolded(ui, s, b),
+        .plate => Bundles.drawPlate(ui, s, b),
+    };
     for (s.patch.cables.items) |c| {
-        const from = box(ui, c.from) orelse continue;
-        const to = box(ui, c.to) orelse continue;
+        const from = boxOf(ui, s, c.from) orelse continue;
+        const to = boxOf(ui, s, c.to) orelse continue;
+        // It is behind the panel.
+        if (from == to and from.sort == .folded) continue;
         const giver = s.patch.find(c.from) orelse continue;
         const receiver = s.patch.find(c.to) orelse continue;
         if (!ui.cables.visible(giver, receiver) or c.output >= giver.about.out.len) continue;
         const parameter = receiver.cvParam(c.input);
-        const at = if (parameter) |i| anchor(ui, to, i) else if (c.input < receiver.about.in.len) jackAt(receiver, to, false, c.input) else continue;
+        const at = if (parameter) |i| anchor(ui, to, c.to, i) else if (c.input < receiver.about.in.len) socket(s, receiver, to, false, c.input) orelse continue else continue;
+        const start = socket(s, giver, from, true, c.output) orelse continue;
         const chosen = Cables.active(ui) and ui.cables.chosen != null and ui.cables.chosen.?.same(c);
         const ink: u32 = if (chosen) style.bright else if (c.muted) style.dim else colorOf(giver, c.output);
-        drawCable(g, jackAt(giver, from, true, c.output), at, ink, c.muted);
+        drawCable(g, start, at, ink, c.muted);
         if (parameter != null and ui.drag != .cable) {
             ui.hit(at[0] - 6, at[1] - 6, 12, 12, .{ .cables = .{ .inspect = c } });
         }
     }
     if (ui.drag == .cable) {
         const c = ui.drag.cable;
-        const b = box(ui, c.end.id) orelse return;
-        const fixed = jackAt(s.patch.find(c.end.id) orelse return, b, c.end.output, c.end.index);
+        const b = boxOf(ui, s, c.end.id) orelse return;
+        const fixed = socket(s, s.patch.find(c.end.id) orelse return, b, c.end.output, c.end.index) orelse return;
         const loose = [2]i32{ c.x, c.y };
         if (c.end.output) drawCable(g, fixed, loose, style.bright, false) else drawCable(g, loose, fixed, style.bright, false);
     }
@@ -408,29 +445,33 @@ fn drawModule(ui: *Ui, s: *const Session, b: *Box) void {
     b.first = ui.count;
     panel.draw(ui, s, m, b.x + 4, b.y + 24, 2);
     b.end = ui.count;
-    targets(ui, b, m);
+    targets(ui, s, b);
     if (b.kind == .wolf16) panel.drawSample(ui, m, b.x + 4 + 3 * unit + 8, b.y + 134);
     for ([_]bool{ false, true }) |output| for (if (output) d.out else d.in, 0..) |port, i| {
         if (!m.shows(output, i)) continue;
         var buf: [64]u8 = undefined;
-        const j = Jack{ .id = b.id, .output = output, .index = @intCast(i) };
-        const at = jackAt(m, b, output, i);
-        const color: u32 = if (output) colorOf(m, i) else switch (port.type) {
-            .notes => style.bright,
-            .audio => style.audio,
-            .cv => style.cv,
-        };
-        // While a cable is in hand, the jacks where it fits light up.
-        const fits = ui.drag == .cable and between(s, ui.drag.cable.end, j) != null;
-        const x: f32 = @floatFromInt(at[0] * 2);
-        const y: f32 = @floatFromInt(at[1] * 2);
-        if (output) g.rect(at[0] - unit / 2 + 1, at[1] - 12, unit - 2, 38, style.edge);
-        g.disc(x, y, 14, if (fits) style.bright else style.dim, 1);
-        g.disc(x, y, 11, style.back, 1);
-        g.disc(x, y, 5, color, 1);
-        g.center(.small, at[0], at[1] + 18, if (fits) style.bright else style.dim, if (b.kind == .plugin) style.brief(&buf, m.jackName(output, i), 8) else port.name, 0);
-        ui.hit(at[0] - unit / 2, at[1] - 14, unit, 42, .{ .jack = j });
+        drawJack(ui, s, m, .{ .id = b.id, .output = output, .index = @intCast(i) }, jackAt(m, b, output, i), if (b.kind == .plugin) style.brief(&buf, m.jackName(output, i), 8) else port.name);
     };
+    Bundles.overlay(ui, s, b, m);
+}
+pub fn drawJack(ui: *Ui, s: *const Session, m: *const Module, j: Jack, at: [2]i32, name: []const u8) void {
+    const g = &ui.screen;
+    const d = Module.describe(m.kind);
+    const color: u32 = if (j.output) colorOf(m, j.index) else switch (d.in[j.index].type) {
+        .notes => style.bright,
+        .audio => style.audio,
+        .cv => style.cv,
+    };
+    // While a cable is in hand, the jacks where it fits light up.
+    const fits = ui.drag == .cable and between(s, ui.drag.cable.end, j) != null;
+    const x: f32 = @floatFromInt(at[0] * 2);
+    const y: f32 = @floatFromInt(at[1] * 2);
+    if (j.output) g.rect(at[0] - unit / 2 + 1, at[1] - 12, unit - 2, 38, style.edge);
+    g.disc(x, y, 14, if (fits) style.bright else style.dim, 1);
+    g.disc(x, y, 11, style.back, 1);
+    g.disc(x, y, 5, color, 1);
+    g.center(.small, at[0], at[1] + 18, if (fits) style.bright else style.dim, name, 0);
+    ui.hit(at[0] - unit / 2, at[1] - 14, unit, 42, .{ .jack = j });
 }
 fn drawCable(g: *Screen, from: [2]i32, to: [2]i32, color: u32, muted: bool) void {
     const a = [2]f32{ @floatFromInt(from[0] * 2), @floatFromInt(from[1] * 2) };

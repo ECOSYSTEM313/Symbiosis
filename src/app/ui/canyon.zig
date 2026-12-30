@@ -593,6 +593,9 @@ fn padGrid(ui: *Ui, s: *const Session, rack: *const Module, d: style.Area, solo:
             g.text(.small, x + w - 56, y + 10, style.dim, if (muted) "MUTE" else if (is_solo) "SOLO" else if (voice) |m| switch (m.kind) {
                 .wolf16 => "WOLF",
                 .drumskin => "SKIN",
+                .mantis, .locust => "CHIP",
+                .taiga, .cinder => "WARM",
+                .razorbill => "FM",
                 .pulsar_kick, .pulsar_snare => "FM",
                 .dust_kick, .dust_hat, .dust_snare => "DUST",
                 else => "SYNTH",

@@ -64,15 +64,20 @@ pub const Kept = enum { new, same, replaced, there };
 /// Writes one into the folder, under its name. If there is another one of that name, it
 /// only goes if `over` says so.
 pub fn save(x: *Shapes, alloc: Alloc, io: std.Io, text: []const u8, over: bool) !Kept {
-    if (x.folder.len == 0) return error.NoPlace;
     var room: [Program.longest_name + 80]u8 = undefined;
-    const name = nameOf(text, &room);
+    const kept = try store(alloc, io, x.folder, fileName(protein.library.nameOf(text), ending, &room), text, 4 * Program.most_text, over);
+    if (kept == .new or kept == .replaced) x.known = false;
+    return kept;
+}
+/// The same for any file of a folder. One that is longer than `limit` is not ours.
+pub fn store(alloc: Alloc, io: std.Io, folder: []const u8, name: []const u8, text: []const u8, limit: usize, over: bool) !Kept {
+    if (folder.len == 0) return error.NoPlace;
     const dir = std.Io.Dir.cwd();
-    try dir.createDirPath(io, x.folder);
-    const path = try std.fs.path.join(alloc, &.{ x.folder, name });
+    try dir.createDirPath(io, folder);
+    const path = try std.fs.path.join(alloc, &.{ folder, name });
     defer alloc.free(path);
     var kept: Kept = .new;
-    if (dir.readFileAlloc(io, path, alloc, .limited(4 * Program.most_text))) |old| {
+    if (dir.readFileAlloc(io, path, alloc, .limited(limit))) |old| {
         defer alloc.free(old);
         if (std.mem.eql(u8, old, text)) return .same;
         if (!over) return .there;
@@ -89,19 +94,18 @@ pub fn save(x: *Shapes, alloc: Alloc, io: std.Io, text: []const u8, over: bool) 
     errdefer dir.deleteFile(io, half) catch {};
     try dir.writeFile(io, .{ .sub_path = half, .data = text });
     try dir.rename(half, dir, path, io);
-    x.known = false;
     return kept;
 }
 /// Without what a file cannot be called.
-fn nameOf(text: []const u8, buf: []u8) []const u8 {
+pub fn fileName(name: []const u8, end: []const u8, buf: []u8) []const u8 {
     var n: usize = 0;
-    for (protein.library.nameOf(text)) |c| {
-        if (n + ending.len == buf.len) break;
+    for (name) |c| {
+        if (n + end.len == buf.len) break;
         buf[n] = if (c == '/' or c == ':' or c < ' ' or c == '.' and n == 0) '-' else c;
         n += 1;
     }
-    @memcpy(buf[n..][0..ending.len], ending);
-    return buf[0 .. n + ending.len];
+    @memcpy(buf[n..][0..end.len], end);
+    return buf[0 .. n + end.len];
 }
 
 test "own ones are kept, found again and not replaced by accident" {

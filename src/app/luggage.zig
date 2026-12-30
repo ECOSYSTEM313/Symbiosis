@@ -150,7 +150,8 @@ pub fn take(alloc: Allocator, s: *Session, text: []const u8, folders: []const []
         // It keeps its own way out, unless that leads through a group that came along.
         if (sort == .audio) s.patch.disconnect(.{ .from = x.module.id, .output = 0, .to = x.channel.id, .input = 0 });
     }
-    for (some.items, first..) |t, i| try furnish(alloc, a, s, &f, t, i, &ids, &out);
+    const above = Session.Bundle.top(s);
+    for (some.items, first..) |t, i| try furnish(alloc, a, s, &f, t, i, above, &ids, &out);
     // The skins of the other song, unless this one has them. Only what is worn gets saved.
     for (f.skins) |*x| if (Skin.heard(x)) |skin| {
         if (s.skinBy(skin.name.text()) == null) try s.keepSkin(&skin);
@@ -239,7 +240,7 @@ fn lost(c: *const Session.Slot) bool {
     } else false;
 }
 /// The devices of a track, and where its knobs stand.
-fn furnish(alloc: Allocator, a: Allocator, s: *Session, f: *const File, t: *const File.Column, i: usize, ids: *Project.Copies, out: *Taken) !void {
+fn furnish(alloc: Allocator, a: Allocator, s: *Session, f: *const File, t: *const File.Column, i: usize, above: u32, ids: *Project.Copies, out: *Taken) !void {
     const x = s.strips.items[i];
     const rowOf = struct {
         fn at(y: *const Session, id: u32) u16 {
@@ -269,6 +270,7 @@ fn furnish(alloc: Allocator, a: Allocator, s: *Session, f: *const File, t: *cons
         const m = try Project.build(alloc, s, &e, &numbers);
         if (s.fixed(m.id) or m.kind == .out or m.kind == .channel or m.kind == .track or m.kind == .tape) return error.NotAProject;
         s.places.items[many].owner = x.module.id;
+        Session.Bundle.renumber(&s.places.items[many], above);
         try @import("hardware_stack.zig").bind(s, m, x.module, x.channel);
         if (try ids.fetchPut(a, e.id, m) != null) return error.NotAProject;
     }
@@ -337,6 +339,7 @@ pub fn writeDevice(alloc: Allocator, s: *const Session, id: u32) ![]u8 {
     e.row = 0;
     e.track = 0;
     e.layer = 0;
+    e.bundle = null;
     return std.json.Stringify.valueAlloc(alloc, Device{ .symbiosis_preset = Project.presetVersion(m, &e), .off = m.off.load(.monotonic), .device = e }, .{});
 }
 /// Puts it on a track, behind another device of its sort or behind all of them. An

@@ -242,6 +242,7 @@ test "the browser lists every module once, and everything has a name" {
     var seen = std.enums.EnumMap(Module.Kind, i32){};
     var voices = std.enums.EnumMap(Module.Kind, i32){};
     var whole = std.enums.EnumSet(voice.Ready).empty;
+    var joined = std.enums.EnumSet(@import("../premade.zig").Id).empty;
     var top: i32 = 0;
     while (true) {
         t.ui.browser.top = top;
@@ -253,6 +254,10 @@ test "the browser lists every module once, and everything has a name" {
                 .voice => |k| .{ &voices, k },
                 .ready => |k| {
                     whole.insert(k);
+                    continue;
+                },
+                .premade => |k| {
+                    joined.insert(k);
                     continue;
                 },
                 .plugin => unreachable,
@@ -269,6 +274,7 @@ test "the browser lists every module once, and everything has a name" {
         try equal(Module.oscillates(kind), voices.contains(kind));
     }
     try equal(std.enums.values(voice.Ready).len, whole.count());
+    try equal(std.enums.values(@import("../premade.zig").Id).len, joined.count());
     t.ui.browser.top = 0;
     // Folders close again. This one is below what fits on the screen.
     while (std.meta.isError(t.spot(.{ .fold = .{ .shelf = .modules } })) and t.ui.browser.top < 20_000) t.ui.browser.top += Browser.line;

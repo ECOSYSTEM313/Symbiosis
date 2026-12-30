@@ -238,6 +238,63 @@ test "Braided River sends every sound where its knobs say, and back into itself"
     try near(1, z[47000], 0.01);
 }
 
+test "Tributary mixes each voice by its own voltage" {
+    const b = try Bench.init(.tributary);
+    defer b.deinit();
+    const in = &b.hand.in;
+    in.voices = 2;
+    in.note_count = 0;
+    in.rewired = false;
+    @memset(&in.count, 0);
+    in.count[0] = 1;
+    in.count[1] = 2;
+    in.count[5] = 2;
+    for (0..64) |i| {
+        in.values[0][0][i] = sig.both(0.5);
+        in.values[1][0][i] = sig.both(1);
+        in.values[1][1][i] = sig.both(1);
+        in.values[5][0][i] = sig.both(0.25);
+        // No level goes above what its knob says, or turns a sound over.
+        in.values[5][1][i] = sig.both(-3);
+    }
+    b.set("LEVEL 1", 100);
+    b.set("LEVEL 2", 100);
+    b.set("PAN 1", -100);
+    b.run(2);
+    const out = b.m.out[0].audio;
+    try equal(2, out.voices);
+    try near(0.75, out.data[0][63][0], 0.0001);
+    try near(0.25, out.data[0][63][1], 0.0001);
+    try near(0.5, out.data[1][63][0], 0.0001);
+    // The master shuts all of it.
+    in.count[8] = 1;
+    @memset(&in.values[8][0], sig.both(0));
+    b.run(2);
+    try near(0, b.m.out[0].audio.data[0][63][0], 0.0001);
+}
+test "the voices of a cable come apart and together again in another order" {
+    var r = Rig.init(48000);
+    defer r.deinit();
+    const p = &r.patch;
+    const still = try p.add(.estuary);
+    const join = try p.add(.confluence);
+    const apart = try p.add(.river_delta);
+    const back = try p.add(.confluence);
+    for ([_][]const u8{ "PLUS 1", "PLUS 2", "PLUS 3" }, [_]i32{ 10, 20, 40 }) |name, v| try expect(still.setNamed(name, v));
+    for (0..3) |k| try p.connect(still, @intCast(k), join, @intCast(k));
+    try p.connect(join, 0, apart, 0);
+    try p.connect(apart, 2, back, 0);
+    try p.connect(apart, 0, back, 1);
+    // Nobody is there, so nothing comes.
+    try p.connect(apart, 5, back, 4);
+    const y = try listen(&r, apart, 1, 0.1);
+    defer alloc.free(y);
+    try near(0.2, y[4000], 0.0001);
+    try equal(3, join.out[0].audio.voices);
+    try equal(5, back.out[0].audio.voices);
+    for ([_]f32{ 0.4, 0.1, 0, 0, 0 }, 0..) |want, v| try near(want, back.out[0].audio.data[v][0][0], 0.0001);
+}
+
 fn playClock(b: @import("vintage_tests.zig").Bench, position: f64, frames: usize) void {
     b.hand.in.voices = 1;
     b.hand.in.note_count = 0;
@@ -246,7 +303,6 @@ fn playClock(b: @import("vintage_tests.zig").Bench, position: f64, frames: usize
 }
 
 test "long sync keeps saved modular clocks and advances Orb Weaver on the selected boundary" {
-    const Bench = @import("vintage_tests.zig").Bench;
     try std.testing.expectEqualSlices(f64, &.{ 0.125, 0.25, 0.5, 1, 2, 4 }, Works.beats[0..6]);
     for ([_][]const u8{ "1/2", "1/1", "2/1", "4/1", "8/1" }, [_]f64{ 1920, 3840, 7680, 15360, 30720 }, 5..) |label, ticks, sync| {
         const b = try Bench.init(.orb_weaver);
@@ -283,4 +339,156 @@ test "long sync drives Dandelion gate and full length glide past eight seconds" 
         }
     }
     try near(0.5, b.m.out[1].cv.data[0][sig.block - 1], 0.001);
+}
+
+const mill = Works.mill;
+const Bench = @import("vintage_tests.zig").Bench;
+fn num(x: usize) f32 {
+    return @floatFromInt(x);
+}
+const Said = struct { at: usize, on: bool, key: u8, force: u8 };
+/// Everything that it says within so many blocks of 64 frames, at 120 BPM, where a 16th is
+/// 6000 frames.
+fn listenTo(b: Bench, blocks: usize, playing: bool, out: *std.ArrayList(Said), highs: *[9]usize) !void {
+    b.hand.in.voices = 1;
+    b.hand.in.note_count = 0;
+    b.hand.in.rewired = false;
+    @memset(&b.hand.in.count, 0);
+    var was: [9]bool = @splat(false);
+    for (0..blocks) |k| {
+        b.m.process(&b.hand.in, &.{ .position = @as(f64, @floatFromInt(k * 64)) * 0.04, .increment = 0.04, .tempo = 120, .rate = 48000, .playing = playing, .frames = 64, .jump = k == 0 }, 0, 64);
+        for (b.m.out[0].notes.slice()) |n| try out.append(alloc, .{ .at = k * 64 + n.frame, .on = n.on, .key = n.pitch, .force = n.velocity });
+        for (&was, highs, b.m.out[1..10]) |*w, *n, *o| for (o.cv.data[0][0..64]) |y| {
+            const up = y >= 0.5;
+            if (up and !w.*) n.* += 1;
+            w.* = up;
+        };
+    }
+}
+test "Millipede plays its rows as notes and as gates, louder ones higher, and lets every key go" {
+    const b = try Bench.init(.millipede);
+    defer b.deinit();
+    for (0..mill.rows) |row| {
+        b.m.set(mill.steps_at(0, row), 0);
+        b.m.set(mill.loud_at(0, row), 0);
+    }
+    b.m.set(mill.steps_at(0, 0), 0b1001);
+    b.m.set(mill.loud_at(0, 0), 0b1000);
+    b.m.set(mill.steps_at(0, 2), 0b0011);
+    b.set("ACCENT", 100);
+    b.set("LENGTH", 50);
+    var said: std.ArrayList(Said) = .empty;
+    defer said.deinit(alloc);
+    var highs: [9]usize = @splat(0);
+    try listenTo(b, 4 * 6000 / 64, true, &said, &highs);
+    const want = [_]struct { usize, bool, u8 }{ .{ 0, true, 36 }, .{ 0, true, 42 }, .{ 3000, false, 36 }, .{ 3000, false, 42 }, .{ 6000, true, 42 }, .{ 9000, false, 42 }, .{ 18000, true, 36 }, .{ 21000, false, 36 } };
+    try equal(want.len, said.items.len);
+    for (want, said.items) |w, n| {
+        try equal(w[1], n.on);
+        try equal(w[2], n.key);
+        try near(num(w[0]), num(n.at), 1);
+    }
+    try equal(70, said.items[0].force);
+    try equal(127, said.items[6].force);
+    try std.testing.expectEqualSlices(usize, &.{ 2, 0, 2, 0, 0, 0, 0, 0, 1 }, &highs);
+    // A row that is silent says nothing, and a song that rests plays nothing.
+    b.m.set(mill.mutes, 0b101);
+    said.clearRetainingCapacity();
+    try listenTo(b, 400, true, &said, &highs);
+    try equal(0, said.items.len);
+    b.m.set(mill.mutes, 0);
+    try listenTo(b, 400, false, &said, &highs);
+    try equal(0, said.items.len);
+    try equal(mill.rests, b.m.state.works.shown.load(.monotonic));
+    b.set("RUN", 1);
+    try listenTo(b, 400, false, &said, &highs);
+    try expect(said.items.len > 6);
+}
+test "Millipede goes through its patterns in a chain, swings, and counts a clock from a cable" {
+    try std.testing.expectEqualSlices(usize, &.{ 2, 2, 2 }, &.{ mill.patternAt(2, 0, 0), mill.patternAt(2, 0, 1), mill.patternAt(2, 0, 7) });
+    try std.testing.expectEqualSlices(usize, &.{ 2, 3, 2 }, &.{ mill.patternAt(2, 1, 0), mill.patternAt(2, 1, 1), mill.patternAt(2, 1, 2) });
+    try std.testing.expectEqualSlices(usize, &.{ 1, 2, 3, 0, 1 }, &.{ mill.patternAt(1, 2, 0), mill.patternAt(1, 2, 1), mill.patternAt(1, 2, 2), mill.patternAt(1, 2, 3), mill.patternAt(1, 2, 4) });
+    const b = try Bench.init(.millipede);
+    defer b.deinit();
+    for (0..mill.patterns) |p| for (0..mill.rows) |row| b.m.set(mill.steps_at(p, row), if (row == p) 0b11 else 0);
+    b.set("STEPS", 2);
+    b.set("CHAIN", 2);
+    b.set("SWING", 100);
+    var said: std.ArrayList(Said) = .empty;
+    defer said.deinit(alloc);
+    var highs: [9]usize = @splat(0);
+    try listenTo(b, 8 * 6000 / 64, true, &said, &highs);
+    var hits: usize = 0;
+    for (said.items) |n| if (n.on) {
+        try equal(mill.map[hits / 2], n.key);
+        // The second of two is late by half of a step.
+        try near(num(hits / 2 * 12000 + hits % 2 * 9000), num(n.at), 1);
+        hits += 1;
+    };
+    try equal(8, hits);
+    // By a clock: one step with every tick, and back to the first after a reset.
+    const in = &b.hand.in;
+    b.set("CHAIN", 0);
+    b.set("STEPS", 16);
+    b.m.set(mill.steps_at(0, 0), 0b1);
+    @memset(&in.count, 0);
+    in.count[0] = 1;
+    in.count[1] = 1;
+    var kicks: usize = 0;
+    for (0..40) |k| {
+        for (0..64) |i| {
+            in.values[0][0][i] = sig.both(if (i < 20) 1 else 0);
+            in.values[1][0][i] = sig.both(if (k == 20 and i < 5) 1 else 0);
+        }
+        b.m.process(in, &.{ .position = 0, .increment = 0, .tempo = 120, .rate = 48000, .playing = false, .frames = 64, .jump = false }, 0, 64);
+        for (b.m.out[0].notes.slice()) |n| if (n.on) {
+            kicks += 1;
+        };
+    }
+    // At the 1st and the 17th tick, at the reset, and sixteen after it.
+    try equal(4, kicks);
+}
+test "a voltage at Pitch moves a drum while it rings, its keys play it when they may, and a pad keeps its own" {
+    const sounds = struct {
+        fn go(b: Bench) void {
+            b.m.process(&b.hand.in, &.{ .position = 0, .increment = 0, .tempo = 120, .rate = 48000, .playing = false, .frames = 64, .jump = false }, 0, 64);
+        }
+        fn hz(b: Bench) f64 {
+            var ups: usize = 0;
+            var before: f32 = 0;
+            for (0..750) |_| {
+                b.hand.in.note_count = 0;
+                go(b);
+                for (b.m.out[0].audio.data[0][0..64]) |y| {
+                    if (before <= 0 and y[0] > 0) ups += 1;
+                    before = y[0];
+                }
+            }
+            return @floatFromInt(ups);
+        }
+    };
+    const b = try Bench.init(.hammerhead);
+    defer b.deinit();
+    const in = &b.hand.in;
+    in.voices = 1;
+    in.note_count = 0;
+    in.rewired = false;
+    @memset(&in.count, 0);
+    b.set("PITCH HZ", 100);
+    b.set("SWEEP", 0);
+    b.set("DECAY MS", 4000);
+    var notes = sig.Notes{};
+    notes.clear();
+    for ([_]struct { i32, u7, bool, f32, f64 }{ .{ 0, 72, false, 0, 100 }, .{ 1, 72, false, 0, 200 }, .{ 1, 72, true, 0, 100 }, .{ 1, 48, false, 1, 100 }, .{ 0, 60, false, 2, 400 } }) |x| {
+        b.set("KEYS", x[0]);
+        in.count[3] = if (x[3] == 0) 0 else 1;
+        for (0..64) |i| in.values[3][0][i] = sig.both(x[3]);
+        notes.clear();
+        _ = notes.push(.{ .frame = 0, .on = true, .lane = if (x[2]) 3 else 0, .pitch = x[1], .velocity = 100, .drum = x[2] });
+        in.notes[0] = &notes;
+        in.note_count = 1;
+        sounds.go(b);
+        in.note_count = 0;
+        try std.testing.expectApproxEqAbs(x[4], sounds.hz(b), 3);
+    }
 }

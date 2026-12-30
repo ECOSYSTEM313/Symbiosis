@@ -144,8 +144,32 @@ pub const Look = struct {
 /// The skin that a device asks for. One from the lab can name it in its text, in a line
 /// such as `# skin Tropical`, and takes it along that way.
 pub fn nameOf(m: *const Module) []const u8 {
+    if (std.mem.eql(u8, m.skin.text(), plain)) return "";
     if (m.skin.len > 0) return m.skin.text();
-    return if (m.state == .protein) inText(m.state.protein.text.bytes) else "";
+    return if (m.state == .protein) inText(m.state.protein.text.bytes) else housing(m.kind);
+}
+/// What a module is written down with that has a housing of its own and has taken it off.
+/// No skin can be called that, and an older version that finds it leaves everything as it
+/// is.
+pub const plain = "-";
+/// The modules after old drum machines come in a housing from their time. Another skin
+/// can be put over it, and it comes off like any other.
+pub fn housing(kind: Module.Kind) []const u8 {
+    return switch (kind) {
+        .hammerhead => "Ember",
+        .cowbird => "Amber Glow",
+        .razorbill => "Silver",
+        .hailstone => "Graphite",
+        .starfall => "Neon",
+        .taiga => "Blue Steel",
+        .gale => "Polar Night",
+        .cinder => "Volcano",
+        .mantis => "Midnight",
+        .locust => "Clear Dark",
+        .coyote => "Walnut",
+        .millipede => "Rack Grey",
+        else => "",
+    };
 }
 const sign = "# skin ";
 pub fn inText(text: []const u8) []const u8 {

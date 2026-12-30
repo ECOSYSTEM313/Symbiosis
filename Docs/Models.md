@@ -79,6 +79,9 @@ Older names are search aliases. Existing project identifiers and plug-in IDs sta
 | Pleiades 84 | Three-rank brass |
 | Rigel 85 | Linear FM tines |
 | Hyperion 86 | Reeds and flute |
+| Vostok 87 | Howling duo lead |
+| Mimas 88 | Dirty logic bass |
+| Umbriel 89 | Undertone choir |
 
 ## Oscillators and sound sources
 
@@ -113,6 +116,7 @@ Older names are search aliases. Existing project identifiers and plug-in IDs sta
 | Ion 47 VCO | Acid bass |
 | Rhea 48 VCO | Discrete core |
 | Nix 49 | Chip synth |
+| Kraz 54 osc | Buzzing gas tubes |
 
 ## F · Filters
 
@@ -132,6 +136,9 @@ Older names are search aliases. Existing project identifiers and plug-in IDs sta
 | Ion F47 | Diode ladder |
 | Rhea F48 | Dual-mode VCF |
 | Mira F49 | Pole mixer |
+| Zorya F51 | Howling KR140UD12 |
+| Mimosa F52 | Dirty CD4069 |
+| Nunki F53 | Vocal diode bridge |
 
 ## A · Envelopes, amplifiers and modulation
 

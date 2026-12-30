@@ -32,7 +32,7 @@ pub const Device = struct {
             .kind => |k| Module.legacyName(k),
             .voice => |k| voice.legacyName(k),
             .ready => |k| voice.legacyReadyName(k),
-            .plugin => unreachable,
+            .premade, .plugin => unreachable,
         };
     }
     /// The parts in the order in which they are made.
