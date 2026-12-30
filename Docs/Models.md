@@ -197,6 +197,27 @@ Older names are search aliases. Existing project identifiers and plug-in IDs sta
 | Compass D16 | Level and width |
 | Still D17 | Voice care |
 
+### X_ · Compressors named after stars
+
+They have numbers of their own, written with a line, and are not part of the X series below.
+
+| Model | Type |
+| --- | --- |
+| X_01 Procyon | Many-curve VCA |
+| X_02 Sirius | Feedback FET |
+| X_03 Polaris | Bus glue VCA |
+| X_04 Regulus | Tilted-key VCA |
+| X_05 Scorpius | Optical tube |
+| X_06 Altair | RMS VCA |
+| X_07 Spica | Lookahead clean |
+| X_08 Algol | Variable tube |
+| X_09 Capella | Diode bridge |
+| X_10 Canopus | Power tube sag |
+| X_11 Deneb | Germanium |
+| X_12 Arcturus | Zener limiter |
+| X_13 Perseids | Drum compressor |
+| X_14 Almanac | Instrument comp |
+
 ## X · Drive and channel processing
 
 | Model | Type |

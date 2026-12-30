@@ -43,6 +43,9 @@ pub const Howler = @import("howler.zig");
 pub const Kelpie = @import("kelpie.zig");
 pub const Still = @import("still.zig");
 pub const Foghorn = @import("foghorn.zig");
+pub const star = @import("star.zig");
+pub const stars = @import("stars.zig");
+pub const harness = @import("harness.zig");
 pub const TallGrass = @import("tall_grass.zig");
 pub const Cricket = @import("cricket.zig");
 pub const Hollow = @import("hollow.zig");
@@ -76,7 +79,7 @@ const Pair = dsp.Pair;
 const both = dsp.both;
 
 /// The order of the menu.
-pub const Kind = enum { eq8, eq3, sandstone, auto_filter, filter_bank, geode, rainbow, utility, compressor, old_badger, wolverine, badlands, tundra, river_stone, undertow, gate, limiter, microdynamics, clipper, bass_manager, multiband, drum_bus, console, loudness, preamp, tape_machine, saturator, pedal, porcupine, bull_elk, hollow_log, twin_buttes, two_whales, wildfire, crusher, termite, garnet, erosion, chorus, bbd_chorus, tall_grass, flanger, jet_stream, phaser, auto_pan, maple_seed, caterpillar, shifter, echo, twin_delay, pollen, echo_canyon, oil_can, horizon80, cricket, mockingbird, reverb, crystal_caves, great_basin, cistern, frozen_lake, hot_spring, chamber, vesper80, fossil, sapphire, hoarfrost, beat_repeat, packrat, oxbow, resonators, cobweb, body, vocoder, vox330, howler, nightingale, dawn, kelpie, still_water, foghorn, amethyst, wolf_space, elder_bus, z1_chain };
+pub const Kind = enum { eq8, eq3, sandstone, auto_filter, filter_bank, geode, rainbow, utility, compressor, old_badger, wolverine, badlands, tundra, river_stone, undertow, procyon, sirius, polaris, regulus, scorpius, altair, spica, algol, capella, canopus, deneb, arcturus, perseids, almanac, gate, limiter, microdynamics, clipper, bass_manager, multiband, drum_bus, console, loudness, preamp, tape_machine, saturator, pedal, porcupine, bull_elk, hollow_log, twin_buttes, two_whales, wildfire, crusher, termite, garnet, erosion, chorus, bbd_chorus, tall_grass, flanger, jet_stream, phaser, auto_pan, maple_seed, caterpillar, shifter, echo, twin_delay, pollen, echo_canyon, oil_can, horizon80, cricket, mockingbird, reverb, crystal_caves, great_basin, cistern, frozen_lake, hot_spring, chamber, vesper80, fossil, sapphire, hoarfrost, beat_repeat, packrat, oxbow, resonators, cobweb, body, vocoder, vox330, howler, nightingale, dawn, kelpie, still_water, foghorn, amethyst, wolf_space, elder_bus, z1_chain };
 pub const count = std.enums.values(Kind).len;
 fn Type(comptime kind: Kind) type {
     return switch (kind) {
@@ -88,6 +91,20 @@ fn Type(comptime kind: Kind) type {
         .compressor => level.Compressor,
         .gate => level.Gate,
         .old_badger => Badger,
+        .procyon => stars.Star(.procyon),
+        .sirius => stars.Star(.sirius),
+        .polaris => stars.Star(.polaris),
+        .regulus => stars.Star(.regulus),
+        .scorpius => stars.Star(.scorpius),
+        .altair => stars.Star(.altair),
+        .spica => stars.Star(.spica),
+        .algol => stars.Star(.algol),
+        .capella => stars.Star(.capella),
+        .canopus => stars.Star(.canopus),
+        .deneb => stars.Star(.deneb),
+        .arcturus => stars.Star(.arcturus),
+        .perseids => harness.Perseids,
+        .almanac => harness.Almanac,
         .wolverine => Wolverine,
         .badlands => Badlands,
         .tundra => Tundra,
@@ -312,4 +329,5 @@ test {
     _ = @import("press_tests.zig");
     _ = @import("west_tests.zig");
     _ = @import("voice_tests.zig");
+    _ = @import("star_tests.zig");
 }

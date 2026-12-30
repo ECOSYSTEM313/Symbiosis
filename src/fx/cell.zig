@@ -124,10 +124,10 @@ pub fn follow(s: *Core, side: usize, level: f32) void {
 pub const Bend = struct { cell: Cell, gain: Pair, color: f32, all_in: bool };
 /// The part itself, at twice the rate: it turns the sound down by `gain`, and
 /// what goes through it bends it.
-pub fn part(b: Bend, x: Pair) Pair {
+pub fn element(b: Bend, x: Pair) Pair {
     const c = both(b.color);
     const g = b.gain;
-    const y = switch (b.cell) {
+    return switch (b.cell) {
         // The channel conducts a little better one way than the other, and only
         // while it conducts at all.
         .transistor => blk: {
@@ -165,7 +165,10 @@ pub fn part(b: Bend, x: Pair) Pair {
             break :blk v;
         },
     };
-    // The amplifier behind it.
+}
+/// The part with the amplifier behind it.
+pub fn part(b: Bend, x: Pair) Pair {
+    const y = element(b, x);
     const kind: studio.Circuit = switch (b.cell) {
         .transistor, .diode => .class_a,
         .optical, .tube => .triode,

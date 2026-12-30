@@ -361,7 +361,10 @@ test "our devices have names of their own, and are found by what they are" {
         .{ "frankenstein", .twin_buttes },     .{ "biamp", .two_whales },           .{ "scanned synthesis", .opal },     .{ "xenakis", .ruby },
         .{ "waveset", .garnet },               .{ "binaural", .sapphire },          .{ "cross synthesis", .amethyst },   .{ "vp-330", .vox330 },
         .{ "talk box", .howler },              .{ "autotune", .nightingale },       .{ "harmony singers", .dawn },       .{ "voice changer", .kelpie },
-        .{ "de-esser", .still_water },         .{ "megaphone", .foghorn },
+        .{ "de-esser", .still_water },         .{ "megaphone", .foghorn },          .{ "distressor", .procyon },         .{ "all buttons", .sirius },
+        .{ "ssl g bus", .polaris },            .{ "api 2500", .regulus },           .{ "t4b", .scorpius },               .{ "dbx 160", .altair },
+        .{ "pro-c", .spica },                  .{ "manley", .algol },               .{ "33609", .capella },              .{ "el34", .canopus },
+        .{ "sixties console", .deneb },        .{ "zener", .arcturus },             .{ "drum compressor", .perseids },   .{ "harness", .almanac },
     }) |x| {
         const b = &t.ui.browser;
         b.search_len = x[0].len;

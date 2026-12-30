@@ -15,7 +15,7 @@ Requires **Zig 0.17.1** (and Apple Command Line Tools on macOS). On the first ma
 | --- | --- | --- |
 | **macOS Full DAW** | `zig build -Doptimize=ReleaseSafe` | `zig-out/Symbiosis.app` — full editor, rack, GPU UI, plug-ins, CoreAudio/CoreMIDI, Watershed |
 | **Run Directly (macOS)** | `zig build run` | Opens the window with the starter song (`-- help` lists CLI commands) |
-| **VST3, CLAP & AU Plug-ins** | `zig build plugins -Doptimize=ReleaseFast` | Builds 192 Symbiosis devices as plug-ins; `zig build install-plugins` installs them locally |
+| **VST3, CLAP & AU Plug-ins** | `zig build plugins -Doptimize=ReleaseFast` | Builds 206 Symbiosis devices as plug-ins; `zig build install-plugins` installs them locally |
 | **Akai MPC Plug-ins** | `zig build mpc` | 73 effects and 24 instruments for standalone MPCs, and the effects for the MPC Sample ([guide](Docs/MPC.md)). Not tried on a real MPC yet |
 | **Windows Player** | `zig build player -Dtarget=x86_64-windows -Doptimize=ReleaseFast` | `zig-out/bin/symbiosis-player.exe` — WASAPI playback (also supports `aarch64-windows`) |
 | **Linux Desktop & Appliance** | `zig build player -Dtarget=x86_64-linux-gnu -Doptimize=ReleaseFast` | `zig-out/bin/symbiosis-player` — ALSA/JACK, live input, WAV recording, ALSA MIDI, touch/fb0 (use `aarch64-linux-gnu` for ARM64) |
@@ -63,9 +63,9 @@ Requires **Zig 0.17.1** (and Apple Command Line Tools on macOS). On the first ma
 - **Watershed**, which separates a recording into voice, drums, bass and the remaining instruments
 - **Starling**, which hears the notes in a sound and writes them down, or plays an instrument with them while you sing
 - **Automation** of every knob, fader, send and wheel, drawn with the mouse or recorded while you turn it
-- **89 audio effects**, return tracks, and 48 pads for 24 drum synths and Wolf 16 samplers
+- **103 audio effects**, return tracks, and 48 pads for 24 drum synths and Wolf 16 samplers
 - **MegaParsec** eight-slot hybrid synthesizer with six oscillator engines, Karplus-Strong & Modal Brigade resonators, 30 LFOs, 62 modulation routes, arpeggiator, `Excite` audio input and 6-node feedback bus
-- **Plug-ins** as Audio Units, CLAP and VST3, with a patch bay that gives any of their settings, meters and extra sounds a jack in the rack, four snapshots to move between, and 192 Symbiosis instruments and effects available in other programs
+- **Plug-ins** as Audio Units, CLAP and VST3, with a patch bay that gives any of their settings, meters and extra sounds a jack in the rack, four snapshots to move between, and 206 Symbiosis instruments and effects available in other programs
 - [**Pure Data**](#pure-data) patches as instruments, effects and note makers, with an editor for them, their sliders as knobs, saved inside the song
 - **Macros** that turn many knobs at once, **zones** that split and layer instruments, and **presets** for every device
 - **Export** of the song, of scenes and clips or of a live set as WAV, AIFF, FLAC or M4A, in one file or track by track
@@ -1235,7 +1235,7 @@ Three more are [physical models](#strings-pipes-and-things-that-are-hit) and hav
 - On a pad, a sample plays to its end. Off the pads, it ends with its key, unless you switch **ONE SHOT** on.
 - On a pad, on the drum lane or with a **KEY** of its own, a Wolf 16 plays every note at the pitch of the sound itself. **TUNE** moves that.
 - Samples are played in stereo, or in mono if both sides are the same. They are up to 30 seconds long, or about 15 at 96 kHz.
-- Eight voices take 1.0 to 1.7 % of a processor core on an M-series Mac, depending on the model and the pitch.
+- Eight voices take 1.2 to 2.2 % of a processor core on an M-series Mac, depending on the model and the pitch.
 - **MODEL** chooses the machine that a sound seems to come from. The designs use techniques from several generations of sampler hardware. On the four new models, **DRIVE** precedes conversion, **BITS** can lower the bit depth to four and **CRUSH** slows the clock down to 4 kHz.
 
 | Model | How it plays |
@@ -1312,6 +1312,20 @@ In the rack, each zone is a jack with notes, so it can also lead to a MIDI effec
 | Badlands | 5-band compressor | [A compressor of another kind for each band](#more-compressors) |
 | Tundra | Spectral compressor | [Evens out a thousand narrow bands](#more-compressors), or gives a sound the balance of another |
 | Undertow | Drawn ducking | [Pulls the sound down along a curve that you draw](#more-compressors), with the beat, a kick or a gate |
+| X_01 Procyon | Many-curve VCA | [Eight curves and overtones of one kind](#compressors-named-after-stars) |
+| X_02 Sirius | Feedback FET | [Very fast, and hears its own output](#compressors-named-after-stars). With all buttons in |
+| X_03 Polaris | Bus glue VCA | [Holds a bus together](#compressors-named-after-stars), and lets go of hits sooner than of long passages |
+| X_04 Regulus | Tilted-key VCA | [Does not let the bass decide](#compressors-named-after-stars) |
+| X_05 Scorpius | Optical tube | [A light cell that glows on](#compressors-named-after-stars), and a triode |
+| X_06 Altair | RMS VCA | [Lets the front of a hit through](#compressors-named-after-stars), and is quicker the louder it is |
+| X_07 Spica | Lookahead clean | [Adds nothing of its own](#compressors-named-after-stars), with hold, range and a look ahead |
+| X_08 Algol | Variable tube | [Four kinds of tube](#compressors-named-after-stars) and six fixed times |
+| X_09 Capella | Diode bridge | [Thick, with steel behind it](#compressors-named-after-stars) |
+| X_10 Canopus | Power tube sag | [Its supply gives way](#compressors-named-after-stars) under a loud sound |
+| X_11 Deneb | Germanium | [Dark and soft](#compressors-named-after-stars) |
+| X_12 Arcturus | Zener limiter | [Hard and bent](#compressors-named-after-stars), for rooms |
+| X_13 Perseids | Drum compressor | [Say which drum it is](#compressors-named-after-stars), and choose any star to do the work |
+| X_14 Almanac | Instrument comp | [The same for 24 instruments](#compressors-named-after-stars), from voice to horns |
 | River Stone | Peak smoother | [Turns down only the tones that stick out](#compressor-equalizer-and-what-listens-to-the-spectrum), or those that a second sound needs |
 | Drawbridge | Gate | With the same two jacks |
 | Firmament | Limiter | Looks 1.5 to 6 ms ahead, so nothing passes **CEILING**. With **PEAKS** on **Between**, neither does what the wave does between two samples. **AUTO** lets go quickly after a single peak and slowly in a loud passage, and **SPLIT** takes more from the band that causes a peak |
@@ -1530,6 +1544,21 @@ River Stone and Hoarfrost need 2048 frames, 43 ms at 48 kHz, to look at a sound.
 
 Tundra needs 2048 frames, as River Stone does, and Undertow as long as **AHEAD** says. Badlands takes about 2 % of a processor core, and each of the others less than 1 %.
 
+### Compressors named after stars
+
+![Perseids and Almanac with their curves, and some of the twelve stars](src/app/assets/stars.png)
+
+Twelve compressors are each built around one part or one idea, and two more can carry any of the twelve.
+
+- **X_13 Perseids** is for drums. Choose a **HARNESS**: kick, long kick, snare, clap and rim, toms, hats, overheads, room, hand drums, loop, drum bus or crush bus. It brings a whole setting along, and its knobs turn away from that, so in the middle they are what suits the drum. **MODEL** puts another star to work. **SQUEEZE** is how much, **SPEED** how fast. **PUNCH** lifts the front of a hit, **BODY** what follows it, and **TIGHT** shortens the tail.
+- **X_14 Almanac** does the same for voices, basses, guitars, pianos, an organ, horns, strings, synths and a whole mix.
+- Both find out how loud the track is and set their threshold below it, so a harness does the same to a soft and to a loud track. **LEVEL** at **Fixed** uses **THRESH** instead.
+- **SIDE IS** says what a sound on **Side** does: it is the key, it joins the key, or it ducks the sound by **DUCK DB**. **HEAR** plays the key. **KEY CUT** keeps more or less bass out of it.
+- **CIRCUIT** and **IRON** put another amplifier and another transformer behind any star but Spica, which adds nothing. **COLOR** is how far they bend the sound.
+- **X_08 Algol** has four kinds of tube under **TUBE**. **Remote** shuts little by little and stays clean, **Sharp** shuts soon and bends more. **TIMES** has six fixed pairs of an attack and a release.
+
+The panel shows the curve, what the attack and release are in milliseconds, and how much is held back now. They are built from equations and published figures, and nothing was measured from hardware. The [mathematics and all harnesses](Docs/compressors.md) are written down. Each takes less than 1 % of a processor core on an M3 Pro, and 15 frames plus what **LOOK MS** says.
+
 ### Time that is drawn, stopped and held
 
 ![Caterpillar with its steps, Hoarfrost and Oxbow](src/app/assets/oxbow.png)
@@ -1735,7 +1764,7 @@ SYMBIOSIS_TEST_WORKER="$PWD/zig-out/Symbiosis.app/Contents/MacOS/Symbiosis" \
 
 ![Bison as a plug-in: the ten parts of the synth in three rows, below its name](src/app/assets/guest.png)
 
-Symbiosis provides 103 instruments and drums, including the six [Cabinets](#cabinets) patches, and 89 effects as **VST3**, **Audio Unit** and **CLAP** plug-ins. Each uses the same devices as its rack counterpart.
+Symbiosis provides 103 instruments and drums, including the six [Cabinets](#cabinets) patches, and 103 effects as **VST3**, **Audio Unit** and **CLAP** plug-ins. Each uses the same devices as its rack counterpart.
 
 ```sh
 zig build plugins -Doptimize=ReleaseFast           # zig-out/Symbiosis.vst3, .component and .clap

@@ -8,32 +8,34 @@ We can combine vintage hardware-inspired circuit models with modern digital comp
 
 The architecture should allow every compressor to operate as an independent rack device, a mixer channel component, a standalone CLAP plugin or a module inside SuperRack.
 
-## **1. Master compressor collection**
+## **1. The compressors we have**
 
-| Compressor family        | Gain-control architecture       | Primary application        |
-| ------------------------ | ------------------------------- | -------------------------- |
-| 1176-style               | FET                             | Drums, bass, vocals        |
-| LA-2A-style              | Optical / tube                  | Vocals, bass, leveling     |
-| LA-3A-style              | Optical / solid-state           | Guitar, synths             |
-| Fairchild 670-style      | Variable-mu tube                | Mastering, stereo buses    |
-| Manley Vari-Mu-style     | Variable-mu tube                | Mix buses, mastering       |
-| SSL G-style              | VCA                             | Mix bus, drum bus          |
-| API 2500-style           | VCA                             | Punchy drums, buses        |
-| dbx 160-style            | VCA / RMS                       | Percussion, bass           |
-| Distressor-style         | Configurable nonlinear dynamics | Creative compression       |
-| Neve 2254-style          | Diode bridge                    | Vintage coloration         |
-| Neve 33609-style         | Diode bridge                    | Stereo buses               |
-| Pultec-inspired dynamics | Frequency-shaped detector       | Musical compression        |
-| Digital precision        | Mathematical gain computer      | Transparent compression    |
-| Multiband                | Independent crossover bands     | Mixing, mastering          |
-| Spectral                 | STFT-domain dynamics            | Resonance control          |
-| Transient                | Attack/sustain processing       | Percussion shaping         |
-| Spatial                  | Mid/side and multichannel       | Stereo mastering           |
-| Intelligent              | Adaptive detector and analysis  | Assisted mixing            |
-| Stem compressor          | Instrument-specific dynamics    | Mixed-recording processing |
-| Lookahead limiter        | Predictive peak control         | Mastering                  |
+The twelve that are named after stars each show one way to build a compressor. Their engine is `src/fx/star.zig`, their knobs are in `src/fx/stars.zig`, and what the two harness devices add is in `src/fx/harness.zig`. The animals and landscapes came earlier and join several compressors or bands.
 
-The Pultec-inspired entry is an original combination of musical EQ and dynamics, not a claim that the classic Pultec equalizer is a compressor.
+| Device | What it is | Turns down with | Listens to | Lets go | Leaves through | Good for |
+| --- | --- | --- | --- | --- | --- | --- |
+| X_01 Procyon | Many-curve VCA | VCA | Its input, peaks | One curve, or light | Discrete amplifier, chosen overtones | Claps, loops, lead guitar |
+| X_02 Sirius | Feedback FET | Field-effect transistor | Its output, peaks | One curve | Class A, nickel | Snare, crushed drums, voice up front |
+| X_03 Polaris | Bus glue VCA | VCA | Its input, peaks | Fixed, or two in parallel | Op-amp | Drum bus, horn section, mix |
+| X_04 Regulus | Tilted-key VCA | VCA | Input or output, RMS | One curve | Discrete op-amp, steel | Toms, steel strings, buses |
+| X_05 Scorpius | Optical tube | Light on a light cell | Its output, peaks | Half soon, half late | Triode, nickel | Voice, upright bass, trumpet |
+| X_06 Altair | RMS VCA | VCA | Its input, RMS | Even, in dB per second | Op-amp | Kick, bass, funk guitar |
+| X_07 Spica | Lookahead clean | A plain gain | The sound to come | One curve, after a hold | Nothing | Hats, speech |
+| X_08 Algol | Variable tube | A pair of tubes | Its output, peaks | Six fixed pairs, or free | Push-pull tubes, nickel | Overheads, piano, strings, organ |
+| X_09 Capella | Diode bridge | Diodes | Its output, peaks | One curve, or two | Three-stage class A, steel | Hand drums, electric piano, low horns |
+| X_10 Canopus | Power tube sag | VCA, then a supply that gives way | Its output, peaks | One curve, or two | Push-pull tubes, steel | Long kick, synth bass |
+| X_11 Deneb | Germanium | Transistor | Its output, peaks | One curve | Germanium, steel | Driven guitar |
+| X_12 Arcturus | Zener limiter | Diodes, hard knee | Its output, peaks | One curve | Class A, nickel | Room microphones |
+| X_13 Perseids | Drum compressor | Any of the twelve | The drum, found by itself | As the harness says | As chosen | 12 drum harnesses |
+| X_14 Almanac | Instrument compressor | Any of the twelve | The instrument, found by itself | As the harness says | As chosen | 24 harnesses |
+| Boa | Compressor | A plain gain | Input or output | One curve, or two | | Anything, also upward |
+| Old Badger | Vintage compressor | Any of five parts | Depends on the part | Depends on the part | Its amplifier | One part, more freedom |
+| Wolverine | Two compressors | Two of those | | | | In a row or side by side |
+| Badlands | 5-band compressor | One of those for each band | | | | Buses |
+| Tundra | Spectral compressor | A thousand narrow gains | | | | Balance |
+| Undertow | Drawn ducking | A drawn curve | A beat, a hit or a gate | As drawn | | Bass under a kick |
+
+Still missing are a compressor for separated stems, settings that suggest themselves from the sound, and any calibration against hardware. Nothing here was measured from a machine.
 
 # **Part I — Vintage compressor circuit architecture**
 
@@ -41,13 +43,7 @@ The Pultec-inspired entry is an original combination of musical EQ and dynamics,
 
 The most important engineering decision is to separate the **gain-reduction element** from the **detector and timing circuit**.
 
-Analog compressors generally use FETs, optical cells, variable-mu tubes, VCAs or diode bridges to control gain. Their sound also depends heavily on their surrounding circuitry.&#x20;
-
-[image](https://www.google.com/s2/favicons?domain=https://www.soundonsound.com\&sz=32)
-
-Sound on Sound+1
-
-
+Analog compressors generally use FETs, optical cells, variable-mu tubes, VCAs or diode bridges to control gain. Their sound also depends heavily on their surrounding circuitry.
 
 **FET**
 
@@ -81,51 +77,20 @@ Bias current → junction resistance
 
 Conceptual component diagrams, not complete electrical schematics.
 
-## **3. Vintage hardware reference catalog**
+# **Part II — What modern dynamics offer**
 
-| Hardware reference            | Technology              | Modeling priorities                                 |
-| ----------------------------- | ----------------------- | --------------------------------------------------- |
-| UREI 1176LN                   | FET                     | Fast timing, nonlinear attenuation, ratio switching |
-| Teletronix LA-2A              | Optical/tube            | Photocell memory, dual release, tube amplifier      |
-| UREI LA-3A                    | Optical/solid-state     | Optical dynamics, transistor amplifier              |
-| Fairchild 670                 | Variable-mu             | Tube bias, timing networks, lateral/vertical modes  |
-| Manley Variable Mu            | Variable-mu             | Progressive ratio, tube stages                      |
-| SSL G Series Bus Compressor   | VCA                     | Stereo linking, auto release, bus compression       |
-| API 2500                      | VCA                     | Detector weighting, selectable feedback topology    |
-| dbx 160                       | VCA                     | RMS detection, characteristic knee                  |
-| Empirical Labs Distressor EL8 | Hybrid analog           | Distortion modes, ratio-dependent behavior          |
-| Neve 2254                     | Diode bridge            | Bias-dependent attenuation, transformer coloration  |
-| Neve 33609                    | Diode bridge            | Stereo compression and limiting                     |
-| Chandler Limited TG1          | Diode-based             | Aggressive nonlinear dynamics                       |
-| Universal Audio 175B          | Variable-mu             | Tube limiting and fast timing                       |
-| Tube-Tech CL 1B               | Optical/tube            | Adjustable optical dynamics                         |
-| Drawmer 1960                  | Tube/soft-knee dynamics | Musical leveling and amplifier coloration           |
+## **4. Features and where we have them**
 
-Each hardware reference should ultimately receive its own schematic analysis and calibration profile.
-
-# **Part II — Modern compressor research**
-
-## **4. Modern digital compressor feature inventory**
-
-| Software reference       | Features worth implementing                                       |
-| ------------------------ | ----------------------------------------------------------------- |
-| FabFilter Pro-C 2        | Multiple compression styles, knee, range, lookahead, sidechain EQ |
-| FabFilter Pro-MB         | Flexible frequency-band dynamics                                  |
-| Ableton Glue Compressor  | Bus compression, soft clipping, parallel processing               |
-| Ableton Compressor       | Peak/RMS detection, sidechain routing, envelope modes             |
-| Ableton OTT              | Upward and downward multiband compression                         |
-| Xfer OTT                 | Aggressive multiband dynamics                                     |
-| DMG Audio Compassion     | Highly configurable dynamics architecture                         |
-| TDR Kotelnikov           | Transparent mastering dynamics                                    |
-| Tokyo Dawn Labs Molot GE | Colored dynamics and nonlinear processing                         |
-| Waves C6                 | Multiband and floating-band dynamics                              |
-| Waves MV2                | Low-level and high-level compression                              |
-| iZotope Neutron          | Intelligent mixing and multiband dynamics                         |
-| Sonible smart:comp 2     | Spectral compression and adaptive processing                      |
-| oeksound soothe2         | Frequency-selective resonance suppression                         |
-| Cableguys ShaperBox      | Drawable rhythmic gain envelopes                                  |
-
-These are selected design references, not an exhaustive audit of their current versions.
+| Feature | Where |
+| --- | --- |
+| Knee, range, hold, lookahead, filtered key | Spica, Boa |
+| Several styles in one device | Old Badger, Procyon, Perseids, Almanac |
+| Parallel compression without a comb | **MIX** of every star, delayed by the same number of frames |
+| Upward and downward compression in bands | Chimera, Badlands, Boa |
+| Dynamics in narrow bands | Tundra, River Stone |
+| Drawn gain curves | Undertow |
+| Soft clipping on a bus | **CLIP** of Perseids and Almanac, Timber |
+| Settings that suit an instrument | Perseids, Almanac |
 
 ## **5. MEGA Dynamics professional feature list**
 
@@ -159,20 +124,20 @@ These are selected design references, not an exhaustive audit of their current v
 
 Let:
 
-- \\(X\\) be the detected input level in dB.
-- \\(T\\) be the threshold.
-- \\(R\\) be the compression ratio.
-- \\(Y\\) be the resulting output level.
+- $X$ be the detected input level in dB.
+- $T$ be the threshold.
+- $R$ be the compression ratio.
+- $Y$ be the resulting output level.
 
-\\[ Y= \begin{cases} X & X\leq T\\\ T+\frac{X-T}{R} & X>T \end{cases} \\]
+$$Y= \begin{cases} X & X\leq T\\ T+\frac{X-T}{R} & X>T \end{cases}$$
 
 The gain reduction is:
 
-\\[ G\_{\mathrm{dB}}=Y-X \\]
+$$G_{\mathrm{dB}}=Y-X$$
 
 Convert it into linear amplitude:
 
-\\[ g=10^{G\_{\mathrm{dB}}/20} \\]
+$$g=10^{G_{\mathrm{dB}}/20}$$
 
 ### **Interactive compressor transfer laboratory**
 
@@ -307,21 +272,15 @@ Measures the uncompressed input. Suitable for precise modern dynamics and lookah
 
 Measures the gain-reduced signal. Useful for vintage program-dependent behavior.
 
-Feedback and feedforward architectures require different gain-computer scaling. The distinction is documented extensively in the compressor design literature.&#x20;
-
-[image](https://www.google.com/s2/favicons?domain=https://eecs.qmul.ac.uk\&sz=32)
-
-eecs.qmul.ac.uk+1
-
-
+Feedback and feedforward architectures require different gain-computer scaling. The distinction is documented extensively in the compressor design literature.
 
 For feedforward compression:
 
-\\[ G=-\left(1-\frac1R\right)(X-T) \\]
+$$G=-\left(1-\frac1R\right)(X-T)$$
 
-For an ideal feedback compressor measuring output level \\(Y\\):
+For an ideal feedback compressor measuring output level $Y$:
 
-\\[ G=-(R-1)(Y-T) \\]
+$$G=-(R-1)(Y-T)$$
 
 Using the feedforward coefficient in a feedback circuit would produce the wrong steady-state compression ratio.
 
@@ -329,17 +288,17 @@ Using the feedforward coefficient in a feedback circuit would produce the wrong 
 
 ### **Peak detection**
 
-\\[ p[n]=|x[n]| \\]
+$$p[n]=|x[n]|$$
 
 ### **RMS detection**
 
-\\[ p[n]=\sqrt{ \frac1N\sum\_{i=0}^{N-1}x[n-i]^2 } \\]
+$$p[n]=\sqrt{ \frac1N\sum_{i=0}^{N-1}x[n-i]^2 }$$
 
 ### **Exponential power detection**
 
-\\[ E[n]=aE[n-1]+(1-a)x[n]^2 \\]
+$$E[n]=aE[n-1]+(1-a)x[n]^2$$
 
-\\[ a=e^{-1/(f_s\tau)} \\]
+$$a=e^{-1/(f_s\tau)}$$
 
 ### `detector.zig`
 
@@ -429,9 +388,25 @@ Hardware manufacturers do not all define attack and release measurements identic
 
 # **Part V — FET compressor modeling**
 
-## **11. 1176-inspired FET compressor**
+## **11. Feedback FET compressor: X_02 Sirius**
 
-The FET family should be our first vintage compressor implementation.
+The detector hears what the transistor has already turned down. With input drive $D$, which pushes the sound over a threshold that stands still, the level before the detector is
+
+$$x_d[n] = x[n] \cdot 10^{D/20},\qquad L[n] = 20\log_{10}\max(|y[n]|,\epsilon)$$
+
+**The ratio of a loop.** A gain computer that hears its own output has to ask for $R-1$ dB for each dB that is still over, not for $1-1/R$:
+
+$$G=-k\,(Y-T),\quad Y=X+G\;\Rightarrow\;\frac{\Delta Y}{\Delta X}=\frac{1}{1+k},\qquad k=R-1$$
+
+With $k=1-1/R$ the ratio could never pass 2:1. Set to 20:1 it would be 1.95:1. A prototype that we were given had this mistake, and a test holds Sirius to a true 20:1.
+
+**Solved for the end of the step.** With attack share $a$ per frame and the resting cut $c^*=(1-1/R)(X-T)$, a step forward would become unstable at high ratios and short attacks. The implicit step does not:
+
+$$c[n]=c[n-1]+\frac{a\,R}{1+a\,(R-1)}\left(c^*-c[n-1]\right)$$
+
+So the loop is about $R$ times as quick as its attack says, which is why such a compressor grabs a hit. When a second sound is the key, the loop is open, and $a$ is used as it is.
+
+**All in** puts the ratio at 20:1, the threshold 4 dB lower and the knee at 1.5 dB, halves the release, and makes the transistor bend more unevenly.
 
 ### **Design targets**
 
@@ -453,17 +428,17 @@ These are classic-style design targets; actual timing and behavior depend on the
 
 In the approximate ohmic region:
 
-\\[ I_D= \beta \left[ 2(V\_{GS}-V_P)V\_{DS} - V\_{DS}^2 \right] \\]
+$$I_D= \beta \left[ 2(V_{GS}-V_P)V_{DS} - V_{DS}^2 \right]$$
 
 The small-signal channel conductance is:
 
-\\[ g\_{DS}\approx2\beta(V\_{GS}-V_P) \\]
+$$g_{DS}\approx2\beta(V_{GS}-V_P)$$
 
-\\[ R\_{DS}\approx\frac1{g\_{DS}} \\]
+$$R_{DS}\approx\frac1{g_{DS}}$$
 
 A simplified shunt attenuator can then be represented by:
 
-\\[ G=\frac{R\_{DS}}{R_S+R\_{DS}} \\]
+$$G=\frac{R_{DS}}{R_S+R_{DS}}$$
 
 ## **12. FET gain-cell prototype**
 
@@ -519,7 +494,7 @@ pub const FETCell = struct {
 
 This models control-dependent attenuation but not the complete signal-dependent nonlinear JFET current. The production circuit model should solve the voltage-divider node using Kirchhoff's current law.
 
-\\[ \frac{V\_{\text{in}}-V_o}{R_S} -I\_{\text{FET}}(V_o,V_G)=0 \\]
+$$\frac{V_{\text{in}}-V_o}{R_S} -I_{\text{FET}}(V_o,V_G)=0$$
 
 A bounded Newton solver can calculate the instantaneous output voltage, allowing distortion to emerge naturally from the device model.
 
@@ -534,39 +509,47 @@ Rather than merely adding another ratio preset, create an experimental mode with
 - Program-dependent recovery.
 - Additional transient overshoot.
 
-The actual 1176 all-buttons behavior must be characterized from its switching network and measured hardware.
+How a machine behaves with all buttons in would have to be found from its switching network and by measuring it.
 
 # **Part VI — Optical compressor modeling**
 
-## **14. LA-2A-inspired optical leveling amplifier**
+## **14. Optical leveling amplifier: X_05 Scorpius**
 
 The optical compressor is fundamentally a system with memory.
 
-The classic optical architecture uses an electrically driven light source and a light-dependent gain-control element. Its recovery depends on the preceding signal history.&#x20;
+The classic optical architecture uses an electrically driven light source and a light-dependent gain-control element. Its recovery depends on the preceding signal history.
 
-[image](https://www.google.com/s2/favicons?domain=https://www.soundonsound.com\&sz=32)
+**How Scorpius lets go.** The cut has a quick half $c_f$ and a slow half $c_s$, and a memory $m$ of how long and how brightly the cell was lit:
 
-Sound on Sound+1
+$$c=\tfrac12 c_f+\tfrac12 c_s,\qquad \tau_s=8\,\tau_f\,(1+9m)$$
 
+$$m[n]=m[n-1]+\left(\min\left(1,\tfrac{c_s}{12}\right)-m[n-1]\right)\left(1-e^{-1/(2.5\,\mathrm{s}\cdot f_s)}\right)$$
 
+With $\tau_f=60$ ms, the slow half takes from 0.5 s after a short word to nearly 5 s after a long loud passage.
 
-Reduced electro-optical feedback architecture.
+**KEY TOP** is a shelf from 1 kHz up to 12 dB in what the cell listens to, so that sharp sounds are held sooner. **Compress** is 3.5:1 and **Limit** 12:1, with a knee of 10 dB.
+
+**As a divider.** Light makes the cell conduct. With illumination $L$, a series resistor and a power $p$, the gain is
+
+$$g=\frac{1}{1+k\,L^{p}}$$
+
+with $p=1,\;k\approx6$ for gentle leveling and $p\approx1.6,\;k\approx18$ for limiting. We set the cut in dB instead, because the ratio is then what the knob says.
 
 ## **15. Photocell memory mathematics**
 
 Use two independent optical response states:
 
-\\[ \dot L_f=\frac{u-L_f}{\tau_f} \\]
+$$\dot L_f=\frac{u-L_f}{\tau_f}$$
 
-\\[ \dot L_s=\frac{u-L_s}{\tau_s} \\]
+$$\dot L_s=\frac{u-L_s}{\tau_s}$$
 
 The effective optical excitation is:
 
-\\[ L=w_fL_f+w_sL_s \\]
+$$L=w_fL_f+w_sL_s$$
 
 Photoconductance can be approximated by:
 
-\\[ g\_{\text{photo}}= g\_{\text{dark}}+kL^\gamma \\]
+$$g_{\text{photo}}= g_{\text{dark}}+kL^\gamma$$
 
 ### `optical_cell.zig`
 
@@ -656,7 +639,7 @@ pub const OpticalCell = struct {
 };
 ```
 
-The parameter values are illustrative. This is a two-state photocell model, not a calibrated T4 optical attenuator.
+The parameter values are illustrative. This is a two-state photocell model, not a calibrated part.
 
 ## **16. Optical versus conventional release**
 
@@ -676,11 +659,11 @@ Slow memory contribution
 
 45%
 
-Illustrative two-exponential gain-reduction recovery, not measured LA-2A data.
+Illustrative two-exponential gain-reduction recovery, not measured data.
 
 # **Part VII — Variable-mu tube compressors**
 
-## **17. Fairchild and Manley-inspired architecture**
+## **17. Variable tubes: X_08 Algol**
 
 Variable-mu compressors change the amplification characteristics of a tube through its grid bias.
 
@@ -688,11 +671,11 @@ Unlike a perfectly linear digital gain multiplier, changing the control voltage 
 
 A simplified tube current law is:
 
-\\[ I_p=K \left[ \max\left( V_g+\frac{V_p}{\mu},0 \right) \right]^{3/2} \\]
+$$I_p=K \left[ \max\left( V_g+\frac{V_p}{\mu},0 \right) \right]^{3/2}$$
 
 The small-signal transconductance is:
 
-\\[ g_m= \frac32K \sqrt{ \max\left( V_g+\frac{V_p}{\mu},0 \right) } \\]
+$$g_m= \frac32K \sqrt{ \max\left( V_g+\frac{V_p}{\mu},0 \right) }$$
 
 This gives us a physical starting point for bias-dependent amplification.
 
@@ -770,13 +753,45 @@ This is a simplified push-pull tube stage with fixed plate voltage. It is not a 
 
 For hardware-level accuracy, we need measured tube curves, plate-load interaction, grid current, cathode bias, transformers and the actual feedback network.
 
+### The tubes of Algol
+
+The grid of a tube with variable gain is wound unevenly. It is like several tubes in one that are shut at different voltages $v_k$, each with a share $w_k$ of the current:
+
+$$I(V_g)=\sum_{k=1}^{4} w_k\,\max(0,\,V_g+v_k)^{3/2},\qquad g_m(V_g)=\tfrac32\sum_k w_k\sqrt{\max(0,\,V_g+v_k)}$$
+
+| TUBE | Shut at (volts below zero) | Shares |
+| --- | --- | --- |
+| Remote | 2.5, 6, 15, 38 | 0.62, 0.24, 0.10, 0.04 |
+| Between | 2.5, 4, 8, 16 | 0.55, 0.30, 0.11, 0.04 |
+| Sharp | 2.4, 2.6, 2.9, 3.4 | 0.40, 0.30, 0.20, 0.10 |
+| Pentode | 4, 9, 22, 48 | 0.60, 0.26, 0.10, 0.04 |
+
+These numbers are ours, chosen for how the four differ, and are no data sheet.
+
+For a cut of $c$ dB, the grid goes to the voltage $b$ at which $g_m(b)=g_m(0)\,10^{-c/20}$. It is found by halving when the program is built, for every half dB. Two tubes push and pull, $S$ volts for a sound at full level, and the second one weaker by $u$ (**UNEVEN**):
+
+$$y=\frac{\left[I(b+Sx)-I(b)\right]-(1-u)\left[I(b-Sx)-I(b)\right]}{(2-u)\,S\,g_m(0)}$$
+
+So a soft sound is exactly as loud as the cut says, and a loud one bends more the further the tubes are shut. Even overtones cancel at $u=0$. Each difference is worked out without subtracting two large numbers, from $a^{3/2}-b^{3/2}=(a-b)\,\frac{a+\sqrt{ab}+b}{\sqrt a+\sqrt b}$.
+
+**TIMES** has six fixed pairs. The last two let go of a peak soon and of a long passage late.
+
+| TIMES | Attack | Release | Slow release |
+| --- | --- | --- | --- |
+| 1 | 0.2 ms | 0.3 s | |
+| 2 | 0.2 ms | 0.8 s | |
+| 3 | 0.4 ms | 2 s | |
+| 4 | 0.8 ms | 5 s | |
+| 5 | 0.4 ms | 2 s | 10 s |
+| 6 | 0.2 ms | 0.3 s | 10 s |
+
 ## **19. Progressive compression ratio**
 
-A variable-mu-inspired gain computer can use a ratio that increases as the signal exceeds threshold.
+A gain computer for variable tubes can use a ratio that increases as the signal exceeds threshold.
 
-\\[ R(d)=1+ (R\_{\max}-1) (1-e^{-d/s}) \\]
+$$R(d)=1+ (R_{\max}-1) (1-e^{-d/s})$$
 
-Where \\(d\\) is the amount above threshold.
+Where $d$ is the amount above threshold.
 
 For the local compression slope to follow this ratio, integrate the reciprocal ratio rather than simply substituting it into a conventional fixed-ratio equation.
 
@@ -811,17 +826,17 @@ This is an original progressive-knee mathematical model, useful for musical mast
 
 # **Part VIII — VCA compressors**
 
-## **20. SSL, API and dbx-inspired gain cells**
+## **20. The gain cell of Procyon, Polaris, Regulus and Altair**
 
 The VCA compressor should become the primary workhorse of our mixing environment.
 
 An exponential VCA gain law can be expressed as:
 
-\\[ G(V_C)=e^{-kV_C} \\]
+$$G(V_C)=e^{-kV_C}$$
 
 Or, using decibel control:
 
-\\[ G=10^{-A\_{\mathrm{dB}}/20} \\]
+$$G=10^{-A_{\mathrm{dB}}/20}$$
 
 ### `vca_cell.zig`
 
@@ -862,9 +877,9 @@ pub const VCA = struct {
 };
 ```
 
-The initial VCA is a behavioral model. A more detailed THAT/dbx-style gain cell would model its translinear circuitry, control scaling, noise and gain-dependent distortion.
+The initial VCA is a behavioral model. A more detailed gain cell would model its translinear circuitry, control scaling, noise and gain-dependent distortion.
 
-## **21. SSL-style bus compressor configuration**
+## **21. Bus glue: X_03 Polaris**
 
 | Parameter      | Proposed settings                 |
 | -------------- | --------------------------------- |
@@ -878,19 +893,47 @@ The initial VCA is a behavioral model. A more detailed THAT/dbx-style gain cell 
 | Color          | Clean, vintage, transformer       |
 | Clip           | Optional oversampled soft clipper |
 
-Some controls are modern extensions rather than features of the original hardware.
+**Automatic release.** Two followers run side by side, and the deeper one counts:
 
-## **22. API-inspired detector weighting**
+$$c[n]=\max\left(c_f[n],\;0.85\,c_s[n]\right)$$
 
-The API architecture is particularly useful because it supports selectable feedback/feedforward detection and frequency-weighted sidechain processing. Its Thrust circuit reduces the influence of low-frequency energy on the detector.&#x20;
+The quick one lets go in 100 ms, the slow one in 1.2 s. **The slow one must also begin late**, eight times as slowly as the quick one and in no less than 80 ms. With the same attack for both, as in a prototype that we were given, the slow one is always the deeper, and the quick one is never heard. A test holds Polaris to letting go of a hit of 40 ms soon and of a tone of 4 s late.
 
-[image](https://www.google.com/s2/favicons?domain=https://apiaudio.com\&sz=32)
+The knee is 8 dB at 2:1, 5 dB at 4:1 and 2.5 dB at 10:1. **LINK** gives both sides the louder of the two levels:
 
-API: Automated Processes, Inc.+1
+$$L_i' = L_i+\ell\,(\max(L_1,L_2)-L_i)$$
 
+### Many curves: X_01 Procyon
 
+**CURVE** goes from 1:1, which only adds overtones, over 6:1 with a knee of 4 dB to **Flat**, 100:1 with a knee of 1 dB. **10 light** has a knee of 8 dB and a second release ten times as slow. **KEY BAND** lifts 6 kHz by 6 dB in what it listens to.
 
-We can implement an original sidechain weighting system using our MEGA EQ filters.
+**HARM** adds overtones of one kind. Drive is $g=0.3+1.7\,\mathrm{color}$ and $b=0.35$:
+
+$$y_2=\frac{\tanh(gx+b)-\tanh b}{g\,(1-\tanh^2 b)},\qquad y_3=\frac{\tanh(gx)}{g}$$
+
+Both have a slope of 1 at rest, so turning them on does not make a soft sound louder.
+
+### RMS: X_06 Altair
+
+The level is a running mean of the power, so that a sine reads as loud as its peaks:
+
+$$p[n]=p[n-1]+\alpha\,(x^2-p[n-1]),\qquad L=10\log_{10}(2p)$$
+
+The louder the sound, the sooner the cut is there. The published times are about 15 ms for 10 dB over the threshold, 5 ms for 20 and 3 ms for 30. One power law meets all three:
+
+$$\tau(\Delta)=\tau_{10}\left(\frac{10}{\Delta}\right)^{3/2}\qquad 15,\;5.3,\;2.9\ \mathrm{ms}$$
+
+It lets go by the same number of dB in each second, 120 at first, however deep it was:
+
+$$c[n]=\max\left(c^*,\;c[n-1]-\frac{120}{f_s}\right)$$
+
+**Wide** is a knee of 10 dB, **Hard** one of 1 dB.
+
+## **22. Tilted key: X_04 Regulus**
+
+Music falls by about 3 dB for each octave, so a compressor that hears everything alike mostly hears the bass. **KEY TILT** turns that around in what Regulus listens to: a low shelf at 150 Hz down to -10 dB and a high shelf at 2.5 kHz up to +8 dB. **Half** is half of both.
+
+**LISTENS** chooses between the sound before the gain and the one after it, with $1-1/R$ or $R-1$ as in section 8. **KNEE** is 0.5, 4 or 10 dB wide, and the power is averaged over 1.5 ms.
 
 ### **Frequency-weighted compressor detector**
 
@@ -902,17 +945,17 @@ This would be excellent for drum buses because heavy kick-drum energy would not 
 
 # **Part IX — Diode bridge compressors**
 
-## **23. Neve-inspired diode bridge**
+## **23. Diode bridges: X_09 Capella and X_12 Arcturus**
 
 Diode bridge compression is an important addition because it produces a different nonlinear gain-control mechanism from a FET or VCA.
 
 The Shockley diode equation is:
 
-\\[ I=I_S(e^{V/(nV_T)}-1) \\]
+$$I=I_S(e^{V/(nV_T)}-1)$$
 
 The incremental junction resistance is approximately:
 
-\\[ r_d=\frac{nV_T}{I_D} \\]
+$$r_d=\frac{nV_T}{I_D}$$
 
 A diode bridge uses bias current to alter its effective attenuation.
 
@@ -984,7 +1027,7 @@ Vintage compressor modeling should not end at gain reduction.
 
 ### **Slew-rate limited amplifier**
 
-\\[ \left|\frac{dV_o}{dt}\right|\leq SR \\]
+$$\left|\frac{dV_o}{dt}\right|\leq SR$$
 
 ```zig
 pub const Amplifier = struct {
@@ -1337,17 +1380,17 @@ pub fn Multiband(
 
 The crossover must supply appropriately reconstructed, latency-aligned bands. This function handles the dynamics and summation portion only.
 
-# **Part XIII — OTT-style upward and downward compression**
+# **Part XIII — Upward and downward compression**
 
 ## **28. Dual-direction compression**
 
-OTT-style processing combines downward compression of louder signals with upward compression of quieter signals.
+This combines downward compression of louder signals with upward compression of quieter signals.
 
-\\[ G\_{\text{total}}= G\_{\text{up}}+G\_{\text{down}} \\]
+$$G_{\text{total}}= G_{\text{up}}+G_{\text{down}}$$
 
 This is particularly effective for aggressive synthesizers, metallic percussion and heavily textured electronic sounds.
 
-### **OTT dynamics laboratory**
+### **Dual-direction dynamics laboratory**
 
 Upper threshold
 
@@ -1371,10 +1414,10 @@ Amount
 
 Static dual-direction compression with a 24 dB upward-gain limit.
 
-### `ott.zig`
+### `dual_direction.zig`
 
 ```zig
-pub fn ottGain(
+pub fn dualGain(
     level_db: f64,
     lower_threshold: f64,
     upper_threshold: f64,
@@ -1408,17 +1451,17 @@ Upward compression should include a noise-floor gate and maximum gain limit. Oth
 
 Instead of applying gain reduction to an entire audio channel, spectral compression operates independently on frequency regions.
 
-\\[ Y[m,k]=G[m,k]X[m,k] \\]
+$$Y[m,k]=G[m,k]X[m,k]$$
 
-\\[ G[m,k]=10^{D[m,k]/20} \\]
+$$G[m,k]=10^{D[m,k]/20}$$
 
 The threshold can be a function of frequency:
 
-\\[ T=T(k) \\]
+$$T=T(k)$$
 
 The ratio can also vary across the spectrum:
 
-\\[ R=R(k) \\]
+$$R=R(k)$$
 
 ### `spectral_compressor.zig`
 
@@ -1461,7 +1504,7 @@ pub fn spectralCompression(
 
 The timing coefficients must be calculated using the STFT hop duration, not the audio sample duration.
 
-\\[ a=e^{-H/(f_s\tau)} \\]
+$$a=e^{-H/(f_s\tau)}$$
 
 A professional implementation additionally requires frequency smoothing, normalized spectral magnitudes, stereo-linked masks and transient protection.
 
@@ -1487,15 +1530,15 @@ For techno, electro and house, we should support several fundamentally different
 
 Let the bass signal be:
 
-\\[ x=x_L+x_H \\]
+$$x=x_L+x_H$$
 
 Apply compression only to the low-frequency component:
 
-\\[ y=g(t)x_L+x_H \\]
+$$y=g(t)x_L+x_H$$
 
 Using our complementary band architecture:
 
-\\[ y=x+(g(t)-1)x_L \\]
+$$y=x+(g(t)-1)x_L$$
 
 ```zig
 pub inline fn frequencySelectiveDuck(
@@ -1546,9 +1589,9 @@ Copy sidechain preset
 
 A transient processor should compare fast and slow signal envelopes rather than rely exclusively on an absolute threshold.
 
-\\[ D=20\log\_{10} \left( \frac{E_f+\epsilon}{E_s+\epsilon} \right) \\]
+$$D=20\log_{10} \left( \frac{E_f+\epsilon}{E_s+\epsilon} \right)$$
 
-Positive \\(D\\) indicates rising transient energy.
+Positive $D$ indicates rising transient energy.
 
 ```zig
 pub const TransientShaper = struct {
@@ -1609,15 +1652,25 @@ This is a relative-envelope transient shaper. The coefficients should be configu
 
 # **Part XVII — Lookahead and mastering limiting**
 
+## **33b. Clean, with a look ahead: X_07 Spica**
+
+The key is heard at once, and the sound comes $D=\lfloor\tau_{look} f_s\rfloor$ frames later. The dry part is delayed by the same $D$, so mixing the two makes no comb:
+
+$$y[n]=\left((1-w)+w\,10^{(M-c[n])/20}\right)x[n-D]$$
+
+**RANGE DB** is the most that may go, and **HOLD MS** keeps the cut before it lets go, so that it does not follow the wave of a bass:
+
+$$c^*=\min\left(c_{ratio},\,R_{max}\right),\qquad c[n]=c[n-1]\ \text{while } h>0$$
+
 ## **34. Predictive peak limiting**
 
 A lookahead limiter delays the audio while analyzing upcoming samples.
 
-\\[ g[n]=\min\left(1,\frac{C}{P[n]}\right) \\]
+$$g[n]=\min\left(1,\frac{C}{P[n]}\right)$$
 
-Where \\(C\\) is the output ceiling and \\(P[n]\\) is the maximum absolute sample magnitude within the lookahead window.
+Where $C$ is the output ceiling and $P[n]$ is the maximum absolute sample magnitude within the lookahead window.
 
-\\[ y[n]=g[n]x[n-D] \\]
+$$y[n]=g[n]x[n-D]$$
 
 ### **Reference sample-peak limiter**
 
@@ -1703,7 +1756,7 @@ It also applies instantaneous gain decreases, which can introduce distortion. A 
 
 ## **35. Multiple compressor architectures in one device**
 
-Taking inspiration from our Reason-style SuperRack, we can allow multiple compressor engines to operate together.
+In our rack we can allow multiple compressor engines to operate together.
 
 **Vintage vocal chain**
 
@@ -1741,15 +1794,15 @@ Transformer color
 
 A particularly interesting original design is to combine two detectors and two gain-control elements.
 
-\\[ G\_{\text{total}}= G\_{\text{peak}}+ G\_{\text{RMS}} \\]
+$$G_{\text{total}}= G_{\text{peak}}+ G_{\text{RMS}}$$
 
 A fast FET-style stage catches transients while a slow optical-style stage controls overall level.
 
 Alternatively, use parallel processing:
 
-\\[ y=g_dx+ g_fF(x)+ g_oO(x)+ g_vV(x) \\]
+$$y=g_dx+ g_fF(x)+ g_oO(x)+ g_vV(x)$$
 
-Where \\(F\\), \\(O\\) and \\(V\\) represent FET, optical and VCA processing paths.
+Where $F$, $O$ and $V$ represent FET, optical and VCA processing paths.
 
 Every parallel path must be latency-aligned.
 
@@ -1808,9 +1861,9 @@ These are auditioning starting points, not universal rules. Thresholds should be
 
 For rhythmic electronic music, the release time can be derived from tempo.
 
-\\[ t\_{\text{quarter}}=\frac{60}{BPM} \\]
+$$t_{\text{quarter}}=\frac{60}{BPM}$$
 
-\\[ t\_{\text{release}}= \frac{60}{BPM}r \\]
+$$t_{\text{release}}= \frac{60}{BPM}r$$
 
 ### **Compressor tempo timing calculator**
 
@@ -1884,7 +1937,7 @@ packages/
     │   ├── modern/
     │   │   ├── precision.zig
     │   │   ├── multiband.zig
-    │   │   ├── ott.zig
+    │   │   ├── dual_direction.zig
     │   │   ├── spectral.zig
     │   │   ├── transient.zig
     │   │   ├── expander.zig
@@ -2098,15 +2151,15 @@ Optical 2
 
 Optical 3
 
-Tube 670
+Variable tube
 
 Variable-mu bus
 
 VCA bus
 
-2500-style VCA
+Tilted-key VCA
 
-160-style RMS
+RMS VCA
 
 Diode bridge compressor
 
@@ -2116,7 +2169,7 @@ Modern dynamics
 
 Multiband compressor
 
-OTT
+Upward and downward bands
 
 Spectral compression
 
@@ -2168,7 +2221,7 @@ Hardware measurement tests
 
 Real-time benchmarks
 
-&#x20;Copy master checklist
+Copy master checklist
 
 ## **46. Recommended implementation order**
 
@@ -2179,7 +2232,7 @@ Real-time benchmarks
 | 3     | FET compressor                       | 3–5 weeks        |
 | 4     | Optical compressor                   | 3–5 weeks        |
 | 5     | Variable-mu and diode bridge         | 4–8 weeks        |
-| 6     | Multiband and OTT                    | 3–5 weeks        |
+| 6     | Multiband, up and down               | 3–5 weeks        |
 | 7     | Advanced sidechain engine            | 2–4 weeks        |
 | 8     | Spectral dynamics                    | 4–8 weeks        |
 | 9     | Mastering limiter                    | 3–6 weeks        |
@@ -2187,79 +2240,133 @@ Real-time benchmarks
 
 # **Part XXV — Engineering research library**
 
-| Reference                                                                                                                                                                   | Engineering application             |
-| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
-| [Digital Dynamic Range Compressor Design](https://eecs.qmul.ac.uk/~josh/documents/2012/GiannoulisMassbergReiss-dynamicrangecompression-JAES2012.pdf?utm_source=chatgpt.com) | Essential compressor mathematics    |
-| [Compressor Topology](https://www.soundonsound.com/sound-advice/compressor-topology?utm_source=chatgpt.com)                                                                 | Feedback and feedforward designs    |
-| [Classic Compressors](https://www.soundonsound.com/techniques/classic-compressors?utm_source=chatgpt.com)                                                                   | Vintage gain-control architectures  |
-| [API 2500+ Manual](https://apiaudio.com/docs/manuals/2500%2B_user_23-01-09.pdf?utm_source=chatgpt.com#page=15)                                                              | Detector weighting and topology     |
-| [Universal Audio](https://www.uaudio.com/?utm_source=chatgpt.com)                                                                                                           | FET and optical hardware references |
-| [THAT Corporation](https://thatcorp.com/?utm_source=chatgpt.com)                                                                                                            | VCA and RMS detector datasheets     |
-| [Manley Laboratories](https://www.manley.com/?utm_source=chatgpt.com)                                                                                                       | Variable-mu hardware                |
-| [AMS Neve](https://www.ams-neve.com/?utm_source=chatgpt.com)                                                                                                                | Diode bridge compressor references  |
-| [ngspice](https://ngspice.sourceforge.io/?utm_source=chatgpt.com)                                                                                                           | Nonlinear circuit simulation        |
-| [Physical Audio Signal Processing](https://www.dsprelated.com/freebooks/pasp/?utm_source=chatgpt.com)                                                                       | Numerical and physical modeling     |
-| [ITU Recommendations](https://www.itu.int/rec/R-REC-BS.1770/en?utm_source=chatgpt.com)                                                                                      | Loudness and true-peak measurement  |
+| Reference | For |
+| --- | --- |
+| [Digital Dynamic Range Compressor Design](https://eecs.qmul.ac.uk/~josh/documents/2012/GiannoulisMassbergReiss-dynamicrangecompression-JAES2012.pdf) | Compressor mathematics |
+| [ngspice](https://ngspice.sourceforge.io/) | Nonlinear circuit simulation |
+| [Physical Audio Signal Processing](https://www.dsprelated.com/freebooks/pasp/) | Numerical and physical modeling |
+| [ITU-R BS.1770](https://www.itu.int/rec/R-REC-BS.1770/en) | Loudness and true peak |
 
-# **Final product collection**
+# **Part XXVI — Circuits, harnesses and what we decided**
 
-I would release MEGA Dynamics as a family of interconnected rack devices.
+## **47. What the sound leaves through**
 
-**MEGA FET**
+A fixed curve bends the first millisecond of a hit just as it bends the rest. A circuit remembers. **CIRCUIT** and **IRON** put any of 13 solved stages and two transformers behind any star. They run at twice the rate together with the gain itself.
 
-Fast vintage transistor compression.
+**A tube with a grid that charges.** Loud peaks put a charge on the grid, which moves the working point until it leaks away:
 
-**MEGA Optical**
+$$b[n]=b[n-1]+\alpha\left(\max(0,u)-b[n-1]\right),\qquad y=f(u+b_0-k\,b)-f(b_0)$$
 
-Program-dependent optical leveling.
+**A germanium transistor** clips early and unevenly on low rails $V_r$, and its junction takes the top away:
 
-**MEGA Tube**
+$$w=V_r\left(\tanh\left(\tfrac{u}{V_r}+b_g\right)-\tanh b_g\right),\qquad y[n]=y[n-1]+\alpha_{lp}\,(w-y[n-1])$$
 
-Variable-mu compression and tube coloration.
+**A stiff rail** is straight nearly up to the end and then bends at once. **CLIP** uses it, with the ceiling $T$ up to 12 dB down:
 
-**MEGA VCA**
+$$y=\frac{x}{\left(1+|x/T|^3\right)^{1/3}}$$
 
-Professional channel and bus compression.
+**A transformer** fills with $\int V\,dt$, so a tone of 60 Hz fills it ten times as far as one of 600 Hz at the same level. A cheap form splits at 120 Hz and bends the lows $k$ times as hard. Ours integrates the flux and has a core that lags behind, so it needs no split:
 
-**MEGA Bridge**
+$$\Phi[n]=\Phi[n-1]+\frac{V-V_{core}(\Phi)}{f_s}$$
 
-Vintage diode bridge dynamics.
+**A supply that gives way: X_10 Canopus.** Both sides draw from one supply. It sinks in 18 ms and comes back in 140 ms, and the room for the sound sinks with it:
 
-**MEGA Precision**
+$$s[n]=s[n-1]+\alpha\left(\tfrac{|y_L|+|y_R|}{2}\,g-s[n-1]\right),\quad r=\max(0.3,\,1-k_{sag}\,s),\quad y=\frac{r}{g}\,f\!\left(\frac{g\,x}{r}\right)$$
 
-Transparent digital dynamics.
+**X_11 Deneb** drives the germanium stage 5 dB harder, behind a transistor and in front of steel.
 
-**MEGA Multiband**
+## **48. Harnesses: X_13 Perseids and X_14 Almanac**
 
-Independent frequency-band compression.
+A harness is the whole setting for one instrument. The compressor that does the work is chosen apart from it, so the same kick setting can sound like any of the twelve. The model holds the times to what it can do: an optical one never reacts in 0.5 ms, whatever the harness asks.
 
-**MEGA Spectral**
+**Finding the level.** The key's peaks $P$ fall by 60 dB a second. The usual level $U$ rises towards them with a time that grows from 5 ms to 1.5 s, and falls ten times more slowly. What lies 30 dB below, and silence, do not count:
 
-Adaptive frequency-selective dynamics.
+$$U[n]=U[n-1]+\alpha\,(P-U[n-1])\cdot\begin{cases}1&P>U\\0.1&P\le U\end{cases}$$
 
-**MEGA Transient**
+The threshold is $U-\delta$, where $\delta$ is the distance at which this model loses as many dB as the harness wants. So a harness does the same to a soft and to a loud track.
 
-Attack and sustain shaping.
+**The shape of a note.** Two followers of the level in dB differ while a note begins. $f$ goes from 0 to 1:
 
-**MEGA Sidechain**
+$$f=\mathrm{clamp}\left(\frac{L_1-L_2}{12},0,1\right),\qquad \Delta_{dB}=\mathrm{PUNCH}\cdot f+\mathrm{BODY}\cdot(1-f)-\mathrm{TIGHT}\cdot o$$
 
-Rhythmic, spectral and MIDI-triggered ducking.
+$L_1$ follows at once and $L_2$ in 25 ms, and $o$ goes to 1 as the note falls from 14 to 34 dB below the usual level.
 
-**MEGA Limit**
+**Going past.** $y=(1-k)\,10^{0.6 S/20}\,F(x)+k\,x$, where $S$ is how many dB the loud ones lose and $k$ the harness's dry part.
 
-Mastering and predictive peak limiting.
+**The side chain** can be the key, join it, or duck the sound by **DUCK DB** beside the compression.
 
-**MEGA Dynamics Rack**
+### The drum harnesses
 
-Serial, parallel and hybrid compressor chains.
+| Harness | Star | Loses | Ratio | Attack | Release | Key above | Punch | Body | Tight | Past |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Kick | Altair | 6 dB | 6:1 | 20 ms | 60 ms | 70 Hz | 3 | 1 | 6 | 30 % |
+| Long kick | Canopus | 5 dB | 4:1 | 30 ms | 160 ms | 35 Hz | 2 | 3 | 0 | 30 % |
+| Snare | Sirius | 7 dB | 8:1 | 12 ms | 75 ms | 110 Hz | 3 | 3 | 4 | 35 % |
+| Clap and rim | Procyon | 6 dB | 6:1 | 6 ms | 60 ms | 200 Hz | 2 | 3 | 4 | 30 % |
+| Toms | Regulus | 6 dB | 4:1 | 18 ms | 140 ms | 60 Hz | 3 | 2 | 12 | 20 % |
+| Hats | Spica | 3 dB | 3.5:1 | 1.5 ms | 40 ms | 280 Hz | -1 | 1 | 0 | 40 % |
+| Overheads | Algol | 3 dB | 3:1 | 3 ms | 200 ms | 250 Hz | 0 | 1 | 0 | 20 % |
+| Room | Arcturus | 12 dB | 20:1 | 0.8 ms | 90 ms | 120 Hz | 0 | 4 | 0 | 20 % |
+| Hand drums | Capella | 5 dB | 4:1 | 8 ms | 110 ms | 90 Hz | 2 | 2 | 0 | 20 % |
+| Loop | Procyon | 6 dB | 6:1 | 5 ms | 90 ms | 90 Hz | 2 | 2 | 0 | 30 % |
+| Drum bus | Polaris | 4 dB | 4:1 | 10 ms | 100 ms | 100 Hz | 1.5 | 1 | 0 | 20 % |
+| Crush bus | Sirius | 15 dB | 12:1 | 2 ms | 85 ms | 100 Hz | 0 | 3 | 0 | 60 % |
+
+Punch, body and tight are in dB.
+
+### The instrument harnesses
+
+| Harness | Star | Loses | Ratio | Attack | Release | Key above | Punch | Body | Tight | Past |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Voice | Scorpius | 5 dB | 3.5:1 | 8 ms | 80 ms | 110 Hz | 0 | 1 | 0 | 0 % |
+| Voice up front | Sirius | 9 dB | 6:1 | 0.6 ms | 90 ms | 120 Hz | 0 | 2 | 0 | 15 % |
+| Speech | Spica | 7 dB | 4:1 | 4 ms | 140 ms | 120 Hz | 0 | 1 | 6 | 0 % |
+| Electric bass | Altair | 6 dB | 4:1 | 18 ms | 110 ms | 45 Hz | 1.5 | 1 | 0 | 0 % |
+| Slap bass | Sirius | 8 dB | 6:1 | 0.5 ms | 80 ms | 60 Hz | 0 | 2 | 0 | 20 % |
+| Synth bass | Canopus | 4 dB | 4:1 | 12 ms | 120 ms | 40 Hz | 1 | 1 | 0 | 0 % |
+| Upright bass | Scorpius | 5 dB | 3:1 | 15 ms | 90 ms | 50 Hz | 1 | 2 | 0 | 0 % |
+| Clean guitar | Scorpius | 5 dB | 3.5:1 | 12 ms | 90 ms | 90 Hz | 1.5 | 2 | 0 | 10 % |
+| Funk guitar | Altair | 7 dB | 6:1 | 14 ms | 60 ms | 150 Hz | 3 | 1 | 0 | 0 % |
+| Driven guitar | Deneb | 3 dB | 3:1 | 12 ms | 150 ms | 140 Hz | 1 | 0 | 0 | 0 % |
+| Lead guitar | Procyon | 8 dB | 10:1 | 6 ms | 250 ms | 120 Hz | 0 | 3 | 0 | 0 % |
+| Steel strings | Regulus | 4 dB | 3:1 | 15 ms | 120 ms | 130 Hz | 1.5 | 1 | 0 | 0 % |
+| Piano | Algol | 3 dB | 3:1 | 20 ms | 350 ms | 80 Hz | 0 | 1 | 0 | 20 % |
+| Pop piano | Procyon | 7 dB | 4:1 | 8 ms | 150 ms | 110 Hz | 1.5 | 2 | 0 | 20 % |
+| Electric piano | Capella | 4 dB | 3:1 | 10 ms | 200 ms | 90 Hz | 1 | 1 | 0 | 0 % |
+| Organ | Algol | 3 dB | 3:1 | 10 ms | 400 ms | 60 Hz | 0 | 0 | 0 | 0 % |
+| Trumpet | Scorpius | 5 dB | 4:1 | 6 ms | 80 ms | 150 Hz | 0 | 1 | 0 | 0 % |
+| Low horns | Capella | 5 dB | 4:1 | 12 ms | 180 ms | 70 Hz | 1 | 1 | 0 | 0 % |
+| Saxophone | Sirius | 6 dB | 4:1 | 0.7 ms | 120 ms | 110 Hz | 0 | 1 | 0 | 0 % |
+| Horn section | Polaris | 4 dB | 4:1 | 10 ms | 150 ms | 120 Hz | 1.5 | 0 | 0 | 0 % |
+| Strings | Algol | 2.5 dB | 2:1 | 25 ms | 600 ms | 80 Hz | 0 | 0 | 0 | 20 % |
+| Pad | Algol | 3 dB | 2.5:1 | 30 ms | 500 ms | 120 Hz | 0 | 0 | 0 | 0 % |
+| Synth lead | Procyon | 5 dB | 4:1 | 5 ms | 120 ms | 100 Hz | 0 | 1 | 0 | 0 % |
+| Whole mix | Polaris | 2 dB | 2:1 | 30 ms | 100 ms | 90 Hz | 0 | 0 | 0 | 0 % |
+
+These are starting points by judgment. Nobody has listened to all of them yet.
+
+## **49. What was proposed for speed, and what we do**
+
+| Proposal | What we found | What we do |
+| --- | --- | --- |
+| $\log_2$ from the bits and a cubic | At most 0.032 dB off | Not needed so far. Every star takes less than 1 % of a core with the exact functions |
+| $2^x$ from the bits and a cubic | At most 0.005 dB off | The same |
+| $\tanh x\approx\frac{x(27+x^2)}{27+9x^2}$, held at $\pm3$ | 0.22 dB off near 1.5, not 0.03 | The exact one. It costs little in a vector |
+| Half-band of four allpasses, for 1 frame of delay | The stopband reaches only about 50 dB at 36 kHz, not 75, and it turns the phase | `dsp.Twice`, straight in phase and 15 frames late. The dry sound waits as long, so **MIX** makes no comb |
+| A choice of model once per block | Right | The model is read once per block, and each star's device is built apart |
+| Atomic settings, smoothers, bypass without a click | Right | The rack has them for all devices |
+| A queue of automation events, blocks split at each | Right, but a queue read into 64 places must not drop the rest | The rack has its own automation |
+| Meters by `fetchMax` | Right for peaks | The panel needs the curve and the cut now, so the audio thread writes them once per block |
+
+# **Where this could go**
 
 The most powerful original feature would be combining vintage compressor circuits with modern frequency-selective processing.
 
-Imagine a compressor with an optical detector controlling a physically modeled FET, a variable-mu tube output stage, MEGA EQ spectral sidechain detection and a Reason-inspired CV modulation panel. Every component could be independently replaced or rerouted.
+Imagine a compressor with an optical detector controlling a physically modeled FET, a variable-mu tube output stage, MEGA EQ spectral sidechain detection and a CV modulation panel. Every component could be independently replaced or rerouted.
 
 That would give us a **modular dynamics laboratory**, not merely another collection of vintage compressor emulations.
 
-**Implementation status:** All Zig snippets are inline, uncompiled engineering prototypes. The vintage gain cells use reduced physical or behavioral equations, not complete verified hardware schematics. Actual component values, detector scaling, transformer behavior, feedback stability, anti-aliasing and hardware calibration remain to be implemented. The modern compressor is the most complete starting point and should be validated first before integrating the vintage circuit families.
+**Implementation status:** What is built is in section 1 and Part XXVI. All other Zig snippets are inline, uncompiled engineering prototypes. The vintage gain cells use reduced physical or behavioral equations, not complete verified hardware schematics. Actual component values, detector scaling, transformer behavior, feedback stability, anti-aliasing and hardware calibration remain to be implemented. The modern compressor is the most complete starting point and should be validated first before integrating the vintage circuit families.
 
 
 Building a high-end compressor plugin in Zig requires combining well-established dynamics-processing mathematics with Zig's systems-level performance and safety features. The core of any modeled compressor lies in its **envelope detector**, **gain computer**, and **ballistics (attack/release)**, with high-end character added through **soft-knee curves**, **program-dependent release**, and **analog-inspired detector models** (RMS, VCA, optical).
@@ -2368,7 +2475,7 @@ const envelope = if (release_ms < 6.0) attRel.envelope else attRelRel.envelope;
 const feedbackFactor = 1.0 - ((1.0 - GR) * feedback);
 const keyGain = sample * feedbackFactor;
 ```
-This is the core of classic VCA/optical feedback topologies. The THAT Corp analysis shows that a feedback compressor's RMS detector time constant is effectively divided by the compression ratio, making it ~ratio times faster than a feedforward design for the same nominal time constant.
+This is the core of classic VCA/optical feedback topologies. A feedback compressor's RMS detector time constant is effectively divided by the compression ratio, which makes it ~ratio times faster than a feedforward design for the same nominal time constant.
 
 **Look-ahead** – delay the audio while the detector runs ahead, so the gain is already down when a transient arrives. The detector window maximum can be maintained in **O(1) amortized time** using a sliding-window aggregation over two stacks (f32-only storage).
 
@@ -2383,11 +2490,11 @@ For "modeled" plugins, the detector itself can be non-linear.
 ```
 y[n] = x[n] * c[n] * M
 ```
-where `c[n]` is the control voltage and `M` is the makeup gain. The THAT4305 datasheet notes that a **logarithmic RMS detector** followed by an **exponential VCA** is the classic pairing for high-end compressors.
+where `c[n]` is the control voltage and `M` is the makeup gain. A **logarithmic RMS detector** followed by an **exponential VCA** is the classic pairing.
 
-**Optical (LA-2A style)** – the attack/release is governed by a photo-cell's non-linear resistance. A common digital approximation is a **program-dependent two-stage release**: a fast initial release followed by a slower tail, modeled with two cascaded one-poles or a variable time-constant release.
+**Optical** – the attack/release is governed by a photo-cell's non-linear resistance. A common digital approximation is a **program-dependent two-stage release**: a fast initial release followed by a slower tail, modeled with two cascaded one-poles or a variable time-constant release.
 
-**Newton-Raphson parameter fitting** – a recent AES paper emulates the LA-2A by fitting a feedforward digital compressor's parameters (threshold, ratio, attack, release) to match the optical compressor's response. This gives interpretable, creative control over the model.
+**Newton-Raphson parameter fitting** – an optical compressor can be emulated by fitting a feedforward digital compressor's parameters (threshold, ratio, attack, release) to match the optical compressor's response. This gives interpretable, creative control over the model.
 
 ---
 

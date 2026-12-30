@@ -39,6 +39,8 @@ pub fn width(kind: Module.Kind) i32 {
         .sapsucker => 124,
         .tuner => 330,
         .starling => 136,
+        .procyon, .sirius, .polaris, .regulus, .scorpius, .altair, .spica, .algol, .capella, .canopus, .deneb, .arcturus => 124,
+        .perseids, .almanac => 136,
         .geode => 178,
         .badlands => 140,
         .whirlpool => 130,
@@ -64,6 +66,7 @@ pub fn draw(ui: *Ui, m: *const Module, x: i32, y: i32, lines: i32) void {
             .echo_canyon => heads(ui, m, x, y + 2, w, h),
             .cricket => taps(ui, m, x, y + 2, w, h),
             .sandstone => passive(ui, m, x, y + 2, w, h),
+            inline .procyon, .sirius, .polaris, .regulus, .scorpius, .altair, .spica, .algol, .capella, .canopus, .deneb, .arcturus, .perseids, .almanac => |e, k| starred(ui, &e.state.press.shown, k == .perseids or k == .almanac, x, y + 2, w, h),
             .old_badger => squeeze(ui, m, x, y + 2, w, h),
             .badlands => |e| lands(ui, m, &e.state, x, y + 2, w, h),
             .mockingbird => voices(ui, m, x, y + 2, w, h),
@@ -664,6 +667,38 @@ fn squeeze(ui: *Ui, m: *const Module, x: i32, y: i32, w: i32, h: i32) void {
         // Without it, everything would come out as it went in.
         if (i % 4 == 0) g.rect(x + 6 + @as(i32, @intCast(i)), top + @as(i32, @intFromFloat(-in / room * @as(f32, @floatFromInt(tall - 2)))), 1, 1, style.dim);
     }
+}
+/// How a compressor named after a star turns down, how fast it is, and what it does now.
+fn starred(ui: *Ui, s: *const fx.star.Shown, named: bool, x: i32, y: i32, w: i32, h: i32) void {
+    const g = &ui.screen;
+    var buf: [40]u8 = undefined;
+    const attack = s.get(.attack);
+    const release = s.get(.release);
+    // Nothing is known before the first block has played.
+    if (release <= 0) return;
+    g.text(.small, x + 6, y + 5, style.dim, if (attack < 1) style.print(&buf, "IN {d:.2} ms", .{attack}) else style.print(&buf, "IN {d:.1} ms", .{attack}));
+    g.text(.small, x + 6, y + 17, style.dim, style.print(&buf, "OUT {d:.0} ms", .{release}));
+    var top = y + 32;
+    if (named) {
+        g.text(.small, x + 6, y + 29, style.teal, fx.star.Model.names[s.at()]);
+        top += 12;
+    }
+    const wide = w - 20;
+    const tall = y + h - 6 - top;
+    const room: f32 = 60;
+    var before: ?i32 = null;
+    for (0..@intCast(@max(2, wide))) |i| {
+        const in = -room + room * @as(f32, @floatFromInt(i)) / @as(f32, @floatFromInt(@max(1, wide - 1)));
+        const at = top + @as(i32, @intFromFloat(std.math.clamp(-(in - s.rests(in)) / room, 0, 1) * @as(f32, @floatFromInt(tall - 2))));
+        const from = before orelse at;
+        g.rect(x + 6 + @as(i32, @intCast(i)), @min(at, from), 1, @as(i32, @intCast(@abs(at - from))) + 2, style.teal);
+        before = at;
+        if (i % 4 == 0) g.rect(x + 6 + @as(i32, @intCast(i)), top + @as(i32, @intFromFloat(-in / room * @as(f32, @floatFromInt(tall - 2)))), 1, 1, style.dim);
+    }
+    // From the top down, a whole panel for 24 dB.
+    g.rect(x + w - 10, top, 4, tall, style.back);
+    const down: i32 = @intFromFloat(std.math.clamp(s.get(.cut) / 24, 0, 1) * @as(f32, @floatFromInt(tall)));
+    if (down > 0) g.rect(x + w - 10, top, 4, down, style.cv);
 }
 /// The tones that Driftwood has for a middle C, how loud each of them is where it
 /// is struck, and how long it rings.
