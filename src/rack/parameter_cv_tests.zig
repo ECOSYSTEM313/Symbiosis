@@ -348,6 +348,7 @@ const places = [_]struct { Module.Kind, usize, u32 }{
     .{ .fossil, 10, 0x1d175d27 },
     .{ .hoarfrost, 12, 0x9ebd37ea },
     .{ .beat_repeat, 12, 0x032b9407 },
+    .{ .dice, 39, 0x4047af9a },
     .{ .packrat, 12, 0xcf68f800 },
     .{ .oxbow, 9, 0x0995c301 },
     .{ .resonators, 16, 0x04c14687 },

@@ -15,7 +15,7 @@ Requires **Zig 0.17.1** (and Apple Command Line Tools on macOS). On the first ma
 | --- | --- | --- |
 | **macOS Full DAW** | `zig build -Doptimize=ReleaseSafe` | `zig-out/Symbiosis.app` — full editor, rack, GPU UI, plug-ins, CoreAudio/CoreMIDI, Watershed |
 | **Run Directly (macOS)** | `zig build run` | Opens the window with the starter song (`-- help` lists CLI commands) |
-| **VST3, CLAP & AU Plug-ins** | `zig build plugins -Doptimize=ReleaseFast` | Builds 206 Symbiosis devices as plug-ins; `zig build install-plugins` installs them locally |
+| **VST3, CLAP & AU Plug-ins** | `zig build plugins -Doptimize=ReleaseFast` | Builds 207 Symbiosis devices as plug-ins; `zig build install-plugins` installs them locally |
 | **Akai MPC Plug-ins** | `zig build mpc` | 73 effects and 24 instruments for standalone MPCs, and the effects for the MPC Sample ([guide](Docs/MPC.md)). Not tried on a real MPC yet |
 | **Windows Player** | `zig build player -Dtarget=x86_64-windows -Doptimize=ReleaseFast` | `zig-out/bin/symbiosis-player.exe` — WASAPI playback (also supports `aarch64-windows`) |
 | **Linux Desktop & Appliance** | `zig build player -Dtarget=x86_64-linux-gnu -Doptimize=ReleaseFast` | `zig-out/bin/symbiosis-player` — ALSA/JACK, live input, WAV recording, ALSA MIDI, touch/fb0 (use `aarch64-linux-gnu` for ARM64) |
@@ -65,7 +65,7 @@ Requires **Zig 0.17.1** (and Apple Command Line Tools on macOS). On the first ma
 - **Automation** of every knob, fader, send and wheel, drawn with the mouse or recorded while you turn it
 - **103 audio effects**, return tracks, and 48 pads for 24 drum synths and Wolf 16 samplers
 - **MegaParsec** eight-slot hybrid synthesizer with six oscillator engines, Karplus-Strong & Modal Brigade resonators, 30 LFOs, 62 modulation routes, arpeggiator, `Excite` audio input and 6-node feedback bus
-- **Plug-ins** as Audio Units, CLAP and VST3, with a patch bay that gives any of their settings, meters and extra sounds a jack in the rack, four snapshots to move between, and 206 Symbiosis instruments and effects available in other programs
+- **Plug-ins** as Audio Units, CLAP and VST3, with a patch bay that gives any of their settings, meters and extra sounds a jack in the rack, four snapshots to move between, and 207 Symbiosis instruments and effects available in other programs
 - [**Pure Data**](#pure-data) patches as instruments, effects and note makers, with an editor for them, their sliders as knobs, saved inside the song
 - **Macros** that turn many knobs at once, **zones** that split and layer instruments, and **presets** for every device
 - **Export** of the song, of scenes and clips or of a live set as WAV, AIFF, FLAC or M4A, in one file or track by track
@@ -1383,6 +1383,7 @@ In the rack, each zone is a jack with notes, so it can also lead to a MIDI effec
 | Crystal Caves | Reverb | 14 rooms from [Crystal Caves](https://github.com/deastrobooking/Crystal-Caves), among them halls, plates, a spring and a neural one, with shimmer, freeze, gated and reversed tails, ducking, dynamics and EQ |
 | Wolf 16 echo | Echo and reverb | The 16-bit memory echo and the reverb of [Wolf 16](https://github.com/deastrobooking/Wolf-16-Sampler) |
 | Rattlesnake | Stutter | Repeats slices in time with the song. A gate on **Hold** repeats for as long as it lasts |
+| DICE | Modular stutter | [Throws repeats at places of the song or by cable](#dice), in drawn steps, with five dice that change them |
 | Packrat | Memory scrambler | [Puts pieces of the sound in the wrong places](#cubes-bands-bits-and-memory), by chance but always the same way |
 | Oxbow | Time bender | [Half speed, backwards, tape stop and scratch](#time-that-is-drawn-stopped-and-held), and back in time afterwards |
 | Wind Harp | Tuned strings | Five strings that the sound makes ring. **Pitch** plays them |
@@ -1558,6 +1559,20 @@ Twelve compressors are each built around one part or one idea, and two more can 
 - **X_08 Algol** has four kinds of tube under **TUBE**. **Remote** shuts little by little and stays clean, **Sharp** shuts soon and bends more. **TIMES** has six fixed pairs of an attack and a release.
 
 The panel shows the curve, what the attack and release are in milliseconds, and how much is held back now. They are built from equations and published figures, and nothing was measured from hardware. The [mathematics and all harnesses](Docs/compressors.md) are written down. Each takes less than 1 % of a processor core on an M3 Pro, and 15 frames plus what **LOOK MS** says.
+
+### DICE
+
+![DICE with its sixteen drawn steps, its dice and its jacks](src/app/assets/dice.png)
+
+**DICE** takes a slice of the sound and plays it again and again on a grid, then lets the sound go on. Rattlesnake does this with a few knobs. DICE is the one to patch and to draw in.
+
+- **When.** **THROW** says how often, and **OFFSET** moves it by sixteenths. As it comes, it throws on the last beat of every bar. A trigger on **Throw** starts one at any time, and with **By cable** nothing else does. A gate on **Hold** keeps the same slice for as long as you like.
+- **What.** **GRID** is the length of one repeat and **LASTS** the length of the whole, in sixteenths. With **CATCH** on **Next**, the first repeat is what comes now. With **Last**, it is what has just been played, so it repeats at once.
+- **Steps.** Draw how high each repeat is, up to two octaves up or down. A bar all the way down is a rest. **STEPS** says how many of the sixteen are used.
+- **Shape.** **HURRY** makes the repeats quicker and quicker, or slower, and the last one still ends on the beat. **CLIMB** moves each repeat by semitones, **TAPE** speeds the tape up or lets it run down, **FADE** makes the repeats quieter or louder, **TONE** closes a filter from above or below, and **SPREAD** sends them left and right in turn. **SMOOTH** is how softly one goes over into the next.
+- **Dice.** **GRIDS** takes another grid for the whole throw. **SKIPS** leaves a repeat out, **BACKS** turns it around, **JUMPS** plays it an octave, a fifth or a fourth away, and **PLACES** takes it from up to two beats earlier. Each knob says how likely that is.
+- **The same again.** The same **SEED** throws the same at the same place of a song, so an export sounds like what you heard. **KEEP** throws it again after one, two, four or eight bars. Turn **SEED** for another take.
+- **Jacks.** **Pitch**, **Place** and **Luck** are read when a repeat begins, and **Grid** when a throw begins. On **Pitch**, 1 is an octave. **Repeats** carries only the repeats, for an echo or a reverb of their own. **Gate** is on during a throw, **Hit** gives a short pulse with each repeat, **Step** says which one it is, and **Dice** gives a new random value each time.
 
 ### Time that is drawn, stopped and held
 
@@ -1764,7 +1779,7 @@ SYMBIOSIS_TEST_WORKER="$PWD/zig-out/Symbiosis.app/Contents/MacOS/Symbiosis" \
 
 ![Bison as a plug-in: the ten parts of the synth in three rows, below its name](src/app/assets/guest.png)
 
-Symbiosis provides 103 instruments and drums, including the six [Cabinets](#cabinets) patches, and 103 effects as **VST3**, **Audio Unit** and **CLAP** plug-ins. Each uses the same devices as its rack counterpart.
+Symbiosis provides 103 instruments and drums, including the six [Cabinets](#cabinets) patches, and 104 effects as **VST3**, **Audio Unit** and **CLAP** plug-ins. Each uses the same devices as its rack counterpart.
 
 ```sh
 zig build plugins -Doptimize=ReleaseFast           # zig-out/Symbiosis.vst3, .component and .clap
@@ -2531,7 +2546,8 @@ If the end came while a song was being opened, one of its plug-ins may be the re
 - A table of your own is made when the file is loaded. It cannot be drawn or changed harmonic by harmonic. The FM osc has one wave and one envelope for all ten operators.
 - Fiddlehead's **Parallel** model is worked out from published resistor values of the 259's folder. The other models, Moonflower, Foothills and Dandelion are built after how such modules behave, not from their circuits, and nothing here was measured from the hardware.
 - Old Badger, Sandstone and Driftwood are built from the equations of such parts and from published figures, not measured from a compressor, an equalizer or an instrument. The modules for clocks, steps and voltages know nothing smaller than one frame, and a cable that leads back to an earlier module is one frame late.
-- The steps of Caterpillar and Orb Weaver are drawn with the mouse. Clips, MIDI devices and the keys cannot move them.
+- The steps of Caterpillar, Orb Weaver and [DICE](#dice) are drawn with the mouse. Clips, MIDI devices and the keys cannot move them.
+- DICE was checked with tests and has not been judged by ear. It cannot be played from a keyboard, its shortest repeat is 1/64, and it keeps a slice of at most four seconds.
 - Bowed strings of Driftwood have twelve tones and one bow, so they sound more like a simple string than a violin. Gossamer comes closer.
 - Gossamer, Bulrush, Bullfrog, Comet and Pine Cone follow published models of such instruments, with values that were chosen and not measured from one. Bulrush has no finger holes: every note is a whole pipe of another length. Blown very hard, some notes on a cone jump an octave up. The lowest bowed strings can do so too. A Gossamer moves in one direction only, and cannot be touched along its length.
 - The [old equalizers](#old-equalizers) run at the rate of the session, so a hard drive on bright sounds folds back some overtones. In the channel, the lowest and highest places of some switches are out of reach of the knobs. Songs with one of them, or with a captured mix, need this version.

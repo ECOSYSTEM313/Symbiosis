@@ -1,8 +1,8 @@
 //! Rows of bars that are drawn with the mouse: the steps of Caterpillar, the curve
 //! of Undertow, the bands of Rainbow, the notes and chances of Orb Weaver, the
-//! notes of Bowerbird, and the four floors of Beehive. A stroke across them sets every bar on its
-//! way, two clicks bring one back to where it began. One stroke is one thing to
-//! undo.
+//! notes of Bowerbird, the steps of DICE, and the four floors of Beehive. A stroke
+//! across them sets every bar on its way, two clicks bring one back to where it
+//! began. One stroke is one thing to undo.
 const std = @import("std");
 const Ui = @import("../ui.zig");
 const Session = @import("../session.zig");
@@ -25,6 +25,7 @@ fn rows(kind: Module.Kind) []const Row {
         .motion_field => &.{.{ .first = Module.Motion.flow_start, .name = "FLOW" }},
         .orb_weaver => &.{ .{ .first = Works.first_note, .name = "NOTES" }, .{ .first = Works.first_chance, .name = "CHANCES" } },
         .bowerbird => &.{.{ .first = Marsh.first_note, .name = "NOTES" }},
+        .dice => &.{.{ .first = Module.Dice.first, .name = "STEPS" }},
         .rainbow => &.{.{ .first = fx.Rainbow.first, .name = "BANDS" }},
         .beehive => &.{ .{ .first = Wilds.first_cell, .name = "FLOOR 1" }, .{ .first = Wilds.first_cell + 16, .name = "FLOOR 2" }, .{ .first = Wilds.first_cell + 32, .name = "FLOOR 3" }, .{ .first = Wilds.first_cell + 48, .name = "FLOOR 4" } },
         else => &.{},
@@ -105,12 +106,14 @@ pub fn draw(ui: *Ui, m: *const Module, x: i32, y: i32, lines: i32) void {
     const count: usize = switch (m.kind) {
         .undertow, .rainbow, .beehive => many,
         .caterpillar => @intCast(m.nearest(fx.Caterpillar.count)),
+        .dice => @intCast(m.nearest(Module.Dice.count_at)),
         else => @intCast(m.nearest(3)),
     };
     const now: ?usize = switch (m.state) {
         .works => |b| b.shown.load(.monotonic),
         .wilds => |b| b.shown.load(.monotonic),
         .marsh => |b| b.shown.load(.monotonic),
+        .dice => |b| b.shown.load(.monotonic),
         .fx => |f| switch (f.fx) {
             .caterpillar => |e| e.state.shown.load(.monotonic),
             .undertow => |e| e.state.shown.load(.monotonic),
@@ -130,11 +133,12 @@ pub fn draw(ui: *Ui, m: *const Module, x: i32, y: i32, lines: i32) void {
         const spec = &m.about.params[r.first];
         const both = spec.min < 0;
         const hive = m.kind == .beehive;
+        const rests = hive or m.kind == .dice;
         const held = ui.drag == .bars and ui.drag.bars.place.id == m.id and ui.drag.bars.place.first == r.first;
         if (held) if (ui.drag.bars.last) |i| {
             var buf: [24]u8 = undefined;
             const value = m.nearest(r.first + @as(usize, @intCast(i)));
-            const words = if (hive and value == Wilds.rest) style.print(&buf, "{d}: rest", .{i + 1}) else if (both) style.print(&buf, "{d}: {s}{d}", .{ i + 1, if (value > 0) "+" else "", value }) else style.print(&buf, "{d}: {d} %", .{ i + 1, value });
+            const words = if (rests and value == Wilds.rest) style.print(&buf, "{d}: rest", .{i + 1}) else if (both) style.print(&buf, "{d}: {s}{d}", .{ i + 1, if (value > 0) "+" else "", value }) else style.print(&buf, "{d}: {d} %", .{ i + 1, value });
             g.text(.small, across + 60, top + 4, style.bright, words);
         };
         const mid = p.y + @divTrunc(p.h, 2);
@@ -147,7 +151,7 @@ pub fn draw(ui: *Ui, m: *const Module, x: i32, y: i32, lines: i32) void {
             const idle = i >= count or hive and (i % 4 >= m.nearest(5) or i / 4 >= m.nearest(6) or k >= m.nearest(7));
             const on = if (hive) now == k * many + i else now == i;
             const ink: u32 = if (idle) style.off else if (on) style.bright else if (k == 0) style.teal else style.cv;
-            if (hive and m.nearest(r.first + i) == Wilds.rest) {
+            if (rests and m.nearest(r.first + i) == Wilds.rest) {
                 g.rect(left + 3, mid - 1, 3, 3, if (on) style.bright else style.off);
             } else if (both) {
                 g.rect(left, @min(at, mid), step - 2, @max(2, @as(i32, @intCast(@abs(at - mid)))), ink);

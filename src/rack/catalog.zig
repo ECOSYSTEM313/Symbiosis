@@ -176,6 +176,7 @@ fn series(kind: Module.Kind) ?[]const u8 {
         .packrat => "T08",
         .oxbow => "T09",
         .delay => "T10",
+        .dice => "T11",
         .cistern => "R04",
         .fossil => "R07",
         .hoarfrost => "R09",

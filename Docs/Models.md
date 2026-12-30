@@ -272,6 +272,7 @@ They have numbers of their own, written with a line, and are not part of the X s
 | Packrat T08 | Memory scrambler |
 | Oxbow T09 | Time bender |
 | Delay T10 | Delay |
+| DICE T11 | Modular stutter |
 
 ## R · Reverb and space
 

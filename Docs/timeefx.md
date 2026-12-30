@@ -980,6 +980,24 @@ We could play a chord using multiple stutter heads operating at different loop l
 
 This would create a particularly interesting hybrid between a sampler, granular synthesizer and comb-resonator instrument.
 
+## **In Symbiosis: DICE and Rattlesnake**
+
+Two devices cover this part so far. Rattlesnake repeats slices with a few knobs. [DICE](../README.md#dice) is the modular one.
+
+**Accelerating stutter.** DICE does not shorten the period on its own, which would leave the last repeat cut off at any moment. It places the starts of the repeats along the whole throw. With \\(n\\) repeats and a length \\(L\\), repeat \\(k\\) begins at
+
+$$
+t_k=L\,\frac{1-e^{-a k/n}}{1-e^{-a}},\qquad a=0.03\cdot\text{HURRY}
+$$
+
+and at \\(t_k=Lk/n\\) when \\(a=0\\). Then \\(t_n=L\\) for every \\(a\\), so the throw always ends where the grid does. A positive \\(a\\) makes the repeats quicker, a negative one slower.
+
+**Holding a slice.** The memory stops being written before it would reach the slice that is played, so a held cable can keep it for any length of time.
+
+**Chance that repeats itself.** Every die is a number worked out from the place in the song, the throw, the repeat and **SEED**. Nothing is remembered from the last time, so a render gives the same result as playback.
+
+**Not built from this part:** loops tuned to notes (tonal stutter), several heads that play chords, and throws from MIDI.
+
 # **Part XI — MEGA Glitch effect sequencer**
 
 ## **27. Sequencer architecture**
