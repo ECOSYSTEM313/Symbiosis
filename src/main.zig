@@ -303,7 +303,9 @@ fn picture(init: std.process.Init, alloc: std.mem.Allocator, path: []const u8, h
     defer if (audio) |a| a.destroy(alloc);
     var beat: f64 = 0;
     const Console = @import("app/ui/console.zig");
-    var companion: enum { none, mixer, stage, fm1, consoles } = .none;
+    var companion: enum { none, mixer, stage, fm1, consoles, emerald } = .none;
+    var emerald: Ui.EmeraldWindow = .{};
+    defer emerald.close(s);
     var console: Console = .{};
     var simulated_input: ?*Input = null;
     defer if (simulated_input) |mic| {
@@ -395,6 +397,12 @@ fn picture(init: std.process.Init, alloc: std.mem.Allocator, path: []const u8, h
             ui.interface = &desk;
             Ui.Show.open(ui, s);
             ui.set_list.report = Ui.Show.Preflight.inspect(ui, s, .ac);
+            continue;
+        }
+        if (std.mem.eql(u8, x, "emerald")) {
+            companion = .emerald;
+            try emerald.open(s);
+            _ = emerald.tick(s);
             continue;
         }
         if (std.mem.eql(u8, x, "stage-display")) {
@@ -567,7 +575,10 @@ fn picture(init: std.process.Init, alloc: std.mem.Allocator, path: []const u8, h
             Ui.Show.control(ui, s, .launch);
         } else ui.playOrStop(s);
         var buf: [256]Pair = undefined;
-        while (s.engine.playing.load(.acquire) and (s.engine.where() orelse 0) < beat * 960) s.engine.render(&buf);
+        while (s.engine.playing.load(.acquire) and (s.engine.where() orelse 0) < beat * 960) {
+            s.engine.render(&buf);
+            _ = emerald.tick(s);
+        }
     }
     if (recalls) Ui.Recall.press(ui, s, .open);
     // What plays there on the open track is open below.
@@ -582,6 +593,10 @@ fn picture(init: std.process.Init, alloc: std.mem.Allocator, path: []const u8, h
     switch (companion) {
         .none => ui.draw(s),
         .mixer => Ui.MixerWindow.draw(ui, s),
+        .emerald => {
+            if (!ui.screen.ensure()) return error.OutOfMemory;
+            emerald.draw(&ui.screen, s, false);
+        },
         .consoles => {
             ui.screen.resize(Console.width, Console.height);
             if (!ui.screen.ensure()) return error.OutOfMemory;

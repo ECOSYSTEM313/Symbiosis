@@ -15,7 +15,7 @@ Requires **Zig 0.17.1** (and Apple Command Line Tools on macOS). On the first ma
 | --- | --- | --- |
 | **macOS Full DAW** | `zig build -Doptimize=ReleaseSafe` | `zig-out/Symbiosis.app` — full editor, rack, GPU UI, plug-ins, CoreAudio/CoreMIDI, Watershed |
 | **Run Directly (macOS)** | `zig build run` | Opens the window with the starter song (`-- help` lists CLI commands) |
-| **VST3, CLAP & AU Plug-ins** | `zig build plugins -Doptimize=ReleaseFast` | Builds 180 Symbiosis devices as plug-ins; `zig build install-plugins` installs them locally |
+| **VST3, CLAP & AU Plug-ins** | `zig build plugins -Doptimize=ReleaseFast` | Builds 185 Symbiosis devices as plug-ins; `zig build install-plugins` installs them locally |
 | **Akai MPC Plug-ins** | `zig build mpc` | 73 effects and 24 instruments for standalone MPCs, and the effects for the MPC Sample ([guide](Docs/MPC.md)). Not tried on a real MPC yet |
 | **Windows Player** | `zig build player -Dtarget=x86_64-windows -Doptimize=ReleaseFast` | `zig-out/bin/symbiosis-player.exe` — WASAPI playback (also supports `aarch64-windows`) |
 | **Linux Desktop & Appliance** | `zig build player -Dtarget=x86_64-linux-gnu -Doptimize=ReleaseFast` | `zig-out/bin/symbiosis-player` — ALSA/JACK, live input, WAV recording, ALSA MIDI, touch/fb0 (use `aarch64-linux-gnu` for ARM64) |
@@ -57,13 +57,14 @@ Requires **Zig 0.17.1** (and Apple Command Line Tools on macOS). On the first ma
 - [**CV In**](#cv-in) and [**CV Out**](#cv-out) for modular instruments, with eight output buses and [automatic oscillator tuning](#oscillator-tuning)
 - **Audio interfaces** with up to 64 inputs and outputs: each track records from the channel you choose, or plays straight to a pair of outputs
 - [**Mixing**](#mixing) with four VCAs, three mix scenes, two headphone mixes and a control room
+- [**Emerald**](#emerald-the-sound-analyser), a window with the spectra of up to eight tracks over each other. It says where two of them share the same range
 - **Groups** of tracks with one fader, one mute and the same effects for all of them
 - **Watershed**, which separates a recording into voice, drums, bass and the remaining instruments
 - **Starling**, which hears the notes in a sound and writes them down, or plays an instrument with them while you sing
 - **Automation** of every knob, fader, send and wheel, drawn with the mouse or recorded while you turn it
-- **79 audio effects**, return tracks, and 48 pads for 24 drum synths and Wolf 16 samplers
+- **82 audio effects**, return tracks, and 48 pads for 24 drum synths and Wolf 16 samplers
 - **MegaParsec** eight-slot hybrid synthesizer with six oscillator engines, Karplus-Strong & Modal Brigade resonators, 30 LFOs, 62 modulation routes, arpeggiator, `Excite` audio input and 6-node feedback bus
-- **Plug-ins** as Audio Units, CLAP and VST3, with a patch bay that gives any of their settings, meters and extra sounds a jack in the rack, four snapshots to move between, and 180 Symbiosis instruments and effects available in other programs
+- **Plug-ins** as Audio Units, CLAP and VST3, with a patch bay that gives any of their settings, meters and extra sounds a jack in the rack, four snapshots to move between, and 185 Symbiosis instruments and effects available in other programs
 - [**Pure Data**](#pure-data) patches as instruments, effects and note makers, with an editor for them, their sliders as knobs, saved inside the song
 - **Macros** that turn many knobs at once, **zones** that split and layer instruments, and **presets** for every device
 - **Export** of the song, of scenes and clips or of a live set as WAV, AIFF, FLAC or M4A, in one file or track by track
@@ -91,7 +92,7 @@ Requires **Zig 0.17.1** (and Apple Command Line Tools on macOS). On the first ma
 | ![Mix Tab](src/app/assets/mix.png)<br>**MIX Tab** — Trim, width, sends, 4 VCAs, A/B/C scenes & LUFS | ![Mixer Window](src/app/assets/mixer-window.png)<br>**Mixer Window** — Dedicated console view with preamps & EQs | ![Channel EQs](src/app/assets/channel-eqs.png)<br>**Channel EQs** — Selectable analog-inspired desk equalizers |
 | ![Mastering Chain](src/app/assets/studio.png)<br>**Studio Master** — Console summing, tape machine & loudness | ![Audio Tab](src/app/assets/audio.png)<br>**Audio Interfaces** — Up to 64 I/O channels & direct outs | ![Interface Sources](src/app/assets/interface-sources.png)<br>**Interface Groups** — Multi-device recording input layouts |
 | ![Interface Alignment](src/app/assets/interface-alignment.png)<br>**Input Alignment** — Inter-device timing & latency measurement | ![WING Console](src/app/assets/console-wing.png)<br>**Studio Consoles** — WING Rack remote mixing & fader control | ![Console Patch](src/app/assets/console-patch.png)<br>**Console Patching** — USB multitrack routing for WING & Model 24 |
-| ![Hardware Mixer](src/app/assets/hardware-mixer.png)<br>**Hardware Mixer** — External mixer integration | ![Hardware Stack](src/app/assets/hardware-stack.png)<br>**Hardware Stack** — Paired hardware signal chain & routing | |
+| ![Hardware Mixer](src/app/assets/hardware-mixer.png)<br>**Hardware Mixer** — External mixer integration | ![Hardware Stack](src/app/assets/hardware-stack.png)<br>**Hardware Stack** — Paired hardware signal chain & routing | ![Emerald](src/app/assets/emerald.png)<br>**Emerald** — Spectra of several tracks, spectrogram, wave & stereo image |
 
 ### 3. Composition, MIDI, Sequencing, Notation & Lyrics
 
@@ -127,8 +128,8 @@ Requires **Zig 0.17.1** (and Apple Command Line Tools on macOS). On the first ma
 | ![West Coast](src/app/assets/west.png)<br>**West Coast Modules** — Complex oscs, folders & low-pass gates | ![Driftwood](src/app/assets/driftwood.png)<br>**Driftwood** — Modal & physical bar/string resonators | ![Physical Models](src/app/assets/played.png)<br>**Bowed & Blown** — Gossamer, Bulrush, Bullfrog, Comet & Pine Cone |
 | ![Tubes & Folders](src/app/assets/glow.png)<br>**Glowworm & Chameleon** — Tube saturation & wavefolding | ![Clocks & Routers](src/app/assets/works.png)<br>**Clock & Logic** — Orb Weaver, Cicada, Stepping Stones & rivers | ![Modular Wilds](src/app/assets/wilds.png)<br>**Modular Wilds** — Beehive, Dragonfly, Centipede & Crossroads |
 | ![Modular Marsh](src/app/assets/marsh.png)<br>**Modular Marsh** — Sapsucker, Bowerbird, Water Strider & Damselfly | ![Four Winds Vector](src/app/assets/vector.png)<br>**Four Winds** — 2D vector synthesis & voice path mixer | ![Motion](src/app/assets/motion.png)<br>**Motion** — Physics, chaos, gravity sequencers & Mod Matrix |
-| ![Macros](src/app/assets/macros.png)<br>**Macros** — Multi-target parameter reins & scaling | ![Plug-in Patch Bay](src/app/assets/patchbay.png)<br>**Plug-in Patch Bay** — Expose AU/CLAP/VST3 params & meters as jacks | ![Guest Plug-in](src/app/assets/guest.png)<br>**Exported Plug-ins** — 180 Symbiosis devices as VST3/CLAP/AU |
-| ![Protein Lab](src/app/assets/lab.png)<br>**Protein Lab** — Live-compiled block & text DSP devices | | |
+| ![Macros](src/app/assets/macros.png)<br>**Macros** — Multi-target parameter reins & scaling | ![Plug-in Patch Bay](src/app/assets/patchbay.png)<br>**Plug-in Patch Bay** — Expose AU/CLAP/VST3 params & meters as jacks | ![Guest Plug-in](src/app/assets/guest.png)<br>**Exported Plug-ins** — 185 Symbiosis devices as VST3/CLAP/AU |
+| ![Protein Lab](src/app/assets/lab.png)<br>**Protein Lab** — Live-compiled block & text DSP devices | ![Gemstones](src/app/assets/gems.png)<br>**Gemstones** — Scanned, stochastic, waveset, binaural & spectral devices | |
 
 ### 7. Audio Effects — Reverbs, Delays, Amps, Dynamics & Spectral
 
@@ -219,6 +220,7 @@ Open **Window** in the macOS menu bar. The project windows share playback, recor
 | Window | Shortcut | What you can do |
 | --- | --- | --- |
 | [**Mixer Window**](#mixer-window) | ⌥⌘5 | Open the large faders, channel EQs, preamps, sends and inserts alongside your clip or arrangement. **Space** starts or stops playback. |
+| [**Emerald**](#emerald-the-sound-analyser) | ⌥⌘Y | See the spectra of your tracks, what the last seconds sounded like, the wave and the stereo image. **Space** starts or stops playback. |
 | [**Stage Display**](src/app/assets/stage-display.png) | ⌥⌘6 | Give performers a read-only display with timed lyrics, tempo, bar and beat, key and [set-list cues](Docs/STAGE.md). It opens on the next screen the first time, if one is connected. |
 | **Main Window** | ⌥⌘7 | Return to the project. Grid, Timeline, Rack, Lab, Clip, Session, DJ, Studio and Controls remain here. |
 | [**FM-1 Studio**](Docs/HARDWARE_TOOLS.md) | ⌥⌘9 | Play an instrument, switch encoder banks, compare patches and export a board project. |
@@ -541,6 +543,20 @@ Each track, return and group starts clean with a flat EQ. Its devices feed the p
 - Drag a named send to set its level and click **PRE** or **POST** to change its tap. Open **CHANNEL** for stereo controls, VCA links and headphone sends. **MASTER** shows mix measurements. The needle reads sample peaks in dBFS.
 
 Use **PREVIEW MIX** to audition changes and **KEEP** or **CANCEL** to finish. The channel controls share automation, undo and [mix scenes](#compare-mixes-and-write-changes) with the main window.
+
+### Emerald, the sound analyser
+
+Press **⌥⌘Y** or choose **Window > Emerald**. Emerald only looks at the sound and never changes the song.
+
+![Emerald with the spectra of a master and six tracks, two marked ranges where tracks meet, the spectrogram, the wave and the stereo image](src/app/assets/emerald.png)
+
+- **Spectrum:** the first eight tracks and returns appear in their own colors, as they leave their channels. Click a name to put that track in front with its light, or click its dot to show or hide it. The thin line above keeps its highest levels for a moment (**PEAKS**).
+- **MEETING** marks in amber where two tracks are about equally loud in the same range, for example a kick and a bass. The line at the foot names both and the range. Choose a track to see only what it meets. Try an EQ cut on one of them, and listen: sharing a range is not always a fault.
+- **Spectrogram:** below the spectrum and on the same axis, the last seconds of the chosen track or the master run down.
+- **Wave** shows 20 ms, enlarged in steps of 6 dB. **LEFT AND RIGHT** draws a mono sound as a line straight up. If the correlation turns red, parts of the sound cancel in mono.
+- Drag in the spectrum to read the frequency, the note and the level. Double-click to put the line away. **FREEZE** stops the picture, **RANGE** sets how far down it goes, and **TILT** turns it around 1 kHz.
+
+Each band is a twelfth of an octave wide, so pink noise is a level line and a sine shows at its own level. Below 500 Hz Emerald looks at 171 ms at a time to tell low notes apart, and above 1.5 kHz at 43 ms. With the master and eight tracks it takes about 3 % of a processor core on an M3 Pro, and nothing while its window is closed or covered.
 
 ### Old equalizers
 
@@ -1269,6 +1285,7 @@ In the rack, each zone is a jack with notes, so it can also lead to a MIDI effec
 | Wildfire | 3-band drive | [Bends bass, middle and treble each for itself](#compressor-equalizer-and-what-listens-to-the-spectrum), and can follow how loud they are |
 | Crusher | Fewer bits | Fewer bits and fewer samples |
 | Termite | Bit logic | [Treats each sample as eight bits](#cubes-bands-bits-and-memory), and turns, swaps and compares them |
+| Garnet | Wave grinder | [Holds, swaps, turns or replaces the single waves of a sound](#five-gemstones) without making it longer |
 | Dust Devil | Noise and grit | Noise or a tone that roughens the sound |
 | Fiddlehead | Wave folder | [Turns the tops of a wave back on themselves](#west-coast-and-undertones), so that a plain tone grows overtones |
 | Moonflower | Low-pass gate | [Opens and darkens as one thing](#west-coast-and-undertones), and rings out like something that was struck |
@@ -1297,6 +1314,7 @@ In the rack, each zone is a jack with notes, so it can also lead to a MIDI effec
 | Hot Spring | Spring tank | Four springs that chirp. A pulse on **Kick** hits the tank |
 | Hoarfrost | Spectral freeze | [Holds, blurs and delays a sound frequency by frequency](#time-that-is-drawn-stopped-and-held) |
 | Fossil | Convolution | Eight built-in spaces, or any sound file as one |
+| Sapphire | Around the head | [Puts a sound anywhere around you](#five-gemstones), for headphones, and lets it circle, swing or fly past |
 | Crystal Caves | Reverb | 14 rooms from [Crystal Caves](https://github.com/deastrobooking/Crystal-Caves), among them halls, plates, a spring and a neural one, with shimmer, freeze, gated and reversed tails, ducking, dynamics and EQ |
 | Wolf 16 echo | Echo and reverb | The 16-bit memory echo and the reverb of [Wolf 16](https://github.com/deastrobooking/Wolf-16-Sampler) |
 | Rattlesnake | Stutter | Repeats slices in time with the song. A gate on **Hold** repeats for as long as it lasts |
@@ -1306,6 +1324,7 @@ In the rack, each zone is a jack with notes, so it can also lead to a MIDI effec
 | Cobweb | Singing strings | Up to sixteen strings on one bridge that sing along with what they hear, as in a sitar or a piano with the pedal down. **BUZZ** lets them rattle on the bridge |
 | Sarcophagus | Resonant body | A string, beam, marimba, membrane, plate or pipe that the sound strikes. **Pitch** plays it |
 | Ventriloquist | Vocoder | Up to 40 bands. **Voice** speaks through **In**, through noise or through its own saws |
+| Amethyst | Spectral cross | [Makes one sound out of two](#five-gemstones), or moves the voice of one and leaves its notes |
 | Box Elder bus | Whole chain | The ageing, crossed modulation, filter, delay and reverb of [Box Elder](https://github.com/deastrobooking/Box_Elder)'s drums |
 | Z1 chain | Whole chain | The chorus, echo, reverb and distortion of [Z1](https://github.com/deastrobooking/Z1) |
 
@@ -1710,6 +1729,7 @@ Plug-ins use **JACKS** for assigning parameters. Macros keep their own CV inputs
 | Analog, FM, 3D, Wavetable, Terrain, Granular, String osc | The oscillators of [GLIESE_710](https://github.com/deastrobooking/GLIESE_710). Each has jacks for pitch, gate, FM and one setting of its own |
 | Katydid | A pulsar oscillator: a short burst of a higher tone once in every cycle of the note. [Described below](#sounds-of-your-own-and-two-more-oscillators) |
 | Aspen Grove | An additive oscillator of 64 partials, [described below](#sounds-of-your-own-and-two-more-oscillators) |
+| Opal, Ruby | A scanned oscillator and a stochastic one, [described below](#five-gemstones) |
 | Lyrebird, Taproot | A complex oscillator and a subharmonic one, [described below](#west-coast-and-undertones) |
 | Fiddlehead, Moonflower | A wave folder and a low-pass gate, [described below](#west-coast-and-undertones) |
 | Trident, Geyser, Spillway, Headwaters | A [three-oscillator controller, cycling envelope, saturating mixer and dual VCA](#four-modules-to-reuse) |
@@ -1747,6 +1767,20 @@ Two oscillators have no original in another of these projects:
 
 - **Katydid** is pulsar synthesis: once in every cycle of the note comes a short burst of the **FORMANT**, so the key says how often and the formant says in what voice. **TRACK** lets the formant follow the keys, **GLIDE** slides it within a burst, **SECOND** and **LEVEL 2** add another, and **BURSTS** and **RESTS** leave gaps that are heard as lower notes or as rhythm.
 - **Aspen Grove** adds up to 64 partials. **FROM** and **INTO** are two of ten spectra, among them organ bars, two vowels and metal, and **MORPH** goes between them. **STRETCH** pulls the partials apart as in a stiff string, **SHIFT HZ** moves them all by the same number of cycles, **COMB** takes some out, **PEAK** raises those around the **FORMANT**, and **BLOOM** lets the upper ones come late or die early.
+
+### Five gemstones
+
+![Opal, Garnet, Ruby, Sapphire and Amethyst](src/app/assets/gems.png)
+
+Two oscillators and three effects for kinds of synthesis that people know from Csound. They are written from the published ideas behind them and contain no code from it.
+
+- **Opal** is scanned synthesis, after Bill Verplank, Max Mathews and Rob Shaw. A string, a ring or a sheet of 64 weights swings as slowly as a hand could move it. The note runs along the weights once in each cycle, and you hear the shape they have at that moment. **BEGIN**, **PLACE** and **WIDE** say how it is touched, **PACE HZ** how fast it moves, and **HOLD** pulls each weight back to its place. **WIND** keeps it moving by itself. A slow wave on the jack **Push** moves it like a hand.
+- **Ruby** is stochastic synthesis, after Iannis Xenakis. A cycle is a few **POINTS** with lines between them, and after each cycle every point takes a random step. **HEIGHT** and **WIDTH** set the size of the steps, **CHANCE** and **WILD** how often a large one comes. With small steps it is a tone that breathes. With large ones, and **LOOSE** turned up, it is a storm. The same **SEED** gives the same notes again.
+- **Garnet** takes a sound apart into single waves, after the wavesets of Trevor Wishart. **MODE** holds each one, leaves it out, turns it around, scrambles the order or puts a plain tone in its place. **GROUP** says how many waves belong together, and **CHANCE** how many groups are changed. It needs 40 ms to know a wave, and tracks beside it wait for that.
+- **Sapphire** puts a sound around your head, for headphones: **ANGLE** to the sides, **HEIGHT** up and down, **AWAY M** in meters. **MOVE** lets it circle, swing, fly past or wander, free or in time with the song, with the **DOPPLER** shift that belongs to it. **ROOM** lets the six nearest walls answer. **HEAD CM** and **EARS** adapt it to you. It works with a model of a head and not with recordings of ears, so it is best at left, right and distance. Whether you hear above and behind depends on your ears.
+- **Amethyst** makes one sound of two. Connect the second to **Other**. **Voice** lets the first speak with the voice of the second, **Morph** lies between them, **Common** keeps only what both have, **Keep** and **Carve** let through or take out what the second plays, and **Phases** gives the fine structure of the second the loudness of the first. Without a second sound, **SHIFT** moves the voice of the first up or down and leaves its notes where they are. It is 2048 frames late, 43 ms at 48 kHz, and tracks beside it wait for that.
+
+On one core of an M3 Pro, eight voices of Opal take 1.6 % and of Ruby 0.8 %, and each of the effects less than 0.5 %.
 
 ### West Coast and undertones
 
@@ -2394,6 +2428,7 @@ If the end came while a song was being opened, one of its plug-ins may be the re
 - Bowed strings of Driftwood have twelve tones and one bow, so they sound more like a simple string than a violin. Gossamer comes closer.
 - Gossamer, Bulrush, Bullfrog, Comet and Pine Cone follow published models of such instruments, with values that were chosen and not measured from one. Bulrush has no finger holes: every note is a whole pipe of another length. Blown very hard, some notes on a cone jump an octave up. The lowest bowed strings can do so too. A Gossamer moves in one direction only, and cannot be touched along its length.
 - The [old equalizers](#old-equalizers) run at the rate of the session, so a hard drive on bright sounds folds back some overtones. In the channel, the lowest and highest places of some switches are out of reach of the knobs. Songs with one of them, or with a captured mix, need this version.
+- Opal, Ruby, Garnet, Sapphire and Amethyst follow published methods, with values that were chosen by calculation and tests. Garnet works on both sides together and finds its waves in their sum. Sapphire uses the same ball-shaped head for everybody.
 - Wolverine and Badlands use the same five cells as Old Badger. Undertow starts with a beat, a sound or a gate, and not with a note of a clip by itself. Its curve is drawn with the mouse, and clips cannot move it.
 - Chameleon, Dragonfly, Beehive, Centipede, Switchback, Crossroads, Geode, Rainbow, Termite, Packrat, Scorpion, Sapsucker, Bowerbird, Water Strider and Damselfly follow the ideas of modules in modular systems. None of them is a copy of one, and nothing was measured from hardware. The levels of Rainbow, the cells of Beehive and the notes of Bowerbird are drawn with the mouse, and clips cannot move them.
 

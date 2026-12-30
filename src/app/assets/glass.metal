@@ -82,6 +82,14 @@ fragment float4 paint(Spot in [[stage_in]], float4 there [[color(0)]], const dev
         }
         break;
     }
+    case 7: {
+        const uint q = uint(at.x - s.from.x) * (s.wide - 1) * 256 / max(1u, s.other - 1);
+        const uint i = q >> 8, f = q & 255;
+        const uint v = (masks[s.mask + i] * (256 - f) + masks[s.mask + min(i + 1, s.wide - 1)] * f) >> 8;
+        const uint warmth[5] = { 0x060d0b, 0x07402c, 0x0d9660, 0x5df5a4, 0xf6ffec };
+        px = over(warmth[v / 64], warmth[v / 64 + 1], v % 64 * 4);
+        break;
+    }
     default: {
         const int2 m = at - s.from;
         const uint i = uint(m.y) * s.wide + uint(m.x);

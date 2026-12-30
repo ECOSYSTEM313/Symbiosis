@@ -154,7 +154,7 @@ test "the graphics processor paints every shape over every other one as the prog
                 const color = q.int(u24);
                 const fx: f32 = @as(f32, @floatFromInt(x)) + q.float(f32);
                 const fy: f32 = @as(f32, @floatFromInt(y)) + q.float(f32);
-                switch (q.uintLessThan(u8, 10)) {
+                switch (q.uintLessThan(u8, 11)) {
                     0 => g.rect(x, y, 30, 9, color),
                     1 => g.tint(x, y, 60, 40, color, q.uintAtMost(u32, 256)),
                     2 => g.text(q.enumValue(Screen.Face), x, y, color, "Grän 101 …→"),
@@ -164,6 +164,12 @@ test "the graphics processor paints every shape over every other one as the prog
                     6 => g.knob(x, y, q.boolean(), q.float(f32), q.float(f32), color, ~color & 0xffffff),
                     7 => g.sign(x, y, q.uintLessThan(usize, 3), q.enumValue(@import("signs.zig").Sign), color),
                     8 => g.within(x, y, 300, 200),
+                    9 => {
+                        const k = q.uintLessThan(u8, 5);
+                        var row: [97]u8 = undefined;
+                        for (&row, 0..) |*v, i| v.* = @truncate(i * i * (k + 1));
+                        g.heat(x, y, q.intRangeAtMost(i32, 1, 900), 6, &row, k);
+                    },
                     else => {
                         g.whole();
                         g.fine(x, y, 1, 50, color);

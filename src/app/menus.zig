@@ -3,7 +3,7 @@ const std = @import("std");
 const Ui = @import("ui.zig");
 
 /// What only concerns the windows themselves.
-pub const Window = enum { project_window, mixer, stage, fm1, consoles, move, recover_all, save1, save2, save3, recall1, recall2, recall3 };
+pub const Window = enum { project_window, mixer, stage, fm1, consoles, emerald, move, recover_all, save1, save2, save3, recall1, recall2, recall3 };
 // With a command key, and Shift, Option or Control if it says so.
 pub const shift = 1 << 17;
 pub const control = 1 << 18;
@@ -148,6 +148,7 @@ pub const all = [_]Menu{
         mixer_window,
         consoles_window,
         .{ .title = "FM-1 Studio", .window = .fm1, .key = "9", .with = option, .also = "pocket synthesizer panel development hardware" },
+        .{ .title = "Emerald", .window = .emerald, .key = "y", .with = option, .also = "sound analyser analyzer spectrum spectrogram scope oscilloscope waveform correlation phase frequency" },
         .{ .title = "Stage Display", .window = .stage, .key = "6", .with = option, .also = "second screen performer" },
         line,
         .{ .title = "Move to Next Display", .window = .move },

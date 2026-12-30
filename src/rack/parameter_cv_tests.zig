@@ -446,6 +446,11 @@ const places = [_]struct { Module.Kind, usize, u32 }{
     .{ .jet_stream, 23, 0x8607d307 },
     .{ .tall_grass, 29, 0xc2d32e70 },
     .{ .nimbus, 37, 0x722ebb16 },
+    .{ .opal, 17, 0x43fbc65c },
+    .{ .ruby, 18, 0x98081f92 },
+    .{ .garnet, 8, 0x9618ff00 },
+    .{ .sapphire, 16, 0xafc7408b },
+    .{ .amethyst, 10, 0x8fcaf5bd },
 };
 fn sumOf(names: []const Module.Param) u32 {
     var h = std.hash.Fnv1a_32.init();

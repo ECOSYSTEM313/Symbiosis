@@ -95,6 +95,8 @@ Older names are search aliases. Existing project identifiers and plug-in IDs sta
 | Arc 10 osc | Arcade FM |
 | Katydid 11 | Pulsar osc |
 | Aspen Grove 13 | Additive osc |
+| Opal 22 | Scanned osc |
+| Ruby 23 | Stochastic osc |
 | Lyrebird 14 | Complex osc |
 | Taproot 15 | Subharmonic osc |
 | Driftwood 17 | Struck and bowed |
@@ -260,6 +262,7 @@ Older names are search aliases. Existing project identifiers and plug-in IDs sta
 | Fossil R07 | Convolution |
 | Wolf Echo R08 | Echo and reverb |
 | Hoarfrost R09 | Spectral freeze |
+| Sapphire R10 | Around the head |
 
 ## P · Pitch, resonance and tuning
 
@@ -272,6 +275,7 @@ Older names are search aliases. Existing project identifiers and plug-in IDs sta
 | Larynx P05 | Vocoder |
 | Starling P06 | Sound to notes |
 | North P07 | Chromatic tuner |
+| Amethyst P08 | Spectral cross |
 
 ## K · Drum voices
 

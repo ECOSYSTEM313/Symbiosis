@@ -62,6 +62,7 @@ pub const Chords = @import("ui/chords.zig");
 pub const Verse = @import("ui/verse.zig");
 pub const Stage = @import("ui/stage.zig");
 pub const StageWindow = @import("ui/stage_window.zig");
+pub const EmeraldWindow = @import("ui/emerald.zig");
 pub const MixerWindow = @import("ui/mixer_window.zig");
 pub const Show = @import("ui/show.zig");
 const Trial = @import("ui/trial.zig");
@@ -3891,6 +3892,7 @@ fn drawCarried(ui: *Ui, s: *const Session) void {
 
 test {
     _ = StageWindow;
+    _ = EmeraldWindow;
     _ = MixerWindow;
     _ = @import("ui/tests.zig");
     _ = @import("ui/preferences_tests.zig");

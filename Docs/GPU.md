@@ -10,7 +10,8 @@ Every Mac with Apple silicon has a graphics processor (GPU) that shares its memo
 | --- | --- | --- |
 | Drawing the windows | GPU | **Built** |
 | Taking a sound apart (Watershed) | GPU, through Core ML | Built earlier |
-| Live spectra of many tracks, spectrograms of clips | GPU for the picture, processor for the analysis | **Next** |
+| Live spectra of many tracks with a spectrogram | GPU for the picture, processor for the analysis | **Built**, as [Emerald](../README.md#emerald-the-sound-analyser) |
+| Spectrograms of clips | The same | **Next** |
 | Windows of our own plug-ins | GPU | Later, with the same code |
 | Banks of resonators, strings, plates | Processor, up to about 200,000 resonators | Room for more in Frozen Lake |
 | Large simulated membranes and rooms | GPU | Only if a device needs one |
@@ -75,10 +76,11 @@ Some companies do sell GPU effects. [GPU Audio's kit](https://www.soundonsound.c
 
 ## What comes next
 
-1. **A spectrum window.** The spectra of several tracks over each other, so that you see where a bass and a kick fight for the same range, with a spectrogram running behind them. The analysis is small, but the picture is large and moves all the time. That was too expensive before.
-2. **Clips as spectrograms.** The same picture inside an audio clip helps to find a breath, a click or a wrong note.
-3. **Our own plug-in windows** through the same shader. They still paint on the processor.
-4. **More modes in Frozen Lake,** on the processor.
+The spectrum window that stood here first is built since 29 December 2026. The processor takes 0.06 ms for one look at one track, 47 times a second. Each row of the spectrogram is one shape for the shader, with 512 numbers that it turns into colors, so the running picture costs no more than a page of text.
+
+1. **Clips as spectrograms.** The same picture inside an audio clip helps to find a breath, a click or a wrong note.
+2. **Our own plug-in windows** through the same shader. They still paint on the processor.
+3. **More modes in Frozen Lake,** on the processor.
 
 ## How it was measured
 

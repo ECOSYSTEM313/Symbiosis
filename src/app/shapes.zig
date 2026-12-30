@@ -3,16 +3,17 @@
 const std = @import("std");
 const Shapes = @This();
 
-pub const Kind = enum(u32) { fill, tint, mask, disc, glow, stroke, knob };
+pub const Kind = enum(u32) { fill, tint, mask, disc, glow, stroke, knob, heat };
 /// As the shader knows it, in device pixels. Everything lies inside of its area.
 pub const Shape = extern struct {
     /// Left, top, right and bottom, without the last ones.
     area: [4]u16,
     kind: Kind,
     color: u32,
-    /// The other color of a knob, or from 0 to 256 how much a tint covers.
+    /// The other color of a knob, from 0 to 256 how much a tint covers, or how wide a row
+    /// of heat is.
     other: u32 = 0,
-    /// Where its mask begins, and how wide that is.
+    /// Where its mask begins, and how wide that is. A row of heat has one of numbers.
     mask: u32 = 0,
     from: [2]i32 = @splat(0),
     wide: u32 = 0,

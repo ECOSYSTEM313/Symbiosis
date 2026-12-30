@@ -24,7 +24,9 @@ extern fn class_addMethod(cls: Obj, sel: Obj, imp: *const anyopaque, encoding: T
 
 const Console = @import("ui/console.zig");
 var console: Console = .{};
-const Role = enum { mixer, stage, fm1, consoles };
+const Role = enum { mixer, stage, fm1, consoles, emerald };
+/// The sound analyser. It lives as long as its window is open.
+var emerald: Ui.EmeraldWindow = .{};
 const Pane = struct {
     role: Role,
     native: ?Obj = null,
@@ -37,6 +39,7 @@ const Pane = struct {
     fn title(p: *const Pane) Text {
         const locked = p.ui != null and p.ui.?.view_locked;
         return switch (p.role) {
+            .emerald => if (locked) "Emerald — Locked" else "Emerald",
             .consoles => if (locked) "Studio Consoles — Locked" else "Studio Consoles",
             .fm1 => if (locked) "FM-1 Studio — Locked" else "FM-1 Studio",
             .mixer => if (locked) "Mixer — Locked" else "Mixer",
@@ -77,6 +80,7 @@ const Pane = struct {
                 .stage => "Symbiosis Stage Display",
                 .fm1 => "Symbiosis FM-1 Studio",
                 .consoles => "Symbiosis Studio Consoles",
+                .emerald => "Symbiosis Emerald",
             });
             _ = call(bool, w, "setFrameUsingName:", .{key});
             _ = call(bool, w, "setFrameAutosaveName:", .{key});
@@ -85,6 +89,7 @@ const Pane = struct {
     }
     fn prepare(p: *Pane) !void {
         if (p.ui != null) return;
+        if (p.role == .emerald) try emerald.open(song);
         const u = try alloc.create(Ui);
         if (p.native == null) p.create();
         u.* = .{};
@@ -124,6 +129,7 @@ const Pane = struct {
             }
         }
         u.interface = owner.interface;
+        if (p.role == .emerald) if (emerald.eye) |e| e.restart();
         if (p.role == .stage) Ui.StageWindow.open(u, song);
         p.redraw = true;
     }
@@ -132,6 +138,7 @@ const Pane = struct {
         p.waiting = null;
         u.mix.picker = null;
         if (p.role == .consoles) console.resign();
+        if (p.role == .emerald) emerald.up();
         if (p.role == .fm1 and u.session_generation == owner.session_generation) Ui.FmPanel.resign(u, song);
         if (p.role == .mixer and u.session_generation == owner.session_generation) Ui.MixerWindow.resign(u, song);
     }
@@ -140,6 +147,7 @@ const Pane = struct {
         p.finish();
         p.ui = null;
         if (p.role == .consoles) console.close(owner);
+        if (p.role == .emerald) emerald.close(song);
         u.stage.deinit();
         u.verse.deinit(song.engine.alloc);
         u.screen.deinit();
@@ -153,11 +161,12 @@ const Pane = struct {
         if (u.session_generation != owner.session_generation) p.reset();
         const v = p.view.?;
         const size = call(Rect, v, "bounds", .{}).size;
-        if (p.role == .consoles) u.screen.resize(Console.width, Console.height) else if (p.role == .fm1) u.screen.resize(Ui.FmPanel.width, Ui.FmPanel.height) else Displays.resize(&u.screen, size, if (p.role == .mixer) .mixer else .stage);
+        if (p.role == .consoles) u.screen.resize(Console.width, Console.height) else if (p.role == .fm1) u.screen.resize(Ui.FmPanel.width, Ui.FmPanel.height) else Displays.resize(&u.screen, size, if (p.role == .mixer or p.role == .emerald) .mixer else .stage);
         if (!u.screen.ensure()) return;
         p.redraw = false;
         switch (p.role) {
             .consoles => console.draw(&u.screen, owner, song, u.view_locked),
+            .emerald => emerald.draw(&u.screen, song, u.view_locked),
             .fm1 => {
                 u.fm1_slot = owner.fm1_slot;
                 Ui.FmPanel.draw(u, song, false);
@@ -177,7 +186,7 @@ const Pane = struct {
     }
 };
 
-var panes = [_]Pane{ .{ .role = .mixer }, .{ .role = .stage }, .{ .role = .fm1 }, .{ .role = .consoles } };
+var panes = [_]Pane{ .{ .role = .mixer }, .{ .role = .stage }, .{ .role = .fm1 }, .{ .role = .consoles }, .{ .role = .emerald } };
 var pane_class: ?Obj = null;
 var owner: *Ui = undefined;
 var project: Obj = undefined;
@@ -326,19 +335,24 @@ pub fn refresh(changed: bool) void {
             }
         }
         if (call(bool, p.native.?, "isMiniaturized", .{})) continue;
+        // It looks at nothing that nobody sees.
+        if (p.role == .emerald and (builtin.is_test or seen(p)) and emerald.tick(song)) p.redraw = true;
         if (p.role == .mixer) song.out.state.out.analysis.enabled.store(true, .monotonic);
         // The meters fall for a while after the song has stopped.
-        const stale = changed or p.redraw or (p.role == .mixer and u.mix.heard != owner.mix.heard);
+        const stale = (changed and p.role != .emerald) or p.redraw or (p.role == .mixer and u.mix.heard != owner.mix.heard);
         if (!stale) continue;
         // Nobody sees the mixer: covered, hidden or in another space. It is drawn
         // once when it comes back, and costs a playing song nothing until then.
         // Another program may film the stage even while a window covers it.
-        if (!builtin.is_test and p.role != .stage and call(usize, p.native.?, "occlusionState", .{}) & (1 << 1) == 0) {
+        if (!builtin.is_test and p.role != .stage and !seen(p)) {
             p.redraw = true;
             continue;
         }
         p.draw();
     }
+}
+fn seen(p: *const Pane) bool {
+    return call(usize, p.native.?, "occlusionState", .{}) & (1 << 1) != 0;
 }
 pub fn recover(force: bool) void {
     Displays.recoverPane(project, force);
@@ -416,6 +430,21 @@ fn pointer(v: Obj, sel: Obj, event: Obj) callconv(.c) void {
         wake.* = 3;
         return;
     }
+    if (p.role == .emerald) {
+        if (sel == selector("mouseDown:")) {
+            emerald.down(song, at[0], at[1], @intCast(@max(1, call(isize, event, "clickCount", .{}))));
+        } else if (sel == selector("mouseDragged:")) {
+            emerald.move(at[0]);
+        } else if (sel == selector("mouseUp:")) {
+            emerald.up();
+        } else {
+            const k: f64 = if (call(bool, event, "hasPreciseScrollingDeltas", .{})) -0.2 else -1;
+            emerald.wheel(at[0], @intFromFloat(call(f64, event, "scrollingDeltaY", .{}) * k));
+        }
+        p.redraw = true;
+        wake.* = 3;
+        return;
+    }
     if (p.role == .fm1) {
         if (sel == selector("mouseDown:")) {
             Ui.FmPanel.down(u, song, owner, at[0], at[1], @intCast(@max(1, call(isize, event, "clickCount", .{}))));
@@ -490,7 +519,7 @@ fn keyPressed(v: Obj, sel: Obj, event: Obj) callconv(.c) void {
 
 const Action = @import("menus.zig").Window;
 const slots = [_]Text{ "Symbiosis Layout 1", "Symbiosis Layout 2", "Symbiosis Layout 3" };
-const keys = [_]Text{ "Mixer", "Stage", "FM-1", "Consoles" };
+const keys = [_]Text{ "Mixer", "Stage", "FM-1", "Consoles", "Emerald" };
 
 /// Store named native frames, including the original display bounds. The
 /// dictionaries live in app defaults, never in shared project files.
@@ -547,6 +576,7 @@ pub fn act(action: Action) !void {
         .mixer => try panes[0].open(),
         .stage => try panes[1].open(),
         .consoles => try panes[3].open(),
+        .emerald => try panes[4].open(),
         .fm1 => try openFm1(if (Ui.FmPanel.first(song)) |m| m.id else 0),
         .move => {
             const w = keyWindow() orelse project;
@@ -657,6 +687,8 @@ test "display layout recall restores separate windows, respects locks and retire
     const fm1 = &panes[2];
     try fm1.prepare();
     try panes[3].prepare();
+    try panes[4].prepare();
+    try std.testing.expect(emerald.eye != null and emerald.count > 0);
     try std.testing.expect(console.count > 0 and console.wing.status(0) == .disconnected);
     try std.testing.expectEqual(Console.width, panes[3].ui.?.screen.w);
     try std.testing.expect(fm1.ui.?.count == 1);
@@ -708,6 +740,7 @@ test "display layout recall restores separate windows, respects locks and retire
         try std.testing.expect(p.ui == null);
         for (p.layers.sheets) |sheet| try std.testing.expect(sheet == null);
     }
+    try std.testing.expect(emerald.eye == null);
     call(void, mixer.native.?, "setContentSize:", .{Size{ .w = 800, .h = 500 }});
     try recall(saved);
     try std.testing.expect(stage.ui != null and mixer.ui != null and fm1.ui != null and panes[3].ui != null);

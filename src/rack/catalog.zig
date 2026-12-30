@@ -120,6 +120,8 @@ fn series(kind: Module.Kind) ?[]const u8 {
         .katydid => "11",
         .aspen_grove => "13",
         .lyrebird => "14",
+        .opal => "22",
+        .ruby => "23",
         .taproot => "15",
         .driftwood => "17",
         .gossamer => "18",
@@ -159,6 +161,7 @@ fn series(kind: Module.Kind) ?[]const u8 {
         .crusher => "X10",
         .termite => "X11",
         .color => "X13",
+        .garnet => "X20",
         .protein_effect => "X17",
         .flanger => "M03",
 
@@ -171,9 +174,11 @@ fn series(kind: Module.Kind) ?[]const u8 {
         .cistern => "R04",
         .fossil => "R07",
         .hoarfrost => "R09",
+        .sapphire => "R10",
         .resonators => "P02",
         .cobweb => "P03",
         .starling => "P06",
+        .amethyst => "P08",
 
         // Pad engines. TON 618 and Wolf 16 have their own numbers.
         .vampyre => "K01",

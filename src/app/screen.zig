@@ -213,6 +213,25 @@ pub fn logo(s: *Screen, x: i32, y: i32) void {
         s.stamp(x * scale + shift + @as(i32, @intCast(i * font.logo.w)), y * scale, font.logo, font.letter(i), color, 3 << 32 | i);
     };
 }
+/// From dark over green to nearly white, for how much there is of something.
+const warmth = [5]u32{ 0x060d0b, 0x07402c, 0x0d9660, 0x5df5a4, 0xf6ffec };
+pub fn warm(v: u32) u32 {
+    return over(warmth[v / 64], warmth[v / 64 + 1], v % 64 * 4);
+}
+/// A row of numbers as colors, stretched to a width in device pixels. Rows with the same
+/// key are the same.
+pub fn heat(s: *Screen, x: i32, y: i32, w: i32, h: i32, row: []const u8, key: u64) void {
+    const c = s.clip(x, y, w, h) orelse return;
+    const wide: u32 = @intCast(w);
+    if (s.list) |l| return l.add(.{ .area = c.area(), .kind = .heat, .color = 0, .other = wide, .mask = l.maskOf(5 << 32 | key << 35, row), .from = .{ x, y }, .wide = @intCast(row.len) });
+    for (c.x0..c.x1) |col| {
+        const q = @as(u32, @intCast(@as(i32, @intCast(col)) - x)) * @as(u32, @intCast(row.len - 1)) * 256 / @max(1, wide - 1);
+        const i = q >> 8;
+        const next = @min(i + 1, row.len - 1);
+        const color = warm((row[i] * (256 - (q & 255)) + row[next] * (q & 255)) >> 8);
+        for (c.y0..c.y1) |down| s.pixels[down * s.columns + col] = color;
+    }
+}
 /// Round shapes take device coordinates so they can move by less than a point.
 pub fn disc(s: *Screen, x: f32, y: f32, r: f32, color: u32, alpha: f32) void {
     const c = s.around(x, y, r + 1) orelse return;

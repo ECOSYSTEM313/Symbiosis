@@ -34,6 +34,8 @@ program: [3]f64 = @splat(0),
 active: f64 = 0,
 lr: [3]f64 = @splat(0),
 peak: f32 = 0,
+/// The sound itself, for a window that looks at it.
+tap: @import("tap.zig") = .{},
 
 pub fn init(rate: f32) Analysis {
     return .{ .meter = .init(rate), .coeff = .{ 1 - @exp(-std.math.tau * 200 / rate), 1 - @exp(-std.math.tau * 4000 / rate) } };

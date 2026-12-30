@@ -14,7 +14,7 @@ This review reads other open-source music programs for features worth having. Ev
 | 4 | [Note tools and notes of other tracks](#4-note-tools-and-notes-of-other-tracks) | Helio, Ardour, LMMS, openDAW | Move, copy, duplicate and timing | Small to medium |
 | 5 | [A key that the editors follow](#5-a-key-that-the-editors-follow) | Ardour, openDAW | One key for the song, shown in the piano roll and the score | Medium |
 | 6 | [Measured recording delay](#6-measured-recording-delay) | openDAW | The delay that the device reports | Small |
-| 7 | [One spectrum for several tracks](#7-one-spectrum-for-several-tracks) | Ardour | Three band levels on the master | Medium |
+| 7 | [One spectrum for several tracks](#7-one-spectrum-for-several-tracks) | Ardour | **Built** on 29 December 2026 | Medium |
 | 8 | [Effects on a single clip](#8-effects-on-a-single-clip) | Ardour, Tracktion | Fades, gain and polarity | Large |
 | 9 | [Tunings](#9-tunings) | LMMS, Helio | Temperaments in one circuit only | Medium |
 | 10 | [SFZ and SoundFont files](#10-sfz-and-soundfont-files) | openDAW | None | Medium |
@@ -70,6 +70,8 @@ Symbiosis moves recordings by the delay that the audio device reports. openDAW p
 The measurement uses a cable or a microphone, so it runs only after a click on **MEASURE**.
 
 ### 7. One spectrum for several tracks
+
+**Built** as [Emerald](../README.md#emerald-the-sound-analyser), a window with up to eight tracks in their own colors, a spectrogram and the names of tracks that share a range. The idea:
 
 [Ardour 9.0](https://ardour.org/news/9.0.html) draws the live spectra of several tracks over each other, which shows where two of them fight for the same range. A window with the chosen tracks in their own colors would also close the open point *a spectrum analyzer while mixing*. Since the windows are [painted by the graphics processor](GPU.md), a large moving picture costs little.
 

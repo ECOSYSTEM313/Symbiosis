@@ -112,7 +112,9 @@ The first twelve items have working implementations. The status column distingui
 
 Ideas from other DAWs that are still open stand in the [review of open-source DAWs](OPEN_SOURCE_DAWS.md), in the order to build them. Audio that is kept before anybody pressed record was the first and is built. The next are clips that decide what plays next, and clips that stay the same in several places when one is changed. The song has a key, but the piano roll and the scale effect do not follow it yet.
 
-Sound ideas from the other documents that are still open: a phase vocoder, a looper, a drawbar organ as an instrument, wavetables that you draw, a tape sampler, a spectrum analyzer while mixing, and slides and arpeggios as tracker commands.
+What we took from Csound and other libraries, and what is still to be built from them, stands in [Features to build in Zig](NATIVE_FEATURES.md).
+
+Sound ideas from the other documents that are still open: a phase vocoder, a looper, a drawbar organ as an instrument, wavetables that you draw, a tape sampler, and slides and arpeggios as tracker commands.
 
 ## Before anybody calls it 1.0
 

@@ -13,6 +13,8 @@ pub const Clip = @import("clip.zig");
 pub const pitch = @import("pitch.zig");
 pub const Pulsar = @import("pulsar.zig");
 pub const Additive = @import("additive.zig");
+pub const Scan = @import("scan.zig");
+pub const Walk = @import("walk.zig");
 pub const String = @import("string.zig");
 pub const Filter = @import("filter.zig");
 pub const Envelope = @import("envelope.zig");
@@ -38,6 +40,7 @@ test {
     _ = @import("spectre_tests.zig");
     _ = @import("z1_tests.zig");
     _ = @import("own_tests.zig");
+    _ = @import("gem_tests.zig");
     _ = @import("west_tests.zig");
     _ = @import("modal_tests.zig");
     _ = @import("blown_tests.zig");

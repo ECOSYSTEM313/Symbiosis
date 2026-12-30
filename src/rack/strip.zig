@@ -1,6 +1,7 @@
 //! The last stage of a track, return or group. All controls follow the same
 //! automation and smoothing path whether the graph plays live or into a file.
 const std = @import("std");
+const Tap = @import("tap.zig");
 const Module = @import("module.zig");
 const sig = @import("signal.zig");
 const d = @import("fx").dsp;
@@ -112,6 +113,8 @@ gate: Module.Glide = .{},
 sends: [4][2]Module.Glide = @splat(@splat(.{})),
 phones: [2]Module.Glide = @splat(.{}),
 desk: Desk,
+/// What comes out of it, for a window that looks at the sound.
+seen: Tap = .{},
 
 /// Keep the per-channel filter histories out of unrelated modules. Preparing
 /// Glowworm's shared curves can start threads, so it happens at creation.

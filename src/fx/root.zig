@@ -53,6 +53,9 @@ pub const Geode = @import("geode.zig");
 pub const Packrat = @import("packrat.zig");
 pub const Termite = @import("termite.zig");
 pub const Rainbow = @import("rainbow.zig");
+pub const Garnet = @import("garnet.zig");
+pub const Sapphire = @import("sapphire.zig");
+pub const Amethyst = @import("amethyst.zig");
 pub const Boa = level.Compressor;
 pub const Caterpillar = @import("caterpillar.zig");
 pub const Hoarfrost = @import("hoarfrost.zig");
@@ -65,7 +68,7 @@ const Pair = dsp.Pair;
 const both = dsp.both;
 
 /// The order of the menu.
-pub const Kind = enum { eq8, eq3, sandstone, auto_filter, filter_bank, geode, rainbow, utility, compressor, old_badger, wolverine, badlands, tundra, river_stone, undertow, gate, limiter, microdynamics, clipper, bass_manager, multiband, drum_bus, console, loudness, preamp, tape_machine, saturator, pedal, porcupine, bull_elk, hollow_log, twin_buttes, two_whales, wildfire, crusher, termite, erosion, chorus, bbd_chorus, tall_grass, flanger, jet_stream, phaser, auto_pan, maple_seed, caterpillar, shifter, echo, twin_delay, pollen, echo_canyon, oil_can, horizon80, cricket, mockingbird, reverb, crystal_caves, great_basin, cistern, frozen_lake, hot_spring, chamber, vesper80, fossil, hoarfrost, beat_repeat, packrat, oxbow, resonators, cobweb, body, vocoder, wolf_space, elder_bus, z1_chain };
+pub const Kind = enum { eq8, eq3, sandstone, auto_filter, filter_bank, geode, rainbow, utility, compressor, old_badger, wolverine, badlands, tundra, river_stone, undertow, gate, limiter, microdynamics, clipper, bass_manager, multiband, drum_bus, console, loudness, preamp, tape_machine, saturator, pedal, porcupine, bull_elk, hollow_log, twin_buttes, two_whales, wildfire, crusher, termite, garnet, erosion, chorus, bbd_chorus, tall_grass, flanger, jet_stream, phaser, auto_pan, maple_seed, caterpillar, shifter, echo, twin_delay, pollen, echo_canyon, oil_can, horizon80, cricket, mockingbird, reverb, crystal_caves, great_basin, cistern, frozen_lake, hot_spring, chamber, vesper80, fossil, sapphire, hoarfrost, beat_repeat, packrat, oxbow, resonators, cobweb, body, vocoder, amethyst, wolf_space, elder_bus, z1_chain };
 pub const count = std.enums.values(Kind).len;
 fn Type(comptime kind: Kind) type {
     return switch (kind) {
@@ -102,6 +105,9 @@ fn Type(comptime kind: Kind) type {
         .rainbow => Rainbow,
         .packrat => Packrat,
         .termite => Termite,
+        .garnet => Garnet,
+        .sapphire => Sapphire,
+        .amethyst => Amethyst,
         .tape_machine => @import("tape.zig"),
         .saturator => tone.Saturator,
         .pedal => tone.Pedal,
@@ -287,6 +293,7 @@ test {
     _ = @import("drive_tests.zig");
     _ = @import("amps_tests.zig");
     _ = @import("gap_tests.zig");
+    _ = @import("gem_tests.zig");
     _ = @import("press_tests.zig");
     _ = @import("west_tests.zig");
 }

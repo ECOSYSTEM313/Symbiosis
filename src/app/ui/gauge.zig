@@ -21,7 +21,8 @@ pub fn width(kind: Module.Kind) i32 {
         .frozen_lake => 100,
         .fossil, .wavetable, .granular, .grain => 178,
         .aspen_grove => 144,
-        .katydid, .lyrebird => 130,
+        .katydid, .lyrebird, .opal, .ruby => 130,
+        .sapphire => 136,
         .moonflower, .foothills => 124,
         .fiddlehead => 110,
         .dandelion => 140,
@@ -68,12 +69,15 @@ pub fn draw(ui: *Ui, m: *const Module, x: i32, y: i32, lines: i32) void {
             .mockingbird => voices(ui, m, x, y + 2, w, h),
             .preamp => harmonics(ui, m, x, y + 2, w, h),
             .geode => |e| cube(ui, m, &e.state, x, y + 2, w, h),
+            .sapphire => |e| around(ui, m, &e.state, x, y + 2, w, h),
             else => {},
         },
         .wavetable => |b| cycle(ui, m, b.mine.raw, x, y + 2, w, h),
         .granular, .grain => taken(ui, m, Session.clipOf(m), x, y + 2, w, h),
         .aspen_grove => partials(ui, m, x, y + 2, w, h),
         .katydid => chirps(ui, m, x, y + 2, w, h),
+        .opal => swinging(ui, m, x, y + 2, w, h),
+        .ruby => wandering(ui, m, x, y + 2, w, h),
         .lyrebird => folded(ui, m, x, y + 2, w, h),
         .taproot => undertones(ui, m, x, y + 2, w, h),
         .driftwood => rings(ui, m, x, y + 2, w, h),
@@ -218,6 +222,95 @@ fn chirps(ui: *Ui, m: *const Module, x: i32, y: i32, w: i32, h: i32) void {
     const tall = h - 24;
     trace(g, values[0..many], x + 6, y + 18 + @divTrunc(tall, 2), tall - 6);
     g.text(.small, x + 6, y + 5, style.dim, "BURSTS");
+}
+/// The shape that Opal begins with, and behind it the one a moment later.
+fn swinging(ui: *Ui, m: *const Module, x: i32, y: i32, w: i32, h: i32) void {
+    const g = &ui.screen;
+    const p = synth.Scan.Params{ .body = choice(synth.Scan.Body, m, "BODY"), .path = choice(synth.Scan.Path, m, "PATH"), .begin = choice(synth.Scan.Begin, m, "BEGIN"), .place = share(m, "PLACE"), .wide = share(m, "WIDE"), .pace = setting(m, "PACE HZ") * 0.01, .hold = share(m, "HOLD"), .ring = setting(m, "RING MS") / 1000, .dull = share(m, "DULL") };
+    synth.Scan.prepare();
+    var values: [2][160]f32 = undefined;
+    const many: usize = @intCast(std.math.clamp(w - 12, 1, values[0].len));
+    var body = synth.Scan{};
+    body.strike(&p, 1, 100, 48000);
+    // A hammer has only given it speed so far.
+    if (p.begin == .hammer) body.wait(&p, 0.05 / p.pace);
+    body.picture(values[0][0..many]);
+    body.wait(&p, 0.12 / p.pace);
+    body.picture(values[1][0..many]);
+    const tall = h - 24;
+    const mid = y + 18 + @divTrunc(tall, 2);
+    // As large as there is room for, with nothing in the middle.
+    var top: f32 = 0.05;
+    for (values[0][0..many]) |v| top = @max(top, @abs(v));
+    for (&values) |*row| for (row[0..many]) |*v| {
+        v.* /= top;
+    };
+    for ([_]usize{ 1, 0 }, [_]u32{ style.off, style.teal }) |k, ink| thread(g, values[k][0..many], x + 6, mid, tall - 6, ink);
+    g.text(.small, x + 6, y + 5, style.dim, "SHAPE");
+}
+/// Four cycles of Ruby, each a few steps after the one before.
+fn wandering(ui: *Ui, m: *const Module, x: i32, y: i32, w: i32, h: i32) void {
+    const g = &ui.screen;
+    const p = synth.Walk.Params{ .points = @intFromFloat(setting(m, "POINTS")), .line = choice(synth.Walk.Line, m, "LINES"), .chance = choice(synth.Walk.Chance, m, "CHANCE"), .wild = share(m, "WILD"), .height = share(m, "HEIGHT"), .width = share(m, "WIDTH"), .room = share(m, "ROOM"), .loose = share(m, "LOOSE"), .twice = setting(m, "WALK") == 1, .seed = @intFromFloat(setting(m, "SEED")) };
+    var values: [160]f32 = undefined;
+    const many: usize = @intCast(std.math.clamp(w - 12, 1, values.len));
+    var walk = synth.Walk{};
+    walk.start(&p);
+    // As many samples as there are columns, at whatever rate that takes.
+    const rate: f32 = @floatFromInt(many);
+    for (values[0..many]) |*v| v.* = walk.tick(&p, 4, 0, rate * 1.0001)[0];
+    const tall = h - 24;
+    thread(g, values[0..many], x + 6, y + 18 + @divTrunc(tall, 2), tall - 6, style.red);
+    g.text(.small, x + 6, y + 5, style.dim, "WAVE");
+}
+fn thread(g: anytype, values: []const f32, x: i32, mid: i32, tall: i32, ink: u32) void {
+    for (values[0 .. values.len - 1], values[1..], 0..) |a, b, i| {
+        const left: f32 = @floatFromInt(2 * (x + @as(i32, @intCast(i))));
+        const at = struct {
+            fn f(v: f32, m: i32, t: i32) f32 {
+                return @as(f32, @floatFromInt(2 * m)) - std.math.clamp(v, -1.1, 1.1) * @as(f32, @floatFromInt(t)) / 1.1;
+            }
+        }.f;
+        g.line(left, at(a, mid, tall), left + 2, at(b, mid, tall), 1.5, ink);
+    }
+}
+/// The head from above, and where Sapphire has the sound: ahead is up.
+fn around(ui: *Ui, m: *const Module, s: *const fx.Sapphire, x: i32, y: i32, w: i32, h: i32) void {
+    const g = &ui.screen;
+    const cx: f32 = @floatFromInt(2 * x + w);
+    const cy: f32 = @floatFromInt(2 * y + h);
+    const size: f32 = @floatFromInt(h - 12);
+    // Half of the way out is as far as three meters.
+    const far = struct {
+        fn f(meters: f32) f32 {
+            return meters / (meters + 3);
+        }
+    }.f;
+    for ([_]f32{ 1, 3, 10 }) |ring| circle(g, cx, cy, far(ring) * size, style.edge);
+    circle(g, cx, cy, 9, style.dim);
+    g.line(cx - 4, cy - 8, cx, cy - 14, 1.5, style.dim);
+    g.line(cx + 4, cy - 8, cx, cy - 14, 1.5, style.dim);
+    const angle = setting(m, "ANGLE") * std.math.rad_per_deg;
+    const flat = setting(m, "AWAY M") * 0.1 * @cos(setting(m, "HEIGHT") * std.math.rad_per_deg);
+    const still = choice(fx.Sapphire.Move, m, "MOVE") == .still;
+    const at: [2]f32 = if (still) .{ @sin(angle) * flat, @cos(angle) * flat } else .{ s.shown[0].load(.monotonic), s.shown[1].load(.monotonic) };
+    const half = setting(m, "WIDTH") * 0.5 * std.math.rad_per_deg;
+    for ([_]f32{ -half, half }) |turn| {
+        const p = [2]f32{ at[0] * @cos(turn) + at[1] * @sin(turn), at[1] * @cos(turn) - at[0] * @sin(turn) };
+        const long = @max(0.01, @sqrt(p[0] * p[0] + p[1] * p[1]));
+        const out = far(long) * size / long;
+        const spot = [2]f32{ cx + p[0] * out, cy - p[1] * out };
+        g.line(cx, cy, spot[0], spot[1], 1, style.off);
+        g.rect(@as(i32, @intFromFloat(@floor(spot[0] / 2))) - 2, @as(i32, @intFromFloat(@floor(spot[1] / 2))) - 2, 5, 5, style.audio);
+    }
+}
+fn circle(g: anytype, x: f32, y: f32, r: f32, ink: u32) void {
+    const parts = 32;
+    for (0..parts) |i| {
+        const a = std.math.tau * @as(f32, @floatFromInt(i)) / parts;
+        const b = a + std.math.tau / @as(f32, parts);
+        g.line(x + @cos(a) * r, y + @sin(a) * r, x + @cos(b) * r, y + @sin(b) * r, 1, ink);
+    }
 }
 /// Two cycles of Lyrebird at a low C, as they come out of the folder.
 fn folded(ui: *Ui, m: *const Module, x: i32, y: i32, w: i32, h: i32) void {
