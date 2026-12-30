@@ -262,7 +262,12 @@ pub fn process(d: *Drum, m: *Module, in: *const Inputs, from: usize, to: usize) 
             } else d.lift(.of(n));
         };
         switch (m.gate(in, 1, 0, i)) {
-            .rise => d.press(m, if (in.count[2] > 0) std.math.clamp(in.get(2, 0, i)[0], 0, 1) else if (drums.Synth.follows(d.synth)) @min(1, in.cvAt(1, 0, i)) else 1, if (key > 0) key else first_key, .gate, .{}),
+            .rise => {
+                const strong = if (in.count[2] > 0) std.math.clamp(in.cvAt(2, 0, i), 0, 1) else if (drums.Synth.follows(d.synth)) @min(1, in.cvAt(1, 0, i)) else 1;
+                // A hit without any strength is none. Some drums would ring on, some
+                // would stop with a click, and one would play it softly.
+                if (strong > 0) d.press(m, strong, if (key > 0) key else first_key, .gate, .{});
+            },
             .fall => d.lift(.gate),
             .none => {},
         }

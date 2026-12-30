@@ -38,6 +38,10 @@ test "NEARBY connects a controller, and what it turns is one step that can be un
     const key = Near.Key{ .network = near_tests.Box.id };
     t.ui.draw(t.s);
     try click(t, .{ .connect = key });
+    // The code that the box shows is typed into the list.
+    try expect(t.ui.typing == .pair);
+    for (near_tests.Box.typed) |letter| _ = t.ui.key(t.s, letter, .{ .text = &.{letter} });
+    _ = t.ui.key(t.s, '\r', .{});
     try box.accept();
     try box.talk(&n, t.s, false);
     try expect(box.device.ready());
@@ -47,9 +51,7 @@ test "NEARBY connects a controller, and what it turns is one step that can be un
     try expect(box.device.fade(@intCast(t.s.open.strip), 10_000) and box.device.fade(@intCast(t.s.open.strip), 20_000));
     var buf: [256]u8 = undefined;
     const frame = box.device.next(&buf).?;
-    var head = [1]u8{@intCast(frame.len)};
-    _ = std.c.send(box.fd, &head, 1, 0);
-    _ = std.c.send(box.fd, frame.ptr, frame.len, 0);
+    try box.send(frame);
     for (0..500) |_| {
         d.tick();
         if (channel.get(0) != was) break;

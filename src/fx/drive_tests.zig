@@ -162,6 +162,20 @@ test "the edge of a cone is darker than its middle, and a close microphone has m
     try expect(edge < middle - 4);
     try expect(close > far + 3);
 }
+test "the room of a cabinet hears the speaker, and gives back no bass that it does not make" {
+    // The radio makes hardly anything at 100 Hz. With the microphone far away and all of the
+    // room, that must still be so.
+    const set = [_]struct { []const u8, i32 }{ .{ "CAB", 5 }, .{ "ROOM", 100 }, .{ "DIST CM", 100 } };
+    const bass = try cabinet(&set, 100);
+    const middle = try cabinet(&set, 1000);
+    // Without the room it is the same bass, so the room adds none.
+    const dry = try cabinet(&.{ .{ "CAB", 5 }, .{ "DIST CM", 100 } }, 100);
+    errdefer std.debug.print("{d} dB at 100 Hz, {d} dB at 1 kHz, {d} dB at 100 Hz without the room\n", .{ bass, middle, dry });
+    try expect(bass < middle - 20);
+    try expect(bass < dry + 6);
+    // The walls are still heard: they change a tone that the speaker does make.
+    try expect(@abs(middle - try cabinet(&.{ .{ "CAB", 5 }, .{ "DIST CM", 100 } }, 1000)) > 0.5);
+}
 
 /// Where in a stretch of sound it is loudest.
 fn loudest(y: []const Pair, from: usize, to: usize) usize {

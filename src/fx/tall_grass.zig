@@ -206,11 +206,12 @@ const Coils = struct {
 
 const Chip = bucket.Chip(2048);
 /// What an engine is built of. A change is made while it is silent.
-const Parts = struct { line: Line, motion: Motion, wiring: Wiring };
+const Parts = struct { line: Line = .clean, motion: Motion = .triangle, wiring: Wiring = .single };
 const Common = struct { filters: [Line.corners.len]bucket.Filter, drive: f32 = 1, make: f32 = 1, hiss: f32 = 0, feedback: f32 = 0, split: f32 = 0, dull: f32 = 0, clock: f32 = 0, noise: d.Noise = .{} };
 const Engine = struct {
-    is: Parts = undefined,
-    want: Parts = undefined,
+    /// Only what `look` has built is run. Until then these stand for nothing.
+    is: Parts = .{},
+    want: Parts = .{},
     built: bool = false,
     /// From 0 to 1, for the change of parts. What is new stays silent until the sound
     /// has come through it.
@@ -297,6 +298,9 @@ const Engine = struct {
         e.fresh = false;
     }
     fn tick(e: *Engine, in: Pair, c: *Common) Pair {
+        // One that woke in the middle of a block is built at the next look, up to 7 frames
+        // later. Until then there is nothing to run.
+        if (!e.built) return both(0);
         e.lfo.next();
         e.quick.next();
         e.env += (d.loudest(in) - e.env) * e.reach;

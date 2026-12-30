@@ -140,6 +140,7 @@ pub const monsoon = Voice.About{
         .{ .voices, "Pitch", .b, "Pitch" },
         .{ .voices, "Pitch", .filter, "Pitch" },
         .{ .voices, "Gate", .dive, "Gate" },
+        .{ .voices, "Velo", .dive, "Velo" },
         .{ .voices, "Gate", .swell, "Gate" },
         .{ .voices, "Velo", .amp, "Velo" },
         .{ .voices, "Press", .filter, "Cutoff" },
@@ -173,7 +174,7 @@ pub const tidepool = Voice.About{
         .pluck = Part{ .kind = .cem3310, .set = &.{ .{ "ATTACK", 2 }, .{ "DECAY", 600 }, .{ "SUSTAIN", 20 }, .{ "RELEASE", 300 }, .{ "VELO", 45 } } },
         .low = Part{ .kind = .ir3109, .under = true, .set = &.{ .{ "CUTOFF", 600 }, .{ "RESO", 40 }, .{ "CV AMT", 48 }, .{ "KEY", 45 } } },
         .one = Part{ .kind = .cem3360, .under = true, .set = &.{ .{ "LEVEL", 13 }, .{ "VELO", 0 } } },
-        .two = Part{ .kind = .cem3360, .under = true, .set = &.{ .{ "LEVEL", 17 }, .{ "VELO", 20 }, .{ "PAN AMT", 60 } } },
+        .two = Part{ .kind = .cem3360, .under = true, .set = &.{ .{ "LEVEL", 31 }, .{ "VELO", 45 }, .{ "PAN AMT", 60 } } },
         .three = Part{ .kind = .cem3360, .under = true, .set = &.{ .{ "LEVEL", 15 }, .{ "VELO", 40 } } },
         .all = Part{ .kind = .mix, .under = true },
     }, .{
@@ -191,8 +192,10 @@ pub const tidepool = Voice.About{
         .{ .gate, "Env", .one, "CV" },
         .{ .strings, "Out", .two, "In" },
         .{ .bow, "Env", .two, "CV" },
-        // Leaning on a key swells the strings.
-        .{ .voices, "Press", .two, "CV" },
+        // Leaning on a key swells the strings. Its weight goes where it is multiplied
+        // with the envelope: added to that, it would open the voices that rest as well.
+        .{ .voices, "Press", .two, "Velo" },
+        .{ .voices, "Velo", .three, "Velo" },
         .{ .lead, "Out", .low, "In" },
         .{ .pluck, "Env", .low, "Cutoff" },
         .{ .low, "Out", .three, "In" },
@@ -286,11 +289,11 @@ pub const firefly = Voice.About{
 };
 
 // Two banks of harmonics, each with its own envelope that moves it from one
-// spectrum to another, one bending the other: an early digital additive synth.
+// spectrum to another: an early digital additive synth.
 pub const lantern = Voice.About{
     .name = "Lantern",
     .what = "Additive poly",
-    .words = "crumar gds synergy digital additive phase modulation bell choir glass wendy carlos",
+    .words = "crumar gds synergy digital additive bell choir glass wendy carlos",
     .patch = build(.{
         .voices = Part{ .kind = .voices, .set = &.{ .{ "DETUNE", 8 } } },
         .a = Part{ .kind = .aspen_grove, .set = &.{ .{ "FROM", 8 }, .{ "INTO", 6 }, .{ "MORPH", 0 }, .{ "PARTIALS", 40 }, .{ "MOD AMT", 100 }, .{ "SPREAD", 50 }, .{ "BLOOM", 30 } } },
@@ -312,6 +315,7 @@ pub const lantern = Voice.About{
         .{ .voices, "Gate", .a, "Gate" },
         .{ .voices, "Gate", .b, "Gate" },
         .{ .voices, "Velo", .strike, "Velo" },
+        .{ .voices, "Velo", .short, "Velo" },
         .{ .voices, "Velo", .one, "Velo" },
         .{ .voices, "Velo", .two, "Velo" },
         .{ .voices, "Spread", .one, "Pan" },

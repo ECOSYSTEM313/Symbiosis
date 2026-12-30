@@ -61,6 +61,16 @@ pub fn fit(str: []const u8, room: usize) []const u8 {
     }
     return str[0..@min(end, str.len)];
 }
+/// The end of a text, for whoever is typing it.
+pub fn tail(str: []const u8, room: usize) []const u8 {
+    var start = str.len;
+    for (0..room) |_| {
+        if (start == 0) break;
+        start -= 1;
+        while (start > 0 and str[start] & 0xc0 == 0x80) start -= 1;
+    }
+    return str[start..];
+}
 /// How many small letters go into so many points.
 pub fn small(points: i32) usize {
     return @intCast(@max(0, @divTrunc(points, 6)));

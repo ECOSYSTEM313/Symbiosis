@@ -6,7 +6,7 @@
 
 Symbiosis is for musicians playing, recording, editing, mixing and performing
 their own material. Keep machine learning optional and local. Alongside stem
-separation, [Chrono Players](../README.md#chrono-players) learns from a MIDI
+separation, [Chrono Players](GUIDE.md#row-keys-tempo-and-chrono) learns from a MIDI
 performance selected by the musician and previews accompaniment for a new row.
 The musician chooses which parts to write and can edit every note.
 
@@ -24,36 +24,36 @@ and chord analysis uses signal processing.
 
 ## Current implementation pass
 
-- [Window management](../README.md#windows-and-multiple-displays) lets the
+- [Window management](GUIDE.md#windows-and-multiple-displays) lets the
   operator mix and performers see cues independently. The main performance
   lock guards project replacement. Set List and Stage Display share selection,
   count-in, queued repeat and CONTINUE behavior.
-- [Settings](../README.md#settings) manages audio, MIDI and the folders for
+- [Settings](GUIDE.md#settings) manages audio, MIDI and the folders for
   DJ tracks, plug-ins and drum samples. The DJ library retries failed analysis
   and protects saved preparation when relinking moved recordings.
-- [Recall and timing](../README.md#recall-and-timing) now cover retrospective MIDI,
+- [Recall and timing](GUIDE.md#recall-and-timing) now cover retrospective MIDI,
   reversible onset edits and copying timing between performances. The original
   playing is the default. No recording arm or model is needed.
-- The [Audio panel](../README.md#audio-interfaces) shows callback time, missed
+- The [Audio panel](GUIDE.md#audio-interfaces) shows callback time, missed
   deadlines, driver dropouts, rejected MIDI and invalid output samples.
-- [Mixed meter](../README.md#changing-meter) now drives the ruler, bar
+- [Mixed meter](GUIDE.md#changing-meter) now drives the ruler, bar
   snapping, metronome, count-in, launch quantization, Recall and export ranges.
   Timeline MIDI files carry supported changes across projects.
-- [Warp edit](../README.md#warp-edit) compares the original and proposed
+- [Warp edit](GUIDE.md#warp-edit) compares the original and proposed
   waveforms and lets the player exclude individual attacks.
-- [Song automation](../README.md#song-automation) follows the transport
+- [Song automation](GUIDE.md#song-automation) follows the transport
   across clips and empty bars in the grid and timeline.
-- [Track editing](../README.md#editing-a-performance-across-tracks) shares
+- [Track editing](GUIDE.md#editing-a-performance-across-tracks) shares
   one selection across MIDI and audio. The player can preview, audition and
   keep trim, crop, ripple or insert edits. Timeline audio blocks have their
-  own [fade handles and crossfades](../README.md#fades-between-audio-blocks).
-- [DJ decks](../README.md#dj-decks) combine a shared local library, two to
+  own [fade handles and crossfades](GUIDE.md#fades-between-audio-blocks).
+- [DJ decks](GUIDE.md#dj-decks) combine a shared local library, two to
   six deck strips, MIDI controller profiles, custom rack routing, editable
   slices and capture of the last eight complete beats of the master.
-- [MPE](../README.md#mpe-and-per-note-expression) carries member identity
+- [MPE](GUIDE.md#mpe-and-per-note-expression) carries member identity
   and expressive gestures through recording, Recall, editing and playback.
   Hardware checks and commercial instrument compatibility remain open.
-- [Missing audio](../README.md#audio-clips) can be located and collected.
+- [Missing audio](GUIDE.md#audio-clips) can be located and collected.
   Broader dependency reporting and a portable verification manifest remain open.
 
 ### Checking the performance tools
@@ -105,7 +105,7 @@ cannot establish a safe hardware latency.
 | Audio and MIDI recording | [recorder.zig](../src/app/recorder.zig), input/audio/MIDI modules | Complete core |
 | Audio take lanes and comping | [takes.zig](../src/app/takes.zig), comp tests | Complete core |
 | Clip and lane automation | [automation UI](../src/app/ui/automation.zig), session automation fields | Complete core |
-| Tempo map | [Steps and ramps](../README.md#tempo-ramps), [musical time](../src/rack/tempo.zig), recording and offline export | Complete core |
+| Tempo map | [Steps and ramps](GUIDE.md#tempo-ramps), [musical time](../src/rack/tempo.zig), recording and offline export | Complete core |
 | Mixer, sends, VCA, mix scenes | [mix.zig](../src/app/mix.zig), mix UI | Complete core |
 | Native rack and macros/zones | [rack/](../src/rack), [macros.zig](../src/rack/macros.zig), zones | Complete core |
 | Audio instrument/effect library | Synth, analog, FX, drum, rack, and tape modules | Complete core |
@@ -131,14 +131,14 @@ cannot establish a safe hardware latency.
    - Require repeatable test runs rather than only unit tests that pass once.
 
 2. **Plug-in process isolation**
-   - AU, VST3 and CLAP have an optional [isolated host](../README.md#isolated-playback-and-editor-windows-experimental).
+   - AU, VST3 and CLAP have an optional [isolated host](GUIDE.md#isolated-playback-and-editor-windows-experimental).
      Tests cover lost workers, recovery and editor closure on removal, undo,
      redo and project changes. Extend rehearsal coverage to missing plug-ins,
      slow commercial editors and vendor-specific state.
    - Preserve state blobs and parameter/automation snapshots before and after
      crashes.
    - Provide retry, disable, remap, and “continue project” states. A song can be
-     [opened without its plug-ins](../README.md#after-a-sudden-end) and wakes
+     [opened without its plug-ins](GUIDE.md#after-a-sudden-end) and wakes
      them one by one.
 
 3. **Real-time safety and latency certification**
@@ -146,7 +146,7 @@ cannot establish a safe hardware latency.
    - Implemented [callback counters](../src/app/audio.zig), a final sample
      guard, MIDI queue rejection counts and reset controls. [Regression tests](../src/app/recall_tests.zig)
      exercise capture and playback at 32, 64, 128, 256 and 512 frames.
-   - [Load monitoring](../README.md#performance-and-track-limits) checks audio
+   - [Load monitoring](Optimization.md#graph-and-playback-benchmarks) checks audio
      deadlines and system CPU. New tracks pause at sustained 95% pressure.
      [Short tests](Optimization.md#graph-and-playback-benchmarks) cover 128 and
      256 strips. Sustained hardware runs and device event loss still need checks.
@@ -264,13 +264,13 @@ cannot establish a safe hardware latency.
 14. **External instrument and hardware workflow**
     - Notes, MIDI CC/SysEx, channel routing, latency compensation, audio return,
       and patch librarian in one track type.
-    - [MIDI hardware stacks](../README.md#midi-hardware-stacks) let a local
+    - [MIDI hardware stacks](GUIDE.md#instruments-outside-the-computer) let a local
       instrument share notes with three external outputs and optional returns.
       MIDI Control and Homing Pigeon work on the same track. Hardware patch
       management and physical timing checks remain.
 
 15. **Clock and synchronization**
-    - [Ableton Link](../README.md#ableton-link) now shares tempo and beat phase
+    - [Ableton Link](GUIDE.md#ableton-link) now shares tempo and beat phase
       with optional Start/Stop. Song position and tempo maps stay local.
       Incoming MIDI Clock and Link are mutually exclusive. MIDI Clock output
       remains available with either source.
@@ -305,7 +305,7 @@ cannot establish a safe hardware latency.
       recording.
 
 19. **Cross-project drag and copy**
-    - [Tracks and devices](../README.md#taking-tracks-and-devices-into-another-song)
+    - [Tracks and devices](GUIDE.md#taking-tracks-and-devices-into-another-song)
       can be copied between songs and from versions. Extend drag-and-drop
       between open projects and define how to handle missing and duplicate
       samples when collecting pasted material.
@@ -332,7 +332,7 @@ cannot establish a safe hardware latency.
     - Search all text, clips, notes, devices, patches, chord changes, routing,
       automation, and measured sound characteristics.
     - Keep an optional local index and never upload project contents by default.
-    - The [finder](../README.md#finding-a-command) searches the names of commands,
+    - The [finder](GUIDE.md#finding-a-command) searches the names of commands,
       tracks, clips, marks and devices. Notes, chords, lyrics, routing, automation
       and the sound itself are still open.
 

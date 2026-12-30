@@ -720,6 +720,8 @@ fn play(j: *Bounce, n: usize) !void {
     if (j.wish.load(.monotonic) == .now) return error.Cancelled;
     j.engine.render(j.frames[0..n]);
     try checkWorkers(j.copy.?);
+    // A clip that says what comes after it is followed, as on the stage.
+    _ = j.copy.?.follow();
     if (j.alone) _ = j.copy.?.tend();
     // One that starts again does so on the main thread, and the song waits.
     for (j.copy.?.patch.modules.items) |m| if (m.kind == .plugin) while (m.state.plugin.leave()) {

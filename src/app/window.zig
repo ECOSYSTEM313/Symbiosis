@@ -414,6 +414,10 @@ fn ask(title: Text, text: Text, buttons: []const Text) Answer {
 fn complain(title: Text, e: anyerror) void {
     _ = ask(title, Project.explain(e), &.{"OK"});
 }
+/// The same about a song in one file, for which some errors have words of their own.
+fn torn(title: Text, e: anyerror) void {
+    _ = ask(title, Parcel.explain(e) orelse Project.explain(e), &.{"OK"});
+}
 /// Whether the project may be left: it is saved, or nobody wants it.
 fn settled() bool {
     Session.Trail.settle(session);
@@ -485,7 +489,7 @@ fn rename(to: ?[:0]u8) void {
     }
     path = to;
     if (pack) |p| gpa.free(p);
-    pack = if (to) |p| Parcel.homeOf(io, gpa, p) else null;
+    pack = if (to) |p| homeOf(p) else null;
     if (to) |p| addSongs(pack orelse p);
     ui.exports.song = if (to) |p| std.fs.path.stem(p) else "";
     tell(ui.versions.seconds(), false);
@@ -517,34 +521,101 @@ var asking: bool = false;
 var resumed: bool = false;
 /// It is on its way, and the note stays as it is until it is there.
 var returning: bool = false;
+/// The file that a project lies unpacked from, which the caller frees.
+fn homeOf(project: []const u8) ?[]u8 {
+    const root = packs() catch return null;
+    defer gpa.free(root);
+    return Parcel.homeOf(io, gpa, root, project);
+}
+/// Asks where a song should go: beside its file, or beside that which it is a version
+/// of. The folder in which a song lies that is open from one file is nobody's concern.
+fn askWhere(kind: Text) ?[:0]u8 {
+    const root = packs() catch return null;
+    defer gpa.free(root);
+    const panel = call(Obj, objc_getClass("NSSavePanel"), "savePanel", .{});
+    const near = pack orelse path orelse offer orelse "";
+    const from: ?[]u8 = if (Parcel.within(root, near)) homeOf(near) else null;
+    defer if (from) |f| gpa.free(f);
+    const shown = from orelse near;
+    if (shown.len > 0 and !Parcel.within(root, shown)) if (stringOf(std.fs.path.dirname(shown) orelse "/")) |folder| call(void, panel, "setDirectoryURL:", .{call(Obj, objc_getClass("NSURL"), "fileURLWithPath:isDirectory:", .{ folder, true })});
+    call(void, panel, "setNameFieldStringValue:", .{stringOf(if (near.len > 0) std.fs.path.stem(near) else "Untitled") orelse string("Untitled")});
+    const to = choose(panel, &.{kind}) orelse return null;
+    if (!Parcel.within(root, to)) return to;
+    gpa.free(to);
+    _ = ask("Choose another place.", "This folder is where Symbiosis unpacks songs that are one file. It clears it by itself.", &.{"OK"});
+    return null;
+}
 fn store(elsewhere: bool) bool {
     if (away()) return false;
-    var to = if (elsewhere) null else path;
-    if (to == null) {
-        const panel = call(Obj, objc_getClass("NSSavePanel"), "savePanel", .{});
-        // Beside the file that it was until now, or that it is a version of.
-        if (path orelse offer) |p| call(void, panel, "setDirectoryURL:", .{call(Obj, objc_getClass("NSURL"), "fileURLWithPath:isDirectory:", .{ call(Obj, string(p), "stringByDeletingLastPathComponent", .{}), true })});
-        call(void, panel, "setNameFieldStringValue:", .{call(Obj, call(Obj, string(path orelse offer orelse "Untitled"), "lastPathComponent", .{}), "stringByDeletingPathExtension", .{})});
-        to = choose(panel, &.{Project.extension}) orelse return false;
-    }
-    const chosen = to.?.ptr != if (path) |p| p.ptr else null;
-    // A song in one file takes along what came to it since the last time.
-    const packed_song = !chosen and pack != null;
-    if (packed_song) {
-        if (Collect.collect(io, gpa, session, to.?, &.{})) |_| {} else |e| if (e != error.Recording) return failed("Not all sounds were collected.", e);
-    }
-    ui.versions.save(session, to.?) catch |e| {
-        if (chosen) gpa.free(to.?);
+    if (!elsewhere and pack != null) return storePack();
+    const chosen = elsewhere or path == null;
+    const to = if (chosen) askWhere(Project.extension) orelse return false else path.?;
+    // It leaves its pack, and what it plays lies in the folder of that.
+    const leaves = pack != null;
+    ui.versions.save(session, to) catch |e| {
+        if (chosen) gpa.free(to);
         complain("The project was not saved.", e);
         return false;
     };
     if (chosen) rename(to);
-    ui.status = if (Project.silent(session)) |m| std.fmt.bufPrint(&told, "Saved. {s} did not give its state, so the file has the last one that is known.", .{m.title()}) catch "" else "";
+    ui.status = saidNothing();
     awake = 3;
-    if (packed_song) {
-        const done = Parcel.store(io, gpa, to.?) catch |e| return failed("The song is saved in its working folder, but its file was not written.", e);
-        if (ui.status.len == 0) ui.status = Parcel.says(done, pack.?, &collected);
-    }
+    if (leaves) return takeAlong();
+    return true;
+}
+/// If a plug-in did not give its state, that it did not.
+fn saidNothing() []const u8 {
+    const m = Project.silent(session) orelse return "";
+    return std.fmt.bufPrint(&told, "Saved. {s} did not give its state, so the file has the last one that is known.", .{m.title()}) catch "";
+}
+/// The song was in one file and is a project of its own now: its sounds come along,
+/// for the folder of the pack is cleared when somebody opens that again.
+fn takeAlong() bool {
+    const done = Collect.collect(io, gpa, session, path.?, &.{}) catch |e| {
+        if (e == error.Recording) {
+            ui.status = "Saved. Its sounds are still in the folder of the pack, because something records. File, Collect Sounds brings them beside the song.";
+            return true;
+        }
+        complain("The song is saved, but its sounds are still in the folder of the pack. File, Collect Sounds brings them beside the song.", e);
+        return true;
+    };
+    ui.versions.save(session, path.?) catch |e| return failed("The project was not saved.", e);
+    if (ui.status.len == 0) ui.status = Collect.says(done, path.?, &collected);
+    return true;
+}
+/// Save, for a song in one file: what came to it since the last time goes in with it.
+fn storePack() bool {
+    const root = packs() catch |e| return failed("The song was not saved.", e);
+    defer gpa.free(root);
+    var arena = std.heap.ArenaAllocator.init(gpa);
+    defer arena.deinit();
+    // The song is saved in any case, even if a sound cannot come along.
+    var trouble: ?anyerror = null;
+    var lost: usize = 0;
+    if (Collect.collect(io, gpa, session, path.?, ui.versions.paths(arena.allocator()) catch &.{})) |r| {
+        lost = r.missing;
+    } else |e| trouble = e;
+    ui.versions.save(session, path.?) catch |e| return failed("The project was not saved.", e);
+    // It writes and clears away files in the same folder, on a thread of its own.
+    ui.versions.finish();
+    ui.status = saidNothing();
+    awake = 3;
+    const done = Parcel.store(io, gpa, root, path.?) catch |e| {
+        torn("The song is saved in its working folder, but its file was not written.", e);
+        return false;
+    };
+    defer if (done.moved) |m| gpa.free(m);
+    if (trouble) |e| if (e != error.Recording) {
+        complain("The file is written, but not all sounds of the song are in it.", e);
+        return true;
+    };
+    if (done.moved != null) {
+        ui.status = Parcel.says(done, pack.?, &collected);
+    } else if (trouble != null) {
+        ui.status = "Saved in one file, without what is being recorded. The next Save after that takes it along.";
+    } else if (lost > 0) {
+        ui.status = std.fmt.bufPrint(&collected, "Saved in one file, but {d} {s} could not be found and {s} not in it. File, Find Missing Sounds looks for them.", .{ lost, if (lost == 1) "sound" else "sounds", if (lost == 1) "is" else "are" }) catch "";
+    } else if (ui.status.len == 0) ui.status = Parcel.says(done, pack.?, &collected);
     return true;
 }
 fn failed(title: Text, e: anyerror) bool {
@@ -560,38 +631,41 @@ fn packs() ![]const u8 {
 fn collectAll(_: Obj, _: Obj, _: ?Obj) callconv(.c) void {
     if (away()) return;
     if (pack != null) {
-        _ = store(false);
+        _ = storePack();
         return;
     }
     if (session.recorder.reels.items.len > 0) return ui.say(error.Recording);
-    const panel = call(Obj, objc_getClass("NSSavePanel"), "savePanel", .{});
-    if (path orelse offer) |p| call(void, panel, "setDirectoryURL:", .{call(Obj, objc_getClass("NSURL"), "fileURLWithPath:isDirectory:", .{ call(Obj, string(p), "stringByDeletingLastPathComponent", .{}), true })});
-    call(void, panel, "setNameFieldStringValue:", .{call(Obj, call(Obj, string(path orelse offer orelse "Untitled"), "lastPathComponent", .{}), "stringByDeletingPathExtension", .{})});
-    const to = choose(panel, &.{Parcel.extension}) orelse return;
+    const to = askWhere(Parcel.extension) orelse return;
     defer gpa.free(to);
     const root = packs() catch |e| return complain("The song was not collected.", e);
     defer gpa.free(root);
-    const folder = Parcel.begin(io, gpa, root, to) catch |e| return complain("The song was not collected.", e);
-    defer gpa.free(folder);
-    const inner = std.fmt.allocPrintSentinel(gpa, "{s}/{s}." ++ Project.extension, .{ folder, std.fs.path.stem(to) }, 0) catch return;
-    ui.versions.save(session, inner) catch |e| {
-        gpa.free(inner);
-        return complain("The song was not collected.", e);
+    const g = Parcel.gather(io, gpa, session, &ui.versions, root, to) catch |e| {
+        if (e == error.Recording) return ui.say(e);
+        return torn("The song was not collected. It is as it was.", e);
     };
-    rename(inner);
-    _ = store(false);
+    defer if (g.done.moved) |m| gpa.free(m);
+    // Only now, when the file is there, is the song the one in it.
+    ui.versions.begin(session, g.project) catch |e| complain("VERSIONS could not be read.", e);
+    rename(g.project);
+    awake = 3;
+    const gone = g.report.missing + g.report.gone;
+    ui.status = if (gone > 0) std.fmt.bufPrint(&collected, "Saved in one file, but {d} {s} could not be found and {s} not in it. File, Find Missing Sounds looks for them.", .{ gone, if (gone == 1) "sound" else "sounds", if (gone == 1) "is" else "are" }) catch "" else Parcel.says(g.done, pack orelse to, &collected);
 }
 /// Opens a song that is one file: from its working folder, which is unpacked if it has to be.
 fn unpacked(from: []const u8) void {
     const root = packs() catch |e| return complain("The project was not opened.", e);
     defer gpa.free(root);
+    // The versions of the song that is open now may lie in the same folder.
+    ui.versions.finish();
     var arena = std.heap.ArenaAllocator.init(gpa);
     defer arena.deinit();
-    const o = Parcel.open(io, arena.allocator(), root, from) catch |e| return complain("The project was not opened.", e);
+    const o = Parcel.open(io, arena.allocator(), root, from) catch |e| return torn("The project was not opened.", e);
     enter(o.project, false) catch |e| return complain("The project was not opened.", e);
+    // Old working folders that only repeat their file make room.
+    _ = Parcel.tidy(io, gpa, root, std.Io.Clock.real.now(io).toSeconds(), std.fs.path.dirname(o.project) orelse "") catch 0;
     if (o.kept) |k| {
         ui.status = std.fmt.bufPrint(&collected, "This file was written somewhere else since. What you had not got into it is kept in {s}.", .{k[0..@min(k.len, 240)]}) catch "";
-    } else if (o.newer) ui.status = "The working folder has newer work than the file. It is open, and Save writes the file.";
+    } else if (o.newer and ui.status.len == 0) ui.status = "The working folder has newer work than the file. It is open, and Save writes the file.";
 }
 /// Another project, and its file if it has one.
 fn begin(fresh: *Session, file: []const u8) !void {

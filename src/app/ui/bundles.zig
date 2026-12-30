@@ -367,8 +367,8 @@ pub fn drawPlate(ui: *Ui, s: *const Session, b: *const rack.Box) void {
     const typing = ui.typing == .bundle and ui.typing.bundle == n;
     var buf: [128]u8 = undefined;
     // Its end is what somebody types at.
-    const whole = if (typing) style.print(&buf, "{s}_", .{ui.text.text()}) else p.bundle.name.text();
     const room = style.small(b.w - 10);
+    const whole = if (typing) style.tail(style.print(&buf, "{s}_", .{ui.text.text()}), 2 * room) else p.bundle.name.text();
     const first = style.fit(whole, room);
     const rest = whole[first.len..];
     g.rect(b.x + 3, b.y + 4, b.w - 6, 30, if (typing) style.back else style.panel);

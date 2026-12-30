@@ -39,9 +39,9 @@ destination. The archive contains the arrangement, occupied scenes, mix,
 embedded source recordings and any supported plug-in states. The active
 song keeps its name, save location and edits.
 
-For an exact instrument sound, [freeze the track](../README.md#freezing-a-track)
+For an exact instrument sound, [freeze the track](GUIDE.md#freezing-a-track)
 before exporting. The playback track travels as audio. For an exact final mix,
-also send a [master or stems](../README.md#export). An exchange file can include
+also send a [master or stems](GUIDE.md#export). An exchange file can include
 the **whole recording**, including material outside the visible edit, and
 plug-in state can reference other files. Check the material before sharing.
 

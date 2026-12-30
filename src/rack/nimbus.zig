@@ -182,7 +182,10 @@ fn buildWavetables() [waves.len][table_size]f32 {
 }
 
 inline fn lookupTable(bank: usize, phase_01: f32) f32 {
-    const wrapped = phase_01 - @floor(phase_01);
+    const turn = phase_01 - @floor(phase_01);
+    // Just below a whole number the rest rounds up to one, which is past the table,
+    // and what is no number at all has no place in it either.
+    const wrapped = if (turn >= 0 and turn < 1) turn else 0;
     const scaled = wrapped * @as(f32, @floatFromInt(table_size));
     const idx_a: usize = @intFromFloat(scaled);
     const idx_b = (idx_a + 1) & table_mask;
@@ -376,7 +379,8 @@ const EnsembleChorus = struct {
 
 /// 4-line lush ambient shimmer diffusion tail.
 const ShimmerBloom = struct {
-    const len = 8192;
+    /// Room for the longest line at 192 kHz, so that no two of them come out alike.
+    const len = 16384;
     const mask = len - 1;
     const primes = [4]usize{ 1487, 1993, 2503, 3119 };
     bufs: [4][len]f32 = @splat(@splat(0)),
@@ -427,6 +431,8 @@ curves: *const [studio.Circuit.count]studio.Curve,
 stage: studio.Stage,
 active_color: usize,
 dc: Pair,
+/// So many voices played in the last block.
+used: usize = 0,
 
 /// Allocate on the heap and initialize in-place so the chorus & shimmer buffers
 /// never touch the stack.
@@ -444,6 +450,7 @@ pub fn create(alloc: std.mem.Allocator, id: u32) !*Nimbus {
     self.stage = .{ .curve = &curves[0] };
     self.active_color = 0;
     self.dc = both(0);
+    self.used = 0;
     return self;
 }
 
@@ -492,6 +499,15 @@ pub fn process(self: *Nimbus, m: *Module, in: *const Module.Inputs, ctx: *const 
     }
 
     const used: usize = @intCast(std.math.clamp(m.nearest(@backingInt(Id.voices)), 1, sig.voices));
+    if (used != self.used) {
+        // A card that goes out of use would keep its key for good, and sound again
+        // with it as soon as there are more voices. The keys held last get the cards.
+        if (self.used != 0) {
+            self.keys.recallLast(used);
+            for (self.voices[@min(used, self.used)..], @min(used, self.used)..) |*v, k| v.reset(k);
+        }
+        self.used = used;
+    }
     const bank_a = pick(m, .corner_a);
     const bank_b = pick(m, .corner_b);
     const bank_c = pick(m, .corner_c);
@@ -557,8 +573,9 @@ pub fn process(self: *Nimbus, m: *Module, in: *const Module.Inputs, ctx: *const 
         const orb_y = 0.5 * orbit_amt * @cos(tau * self.orbit_phase * 1.37);
         const lfo_val = @sin(tau * self.lfo_phase);
 
-        const pitch_cv = in.cvAt(1, 0, i);
-        const cut_cv = in.cvAt(2, 0, i);
+        // Ten octaves either way is all that a cable can mean here.
+        const pitch_cv = std.math.clamp(in.cvAt(1, 0, i), -10, 10);
+        const cut_cv = std.math.clamp(in.cvAt(2, 0, i), -10, 10);
         const x_cv = in.cvAt(3, 0, i) * 0.5;
         const y_cv = in.cvAt(4, 0, i) * 0.5;
         const vowel_cv = in.cvAt(5, 0, i) * 0.5;
@@ -601,7 +618,7 @@ pub fn process(self: *Nimbus, m: *Module, in: *const Module.Inputs, ctx: *const 
             const drift_semi = drift_amt * 0.14 * @sin(tau * v.drift_phase);
 
             const semi = v.pitch + pitch_cv * 12.0 + v.bend * bend_range + key.axes[0] * 12.0 + drift_semi;
-            const hz = 440.0 * @exp2((semi - 69.0) / 12.0);
+            const hz = @min(440.0 * @exp2((semi - 69.0) / 12.0), 0.49 * m.rate);
             const inc = @as(Vec4, @splat(hz / m.rate)) * detune_ratios;
             v.phases += inc;
             v.phases -= @floor(v.phases);
@@ -674,6 +691,13 @@ pub fn process(self: *Nimbus, m: *Module, in: *const Module.Inputs, ctx: *const 
 }
 
 const testing = std.testing;
+test "a place just below the beginning of a wave is still in its table, and no number is its beginning" {
+    // The rest of such a number rounds up to one, which would be the entry behind the last.
+    for ([_]f32{ -1e-9, -1e-8, -2.9e-8, 1, 0.99999994, -1, std.math.nan(f32), std.math.inf(f32) }) |x| {
+        for (0..8) |bank| try testing.expect(std.math.isFinite(lookupTable(bank, x)));
+    }
+    try testing.expectEqual(lookupTable(3, 0), lookupTable(3, -1e-9));
+}
 test "Nimbus polyphonic pad synth renders lush bounded chords with vector, formant, chorus and shimmer" {
     const alloc = testing.allocator;
     const m = try Module.create(alloc, .nimbus, 42, 48000);

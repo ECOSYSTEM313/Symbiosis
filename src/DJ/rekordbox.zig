@@ -105,7 +105,9 @@ const Rows = struct {
         return .{ .data = data, .size = size, .page = 0, .last = 0, .left = 0, .done = true };
     }
     fn sheet(r: *const Rows) ![]const u8 {
-        return part(r.data, @as(usize, r.page) * r.size, r.size);
+        // A page number is whatever the file says, and may be past what 32 bits can count.
+        const at = std.math.mul(usize, r.page, r.size) catch return error.Damaged;
+        return part(r.data, at, r.size);
     }
     fn open(r: *Rows) !void {
         const p = try r.sheet();
@@ -136,7 +138,7 @@ const Rows = struct {
             if (r.page == r.last or r.left == 0) r.done = true else {
                 r.left -= 1;
                 r.page = try le(u32, p, 0x0c);
-                if ((@as(usize, r.page) + 1) * r.size > r.data.len) r.done = true else try r.open();
+                if (r.page >= r.data.len / r.size) r.done = true else try r.open();
             }
         }
         return null;
@@ -241,7 +243,7 @@ pub fn analysis(a: Allocator, into: *Analysis, data: []const u8) !void {
     var at: usize = try be(u32, data, 4);
     var old: std.ArrayList(Cue) = .empty;
     var new: std.ArrayList(Cue) = .empty;
-    while (at + 12 <= data.len) {
+    while (at +| 12 <= data.len) {
         const len = try be(u32, data, at + 8);
         if (len < 12) return error.Damaged;
         const section = try part(data, at, len);
@@ -260,7 +262,7 @@ pub fn analysis(a: Allocator, into: *Analysis, data: []const u8) !void {
         } else if (std.mem.eql(u8, tag, "PCOB") or std.mem.eql(u8, tag, "PCO2")) {
             const newer = tag[3] == '2';
             var e: usize = try be(u32, section, 4);
-            while (e + 40 <= section.len) {
+            while (e +| 40 <= section.len) {
                 const size = try be(u32, section, e + 8);
                 if (size < 40) return error.Damaged;
                 const entry = try part(section, e, size);

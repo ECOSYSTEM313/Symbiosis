@@ -121,18 +121,27 @@ pub fn describe(kind: Kind) *const Module.Descriptor {
 }
 
 const bands = 16;
-/// A second and a bit at 48 kHz.
-const reach = 1 << 16;
-/// The sixteen bands of one side, and their lines.
-const Side = struct {
-    filters: [bands]odd.Pair2 = @splat(.{}),
-    lines: [bands][reach]f32,
+/// The longest time that TIME MS asks for, in seconds.
+const longest = 1.2;
+/// The sixteen bands of one side. Their lines stand in one piece, each `reach` long:
+/// a second and a bit at whatever rate the device was made for.
+const Side = struct { filters: [bands]odd.Pair2 = @splat(.{}) };
+const Rain = struct {
+    sides: [2]Side = @splat(.{}),
+    lines: []f32,
+    reach: usize,
+    at: usize = 0,
+    smear: f32 = 0,
+    fn line(r: *Rain, side: usize, band: usize) []f32 {
+        return r.lines[(side * bands + band) * r.reach ..][0..r.reach];
+    }
 };
-const Rain = struct { sides: [2]Side, at: usize = 0, smear: f32 = 0 };
+/// Counted in milliseconds, with room for stages of many minutes: a small number
+/// would stop growing after two of them.
 const Contour = struct {
     part: enum { rest, attack, on, decay, off } = .rest,
-    time: f32 = 0,
-    value: f32 = 0,
+    time: f64 = 0,
+    value: f64 = 0,
     high: bool = false,
 };
 pub const State = union(Kind) {
@@ -150,7 +159,7 @@ pub const State = union(Kind) {
 
 state: State,
 
-pub fn create(alloc: std.mem.Allocator, kind: Kind) !*Quarry {
+pub fn create(alloc: std.mem.Allocator, kind: Kind, rate: f32) !*Quarry {
     const q = try alloc.create(Quarry);
     errdefer alloc.destroy(q);
     q.state = switch (kind) {
@@ -163,12 +172,12 @@ pub fn create(alloc: std.mem.Allocator, kind: Kind) !*Quarry {
         .lamprey => .{ .lamprey = @splat(@splat(.{})) },
         .rainfall => blk: {
             const r = try alloc.create(Rain);
-            r.at = 0;
-            r.smear = 0;
-            for (&r.sides) |*side| {
-                side.filters = @splat(.{});
-                for (&side.lines) |*line| @memset(line, 0);
-            }
+            errdefer alloc.destroy(r);
+            const frames: usize = @intFromFloat(std.math.clamp(longest * rate + 2, 1 << 16, 1 << 20));
+            const reach = std.math.ceilPowerOfTwoAssert(usize, frames);
+            const lines = try alloc.alloc(f32, 2 * bands * reach);
+            @memset(lines, 0);
+            r.* = .{ .lines = lines, .reach = reach };
             break :blk .{ .rainfall = r };
         },
         .butte => .{ .butte = @splat(.{}) },
@@ -176,7 +185,10 @@ pub fn create(alloc: std.mem.Allocator, kind: Kind) !*Quarry {
     return q;
 }
 pub fn destroy(q: *Quarry, alloc: std.mem.Allocator) void {
-    if (q.state == .rainfall) alloc.destroy(q.state.rainfall);
+    if (q.state == .rainfall) {
+        alloc.free(q.state.rainfall.lines);
+        alloc.destroy(q.state.rainfall);
+    }
     alloc.destroy(q);
 }
 
@@ -366,7 +378,7 @@ pub fn process(q: *Quarry, m: *Module, in: *const Module.Inputs, ctx: *const sig
                         if (c.time >= @exp2(s[4]) * faster) c.part = if (round) .attack else .rest;
                     },
                 }
-                const out = if (signed) 2 * c.value - 1 else c.value;
+                const out: f32 = @floatCast(if (signed) 2 * c.value - 1 else c.value);
                 m.out[0].cv.data[v][i] = out * level;
                 m.out[1].cv.data[v][i] = @floatFromInt(@intFromBool(done or c.part == .off));
             };
@@ -384,6 +396,7 @@ fn rain(r: *Rain, m: *Module, in: *const Module.Inputs, from: usize, to: usize) 
     const tilt = s[4] * 0.01;
     const k = 1 / @max(1, @exp2(s[5]));
     const cross = s[6] * 0.01;
+    const reach = r.reach;
     var tune: [bands]f32 = undefined;
     var late: [bands]usize = undefined;
     var keep: [bands]f32 = undefined;
@@ -397,7 +410,7 @@ fn rain(r: *Rain, m: *Module, in: *const Module.Inputs, from: usize, to: usize) 
             2 => 1 - f / (bands - 1),
             else => @mod(f * 0.618 + 0.17, 1),
         };
-        late[b] = @intFromFloat(std.math.clamp(time * (1 - smear * 0.9 * (1 - place)), 1, reach - 1));
+        late[b] = @intFromFloat(std.math.clamp(time * (1 - smear * 0.9 * (1 - place)), 1, @as(f32, @floatFromInt(reach - 1))));
         keep[b] = std.math.clamp(back * (1 + tilt * (f / (bands - 1) - 0.5)), 0, 0.985);
     }
     for (from..to) |i| {
@@ -406,15 +419,15 @@ fn rain(r: *Rain, m: *Module, in: *const Module.Inputs, from: usize, to: usize) 
         var wet = [2]f32{ 0, 0 };
         for (0..bands) |b| {
             var heard: [2]f32 = undefined;
-            for (&r.sides, 0..) |*side, c| heard[c] = side.lines[b][(r.at + reach - late[b]) % reach];
+            for (0..2) |c| heard[c] = r.line(c, b)[(r.at + reach - late[b]) & (reach - 1)];
             for (&r.sides, 0..) |*side, c| {
                 const band = side.filters[b].tick(@as([2]f32, x)[c], tune[b], k).band * k;
                 const around = heard[c] + (heard[1 - c] - heard[c]) * cross;
-                side.lines[b][r.at] = odd.soft(band + around * keep[b]);
+                r.line(c, b)[r.at] = odd.soft(band + around * keep[b]);
                 wet[c] += heard[c];
             }
         }
-        r.at = (r.at + 1) % reach;
+        r.at = (r.at + 1) & (reach - 1);
         const mix = s[7] * 0.01;
         const y = Pair{ odd.soft(wet[0] * 1.3), odd.soft(wet[1] * 1.3) };
         m.out[0].audio.data[0][i] = x + (y - x) * both(mix);

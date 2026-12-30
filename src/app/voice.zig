@@ -425,6 +425,9 @@ pub fn build(comptime parts: anytype, comptime cables: anytype) Patch {
             p.* = @field(parts, n);
             validatePart(p.*, n);
         }
+        const keyed = for (list) |p| {
+            if (p.kind == .voices) break true;
+        } else false;
         var ways: [cables.len]Cable = undefined;
         for (&ways, 0..) |*to, i| {
             const c = cables[i];
@@ -434,6 +437,9 @@ pub fn build(comptime parts: anytype, comptime cables: anytype) Patch {
             const out = port(Module.describe(list[from].kind).out, c[1]) orelse @compileError("no such output in " ++ route);
             const in = port(Module.describe(list[into].kind).in, c[3]) orelse @compileError("no such input in " ++ route);
             if (!out.type.feeds(in.type)) @compileError("incompatible jacks in " ++ route);
+            // A mixer adds all voices up. A part behind it that every voice opens for
+            // itself would play that sum once for each key: a chord as many times too loud.
+            if (keyed and list[from].kind == .mix and Module.poly(list[into].kind)) @compileError("the voices are added up before " ++ route);
             for (ways[0..i]) |w| {
                 if (from == w[0] and into == w[2] and std.mem.eql(u8, w[1], c[1]) and std.mem.eql(u8, w[3], c[3]))
                     @compileError("duplicate cable " ++ route);
@@ -880,6 +886,9 @@ const ready = blk: {
         }) },
         // An electric piano: a tine before a magnet, with the short knock of a
         // wooden bar for the hammer, and a wave that sways the loudness a little.
+        // The two are mixed voice by voice: a mixer that adds all voices up, in front
+        // of an amplifier that every voice opens, makes a chord as many times too loud
+        // as it has keys.
         .bluebell = .{ .name = "Bluebell", .what = "Electric piano", .words = "rhodes wurlitzer tine reed e-piano keys stage suitcase tremolo physical modeling", .patch = build(.{
             .voices = Part{ .kind = .voices },
             .sway = Part{ .kind = .lfo, .set = &.{ .{ "RATE HZ", 450 }, .{ "RANGE", 1 } } },
@@ -887,7 +896,7 @@ const ready = blk: {
             .rest = Part{ .kind = .adsr, .set = &.{ .{ "ATTACK", 1 }, .{ "DECAY", 10 }, .{ "SUSTAIN", 100 }, .{ "RELEASE", 900 } } },
             .tine = Part{ .kind = .driftwood, .under = true, .set = &.{ .{ "BODY", 2 }, .{ "HARD", 32 }, .{ "WEIGHT", 45 }, .{ "PLACE", 20 }, .{ "RING MS", 2600 }, .{ "DAMP", 35 }, .{ "RELEASE", 160 }, .{ "PICKUP", 1 }, .{ "NEAR", 62 }, .{ "ASIDE", 42 }, .{ "VELO", 85 } } },
             .knock = Part{ .kind = .driftwood, .under = true, .set = &.{ .{ "BODY", 0 }, .{ "HARD", 40 }, .{ "RING MS", 90 }, .{ "VELO", 90 }, .{ "SPREAD", 0 } } },
-            .both = Part{ .kind = .mix, .under = true, .set = &.{ .{ "A", 90 }, .{ "B", 9 } } },
+            .both = Part{ .kind = .tributary, .under = true, .set = &.{ .{ "LEVEL 1", 90 }, .{ "LEVEL 2", 9 } } },
             .amp = Part{ .kind = .amp, .under = true, .set = &.{ .{ "LEVEL", 100 }, .{ "VELO", 0 } } },
             .tremolo = Part{ .kind = .amp, .set = &.{ .{ "LEVEL", 55 }, .{ "VELO", 0 } } },
         }, .{
@@ -898,8 +907,8 @@ const ready = blk: {
             .{ .voices, "Pitch", .knock, "Pitch" },
             .{ .voices, "Gate", .knock, "Gate" },
             .{ .voices, "Velo", .knock, "Velo" },
-            .{ .tine, "Out", .both, "A" },
-            .{ .knock, "Out", .both, "B" },
+            .{ .tine, "Out", .both, "1" },
+            .{ .knock, "Out", .both, "2" },
             .{ .sway, "Out", .turned, "1" },
             .{ .both, "Out", .amp, "In" },
             .{ .rest, "Env", .amp, "CV" },
@@ -913,7 +922,7 @@ const ready = blk: {
             .rest = Part{ .kind = .adsr, .set = &.{ .{ "ATTACK", 1 }, .{ "DECAY", 10 }, .{ "SUSTAIN", 100 }, .{ "RELEASE", 900 } } },
             .strings = Part{ .kind = .gossamer, .under = true, .set = &.{ .{ "WITH", 1 }, .{ "HARD", 42 }, .{ "WEIGHT", 45 }, .{ "PLACE", 18 }, .{ "STRINGS", 3 }, .{ "SPLIT", 12 }, .{ "BRIDGE", 45 }, .{ "RING MS", 9000 }, .{ "DAMP", 35 }, .{ "STIFF", 42 }, .{ "RELEASE", 160 }, .{ "BODY", 4 }, .{ "WOOD", 45 }, .{ "VELO", 85 }, .{ "SPREAD", 40 } } },
             .knock = Part{ .kind = .driftwood, .under = true, .set = &.{ .{ "BODY", 0 }, .{ "HARD", 25 }, .{ "RING MS", 60 }, .{ "OCTAVE", -1 }, .{ "VELO", 90 }, .{ "SPREAD", 0 } } },
-            .both = Part{ .kind = .mix, .under = true, .set = &.{ .{ "A", 90 }, .{ "B", 6 } } },
+            .both = Part{ .kind = .tributary, .under = true, .set = &.{ .{ "LEVEL 1", 90 }, .{ "LEVEL 2", 6 } } },
             .amp = Part{ .kind = .amp, .under = true, .set = &.{ .{ "LEVEL", 40 }, .{ "VELO", 0 } } },
         }, .{
             .{ .voices, "Pitch", .strings, "Pitch" },
@@ -922,8 +931,8 @@ const ready = blk: {
             .{ .voices, "Pitch", .knock, "Pitch" },
             .{ .voices, "Gate", .knock, "Gate" },
             .{ .voices, "Velo", .knock, "Velo" },
-            .{ .strings, "Out", .both, "A" },
-            .{ .knock, "Out", .both, "B" },
+            .{ .strings, "Out", .both, "1" },
+            .{ .knock, "Out", .both, "2" },
             .{ .both, "Out", .amp, "In" },
             .{ .rest, "Env", .amp, "CV" },
             .{ .voices, "Gate", .rest, "Gate" },
@@ -937,7 +946,7 @@ const ready = blk: {
             .rest = Part{ .kind = .adsr, .set = &.{ .{ "ATTACK", 70 }, .{ "DECAY", 10 }, .{ "SUSTAIN", 100 }, .{ "RELEASE", 900 } } },
             .first = Part{ .kind = .gossamer, .under = true, .set = &.{ .{ "FM AMT", 1 }, .{ "WITH", 2 }, .{ "HARD", 38 }, .{ "WEIGHT", 50 }, .{ "PLACE", 14 }, .{ "STIFF", 10 }, .{ "DAMP", 35 }, .{ "RELEASE", 280 }, .{ "BODY", 2 }, .{ "WOOD", 60 }, .{ "VELO", 70 } } },
             .second = Part{ .kind = .gossamer, .under = true, .set = &.{ .{ "FM AMT", 1 }, .{ "FINE", 6 }, .{ "WITH", 2 }, .{ "HARD", 45 }, .{ "WEIGHT", 40 }, .{ "PLACE", 20 }, .{ "STIFF", 10 }, .{ "DAMP", 45 }, .{ "RELEASE", 320 }, .{ "BODY", 3 }, .{ "WOOD", 60 }, .{ "VELO", 70 } } },
-            .both = Part{ .kind = .mix, .under = true, .set = &.{ .{ "A", 60 }, .{ "B", 55 } } },
+            .both = Part{ .kind = .tributary, .under = true, .set = &.{ .{ "LEVEL 1", 60 }, .{ "LEVEL 2", 55 } } },
             .amp = Part{ .kind = .amp, .under = true, .set = &.{ .{ "LEVEL", 46 }, .{ "VELO", 0 } } },
         }, .{
             .{ .voices, "Pitch", .first, "Pitch" },
@@ -954,8 +963,8 @@ const ready = blk: {
             .{ .voices, "Press", .first, "Hard" },
             .{ .voices, "Mod", .second, "Hard" },
             .{ .voices, "Press", .second, "Hard" },
-            .{ .first, "Out", .both, "A" },
-            .{ .second, "Out", .both, "B" },
+            .{ .first, "Out", .both, "1" },
+            .{ .second, "Out", .both, "2" },
             .{ .both, "Out", .amp, "In" },
             .{ .rest, "Env", .amp, "CV" },
             .{ .voices, "Gate", .rest, "Gate" },
@@ -966,7 +975,7 @@ const ready = blk: {
             .rest = Part{ .kind = .adsr, .set = &.{ .{ "ATTACK", 1 }, .{ "DECAY", 10 }, .{ "SUSTAIN", 100 }, .{ "RELEASE", 700 } } },
             .reed = Part{ .kind = .bulrush, .under = true, .set = &.{ .{ "BREATH", 45 }, .{ "MOUTH", 45 }, .{ "AIR", 25 }, .{ "BELL", 52 }, .{ "ATTACK", 40 }, .{ "RELEASE", 90 }, .{ "SWAY", 20 }, .{ "VELO", 75 } } },
             .air = Part{ .kind = .bulrush, .under = true, .set = &.{ .{ "BLOWN", 2 }, .{ "BREATH", 40 }, .{ "MOUTH", 60 }, .{ "AIR", 60 }, .{ "BELL", 45 }, .{ "ATTACK", 55 }, .{ "RELEASE", 110 }, .{ "SWAY", 30 }, .{ "VELO", 60 } } },
-            .both = Part{ .kind = .mix, .under = true, .set = &.{ .{ "A", 85 }, .{ "B", 22 } } },
+            .both = Part{ .kind = .tributary, .under = true, .set = &.{ .{ "LEVEL 1", 85 }, .{ "LEVEL 2", 22 } } },
             .amp = Part{ .kind = .amp, .under = true, .set = &.{ .{ "LEVEL", 46 }, .{ "VELO", 0 } } },
         }, .{
             .{ .voices, "Pitch", .reed, "Pitch" },
@@ -979,8 +988,8 @@ const ready = blk: {
             .{ .voices, "Press", .reed, "Breath" },
             .{ .voices, "Mod", .air, "Breath" },
             .{ .voices, "Press", .air, "Breath" },
-            .{ .reed, "Out", .both, "A" },
-            .{ .air, "Out", .both, "B" },
+            .{ .reed, "Out", .both, "1" },
+            .{ .air, "Out", .both, "2" },
             .{ .both, "Out", .amp, "In" },
             .{ .rest, "Env", .amp, "CV" },
             .{ .voices, "Gate", .rest, "Gate" },
@@ -991,7 +1000,7 @@ const ready = blk: {
             .rest = Part{ .kind = .adsr, .set = &.{ .{ "ATTACK", 1 }, .{ "DECAY", 10 }, .{ "SUSTAIN", 100 }, .{ "RELEASE", 700 } } },
             .first = Part{ .kind = .bulrush, .under = true, .set = &.{ .{ "BLOWN", 1 }, .{ "BREATH", 50 }, .{ "MOUTH", 45 }, .{ "AIR", 12 }, .{ "BELL", 72 }, .{ "BLARE", 60 }, .{ "ATTACK", 35 }, .{ "RELEASE", 90 }, .{ "SWAY", 12 }, .{ "VELO", 90 } } },
             .second = Part{ .kind = .bulrush, .under = true, .set = &.{ .{ "FINE", 7 }, .{ "BLOWN", 1 }, .{ "BREATH", 45 }, .{ "MOUTH", 60 }, .{ "AIR", 12 }, .{ "BELL", 60 }, .{ "BLARE", 50 }, .{ "ATTACK", 55 }, .{ "RELEASE", 110 }, .{ "SWAY", 18 }, .{ "VELO", 85 } } },
-            .both = Part{ .kind = .mix, .under = true, .set = &.{ .{ "A", 55 }, .{ "B", 45 } } },
+            .both = Part{ .kind = .tributary, .under = true, .set = &.{ .{ "LEVEL 1", 55 }, .{ "LEVEL 2", 45 } } },
             .amp = Part{ .kind = .amp, .under = true, .set = &.{ .{ "LEVEL", 36 }, .{ "VELO", 0 } } },
         }, .{
             .{ .voices, "Pitch", .first, "Pitch" },
@@ -1004,8 +1013,8 @@ const ready = blk: {
             .{ .voices, "Press", .first, "Breath" },
             .{ .voices, "Mod", .second, "Breath" },
             .{ .voices, "Press", .second, "Breath" },
-            .{ .first, "Out", .both, "A" },
-            .{ .second, "Out", .both, "B" },
+            .{ .first, "Out", .both, "1" },
+            .{ .second, "Out", .both, "2" },
             .{ .both, "Out", .amp, "In" },
             .{ .rest, "Env", .amp, "CV" },
             .{ .voices, "Gate", .rest, "Gate" },

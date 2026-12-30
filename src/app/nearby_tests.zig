@@ -5,6 +5,7 @@ const wire = control.wire;
 const lan = control.lan;
 const Network = control.Network;
 const Device = control.Device;
+const Seal = control.Seal;
 const Nearby = @import("nearby.zig");
 const Session = @import("session.zig");
 const Midi = @import("midi.zig");
@@ -19,7 +20,10 @@ pub const Box = struct {
     door: c.fd_t,
     fd: c.fd_t = -1,
     device: Device = .{},
+    seal: Seal = undefined,
     pub const id = 0xb0c5;
+    pub const code: Seal.Code = "P1NEB0XC0DE1".*;
+    pub const typed = "p1ne-boxc-ode1";
 
     pub fn init() !Box {
         const door = c.socket(c.AF.INET, c.SOCK.STREAM, 0);
@@ -49,25 +53,56 @@ pub const Box = struct {
         const wait = c.timeval{ .sec = 0, .usec = 2000 };
         _ = c.setsockopt(b.fd, c.SOL.SOCKET, c.SO.RCVTIMEO, &wait, @sizeOf(c.timeval));
         b.device.begin(.{});
+        // The two show each other that they have the same code.
+        b.seal = .init(.controller, code, @splat(7));
+        var out: [Seal.most_body]u8 = undefined;
+        var in: [Seal.most_body]u8 = undefined;
+        try b.say(b.seal.greet(&out));
+        for (0..1000) |_| {
+            const got = b.hear(&in) orelse continue;
+            // With the wrong code it hangs up, as a real one does.
+            switch (b.seal.hear(got, &out)) {
+                .answer => |x| try b.say(x),
+                else => b.pull(),
+            }
+            return;
+        }
+        return error.TookTooLong;
+    }
+    fn say(b: *Box, body: []const u8) !void {
+        var buf: [1 + Seal.most_body]u8 = undefined;
+        buf[0] = @intCast(body.len);
+        @memcpy(buf[1..][0..body.len], body);
+        try equal(@as(isize, @intCast(1 + body.len)), c.send(b.fd, &buf, 1 + body.len, 0));
+    }
+    fn hear(b: *Box, to: *[Seal.most_body]u8) ?[]const u8 {
+        var len: u8 = 0;
+        if (c.recv(b.fd, &len, 1, 0) != 1) return null;
+        if (c.recv(b.fd, to, len, c.MSG.WAITALL) != len) return null;
+        return to[0..len];
+    }
+    /// One frame of the controller, sealed.
+    pub fn send(b: *Box, frame: []const u8) !void {
+        var out: [Seal.most_body]u8 = undefined;
+        try b.say(b.seal.put(frame, &out));
     }
     /// Sends what waits and takes what comes, while the song looks after its side.
     pub fn talk(b: *Box, n: *Nearby, s: *Session, locked: bool) !void {
         var quiet: usize = 0;
         while (quiet < 12) {
-            var buf: [1 + wire.most_frame]u8 = undefined;
-            while (b.device.next(buf[1..])) |x| {
-                buf[0] = @intCast(x.len);
-                try equal(@as(isize, @intCast(1 + x.len)), c.send(b.fd, &buf, 1 + x.len, 0));
+            var buf: [wire.most_frame]u8 = undefined;
+            while (b.device.next(&buf)) |x| {
+                try b.send(x);
                 quiet = 0;
             }
             _ = n.hear(s, locked);
-            var len: u8 = 0;
-            if (c.recv(b.fd, &len, 1, 0) != 1) {
+            var in: [Seal.most_body]u8 = undefined;
+            const got = b.hear(&in) orelse {
                 quiet += 1;
                 continue;
-            }
-            try equal(@as(isize, len), c.recv(b.fd, &buf, len, c.MSG.WAITALL));
-            b.device.receive(buf[0..len]);
+            };
+            var answer: [Seal.most_body]u8 = undefined;
+            b.device.receive(b.seal.hear(got, &answer).frame);
             quiet = 0;
         }
     }
@@ -88,11 +123,25 @@ test "a controller on the network shows the song and plays it" {
     try b.announce(n.network.?);
     const key = Nearby.Key{ .network = Box.id };
     try n.connect(&key, &.from("Pine Box"));
+    var room: [Nearby.most_rows]Nearby.Row = undefined;
+    // Without its code nothing is called.
+    try expect(n.rows(&room)[0].state == .locked and !room[0].wrong);
+    try std.testing.expectError(error.NotACode, n.pair(Box.id, "1234"));
+    // With another one, the controller hangs up on us, and the list says so.
+    try n.pair(Box.id, "0000-0000-0000");
+    try b.accept();
+    try expect(b.fd < 0);
+    for (0..1000) |_| {
+        _ = n.hear(s, false);
+        if (n.rows(&room)[0].wrong) break;
+        _ = c.nanosleep(&.{ .sec = 0, .nsec = 1_000_000 }, null);
+    }
+    try expect(room[0].state == .locked and room[0].wrong);
+    try n.pair(Box.id, Box.typed);
     try b.accept();
     try b.talk(&n, s, false);
     const d = &b.device;
     try expect(d.ready());
-    var room: [Nearby.most_rows]Nearby.Row = undefined;
     try expect(n.rows(&room).len == 1 and room[0].state == .connected and room[0].control);
 
     // It sees the open track, the mixer and a knob of the surface.
@@ -187,6 +236,7 @@ test "a tablet on a cable says its name once it is chosen, and keeps it" {
     try expect(found.len == 1 and found[0].cable and found[0].control and found[0].state == .found);
     try expect(!net.wanted(Box.id));
     try n.connect(&key, &found[0].name);
+    try n.pair(Box.id, Box.typed);
     try expect(net.wanted(Box.id));
     // What the finder does as soon as it is woken.
     const way = c.socket(c.AF.INET, c.SOCK.STREAM, 0);
@@ -213,6 +263,7 @@ test "a late step is not written into another page, and none at all while the vi
     defer b.deinit();
     try b.announce(n.network.?);
     try n.connect(&.{ .network = Box.id }, &.from("Pine Box"));
+    try n.pair(Box.id, Box.typed);
     try b.accept();
     s.setLength(32);
     try b.talk(&n, s, false);
@@ -293,6 +344,9 @@ test "devices that were used before are remembered, and a broken file does no ha
         try n.connect(&.{ .network = 0xfedcba9876543210 }, &.from("Käse \"Box\""));
         try n.connect(&.{ .network = 3 }, &.from("Other"));
         n.disconnect(&.{ .network = 3 });
+        try std.testing.expectError(error.NotThere, n.pair(3, Box.typed));
+        // Somebody who is not there yet gets the code all the same.
+        try n.pair(0xfedcba9876543210, Box.typed);
         try n.setNetwork(false);
     }
     {
@@ -302,6 +356,7 @@ test "devices that were used before are remembered, and a broken file does no ha
         const rows = n.rows(&room);
         try expect(rows.len == 1 and rows[0].state == .away and rows[0].key.network == 0xfedcba9876543210);
         try same("Käse \"Box\"", rows[0].name.text());
+        try expect(std.mem.eql(u8, &n.saved[0].code.?, &Box.code));
         try expect(n.network == null);
     }
     try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "nearby.json", .data = "{\"devices\":[{\"network\":\"zz\"},{\"bluetooth\":\"short\"}]}" });

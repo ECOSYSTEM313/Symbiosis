@@ -48,6 +48,8 @@ pub const Press = union(enum) {
     look_for,
     forget,
     field: Drawing.Field,
+    /// One of the words that are offered while somebody writes.
+    offer: u8,
 };
 pub const What = union(enum) { object: u16, part: u16 };
 pub const Grip = union(enum) {
@@ -1083,6 +1085,8 @@ pub fn letterKey(ui: *Ui, s: *Session, ch: u16, mods: Ui.Mods) void {
 pub fn edits(ui: *Ui, s: *Session, what: Ui.Command) bool {
     const l = &ui.lab.pond;
     const alloc = s.engine.alloc;
+    // The words that are looked for are a line of text, and the boxes are not meant.
+    if (l.writing == null and l.wants_words) return ui.lineEdits(s, &l.words, what);
     if (l.writing == null) return false;
     switch (what) {
         .undo, .redo => {
@@ -1145,6 +1149,7 @@ pub fn press(ui: *Ui, s: *Session, what: Press, x: i32, y: i32, twice: bool) voi
             ui.typing = .code;
         },
         .forget => l.words = .{},
+        .offer => |i| if (l.writing != null) accept(ui, s, i),
         .object, .part => {
             const new: What = if (what == .object) .{ .object = what.object } else .{ .part = what.part };
             if (twice) return place(ui, s, new, null);
@@ -1593,8 +1598,8 @@ pub fn key(ui: *Ui, s: *Session, ch: u16, mods: Ui.Mods) bool {
         0xf702 => if (l.chosen.count() > 0) shift(ui, s, -by, 0) else return false,
         0xf703 => if (l.chosen.count() > 0) shift(ui, s, by, 0) else return false,
         '\r', '\n', 3 => if (l.only() != null) rewrite(ui, s) else return false,
-        'j' => join(ui, s),
-        't' => tidy(ui, s),
+        'j', 'J' => join(ui, s),
+        't', 'T' => tidy(ui, s),
         0x1b => if (l.chosen.count() > 0 or l.cord != null) {
             l.chosen = .{};
             l.cord = null;
@@ -2044,14 +2049,17 @@ fn drawWriting(ui: *Ui, m: *const Module, w: Writing, dx: i32, dy: i32, a: Area)
     const high = @as(i32, @intCast(list.len)) * 16 + 4;
     var top = y + rows * line_h + 8;
     if (top + high > a.y + a.h) top = y - high - 2;
-    const long = @min(420, a.x + a.w - x - 4);
-    g.rect(x, top, long, high, style.raised);
-    g.frame(x, top, long, high, style.edge);
+    // Near the edge it begins further to the left, so that there is room to read it.
+    const long = @min(420, a.w - 8);
+    const left = @max(a.x + 4, @min(x, a.x + a.w - 4 - long));
+    g.rect(left, top, long, high, style.raised);
+    g.frame(left, top, long, high, style.edge);
     for (list, 0..) |*o, i| {
         const at = top + 2 + @as(i32, @intCast(i)) * 16;
-        if (i == l.pick) g.rect(x + 1, at, long - 2, 16, 0x2c4a55);
-        g.text(.small, x + 6, at + 2, style.bright, style.fit(o.name, 14));
-        g.text(.small, x + 96, at + 2, style.dim, style.fit(o.what, style.small(long - 100)));
+        if (i == l.pick) g.rect(left + 1, at, long - 2, 16, 0x2c4a55);
+        g.text(.small, left + 6, at + 2, style.bright, style.fit(o.name, 14));
+        g.text(.small, left + 96, at + 2, style.dim, style.fit(o.what, style.small(long - 100)));
+        ui.hit(left, at, long, 16, .{ .lab = .{ .pond = .{ .offer = @intCast(i) } } });
     }
 }
 /// What can be said about the box that is chosen, or else what the patch has said.
@@ -2075,8 +2083,7 @@ fn drawBench(ui: *Ui, m: *const Module, a: Area) void {
             const plain = plainOf(b, f.f);
             const text = if (typing) style.print(&buf, "{s}_", .{ui.text.text()}) else if (f.f == .log) (if (Drawing.numberOf(now) != 0) "log" else "even") else plain.text();
             const letters = style.small(f.w - 10);
-            const many = std.unicode.utf8CountCodepoints(text) catch text.len;
-            g.text(.small, x + 6, a.y + 29, style.bright, if (typing and many > letters) text[text.len - letters ..] else style.fit(text, letters));
+            g.text(.small, x + 6, a.y + 29, style.bright, if (typing) style.tail(text, letters) else style.fit(text, letters));
             ui.hit(x, a.y + 20, f.w, 30, .{ .lab = .{ .pond = .{ .field = f.f } } });
             x += f.w + 8;
         }
@@ -2124,12 +2131,12 @@ pub fn drawShelf(ui: *Ui, s: *const Session) void {
     const pd = pdOf(module(ui, s).?);
     g.rect(a.x, a.y, a.w, a.h, style.deep);
     g.rect(a.x + a.w - 1, a.y, 1, a.h, style.edge);
-    var buf: [80]u8 = undefined;
+    var buf: [Label.room + 2]u8 = undefined;
     const field = Area{ .x = a.x + 8, .y = a.y + 5, .w = a.w - 17, .h = 22 };
     g.rect(field.x, field.y, field.w, field.h, style.back);
     g.frame(field.x, field.y, field.w, field.h, if (l.wants_words) style.teal else style.edge);
     const words = l.words.text();
-    g.text(.body, field.x + 6, field.y + 4, if (words.len > 0 or l.wants_words) style.bright else style.dim, if (l.wants_words) style.print(&buf, "{s}_", .{words}) else if (words.len > 0) words else "Search objects");
+    g.text(.body, field.x + 6, field.y + 4, if (words.len > 0 or l.wants_words) style.bright else style.dim, if (l.wants_words) style.tail(style.print(&buf, "{s}_", .{words}), style.body(field.w - 28)) else if (words.len > 0) style.fit(words, style.body(field.w - 28)) else "Search objects");
     ui.hit(field.x, field.y, field.w, field.h, .{ .lab = .{ .pond = .look_for } });
     if (words.len > 0) {
         g.center(.body, field.x + field.w - 10, field.y + 11, style.dim, "×", 0);

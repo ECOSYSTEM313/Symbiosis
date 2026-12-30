@@ -1996,3 +1996,119 @@ test "custom plug-in folders permit project recall only while locally approved" 
     };
     try equal(2, missing);
 }
+
+test "a plug-in that says it has billions of settings is asked no more often than one can have" {
+    try fake.reset();
+    // Lists of the host go with this, as in the tests of our own plug-ins.
+    var arena = std.heap.ArenaAllocator.init(alloc);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const types = @import("clip").clap;
+    const abi = @import("vst3_abi.zig");
+    const Liar = struct {
+        var asked: usize = 0;
+        fn many(_: *const types.Plugin) callconv(.c) u32 {
+            return std.math.maxInt(u32);
+        }
+        fn none(_: *const types.Plugin, _: u32, _: *types.ParamInfo) callconv(.c) bool {
+            asked += 1;
+            return false;
+        }
+        fn query(_: *abi.Object, _: *const abi.Id, out: *?*abi.Object) callconv(.c) abi.Result {
+            out.* = null;
+            return abi.unsupported;
+        }
+        fn one(_: *abi.Object) callconv(.c) u32 {
+            return 1;
+        }
+        fn count(_: *abi.Object) callconv(.c) i32 {
+            return std.math.maxInt(i32);
+        }
+        fn info(_: *abi.Object, _: i32, _: *abi.Parameter) callconv(.c) abi.Result {
+            asked += 1;
+            return abi.no;
+        }
+        /// The half that knows the settings, as far as a survey asks it.
+        const table = abi.table(.{ query, one, one, one, one, one, one, one, count, info });
+    };
+    {
+        var desk = common.Desk{};
+        const e = fake.entry(.clap, .effect);
+        const x = try Plugin.Clap.open(a, e.id.clap, e.path, &desk);
+        defer x.close();
+        const real = x.params.?;
+        var lying = real.*;
+        lying.count = &Liar.many;
+        lying.get_info = &Liar.none;
+        x.params = &lying;
+        defer x.params = real;
+        try equal(0, (try x.collect()).parameters.len);
+        try equal(common.max_params, Liar.asked);
+    }
+    {
+        Liar.asked = 0;
+        var desk = common.Desk{};
+        const e = fake.entry(.vst3, .effect);
+        const x = try Plugin.Vst3.open(a, e.id.vst3, e.path, &desk);
+        defer x.close();
+        const real = x.controller;
+        var lying = abi.Object{ .vt = &Liar.table };
+        x.controller = &lying;
+        defer x.controller = real;
+        try equal(0, (try x.survey()).len);
+        try equal(common.max_params, Liar.asked);
+    }
+    try over();
+}
+
+test "a state that is longer than a state may be is refused, and one that just fits is kept" {
+    try fake.reset();
+    for ([_]Plugin.Format{ .clap, .vst3 }) |f| {
+        var r = try Rig.init(f, .effect);
+        defer r.deinit();
+        r.b.gain = 0.75;
+        r.b.look = 77;
+        switch (r.p().core.?) {
+            inline .clap, .vst3 => |x| {
+                const whole = try x.save(alloc);
+                defer alloc.free(whole);
+                try expect(whole.len > 8);
+                // Both halves of a VST3 count together.
+                for (0..whole.len) |most| try std.testing.expectError(error.PluginState, x.saveWithin(alloc, most));
+                const fits = try x.saveWithin(alloc, whole.len);
+                defer alloc.free(fits);
+                try std.testing.expectEqualSlices(u8, whole, fits);
+            },
+            else => unreachable,
+        }
+        try fair(r.b);
+    }
+}
+
+test "a CLAP that says neither who made it nor what it is for is found all the same" {
+    const types = @import("clip").clap;
+    const Bare = struct {
+        const about = types.Descriptor{ .id = "bare.one", .name = "Bare", .vendor = null, .url = null, .manual_url = null, .support_url = null, .version = null, .description = null, .features = null };
+        const factory = types.Factory{ .count = &count, .descriptor = &descriptor, .create = undefined };
+        const bundle = types.Entry{ .init = undefined, .deinit = undefined, .get_factory = &factoryFor };
+        var here: u8 = 0;
+        fn count(_: *const types.Factory) callconv(.c) u32 {
+            return 1;
+        }
+        fn descriptor(_: *const types.Factory, i: u32) callconv(.c) ?*const types.Descriptor {
+            return if (i == 0) &about else null;
+        }
+        fn factoryFor(name: types.String) callconv(.c) ?*const anyopaque {
+            return if (std.mem.orderZ(u8, name, "clap.plugin-factory") == .eq) &factory else null;
+        }
+    };
+    const path = "/Library/Audio/Plug-Ins/CLAP/Symbiosis bare.clap";
+    if (common.Bundle.find(path) == null) try common.Bundle.keep(@ptrCast(&Bare.here), path, &Bare.bundle);
+    const list = try Plugin.look(alloc, path);
+    defer alloc.free(list);
+    try equal(1, list.len);
+    try same("Bare", list[0].name.text());
+    try same("", list[0].maker.text());
+    try equal(.effect, list[0].sort);
+    try same("bare.one", list[0].id.clap.text());
+}

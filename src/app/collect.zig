@@ -34,17 +34,7 @@ pub fn collect(io: std.Io, alloc: std.mem.Allocator, s: *Session, path: []const 
     var report = Report{};
     // Where each file has gone, for many clips can have the same. Null if it is lost.
     var known: std.StringHashMapUnmanaged(?[]const u8) = .empty;
-    var sounds: std.ArrayList(*Tape.Sound) = .empty;
-    for (s.strips.items) |x| if (x.module.state == .tape) {
-        if (x.module.state.tape.sourceOf()) |y| try sounds.append(a, y);
-    };
-    var all = Session.Walk{ .s = s };
-    while (all.next()) |c| {
-        if (c.body != .sound) continue;
-        const comp = &c.body.sound.comp;
-        for (comp.takes[0..comp.count]) |*t| if (t.sound) |y| try sounds.append(a, y);
-    }
-    for (sounds.items) |sound| {
+    for (try soundsOf(a, s)) |sound| {
         var next: ?*Tape.Sound = sound;
         while (next) |y| : (next = if (y.origin) |o| o.sound else null) {
             const there = isThere(io, y.path);
@@ -53,7 +43,9 @@ pub fn collect(io: std.Io, alloc: std.mem.Allocator, s: *Session, path: []const 
             if (!place.found_existing) {
                 place.key_ptr.* = try a.dupe(u8, y.path);
                 place.value_ptr.* = null;
-                if (there or y.frames.len > 0) {
+                // A song may come from somebody else, and name a file that is no
+                // sound. It must not end up in what is sent back.
+                if (y.frames.len > 0 or there and isSound(y.path)) {
                     try Dir.cwd().createDirPath(io, folder);
                     place.value_ptr.* = try bring(io, a, folder, y.path, if (there) null else y);
                     report.copied += 1;
@@ -84,17 +76,67 @@ pub fn collect(io: std.Io, alloc: std.mem.Allocator, s: *Session, path: []const 
             if (previous.get(from)) |to| {
                 if (isThere(io, to) and (!there or try alike(io, a, from, to))) continue;
             }
-            if (there) {
+            // If the song comes from another place, its versions find there what was
+            // collected before.
+            const source = if (there) from else try whereIs(io, a, file, from);
+            if (source) |x| if (!near(home, x) and isSound(x)) {
                 try Dir.cwd().createDirPath(io, folder);
-                place.value_ptr.* = try bring(io, a, folder, place.key_ptr.*, null);
+                place.value_ptr.* = try bring(io, a, folder, try a.dupe(u8, x), null);
                 report.copied += 1;
                 report.old += 1;
-            } else if (!try found(io, a, home, from)) report.gone += 1;
+                continue;
+            };
+            if (source == null and !try found(io, a, home, from)) report.gone += 1;
         }
     }
     try remember(io, a, folder, &known, copies);
     return report;
 }
+/// Every sound that the song plays. Some of them may be there twice.
+fn soundsOf(a: std.mem.Allocator, s: *Session) ![]const *Tape.Sound {
+    var sounds: std.ArrayList(*Tape.Sound) = .empty;
+    for (s.strips.items) |x| if (x.module.state == .tape) {
+        if (x.module.state.tape.sourceOf()) |y| try sounds.append(a, y);
+    };
+    var all = Session.Walk{ .s = s };
+    while (all.next()) |c| {
+        if (c.body != .sound) continue;
+        const comp = &c.body.sound.comp;
+        for (comp.takes[0..comp.count]) |*t| if (t.sound) |y| try sounds.append(a, y);
+    }
+    return sounds.items;
+}
+/// Where the sounds of a song were, for whoever collects them and may have to take
+/// that back: a song must not play copies that are thrown away again.
+pub const Places = struct {
+    arena: std.heap.ArenaAllocator,
+    all: std.ArrayList(struct { sound: *Tape.Sound, path: []const u8 }) = .empty,
+
+    pub fn of(alloc: std.mem.Allocator, s: *Session) !Places {
+        var p = Places{ .arena = .init(alloc) };
+        errdefer p.arena.deinit();
+        const a = p.arena.allocator();
+        for (try soundsOf(a, s)) |sound| {
+            var next: ?*Tape.Sound = sound;
+            while (next) |y| : (next = if (y.origin) |o| o.sound else null) {
+                try p.all.append(a, .{ .sound = y, .path = try a.dupe(u8, y.path) });
+            }
+        }
+        return p;
+    }
+    pub fn deinit(p: *Places) void {
+        p.arena.deinit();
+    }
+    /// They are there again. One for which there is no memory stays where it is.
+    pub fn restore(p: *const Places) void {
+        for (p.all.items) |x| {
+            if (std.mem.eql(u8, x.sound.path, x.path)) continue;
+            const own = x.sound.alloc.dupe(u8, x.path) catch continue;
+            x.sound.alloc.free(x.sound.path);
+            x.sound.path = own;
+        }
+    }
+};
 /// The sounds that a version names. None if it cannot be read, for then nobody can
 /// open it either.
 fn named(io: std.Io, a: std.mem.Allocator, file: []const u8) ![]const []const u8 {
@@ -121,6 +163,20 @@ fn found(io: std.Io, a: std.mem.Allocator, home: []const u8, from: []const u8) !
     for ([_][]const u8{ "", inside }) |x| if (isThere(io, try std.fs.path.join(a, &.{ home, x, name }))) return true;
     return false;
 }
+/// Where a version finds a sound that is not where it says: in the list of what was
+/// collected for its song, or beside that song.
+fn whereIs(io: std.Io, a: std.mem.Allocator, file: []const u8, from: []const u8) !?[]const u8 {
+    const x = @import("archive.zig").origin(file) orelse return null;
+    const folder = try std.fmt.allocPrint(a, "{s}/{s}{s}", .{ x.folder, x.title, ending });
+    for (try Project.copiesIn(io, a, folder)) |m| if (std.mem.eql(u8, m.from, from) and isThere(io, m.to)) return m.to;
+    const name = std.fs.path.basename(from);
+    const inside = std.fs.path.basename(std.fs.path.dirname(from) orelse "");
+    for ([_][]const u8{ "", inside }) |y| {
+        const to = try std.fs.path.join(a, &.{ x.folder, y, name });
+        if (isThere(io, to)) return to;
+    }
+    return null;
+}
 /// Adds what was copied now to the list of the folder.
 fn remember(io: std.Io, a: std.mem.Allocator, folder: []const u8, known: *const std.StringHashMapUnmanaged(?[]const u8), copies: []const Project.Moved) !void {
     var all: std.ArrayList(Project.Moved) = .empty;
@@ -129,6 +185,13 @@ fn remember(io: std.Io, a: std.mem.Allocator, folder: []const u8, known: *const 
     if (all.items.len == 0) return;
     for (copies) |m| if ((known.get(m.from) orelse null) == null) try all.append(a, m);
     try Project.noteCopies(io, a, folder, all.items);
+}
+/// By its name, one of the kinds of file that can be played.
+pub fn isSound(path: []const u8) bool {
+    const ending_of = std.fs.path.extension(path);
+    if (ending_of.len == 0) return false;
+    for (@import("sound.zig").kinds) |k| if (std.ascii.eqlIgnoreCase(ending_of[1..], k)) return true;
+    return false;
 }
 fn isThere(io: std.Io, path: []const u8) bool {
     Dir.cwd().access(io, path, .{}) catch return false;

@@ -132,6 +132,10 @@ fn bytes(h: *Head) [*]u8 {
 fn headOf(ptr: *anyopaque) *Head {
     return @ptrCast(@alignCast(@as([*]u8, @ptrCast(ptr)) - room));
 }
+/// The patch that a piece goes with, or null if it stays.
+pub fn ownerOf(ptr: *const anyopaque) ?*Pool {
+    return headOf(@constCast(ptr)).pool;
+}
 fn give(n: usize) ?*Head {
     const whole = std.math.add(usize, n, room) catch return null;
     if (at) |p| {

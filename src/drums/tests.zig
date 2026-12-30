@@ -470,6 +470,43 @@ test "the loop that a file knows counts to the frame, until somebody moves its e
     for (0..9600) |_| _ = s.next();
     try expect(s.voices[0].position >= 4799);
 }
+test "a loop stays in the part that is played, and one that lies outside of it is that part" {
+    const synth = try Synth.create(alloc, .wolf16, 48000);
+    defer synth.destroy(alloc);
+    const s = synth.wolf16;
+    try sine(s, 480, 9600);
+    // The file knows a loop near its end, and only the first half is played.
+    s.latest.?.loop = .{ 8000, 8600 };
+    var p = flat;
+    p.loop = .forward;
+    p.end = 0.5;
+    s.setParameters(p);
+    s.press(1, 0, 1, 1);
+    for (0..20000) |_| {
+        _ = s.next();
+        try expect(s.voices[0].position <= 4800);
+    }
+    try expect(s.voices[0].playing);
+    s.lift(1);
+    for (0..4000) |_| _ = s.next();
+    // The same for ends that somebody has set: the second half, and a loop in the first.
+    p.start = 0.6;
+    p.end = 1;
+    p.loop_from = 0.1;
+    p.loop_to = 0.3;
+    s.setParameters(p);
+    s.press(1, 0, 1, 1);
+    var low: f64 = 9600;
+    var high: f64 = 0;
+    for (0..20000) |i| {
+        _ = s.next();
+        if (i < 10000) continue;
+        low = @min(low, s.voices[0].position);
+        high = @max(high, s.voices[0].position);
+    }
+    // It goes round through all of it, not through a few frames at its beginning.
+    try expect(low >= 5700 and high > 9000);
+}
 test "a sampler gets louder and brighter as its keys are held harder, each on its own" {
     const synth = try Synth.create(alloc, .wolf16, 48000);
     defer synth.destroy(alloc);

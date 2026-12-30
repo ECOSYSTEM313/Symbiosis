@@ -634,6 +634,14 @@ test "what is offered finds objects by what they do, and names that the patch ha
     _ = t.ui.key(t.s, '\t', .{});
     enter(t);
     try has(t, "delread4~ echo;", true);
+    // At the right edge the words can be read and clicked, and writing goes on.
+    clicks(t, Pond.inWindow(t.ui, 560, 429), 2);
+    t.type_("phas");
+    try t.press(.{ .lab = .{ .pond = .{ .offer = 0 } } }, 1);
+    try expect(t.ui.typing == .code);
+    t.type_(" 220");
+    enter(t);
+    try has(t, "phasor~ 220;", true);
     // No object begins with this, but one says that it is one.
     clicks(t, Pond.inWindow(t.ui, 406, 369), 2);
     t.type_("reverb");

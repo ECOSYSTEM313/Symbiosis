@@ -60,6 +60,14 @@ had the same shape with Collect Sounds.
 - If the pack was replaced from outside (a download, a friend's copy) the working
   folder follows it. If the working folder had work that never reached the file, that
   folder is kept under another name and the app says where.
+- Save looks before it writes: if somebody else has written the file since it was opened,
+  theirs is moved aside under another name and the app names it. That is not a merge, but
+  a synced folder can no longer swallow a friend's work. The service needs the same rule
+  (compare the revision, then write).
+- Opening unpacks into a folder of its own, checks sizes, names and checksums, and only
+  then takes the place of what was there. Damaged, cut off or oversized files are refused.
+- If collecting fails halfway, for instance on a full disk, the song goes back to the
+  sounds it had before.
 
 Code: `src/app/parcel.zig`, wiring in `src/app/window.zig`, tests in `parcel.zig` and
 `takes_tests.zig`.
@@ -71,7 +79,14 @@ Known limits of this first version:
   new directory would make it constant, at the price of a file that needs compacting.
 - Third-party plug-ins are not in the pack, only their state. Nothing can change that.
 - macOS only so far. The Linux and Windows players still expect a `.symbiosis`.
-- Old working folders of packs that were moved or deleted are not cleaned up yet.
+- Paths inside a pack are written without the account: `pack:/...` for what lies in the
+  pack and `~/...` for what lies under the home folder, among them plug-ins. Opening
+  makes them whole again. A pack can name no plug-in inside itself and no sound under
+  your home folder. Paths elsewhere, such as on a USB stick, stay as they are, and so do
+  names that you typed yourself.
+- Working folders that nobody opened for a month are removed, if their pack still has all
+  that is in them. A folder whose pack was moved or deleted stays, for it may be the only
+  copy.
 
 **The pack is the unit the web services should speak.** Upload, download, share and
 import all mean "a pack", and a server can open one with any ZIP library.
@@ -320,10 +335,8 @@ one copy) and on versions (hundreds of versions, one copy of each sound).
    form, so nothing old breaks.
 2. **Stable ids** for tracks, clips and devices, if they are not there, for comments
    and for merging.
-3. **Relative paths inside a pack.** Today the project names its collected sounds by
-   absolute path and finds them again through `Collected.json` and the folder beside
-   it. It works, and the tests prove a pack opens on another machine, but relative
-   names would be simpler for a server to reason about.
+3. **Relative paths inside a pack** (done). `pack:/` in the file, whole paths in the
+   working folder.
 4. **Append on save** for packs, once large sessions make the rewrite felt.
 
 ## 9. Order of work

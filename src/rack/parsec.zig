@@ -180,6 +180,8 @@ live_buf: [live_size]f32,
 live_head: usize,
 bus_cut_a: f32,
 bus_cut_b: f32,
+/// So many voices played in the last block.
+used: usize,
 
 /// Allocate on the heap and initialize in-place so the large delay/resonator
 /// buffers never touch the stack.
@@ -202,6 +204,7 @@ pub fn create(alloc: std.mem.Allocator, id: u32) !*Parsec {
     self.live_head = 0;
     self.bus_cut_a = 9200;
     self.bus_cut_b = 2200;
+    self.used = 0;
     return self;
 }
 
@@ -251,6 +254,16 @@ pub fn process(self: *Parsec, m: *Module, in: *const Module.Inputs, ctx: *const 
     }
 
     const used: usize = @intCast(std.math.clamp(m.nearest(P.main(.voices)), 1, sig.voices));
+    if (used != self.used) {
+        // A card that goes out of use would keep its key for good, and sound again
+        // with it as soon as a sound with more voices is chosen. The keys held last
+        // get the cards that are left.
+        if (self.used != 0) {
+            self.keys.recallLast(used);
+            for (self.voices[@min(used, self.used)..], @min(used, self.used)..) |*v, i| v.init(self.seed +% @as(u32, @intCast(i + 1)) *% 0x85ebca6b);
+        }
+        self.used = used;
+    }
     const volume = Mod.amount(m, P.main(.volume));
     const ab = Mod.amount(m, P.main(.blend));
     const gain_a = @min(1.0, 2.0 * (1.0 - ab));

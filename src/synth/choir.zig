@@ -54,8 +54,9 @@ const mouths = [2][5]Formant{
 phase: f32 = 0,
 above: f32 = 0,
 wobble: f32 = 0,
-/// Seconds since the key.
-age: f32 = 0,
+/// Seconds since the key. A small number would count slower after two minutes, and
+/// stop after eight.
+age: f64 = 0,
 z: [4][2]f32 = @splat(@splat(0)),
 g: [4]f32 = @splat(0),
 k: [4]f32 = @splat(1),
@@ -137,7 +138,7 @@ pub fn response(p: *const Params, hz: f32) f32 {
 }
 /// Sets the four resonators. `mod` moves the vowel.
 fn shape(v: *Choir, p: *const Params, mod: f32, rate: f32) void {
-    const way = at(p, v.age);
+    const way = at(p, @floatCast(v.age));
     const shift = if (std.math.isFinite(mod)) mod * 4 else 0;
     var voices: [2]Formant = undefined;
     for (&voices, 0..) |*o, sex| {
@@ -172,7 +173,7 @@ pub fn tick(v: *Choir, p: *const Params, hz: f32, mod: f32, rate: f32) Pair {
     v.age += dt;
     // Singers begin straight and let the voice sway afterwards.
     v.wobble = m.wrap(v.wobble + 5.3 * dt);
-    const bloom = m.clamp((v.age - 0.25) / 0.6, 0, 1);
+    const bloom = m.clamp((@as(f32, @floatCast(v.age)) - 0.25) / 0.6, 0, 1);
     const sway = @sin(m.tau * v.wobble) * p.vibrato * bloom * 0.012;
     const step = m.clamp(hz * (1 + sway), 20, rate * 0.2) * dt;
     v.phase = m.wrap(v.phase + step);

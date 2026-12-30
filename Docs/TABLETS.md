@@ -22,9 +22,10 @@ While a computer is shown, the button at the right of **KEYS** says where the ke
 
 1. Open Symbiosis on the tablet and leave it in front.
 2. On the computer, open **MIDI**, then **NEARBY**, and switch on **NETWORK**.
-3. Click **CONNECT** beside the tablet. Its name appears there, and the name of the computer appears on the tablet.
+3. Click **CONNECT** beside the tablet.
+4. Type the code that the tablet shows in its bar, such as `7F3K-9QXM-2B8D`, and press **Return**. Capitals and dashes do not matter. You do this once.
 
-The computer keeps the tablet in its list and connects again by itself. **PERFORM** has transport, track, master and scenes, **CONTROLS** the knobs of the [control surface](CONTROL.md), **MIXER** the faders and **STEPS** the pattern of the open clip. What you change can be undone on the computer.
+The name of the tablet appears on the computer, and the name of the computer on the tablet. The computer keeps the tablet and its code in its list and connects again by itself. **PERFORM** has transport, track, master and scenes, **CONTROLS** the knobs of the [control surface](CONTROL.md), **MIXER** the faders and **STEPS** the pattern of the open clip. What you change can be undone on the computer.
 
 ### Over Wi-Fi
 
@@ -42,7 +43,9 @@ The row in **NEARBY** says **USB CABLE**. **NETWORK** has to be on here too, alt
 
 ## Trust
 
-Nothing is encrypted, and nobody has to prove who they are. The app listens on TCP port 47813 for as long as it is open, so any computer in the same network can connect and show up in the bar. It cannot play or change the song on the tablet, but it gets the touches you make on its page. Use a network of your own, or the cable.
+The tablet obeys only a computer that knows its code, and the computer obeys only a tablet that does. The code is made when the app first starts and never travels: each side proves that it has it, and every message after that carries a mark that only the two can make. A computer without the code gets nothing from the tablet and sees nothing of your touches. [Nearby](NEARBY.md#trust) has the details.
+
+Nothing is encrypted, so whoever listens on the same network can read what the two say. The code stays on the screen while no computer is connected. It is the same until the app is removed.
 
 ## Build it
 

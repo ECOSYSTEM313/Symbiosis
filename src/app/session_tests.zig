@@ -957,6 +957,37 @@ test "aftertouch is heard in every ready sound but the pianos, from one key as f
         }
     }
 }
+/// How loud a ready sound is with these keys held.
+fn loudness(x: voice.Ready, keys: []const u7) !f32 {
+    const out = try alloc.alloc(Pair, 24000);
+    defer alloc.free(out);
+    const s = try Session.create(alloc, 48000);
+    defer s.destroy();
+    _ = try s.load(0, .{ .ready = x }, null);
+    const c = &s.slot().?.clip;
+    c.sequencer = false;
+    c.count = 0;
+    c.curves = .{};
+    for (keys) |k| try expect(c.add(.{ .start = 0, .length = 1900, .pitch = k, .velocity = 90, .lane = 0 }));
+    s.commit();
+    s.toggle();
+    var i: usize = 0;
+    while (i < out.len) : (i += 480) s.engine.render(out[i..][0..480]);
+    var sum: f64 = 0;
+    for (out) |p| sum += @reduce(.Add, p * p);
+    return @floatCast(@sqrt(sum / @as(f64, @floatFromInt(out.len))));
+}
+test "a chord is as loud as its notes together, and not as many times more as it has keys" {
+    for ([_]voice.Ready{ .bluebell, .ivory_gull, .nightjar, .loon, .trumpeter }) |x| {
+        const one = try loudness(x, &.{60});
+        const four = try loudness(x, &.{ 58, 59, 60, 61 });
+        errdefer std.debug.print("{t}: {d} and {d}\n", .{ x, one, four });
+        try expect(one > 0.001);
+        // Four voices that have nothing to do with each other are twice as loud. Added
+        // up in front of an amplifier that each of them opens, they were eight times.
+        try expect(four < 3.5 * one);
+    }
+}
 /// No two cables are the same.
 fn single(s: *const Session) !void {
     const all = s.patch.cables.items;

@@ -612,6 +612,30 @@ test "long data arrives whole, over several packets and with a clock in it" {
     try equal([3]u8{ 0xb0, 7, 1 }, m.heard.pop().?.message);
     try equal(null, m.heard.pop());
 }
+test "packets of the system are read as they lie on ARM and on Intel" {
+    const d = try Desk.init();
+    defer d.deinit();
+    // Three packets of an odd length: a key down, the wheel, and the key up.
+    const parts = [_][]const u8{ &.{ 0x90, 60, 100 }, &.{ 0xb0, 1, 127 }, &.{ 0x80, 60, 0 } };
+    for ([_]usize{ 4, 1 }) |step| {
+        var list: [64]u8 align(4) = @splat(0xf7);
+        std.mem.writeInt(u32, list[0..4], parts.len, .little);
+        var at: usize = 4;
+        for (parts) |bytes| {
+            std.mem.writeInt(u64, list[at..][0..8], 1000, .little);
+            std.mem.writeInt(u16, list[at + 8 ..][0..2], @intCast(bytes.len), .little);
+            @memcpy(list[at + 10 ..][0..bytes.len], bytes);
+            at = std.mem.alignForward(usize, at + 10 + bytes.len, step);
+        }
+        try equal(@as(usize, if (step == 4) 52 else 43), at);
+        d.m.walk(&list, 1, step);
+        try d.on(1, 0, 60, 100);
+        try d.move(1, 0, midi.modulation, 1);
+        try d.off(1, 0, 60);
+        try d.nothing();
+    }
+    try equal(@as(usize, if (@import("builtin").cpu.arch == .aarch64) 4 else 1), Midi.packet_step);
+}
 test "messages to a device keep their order, whether they are short or long" {
     const d = try Desk.init();
     defer d.deinit();

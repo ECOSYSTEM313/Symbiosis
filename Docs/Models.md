@@ -108,7 +108,7 @@ Older names are search aliases. Existing project identifiers and plug-in IDs sta
 | Aspen Grove 13 | Additive osc |
 | Opal 22 | Scanned osc |
 | Ruby 23 | Stochastic osc |
-| Tumbleweed 24 | Chaos osc |
+| Tumbleweed 27 | Chaos osc |
 | Lark 25 | Choir voice |
 | Ammonite 26 | Early osc |
 | Lyrebird 14 | Complex osc |
@@ -276,8 +276,8 @@ They have numbers of their own, written with a line, and are not part of the X s
 | Flock M01 | Chorus |
 | Binary M02 | BBD chorus |
 | Jetstream M03 | Flanger |
-| Jet Stream | Dual vintage flanger |
-| Tall Grass | Modular chorus |
+| Twin Jets M09 | Dual vintage flanger |
+| Grass M08 | Modular chorus |
 | Mercury M04 | Phaser |
 | Vane M05 | Pan and tremolo |
 | Maple M06 | Turning speaker |

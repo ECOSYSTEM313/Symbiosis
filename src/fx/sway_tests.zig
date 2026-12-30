@@ -247,3 +247,33 @@ test "the slow wave of Tall Grass follows the song" {
     const w = swing(s.y[rate..], 0);
     try expect(w[1] < 0.5 * w[0]);
 }
+test "an engine of Tall Grass that rested wakes between two looks at its wave, without a click" {
+    const s = try T.Sound.init(rate);
+    defer s.deinit();
+    T.sine(s.x, 150, 0.4);
+    // The second engine is never built at first, then it is, rests and is built again.
+    for ([_]i32{ 0, 50 }) |first| {
+        var a = try rig(.tall_grass, &.{.{ "BLEND", first }});
+        defer a.deinit();
+        // Pieces of 100 frames begin between two looks, which come every 8 frames.
+        var i: usize = 0;
+        while (i + 100 <= s.x.len) : (i += 100) {
+            if (i == 4500) a.set("BLEND", 0);
+            if (i == 24500) a.set("BLEND", 50);
+            a.run(s.x[i..][0..100], s.y[i..][0..100], .{});
+        }
+        for (s.y) |v| try expect(std.math.isFinite(v[0]) and std.math.isFinite(v[1]) and d.loudest(v) < 2);
+        // Both are heard at the end, which is not the sound of the first one alone.
+        var single = try rig(.tall_grass, &.{.{ "BLEND", 0 }});
+        defer single.deinit();
+        const y = try alloc.alloc(Pair, s.x.len);
+        defer alloc.free(y);
+        single.run(s.x, y, .{});
+        var apart: f32 = 0;
+        for (s.y[rate - 4800 ..], y[rate - 4800 ..]) |both_of_them, one| apart = @max(apart, d.loudest(both_of_them - one));
+        const worst = corner(s.y[2400..]);
+        errdefer std.debug.print("BLEND {d} at first: {d} apart, corner {d}\n", .{ first, apart, worst });
+        try expect(apart > 0.05);
+        try expect(worst < 0.02);
+    }
+}

@@ -10,7 +10,7 @@ Every Mac with Apple silicon has a graphics processor (GPU) that shares its memo
 | --- | --- | --- |
 | Drawing the windows | GPU | **Built** |
 | Taking a sound apart (Watershed) | GPU, through Core ML | Built earlier |
-| Live spectra of many tracks with a spectrogram | GPU for the picture, processor for the analysis | **Built**, as [Emerald](../README.md#emerald-the-sound-analyser) |
+| Live spectra of many tracks with a spectrogram | GPU for the picture, processor for the analysis | **Built**, as [Emerald](GUIDE.md#emerald-the-sound-analyser) |
 | Spectrograms of clips | The same | **Next** |
 | Windows of our own plug-ins | GPU | Later, with the same code |
 | Banks of resonators, strings, plates | Processor, up to about 200,000 resonators | Room for more in Frozen Lake |

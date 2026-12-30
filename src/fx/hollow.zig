@@ -113,6 +113,8 @@ pub fn impulse(cab: Cab, mic: Mic, edge: f32, cm: f32, rate: f32, out: []f32) vo
 const walls = [5][2]f32{ .{ 3.1, 0.5 }, .{ 7.9, -0.38 }, .{ 12.7, 0.3 }, .{ 19.3, -0.22 }, .{ 27.1, 0.17 } };
 
 line: d.Line,
+/// What the microphones hear of the speaker, for the walls to give back.
+heard: d.Line,
 ways: [2]Way = @splat(.{}),
 states: [2][filters]d.Svf = @splat(@splat(.{})),
 air: d.Svf = .{},
@@ -130,10 +132,13 @@ warm: f32 = 0,
 out: f32 = 1,
 
 pub fn init(alloc: std.mem.Allocator, rate: f32) !Hollow {
-    return .{ .line = try .init(alloc, rate * 0.05), .rate = rate };
+    var line = try d.Line.init(alloc, rate * 0.05);
+    errdefer line.deinit(alloc);
+    return .{ .line = line, .heard = try .init(alloc, rate * 0.05), .rate = rate };
 }
 pub fn deinit(s: *Hollow, alloc: std.mem.Allocator) void {
     s.line.deinit(alloc);
+    s.heard.deinit(alloc);
 }
 pub fn begin(s: *Hollow, p: Reader(info.params), c: *const Clock) void {
     const cab: Cab = @fromBackingInt(@intCast(p.pick("CAB")));
@@ -176,12 +181,14 @@ pub fn tick(s: *Hollow, x: Pair, _: Pair, _: f32) Pair {
         const right = s.states[1][i].tick(&s.ways[1].setups[i], both(y[1]))[0];
         y = .{ left, right };
     }
+    // The walls give back what came out of the speaker, not what went into it.
+    s.heard.push(y);
     if (s.room > 0) {
         var back = both(0);
         for (walls, 0..) |w, i| {
             const at = w[0] * s.rate / 1000;
-            const heard = s.line.read(at);
-            back += (if (i % 2 == 0) heard else d.swap(heard)) * both(w[1]);
+            const late = s.heard.read(at);
+            back += (if (i % 2 == 0) late else d.swap(late)) * both(w[1]);
         }
         y += s.air.tick(&s.air_setup, back) * both(s.room * 0.6);
     }

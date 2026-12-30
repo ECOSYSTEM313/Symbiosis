@@ -1,6 +1,6 @@
 # Feature readiness
 
-**30 December 2026 · A pass before a beta: what comes after a clip, eight polysynths, four rack modules**
+**30 December 2026 · A review of every system before a beta**
 
 This compares what the [completeness roadmap](DAW_FEATURE_COMPLETENESS.md), the [feature proposals](FEATURE_PROPOSALS.md) and the other documents in this folder ask for with what the code does. The proposals were written before the timeline, groups, warp pins, MPE and plug-in isolation existed, so their list of gaps is out of date.
 
@@ -22,20 +22,29 @@ The software of a beta is there: everything under **Ready** below has tests. Wha
 - **Hardware**, as listed under **Needs hardware**.
 - **A signed and notarized app**, which needs an Apple developer account.
 
-Added on 30 December: [**THEN** on clips](../README.md#what-comes-after-a-clip), [eight polysynths](../README.md#eight-more-polysynths) and [Scope C04, Coin Gate C05, Recorder C06 and Multiply C07](../README.md#a-scope-and-three-helpers).
+Added on 30 December: [**THEN** on clips](GUIDE.md#what-comes-after-a-clip), [eight polysynths](GUIDE.md#eight-more-polysynths) and [Scope C04, Coin Gate C05, Recorder C06 and Multiply C07](GUIDE.md#a-scope-and-three-helpers).
 
 ## Performance and library checks
 
-- [Main, Mixer and Stage windows](../README.md#windows-and-multiple-displays) share one session. Tests cover locked project replacement, Mixer launches, prepared cues, queued repeats and timeline changes during CONTINUE.
+- [Main, Mixer and Stage windows](GUIDE.md#windows-and-multiple-displays) share one session. Tests cover locked project replacement, Mixer launches, prepared cues, queued repeats and timeline changes during CONTINUE.
 - [Set List preflight](STAGE.md#check-the-set-before-a-show) checks the loaded project and current device state on request. Tests cover unavailable outputs, muted monitoring, stage MIDI, section timing, missing or interrupted backups, audio references and plug-in failures. Soundcheck the actual outputs and pedals before performing.
-- [Settings](../README.md#settings) keeps device and library preferences on the Mac. The CV tests use a simulated interface. They exercise calibration over Set List and shutdown when the controls disappear.
+- [Settings](GUIDE.md#settings) keeps device and library preferences on the Mac. The CV tests use a simulated interface. They exercise calibration over Set List and shutdown when the controls disappear.
 - Saved folder availability checks run in the background. Tests simulate blocked drives and tab changes. Adding a folder, opening Finder and indexing drum samples can still wait on the filesystem.
-- [DJ Music](../README.md#prepare-a-set) retries failed analysis and preserves the original preparation when relinking an unedited duplicate of the same recording. DRUM CANYON accepts ordinary folders whose names end in “library”.
-- [Recovery](../README.md#after-a-sudden-end) writes the last state between two versions, brings unfinished recordings back and opens a song without its plug-ins. Tests cut the program off in the middle of writing, of recovering and of opening. The questions at the start have not been tried by crashing the real app.
+- [DJ Music](GUIDE.md#prepare-a-set) retries failed analysis and preserves the original preparation when relinking an unedited duplicate of the same recording. DRUM CANYON accepts ordinary folders whose names end in “library”.
+- [Recovery](GUIDE.md#after-a-sudden-end) writes the last state between two versions, brings unfinished recordings back and opens a song without its plug-ins. Tests cut the program off in the middle of writing, of recovering and of opening. The questions at the start have not been tried by crashing the real app.
 - [Windows are painted by the graphics processor](GPU.md). Tests compare whole windows with the old way, pixel by pixel, and take the graphics processor away while a window is open. It ran in the real app on one Mac, an M3 Pro. Other chips and a second display have not been tried.
 - The [Linux player](PLATFORMS.md#linux-performance-setup) was tried in a virtual machine next to the build before it: a take whose name is taken, a disk that fills up while recording, the status it ends with, a program that listens to MIDI Out without reading, another sender that leaves MIDI In, and panel keys that only the player gets. A real box, interface and panel have not been tried.
 - The players for Windows and Linux read WAV, AIFF and FLAC with [readers of our own](../src/app/flac.zig). Tests compare every sample with what the decoders of macOS give for the same files. MP3 and M4A stay silent there.
 - A review on 29 December went through the graph scheduler, cables to controls, the performance surface, rows with their own tempo, chords and roles, and the Linux player. What it found and what changed is in the commit of that day. Left as they are: a cable that is dropped where it cannot go is deleted (Undo brings it back), and the dots of cables to controls that are off screen lie on top of each other.
+- What each of the 108 effects costs was measured on 30 December on an M3 Pro, in the release build, with first settings, noise bursts, 48 kHz and blocks of 64 frames, in percent of one core. All but five stay under 2.2 %. On average Buttes X18 takes 16.2 %, Whales X19 11.6 %, Fossil R07 5.9 % (up to 17 % in a single block), Pedals X06 3.7 % and Lodestone X03 2.3 %. [Freeze the track](GUIDE.md#freezing-a-track) if several double amplifiers play at once.
+- A review on 30 December went through every system: engine, instruments, effects, saving, packs, the window, network and plug-ins. The commit of that day has the fixes. Among them were a crash of Nimbus with its first settings, a crash when an unknown object was typed after a Pd patch had been closed, chords that were too loud in five physical models, clips with **THEN** that counted wrong in another meter, a reverb that grew louder by itself (Vesper R12), a delay that detuned by octaves (Horizon T14), and MIDI on Macs with an Intel processor, which was read wrongly. Defaults of Chamber R11 and Cabinet X08 sound a little different now. Left open on purpose:
+  - Nothing on the network is encrypted, and the clock that one computer gives to another carries no code, as [Nearby](NEARBY.md#trust) says.
+  - Spectral effects work with windows of 2048 frames at every sample rate, so they hear coarser at 96 kHz and above.
+  - Coral Reef does not point out tunings that do not repeat with the octave. Its twelve top oscillators can only follow those that do.
+  - The tape of Recorder C06 is not saved in sketches of premade modules.
+  - Our devices as plug-ins tell every host the same time that they may ring on, not how long each of them needs.
+  - The buttons of **THEN** need a window 1100 wide, and typing with an input method for Chinese or Japanese has not been built.
+- Controllers and tablets on the network have to know a code since 30 December. It was tried between two sides on one computer, not with a tablet in the hand. The C kit for boards speaks over Bluetooth only, and cannot do the handshake that the network asks for.
 - Isolated editor tests cover queued opens, device removal, undo, redo and project changes. The native worker test uses Apple's AULowpass. Commercial editors still need a rehearsal.
 
 ## Ready
@@ -44,7 +53,7 @@ Added on 30 December: [**THEN** on clips](../README.md#what-comes-after-a-clip),
 | --- | --- |
 | Grid and timeline | The same tracks in both, scenes, launch quantization, writing a performance into the timeline |
 | Editing | Piano roll, step sequencer, tracker, score, chords, lyrics, drum grid, edits across tracks, fades and crossfades |
-| Audio | Recording, takes and comping, [warping by itself](../README.md#in-time-by-itself), warp pins and warp edit, a stretch for whole mixes, [slicing to drum pads](../README.md#slices), block fades |
+| Audio | Recording, takes and comping, [warping by itself](GUIDE.md#in-time-by-itself), warp pins and warp edit, a stretch for whole mixes, [slicing to drum pads](GUIDE.md#slices), block fades |
 | Time | Mixed meter, stepped tempo changes and ramps |
 | [Set lists and stage view](STAGE.md) | Sections, cues, keys, count-ins, endings, lyric display, lock, MIDI pedal assignments and a backup mix |
 | Automation | Clip lanes and song lanes, with Read, Touch, Latch and Write |
@@ -58,12 +67,12 @@ Added on 30 December: [**THEN** on clips](../README.md#what-comes-after-a-clip),
 | Songs among each other | Tracks and devices go from one to another by copying, and out of the browser |
 | Samplers | Loops, sounds across the keyboard and in layers, pressure. Grain takes sounds of your own |
 | Watershed and Starling | Four streams from a sound, and notes from a sound |
-| [Tempo](../README.md#tempo-ramps) | Steps and linear ramps, tempo-aware recording and export, [practice loop](Tempo%20Practice.symbiosis) |
+| [Tempo](GUIDE.md#tempo-ramps) | Steps and linear ramps, tempo-aware recording and export, [practice loop](Tempo%20Practice.symbiosis) |
 | DJ decks | Two to six decks, library, key lock, capture |
-| [Missing files](../README.md#audio-clips) | Shown where they lie, counted when a song is opened, found again in a folder or by a single file. Collect Sounds takes along what only an earlier version plays |
+| [Missing files](GUIDE.md#audio-clips) | Shown where they lie, counted when a song is opened, found again in a folder or by a single file. Collect Sounds takes along what only an earlier version plays |
 | Versions and export | Whole songs, tracks, devices, single clips, notes and lanes, stems, roles, live capture |
-| [Recovery](../README.md#after-a-sudden-end) | The last state of the song, seconds to minutes old, unfinished recordings, songs without their plug-ins |
-| [Undo steps](../README.md#undo-steps) and the [finder](../README.md#finding-a-command) | The undo history in words, with a click to any step. Every command, track, clip, mark and device by name |
+| [Recovery](GUIDE.md#after-a-sudden-end) | The last state of the song, seconds to minutes old, unfinished recordings, songs without their plug-ins |
+| [Undo steps](GUIDE.md#undo-steps) and the [finder](GUIDE.md#finding-a-command) | The undo history in words, with a click to any step. Every command, track, clip, mark and device by name |
 
 ## Needs hardware
 
@@ -71,7 +80,7 @@ Added on 30 December: [**THEN** on clips](../README.md#what-comes-after-a-clip),
 | --- | --- |
 | Aftertouch | A keyboard with channel and one with polyphonic pressure. The curve of **TOUCH** was chosen without one |
 | MPE | Ten fingers with bends on a real controller, and the bend range of a commercial instrument |
-| [Ableton Link](../README.md#ableton-link) | Join a second machine already playing. Check a four-beat launch against its click, change tempo from each side and try deck cues with the song stopped. Turn on shared Start/Stop on both sides, then stop from the other machine |
+| [Ableton Link](GUIDE.md#ableton-link) | Join a second machine already playing. Check a four-beat launch against its click, change tempo from each side and try deck cues with the song stopped. Turn on shared Start/Stop on both sides, then stop from the other machine |
 | [Nearby](NEARBY.md) | Connect a Bluetooth LE keyboard and play it. Connect a board with both the MIDI and the control service, and check that notes and knobs both arrive. Pull its power and bring it back. Follow a second Mac over a switch and over Wi-Fi, and record both clicks to measure the distance |
 | [Tablets](TABLETS.md) | Build with the real SDKs and start the app on an iPad and an Android tablet. Listen for dropouts with ten voices, and measure the delay from finger to sound. Take over a Mac by cable and over Wi-Fi, then pull the cable while a note is held. Turn the tablet, lock it, and take a call |
 | [Stage controls](STAGE.md) | Rehearse pedal presses, count-ins, loops and switching to a continuous backup through the stage interface. Tests use simulated MIDI ports and rendered audio |
@@ -96,7 +105,7 @@ Added on 30 December: [**THEN** on clips](../README.md#what-comes-after-a-clip),
 | Watershed | Separation, cancelling, reuse of finished work | Several clips at once, going on after a stop, measured quality with real recordings |
 | Sync | MIDI Clock in and out, Ableton Link tempo and beat with optional Start/Stop | MIDI time code, machine control |
 | Song lanes | Follow the song through empty bars | Editing several lanes at once, and gaps that give control back to the clip |
-| [Cables to controls](../README.md#cv-on-device-controls) | Each of the first 128 controls of a device takes a cable, and a test keeps their order so that saved cables stay where they were | Later controls, as most settings of pads 17 to 32 on DRUM CANYON, only by way of a macro |
+| [Cables to controls](GUIDE.md#cv-on-device-controls) | Each of the first 128 controls of a device takes a cable, and a test keeps their order so that saved cables stay where they were | Later controls, as most settings of pads 17 to 32 on DRUM CANYON, only by way of a macro |
 | Own devices in other hosts | Parameters, state and presets | A host that kept automation of **SOUND** or **MODEL** of Wolf 16 from a build before 28 December reads other choices from it now, because both lists have grown |
 
 ## Roadmap progress
@@ -105,19 +114,19 @@ The first twelve items have working implementations. The status column distingui
 
 | | Feature | Value | Status or effort |
 | --- | --- | --- | --- |
-| 1 | **MIDI output for each track, and an external instrument**. Done since: [Homing Pigeon](../README.md#instruments-outside-the-computer). It still needs a trial with a real synth | High | Done |
-| 2 | **Freeze and commit** a track. Done since: [Freezing a track](../README.md#freezing-a-track) | High | Done |
+| 1 | **MIDI output for each track, and an external instrument**. Done since: [Homing Pigeon](GUIDE.md#instruments-outside-the-computer). It still needs a trial with a real synth | High | Done |
+| 2 | **Freeze and commit** a track. Done since: [Freezing a track](GUIDE.md#freezing-a-track) | High | Done |
 | 3 | **Sample source of Grain**. Done since: drop a sound on it | Medium | Done |
-| 4 | [MIDI Control](../README.md#midi-control) sends CC, NRPN and SysEx from eight automatable knobs. Tested with virtual ports. A physical synth trial remains | High | Done |
-| 5 | [Ableton Link](../README.md#ableton-link) for the song and DJ decks. Two engines tested on isolated loopback. A trial with other apps and machines remains | High | Done |
-| 6 | **Copying tracks and devices between songs** and out of versions. Done since: [Taking tracks and devices into another song](../README.md#taking-tracks-and-devices-into-another-song) | Medium | Done |
+| 4 | [MIDI Control](GUIDE.md#midi-control) sends CC, NRPN and SysEx from eight automatable knobs. Tested with virtual ports. A physical synth trial remains | High | Done |
+| 5 | [Ableton Link](GUIDE.md#ableton-link) for the song and DJ decks. Two engines tested on isolated loopback. A trial with other apps and machines remains | High | Done |
+| 6 | **Copying tracks and devices between songs** and out of versions. Done since: [Taking tracks and devices into another song](GUIDE.md#taking-tracks-and-devices-into-another-song) | Medium | Done |
 | 7 | **Pressure for Wolf 16, Grain and drum pads**. Done since. The other drum synths still do not listen to it | Medium | Done |
 | 8 | **Loops inside samples** and samples across the keyboard. Done since | Medium | Done |
-| 9 | [Tempo ramps](../README.md#tempo-ramps) between timeline points, with stepped MIDI and MusicXML export | Medium | Done |
+| 9 | [Tempo ramps](GUIDE.md#tempo-ramps) between timeline points, with stepped MIDI and MusicXML export | Medium | Done |
 | 10 | [DAWproject 1.0](DAWPROJECT.md) import and export with a [test song](Exchange%20Check.dawproject). See Partial for remaining work | Medium | Core done |
 | 11 | [Set lists and stage view](STAGE.md) for a whole show on one timeline. [Practice set](Stage%20Practice.symbiosis) | Medium | Core done |
 | 12 | [CV input, output and oscillator tuning](CV.md) with [input](CV%20In%20Practice.symbiosis) and [output](CV%20Practice.symbiosis) practice racks. Hardware checks remain | Medium for modular systems | Core done |
-| 13 | **Accessibility**: spoken values and larger text. High contrast is done, with the [skins](../README.md#skins) Clear Dark and Clear Light | High for those who need it | Large |
+| 13 | **Accessibility**: spoken values and larger text. High contrast is done, with the [skins](GUIDE.md#skins) Clear Dark and Clear Light | High for those who need it | Large |
 | 14 | [Linux and Windows](PLATFORMS.md). The rack plays songs there through WASAPI, ALSA and JACK, without a window, with their WAV, AIFF and FLAC sounds. On Linux it also takes audio input, records it, has a MIDI port each way, a hardware panel and a touch screen. Input and MIDI on Windows, the editor window and plug-ins are open | High | Started. The rest is very large |
 | 15 | **ARA**, MIDI time code, collaboration, nested groups | Lower for now | Large |
 

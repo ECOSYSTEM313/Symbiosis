@@ -66,7 +66,7 @@ notes.
 | Automation and modulation | Clip-based lanes across rack, mixer, plug-ins, and MIDI wheels; rack CV/LFO | Clip and track automation plus an extensive audio-rate modulation system | Automation, MIDI mapping, Max for Live device ecosystem; Live 13 advertises Capture Automation | Add independent automation and reusable modulators; do not rebuild clip automation |
 | Modular sound design | Native cable-based rack and modeled circuits | The Grid for instruments, effects, and note devices; extensive modulators | Racks, macros, and Max for Live in Suite | Symbiosis has a strong native modular identity; improve patch reuse and modulation reach |
 | Plug-in reliability and routing | AU/CLAP/VST3; in-process load; first output only | VST/CLAP crash protection, sidechain, multi-out and 32/64-bit bridging | Plug-in ecosystem; Live 13 advertises ARA 2 | Process isolation, multi-bus routing, and ARA are concrete compatibility opportunities |
-| Hardware synchronization | [Ableton Link](../README.md#ableton-link), CoreMIDI clock input/output, remote maps, device feedback, four audio-input channels | MIDI/CV, MIDI Clock, MIDI Timecode, Ableton Link, and broad I/O support | Ableton Link, external hardware, tempo following | Test Link across machines and add MTC |
+| Hardware synchronization | [Ableton Link](GUIDE.md#ableton-link), CoreMIDI clock input/output, remote maps, device feedback, four audio-input channels | MIDI/CV, MIDI Clock, MIDI Timecode, Ableton Link, and broad I/O support | Ableton Link, external hardware, tempo following | Test Link across machines and add MTC |
 | Projects and portability | Project files, collecting sounds, full project versions | Multiple open projects, drag-and-drop between projects, DAWproject interchange | Sets, Packs, and project collection workflows | DAWproject and safe cross-project reuse can lower migration friction |
 | Export | Master/stems, selected scenes/clips, live capture, formats and delivery controls | Multi-track audio export and stem workflows | Audio/video export and Live 13 tempo/time-signature export improvements | Export is already broad; next work should improve stem selection and handoff, not reimplement bounce |
 | Interface and browsing | Browser, grid, rack, clip/editor panels, keyboard shortcuts | Context-aware browser, flexible display profiles, multi-screen and touch support | Contextual browsing; Push hardware workflow | Favor focused browser actions, configurable layouts, and controller access over copying proprietary hardware |
@@ -107,9 +107,9 @@ tempo-map points and ramps so one project can change tempo without flattening
 clips or losing their source timing.
 
 Manual warp markers, bar/beat alignment, stepwise tempo points and
-[linear tempo ramps](../README.md#tempo-ramps) are available. Songs from files are
-[warped by themselves](../README.md#in-time-by-itself), and clips can be
-[sliced to drum pads](../README.md#slices).
+[linear tempo ramps](GUIDE.md#tempo-ramps) are available. Songs from files are
+[warped by themselves](GUIDE.md#in-time-by-itself), and clips can be
+[sliced to drum pads](GUIDE.md#slices).
 
 ### 4. Per-note expression and MPE
 
@@ -161,7 +161,7 @@ The interchange file can carry plug-in state. Import opens the plug-ins that are
 installed and lists the others. Check playback and recall in a second DAW before
 extending plug-in support.
 
-For native songs, see [taking tracks and devices into another song](../README.md#taking-tracks-and-devices-into-another-song).
+For native songs, see [taking tracks and devices into another song](GUIDE.md#taking-tracks-and-devices-into-another-song).
 
 ### 9. Stem separation quality and workflow
 

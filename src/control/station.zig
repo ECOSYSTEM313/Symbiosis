@@ -9,6 +9,7 @@ const lan = @import("lan.zig");
 const Device = @import("device.zig");
 const Network = @import("network.zig");
 const Bonjour = @import("bonjour.zig");
+const Seal = @import("seal.zig");
 const Station = @This();
 const darwin = builtin.os.tag.isDarwin();
 const second = std.time.ns_per_s;
@@ -16,6 +17,9 @@ pub const most = 4;
 
 pub const Options = struct {
     name: []const u8 = "Tablet",
+    /// What a computer has to know before it is listened to. Somebody reads it here
+    /// and types it there.
+    code: Seal.Code,
     /// The same on every day, so that computers know it again.
     id: u64,
     /// A cable leads to this port. If somebody else has it, any other one will do for
@@ -30,9 +34,10 @@ pub const Link = struct {
     fd: c.fd_t,
     since: u64,
     device: Device,
-    in: [1 + wire.most_frame]u8 = undefined,
+    seal: Seal,
+    in: [1 + Seal.most_body]u8 = undefined,
     in_len: usize = 0,
-    out: [1 + wire.most_frame]u8 = undefined,
+    out: [1 + Seal.most_body]u8 = undefined,
     out_len: usize = 0,
 };
 
@@ -120,7 +125,7 @@ fn accept(s: *Station, now: u64) void {
         }
         const place = for (&s.links) |*l| {
             if (l.* == null) break l;
-        } else {
+        } else s.spare() orelse {
             _ = c.close(fd);
             continue;
         };
@@ -130,9 +135,24 @@ fn accept(s: *Station, now: u64) void {
         }
         Network.prompt(fd);
         watch(fd);
-        place.* = .{ .fd = fd, .since = now, .device = .{ .name = s.name } };
-        place.*.?.device.begin(s.how.wants);
+        var nonce: [16]u8 = undefined;
+        Network.random(&nonce);
+        place.* = .{ .fd = fd, .since = now, .device = .{ .name = s.name }, .seal = .init(.controller, s.how.code, nonce) };
+        const x = &place.*.?;
+        x.device.begin(s.how.wants);
+        say(x, x.seal.greet(x.out[1..]));
     }
+}
+/// When every place is taken, the one that has waited longest for its welcome gives way.
+/// So somebody who only knocks cannot keep a computer out. A computer that was welcomed
+/// stays.
+fn spare(s: *Station) ?*?Link {
+    var oldest: ?*?Link = null;
+    for (&s.links) |*l| if (!l.*.?.device.ready() and (oldest == null or l.*.?.since < oldest.?.*.?.since)) {
+        oldest = l;
+    };
+    if (oldest) |l| hangUp(l);
+    return oldest;
 }
 /// A computer that vanished without a word is noticed after about ten seconds.
 fn watch(fd: c.fd_t) void {
@@ -153,20 +173,36 @@ fn hear(_: *Station, l: *?Link, now: u64) void {
             if (k == 0 or k < 0 and !Network.waits()) return hangUp(l);
             if (k < 0) return;
             x.in_len += @intCast(k);
-            if (x.in[0] == 0 or x.in[0] > wire.most_frame) return hangUp(l);
+            if (x.in[0] == 0 or x.in[0] > Seal.most_body) return hangUp(l);
             continue;
         }
-        x.device.receive(x.in[1..][0..x.in[0]]);
+        var answer: [Seal.most_body]u8 = undefined;
+        const heard = x.seal.hear(x.in[1..][0..x.in[0]], &answer);
         x.in_len = 0;
+        switch (heard) {
+            .frame => |frame| x.device.receive(frame),
+            .answer => |a| {
+                if (x.out_len != 0) return hangUp(l);
+                @memcpy(x.out[1..][0..a.len], a);
+                say(x, x.out[1..][0..a.len]);
+            },
+            .done => {},
+            .stranger => return hangUp(l),
+        }
     }
+}
+/// Puts the length in front of what already lies behind it, and lets it leave.
+fn say(x: *Link, body: []const u8) void {
+    x.out[0] = @intCast(body.len);
+    x.out_len = 1 + body.len;
 }
 /// What was touched leaves now.
 pub fn flush(s: *Station) void {
     for (&s.links) |*l| if (l.*) |*x| while (true) {
         if (x.out_len == 0) {
-            const frame = x.device.next(x.out[1..]) orelse break;
-            x.out[0] = @intCast(frame.len);
-            x.out_len = 1 + frame.len;
+            if (!x.seal.sealed()) break;
+            var buf: [wire.most_frame]u8 = undefined;
+            say(x, x.seal.put(x.device.next(&buf) orelse break, x.out[1..]));
         }
         const k = c.send(x.fd, &x.out, x.out_len, if (darwin) 0 else c.MSG.NOSIGNAL);
         // `hear` finds out if it is gone.

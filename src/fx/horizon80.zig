@@ -55,12 +55,14 @@ pub const Color = enum {
     pub const names = [_][]const u8{ "Clean", "1073 Class-A", "2520 DOA", "Triode", "Vari-Mu", "Germanium", "80s Op-Amp" };
 };
 
-/// 262,144 samples per channel (> 5.4 s @ 48 kHz, > 1.36 s @ 192 kHz).
-const line_cap = 262144;
-const line_mask = line_cap - 1;
-/// Dual-head micro-pitch grain window buffer (2048 samples).
-const pitch_cap = 2048;
-const pitch_mask = pitch_cap - 1;
+/// Smallest delay line: 262,144 samples per channel (> 5.4 s @ 48 kHz, > 2.7 s @ 96 kHz).
+/// `init` doubles it for higher rates, so that the longest TIME still fits at 192 kHz.
+const min_line_cap = 262144;
+/// Longest delay of the TIME knob and of synced times, in seconds.
+const max_time_s = 2.0;
+/// Smallest dual-head micro-pitch grain buffer (2048 samples), and the grain window at 48 kHz.
+const min_pitch_cap = 2048;
+const pitch_win_48k = 1024.0;
 
 pub const info = Info{
     .name = "Horizon 80",
@@ -92,7 +94,10 @@ head: usize = 0,
 pitch_l: []f32,
 pitch_r: []f32,
 pitch_head: usize = 0,
-pitch_phase: f32 = 0,
+pitch_phase: f64 = 0,
+pitch_win: f32 = pitch_win_48k,
+pitch_inc: f64 = 0.0052 / pitch_win_48k,
+max_delay: f32 = min_line_cap - 512,
 rate: f32,
 
 // Musical & mode settings.
@@ -107,12 +112,18 @@ glide: f32 = 0.0008,
 feedback: f32 = 0.52,
 fb_invert: bool = false,
 hold: bool = false,
+// Loop length in samples, taken from the delay when HOLD goes on.
+hold_len: usize = 8,
 mod_inc: f32 = 0,
 mod_excursion: f32 = 0,
 lfo_phase: f32 = 0,
 duck_amount: f32 = 0.35,
 drive_gain: f32 = 1.0,
 drive_trim: f32 = 1.0,
+// The last CV and its factor, which is only worked out when the CV moves.
+cv_seen: f32 = 0,
+cv_gain: f32 = 1,
+dc_coeff: f32 = 0,
 
 // Filters (clock-coupled 4th-order Butterworth, SDE-3000 pre/de-emphasis, feedback LP, DC block).
 lp_coeff: f32 = 0.5,
@@ -138,6 +149,9 @@ dither_seed: u32 = 0x3b71a9e5,
 // NE570 compander & TC 2290 dynamic ducking envelopes.
 comp_env_l: f32 = 0.08,
 comp_env_r: f32 = 0.08,
+// The expander has its own followers, on the delayed signal.
+exp_env_l: f32 = 0,
+exp_env_r: f32 = 0,
 duck_env: f32 = 0,
 env_att: f32 = 0.01,
 env_rel: f32 = 0.001,
@@ -151,6 +165,9 @@ has_iron: bool = false,
 
 pub fn init(alloc: std.mem.Allocator, rate: f32) !Horizon80 {
     const curves = studio.curves();
+    // Powers of two that hold the longest TIME with its modulation, and the grain window, at this rate.
+    const line_cap = @max(min_line_cap, try std.math.ceilPowerOfTwo(usize, @as(usize, @intFromFloat(@ceil((max_time_s + 0.004) * rate))) + 520));
+    const pitch_cap = @max(min_pitch_cap, try std.math.ceilPowerOfTwo(usize, @as(usize, @intFromFloat(@ceil(pitch_win_48k * rate / 48000.0))) + 24));
     const line_l = try alloc.alloc(f32, line_cap);
     errdefer alloc.free(line_l);
     const line_r = try alloc.alloc(f32, line_cap);
@@ -168,6 +185,7 @@ pub fn init(alloc: std.mem.Allocator, rate: f32) !Horizon80 {
         .line_r = line_r,
         .pitch_l = pitch_l,
         .pitch_r = pitch_r,
+        .max_delay = @floatFromInt(line_cap - 512),
         .rate = rate,
         .curves = curves,
         .stage = .{ .curve = &curves[0] },
@@ -224,10 +242,12 @@ pub fn begin(s: *Horizon80, p: Reader(info.params), c: *const Clock) void {
 
     const sync = p.pick("SYNC");
     var seconds = if (sync == 0) p.get("TIME MS") / 1000.0 else d.lengths[sync - 1] * 60.0 / c.tempo;
-    while (seconds > 2.0) seconds /= 2.0;
-    seconds = std.math.clamp(seconds, 0.005, 2.0);
-    const max_delay: f32 = @floatFromInt(line_cap - 512);
-    s.target_delay = std.math.clamp(seconds * c.rate, 8.0, max_delay);
+    // A tempo of 0 gives an endless time, which no halving would ever bring down.
+    if (!std.math.isFinite(seconds)) seconds = max_time_s;
+    while (seconds > max_time_s) seconds /= 2.0;
+    seconds = std.math.clamp(seconds, 0.005, max_time_s);
+    s.max_delay = @floatFromInt(s.line_l.len - 512);
+    s.target_delay = std.math.clamp(seconds * c.rate, 8.0, s.max_delay);
     if (s.smooth_delay < 0) s.smooth_delay = s.target_delay;
 
     s.glide = switch (s.mode) {
@@ -238,7 +258,10 @@ pub fn begin(s: *Horizon80, p: Reader(info.params), c: *const Clock) void {
     };
     s.feedback = p.part("FEEDBACK");
     s.fb_invert = p.on("INVERT");
-    s.hold = p.on("HOLD");
+    // HOLD loops what the line holds at this moment, one delay time long.
+    const hold = p.on("HOLD");
+    if (hold and !s.hold) s.hold_len = @intFromFloat(@round(std.math.clamp(s.smooth_delay, 8.0, s.max_delay)));
+    s.hold = hold;
     const mod_hz = p.get("MOD HZ") * 0.01;
     s.mod_inc = mod_hz / c.rate;
     s.mod_excursion = p.part("MOD DEPTH") * 0.004 * c.rate;
@@ -282,6 +305,11 @@ pub fn begin(s: *Horizon80, p: Reader(info.params), c: *const Clock) void {
         .tc2290, .h3000_micro => 3500.0 + tone * 15000.0,
     };
     s.lp_coeff = std.math.clamp(1.0 - @exp(-tau * @min(0.45 * c.rate, fb_cut) / c.rate), 0.01, 0.99);
+    s.dc_coeff = d.corner(8, c.rate);
+
+    // The micro-pitch grain window lasts as long at every rate, and has to fit in its buffer.
+    s.pitch_win = @min(pitch_win_48k * c.rate / 48000.0, @as(f32, @floatFromInt(s.pitch_l.len - 24)));
+    s.pitch_inc = 0.0052 / @as(f64, s.pitch_win);
 }
 
 inline fn nextDither(s: *Horizon80) f32 {
@@ -322,7 +350,9 @@ fn quantize(s: *Horizon80, x: Pair) Pair {
 
 /// 4-point cubic Hermite (Catmull-Rom) interpolation for clickless Doppler sweeps.
 inline fn readCubic(buf: []const f32, head: usize, delay: f32) f32 {
-    const clamped = std.math.clamp(delay, 2.0, @as(f32, line_cap - 4));
+    const line_cap = buf.len;
+    const line_mask = line_cap - 1;
+    const clamped = std.math.clamp(delay, 2.0, @as(f32, @floatFromInt(line_cap - 4)));
     const floored = @floor(clamped);
     const d_int: usize = @intFromFloat(floored);
     const mu = clamped - floored;
@@ -351,6 +381,22 @@ inline fn bbdSaturate(x: f32) f32 {
     return (u - 0.08 * u * u * u) / (1.0 + 0.12 * @abs(u));
 }
 
+/// Expander gain from the envelope of the compressed signal. The compressor divides by (env + 0.15),
+/// so the compressed envelope is c = env / (env + 0.15), and env + 0.15 = 0.15 / (1 - c).
+/// Limited to 0.15..1.25 like the gain that it undoes.
+inline fn expandGain(c: f32) f32 {
+    return 0.15 / std.math.clamp(1.0 - c, 0.12, 1.0);
+}
+
+/// Size of what went into bbdSaturate for what came out of it, close enough below clipping
+/// (three rounds of u = y * (1 + 0.12 u) + 0.08 u^3).
+inline fn bbdUnsaturate(y: f32) f32 {
+    const v = @min(@abs(y), 1.0);
+    var u = v;
+    inline for (0..3) |_| u = v * (1.0 + 0.12 * u) + 0.08 * u * u * u;
+    return u;
+}
+
 fn runColor(s: *Horizon80, x: Pair) Pair {
     if (s.active_color == .clean) return x;
     var y = x * both(s.drive_gain);
@@ -361,13 +407,16 @@ fn runColor(s: *Horizon80, x: Pair) Pair {
 
 fn microPitch(s: *Horizon80, tap: Pair) Pair {
     // H3000-style dual crossfaded grain micro-pitch shifter: -9 cents Left, +9 cents Right.
+    const pitch_cap = s.pitch_l.len;
+    const pitch_mask = pitch_cap - 1;
     s.pitch_l[s.pitch_head] = tap[0];
     s.pitch_r[s.pitch_head] = tap[1];
-    const win: f32 = 1024.0;
-    // Shift ratio +/- 0.52% (~ +/- 9 cents).
-    s.pitch_phase += 0.0052;
+    const win = s.pitch_win;
+    // Shift ratio +/- 0.52% (~ +/- 9 cents): each grain's delay moves by 0.0052 samples per sample,
+    // so one sweep of the window takes win / 0.0052 samples.
+    s.pitch_phase += s.pitch_inc;
     if (s.pitch_phase >= 1.0) s.pitch_phase -= 1.0;
-    const p1 = s.pitch_phase;
+    const p1: f32 = @floatCast(s.pitch_phase);
     const p2 = if (p1 >= 0.5) p1 - 0.5 else p1 + 0.5;
     const w1 = @sin(std.math.pi * p1);
     const w2 = @sin(std.math.pi * p2);
@@ -382,8 +431,8 @@ fn microPitch(s: *Horizon80, tap: Pair) Pair {
         fn f(buf: []const f32, head: usize, del: f32) f32 {
             const d0: usize = @intFromFloat(@floor(del));
             const frac = del - @as(f32, @floatFromInt(d0));
-            const a = (head + pitch_cap - d0) & pitch_mask;
-            const b = (head + pitch_cap - d0 - 1) & pitch_mask;
+            const a = (head + buf.len - d0) & (buf.len - 1);
+            const b = (head + buf.len - d0 - 1) & (buf.len - 1);
             return buf[a] + (buf[b] - buf[a]) * frac;
         }
     }.f;
@@ -396,14 +445,21 @@ fn microPitch(s: *Horizon80, tap: Pair) Pair {
 
 pub fn tick(s: *Horizon80, in: Pair, _: Pair, cv: f32) Pair {
     // 1. Smooth VCO/BBD delay time with CV pitch-sweep modulation & quadrature LFO.
-    const max_delay: f32 = @floatFromInt(line_cap - 512);
-    const cv_target = std.math.clamp(s.target_delay * @exp2(cv), 8.0, max_delay);
+    const line_cap = s.line_l.len;
+    const line_mask = line_cap - 1;
+    if (cv != s.cv_seen) {
+        s.cv_seen = cv;
+        s.cv_gain = @exp2(cv);
+    }
+    const cv_target = std.math.clamp(s.target_delay * s.cv_gain, 8.0, s.max_delay);
     s.smooth_delay += s.glide * (cv_target - s.smooth_delay);
 
     s.lfo_phase += s.mod_inc;
     if (s.lfo_phase >= 1.0) s.lfo_phase -= 1.0;
-    const lfo_l = @sin(tau * s.lfo_phase);
-    const lfo_r = @cos(tau * s.lfo_phase);
+    // With MOD DEPTH at 0 the LFO moves nothing, so its sine and cosine are not needed.
+    const moving = s.mod_excursion != 0;
+    const lfo_l = if (moving) @sin(tau * s.lfo_phase) else 0;
+    const lfo_r = if (moving) @cos(tau * s.lfo_phase) else 0;
 
     // 2. Input analog color stage + SDE-3000 pre-emphasis + vintage ADC AA filter.
     var dry_in = s.runColor(in);
@@ -439,6 +495,13 @@ pub fn tick(s: *Horizon80, in: Pair, _: Pair, cv: f32) Pair {
     const duck_gain = 1.0 / (1.0 + s.duck_amount * 14.0 * s.duck_env);
 
     // 5. Mode-specific feedback & output processing.
+    // In HOLD nothing new goes in. The line repeats its last `hold_len` samples exactly as they are,
+    // so the loop never passes the tone filter, the interpolation or the LFO a second time.
+    if (s.hold) {
+        const from = (s.head + line_cap - s.hold_len) & line_mask;
+        s.line_l[s.head] = s.line_l[from];
+        s.line_r[s.head] = s.line_r[from];
+    }
     var wet = Pair{ s.lp_l, s.lp_r };
     switch (s.mode) {
         .bbd_dm2 => {
@@ -448,40 +511,41 @@ pub fn tick(s: *Horizon80, in: Pair, _: Pair, cv: f32) Pair {
             s.comp_env_r += (if (abs_r > s.comp_env_r) s.env_att else s.env_rel) * (abs_r - s.comp_env_r);
             const comp_l = dry_in[0] / (s.comp_env_l + 0.15);
             const comp_r = dry_in[1] / (s.comp_env_r + 0.15);
-            const wl = if (s.hold) s.lp_l else bbdSaturate(comp_l + s.lp_l * fb);
-            const wr = if (s.hold) s.lp_r else bbdSaturate(comp_r + s.lp_r * fb);
-            s.line_l[s.head] = wl;
-            s.line_r[s.head] = wr;
-            wet = .{
-                s.lp_l * std.math.clamp(s.comp_env_l + 0.15, 0.15, 1.25),
-                s.lp_r * std.math.clamp(s.comp_env_r + 0.15, 0.15, 1.25),
-            };
+            if (!s.hold) {
+                s.line_l[s.head] = bbdSaturate(comp_l + s.lp_l * fb);
+                s.line_r[s.head] = bbdSaturate(comp_r + s.lp_r * fb);
+            }
+            // NE570 expander: its own followers listen to the delayed signal, so an echo gets back the
+            // level it had when it went in, whatever the input does by now. They hear it as it was before
+            // the BBD bent it, or loud echoes would come back too quiet.
+            const late_l = bbdUnsaturate(tap_l);
+            const late_r = bbdUnsaturate(tap_r);
+            s.exp_env_l += (if (late_l > s.exp_env_l) s.env_att else s.env_rel) * (late_l - s.exp_env_l);
+            s.exp_env_r += (if (late_r > s.exp_env_r) s.env_att else s.env_rel) * (late_r - s.exp_env_r);
+            wet = .{ s.lp_l * expandGain(s.exp_env_l), s.lp_r * expandGain(s.exp_env_r) };
         },
         .pcm42, .sde3000 => {
-            const q = s.quantize(.{
-                if (s.hold) s.lp_l else softLimit(dry_in[0] + s.lp_l * fb),
-                if (s.hold) s.lp_r else softLimit(dry_in[1] + s.lp_r * fb),
-            });
-            s.line_l[s.head] = q[0];
-            s.line_r[s.head] = q[1];
+            if (!s.hold) {
+                const q = s.quantize(.{ softLimit(dry_in[0] + s.lp_l * fb), softLimit(dry_in[1] + s.lp_r * fb) });
+                s.line_l[s.head] = q[0];
+                s.line_r[s.head] = q[1];
+            }
             if (s.mode == .sde3000) wet = s.de_em.tick(&s.de_em_s, wet);
         },
         .tc2290 => {
-            const q = s.quantize(.{
-                if (s.hold) s.lp_l else softLimit(dry_in[0] + s.lp_r * fb),
-                if (s.hold) s.lp_r else softLimit(dry_in[1] + s.lp_l * fb),
-            });
-            s.line_l[s.head] = q[0];
-            s.line_r[s.head] = q[1];
+            if (!s.hold) {
+                const q = s.quantize(.{ softLimit(dry_in[0] + s.lp_r * fb), softLimit(dry_in[1] + s.lp_l * fb) });
+                s.line_l[s.head] = q[0];
+                s.line_r[s.head] = q[1];
+            }
             wet = .{ s.lp_l, -s.lp_r }; // Classic TC 2290 wide phase-inverted right tap
         },
         .h3000_micro => {
-            const q = s.quantize(.{
-                if (s.hold) s.lp_l else softLimit(dry_in[0] + s.lp_l * fb),
-                if (s.hold) s.lp_r else softLimit(dry_in[1] + s.lp_r * fb),
-            });
-            s.line_l[s.head] = q[0];
-            s.line_r[s.head] = q[1];
+            if (!s.hold) {
+                const q = s.quantize(.{ softLimit(dry_in[0] + s.lp_l * fb), softLimit(dry_in[1] + s.lp_r * fb) });
+                s.line_l[s.head] = q[0];
+                s.line_r[s.head] = q[1];
+            }
             wet = s.microPitch(wet);
         },
     }
@@ -492,7 +556,7 @@ pub fn tick(s: *Horizon80, in: Pair, _: Pair, cv: f32) Pair {
         if (step_clock) s.held_out = wet;
         wet = s.aa_out[1].tick(&s.aa_setup[1], s.aa_out[0].tick(&s.aa_setup[0], s.held_out));
     }
-    s.dc += (wet - s.dc) * both(d.corner(8, s.rate));
+    s.dc += (wet - s.dc) * both(s.dc_coeff);
     return wet - s.dc;
 }
 
@@ -564,4 +628,175 @@ test "Horizon 80 runs all five architectures, ducking, hold, eras and colors cle
             try testing.expect(std.math.isFinite(y[0]) and std.math.isFinite(y[1]));
         }
     }
+}
+
+test "Horizon 80 H3000 Micro detunes its echo by cents, not by octaves" {
+    const alloc = testing.allocator;
+    for ([_]f32{ 48000, 192000 }) |rate| {
+        const clock = Clock{ .rate = rate, .tempo = 120, .playing = true, .frames = 64 };
+        var s = try Horizon80.init(alloc, rate);
+        defer s.deinit(alloc);
+        var vals: [info.params.len]f32 = undefined;
+        for (info.params, &vals) |param, *v| v.* = @floatFromInt(param.initial);
+        vals[0] = @floatFromInt(@backingInt(Mode.h3000_micro));
+        vals[1] = @floatFromInt(@backingInt(Era.modern));
+        vals[2] = 0; // Float
+        vals[3] = 0; // Clean
+        vals[5] = 40; // 40 ms
+        vals[6] = 0; // One echo only
+        vals[8] = 0; // No LFO
+        vals[10] = 0; // No ducking
+        s.begin(.{ .v = &vals }, &clock);
+
+        // A 1 kHz sine: count the upward zero crossings of each side over two seconds.
+        const from: usize = @intFromFloat(0.5 * rate);
+        const to: usize = @intFromFloat(2.5 * rate);
+        var last = both(0);
+        var count: [2]f32 = .{ 0, 0 };
+        for (0..to) |i| {
+            const phase = @as(f64, @floatFromInt(i)) * 1000.0 / @as(f64, rate);
+            const x: f32 = @floatCast(0.5 * @sin(tau * (phase - @floor(phase))));
+            const y = s.tick(both(x), both(0), 0);
+            if (i >= from) {
+                if (last[0] < 0 and y[0] >= 0) count[0] += 1;
+                if (last[1] < 0 and y[1] >= 0) count[1] += 1;
+            }
+            last = y;
+        }
+        const hz_l = count[0] / 2.0;
+        const hz_r = count[1] / 2.0;
+        errdefer std.debug.print("rate {d}: left {d} Hz, right {d} Hz\n", .{ rate, hz_l, hz_r });
+        // -0.52 % on the left is 994.8 Hz, +0.52 % on the right is 1005.2 Hz.
+        try testing.expectApproxEqAbs(994.8, hz_l, 1.5);
+        try testing.expectApproxEqAbs(1005.2, hz_r, 1.5);
+    }
+}
+
+test "Horizon 80 BBD DM-2 brings an echo back at the level of the hit after the input has stopped" {
+    const alloc = testing.allocator;
+    const rate: f32 = 48000;
+    const clock = Clock{ .rate = rate, .tempo = 120, .playing = true, .frames = 64 };
+    for ([_]f32{ 0.1, 0.5, 0.9 }) |amp| {
+        var s = try Horizon80.init(alloc, rate);
+        defer s.deinit(alloc);
+        var vals: [info.params.len]f32 = undefined;
+        for (info.params, &vals) |param, *v| v.* = @floatFromInt(param.initial);
+        vals[0] = @floatFromInt(@backingInt(Mode.bbd_dm2));
+        vals[3] = 0; // Clean
+        vals[5] = 400; // 400 ms (19200 samples)
+        vals[6] = 0; // One echo only
+        vals[8] = 0; // No LFO
+        vals[10] = 0; // No ducking
+        s.begin(.{ .v = &vals }, &clock);
+
+        // A 100 ms hit of 200 Hz, then silence. The echo comes 400 ms later, when the input is long over.
+        var hit: f64 = 0;
+        var echo: f64 = 0;
+        for (0..28800) |i| {
+            const x: f32 = if (i < 4800) amp * @sin(tau * 200.0 * @as(f32, @floatFromInt(i)) / rate) else 0;
+            const y = s.tick(both(x), both(0), 0);
+            try testing.expect(std.math.isFinite(y[0]) and std.math.isFinite(y[1]));
+            hit += x * x;
+            if (i >= 19200) echo += y[0] * y[0];
+        }
+        const db = 10 * @log10(echo / hit);
+        errdefer std.debug.print("hit of {d}: echo at {d} dB\n", .{ amp, db });
+        try testing.expect(@abs(db) < 3.0);
+    }
+}
+
+test "Horizon 80 HOLD repeats what it holds without loss" {
+    const alloc = testing.allocator;
+    const rate: f32 = 48000;
+    const clock = Clock{ .rate = rate, .tempo = 120, .playing = true, .frames = 64 };
+    // Without the LFO the 3 kHz component is measured, with it the level of the whole repeat.
+    for ([_]f32{ 0, 25 }) |mod_depth| {
+        var s = try Horizon80.init(alloc, rate);
+        defer s.deinit(alloc);
+        var vals: [info.params.len]f32 = undefined;
+        for (info.params, &vals) |param, *v| v.* = @floatFromInt(param.initial);
+        vals[5] = 100; // 100 ms (4800 samples, 300 cycles of 3 kHz)
+        vals[8] = mod_depth;
+        vals[9] = 0; // Darkest tone: a 2.2 kHz low-pass in the feedback
+        vals[10] = 0; // No ducking
+        s.begin(.{ .v = &vals }, &clock);
+
+        const repeat = 4800;
+        var level: [20]f64 = undefined;
+        for (0..7200 + 20 * repeat) |i| {
+            // 150 ms of a 3 kHz sine, then HOLD goes on and the input stops.
+            if (i == 7200) {
+                vals[12] = 1;
+                s.begin(.{ .v = &vals }, &clock);
+            }
+            const angle = tau * 3000.0 * @as(f32, @floatFromInt(i % 48000)) / rate;
+            const y = s.tick(if (i < 7200) both(0.4 * @sin(angle)) else both(0), both(0), 0);
+            if (i < 7200) continue;
+            const k = (i - 7200) / repeat;
+            if ((i - 7200) % repeat == 0) level[k] = 0;
+            if (mod_depth == 0) {
+                // Sine and cosine parts in turn, added up as energy at the end of the repeat.
+                level[k] += y[0] * @sin(angle);
+                if ((i - 7200) % repeat == repeat - 1) level[k] *= level[k];
+            } else level[k] += y[0] * y[0];
+        }
+        if (mod_depth == 0) {
+            // The cosine part needs a second pass, so the same sound is played again.
+            var c = try Horizon80.init(alloc, rate);
+            defer c.deinit(alloc);
+            vals[12] = 0;
+            c.begin(.{ .v = &vals }, &clock);
+            var part: f64 = 0;
+            for (0..7200 + 20 * repeat) |i| {
+                if (i == 7200) {
+                    vals[12] = 1;
+                    c.begin(.{ .v = &vals }, &clock);
+                }
+                const angle = tau * 3000.0 * @as(f32, @floatFromInt(i % 48000)) / rate;
+                const y = c.tick(if (i < 7200) both(0.4 * @sin(angle)) else both(0), both(0), 0);
+                if (i < 7200) continue;
+                if ((i - 7200) % repeat == 0) part = 0;
+                part += y[0] * @cos(angle);
+                if ((i - 7200) % repeat == repeat - 1) level[(i - 7200) / repeat] += part * part;
+            }
+        }
+        const db = 10 * @log10(level[19] / level[0]);
+        errdefer std.debug.print("MOD DEPTH {d}: repeat 20 is at {d} dB of repeat 1 ({e})\n", .{ mod_depth, db, level[0] });
+        try testing.expect(level[0] > 1e-3);
+        try testing.expect(@abs(db) < 1.0);
+    }
+}
+
+test "Horizon 80 reaches its longest TIME at 192 kHz, and a tempo of 0 does not hang it" {
+    const alloc = testing.allocator;
+    const rate: f32 = 192000;
+    var clock = Clock{ .rate = rate, .tempo = 120, .playing = true, .frames = 64 };
+    var s = try Horizon80.init(alloc, rate);
+    defer s.deinit(alloc);
+    var vals: [info.params.len]f32 = undefined;
+    for (info.params, &vals) |param, *v| v.* = @floatFromInt(param.initial);
+    vals[1] = @floatFromInt(@backingInt(Era.modern));
+    vals[2] = 0; // Float
+    vals[3] = 0; // Clean
+    vals[5] = 2000; // Longest time: 384000 samples at 192 kHz
+    vals[6] = 0;
+    vals[8] = 0;
+    vals[10] = 0;
+    s.begin(.{ .v = &vals }, &clock);
+    try testing.expectEqual(@as(f32, 384000), s.target_delay);
+
+    // A click comes back two seconds later, and nothing before.
+    var first: usize = 0;
+    for (0..384100) |i| {
+        const y = s.tick(if (i == 0) both(0.8) else both(0), both(0), 0);
+        if (first == 0 and @max(@abs(y[0]), @abs(y[1])) > 1e-4) first = i;
+    }
+    errdefer std.debug.print("first echo at frame {d}\n", .{first});
+    try testing.expect(first >= 384000 - 2 and first <= 384000 + 2);
+
+    // Synced to a tempo of 0 the time is endless. It becomes the longest time and `begin` returns.
+    vals[4] = 9; // 1/4
+    clock.tempo = 0;
+    s.begin(.{ .v = &vals }, &clock);
+    try testing.expectEqual(@as(f32, 384000), s.target_delay);
 }

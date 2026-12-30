@@ -170,6 +170,39 @@ test "Sapphire moves without clicks, and a flight past bends the pitch" {
     errdefer std.debug.print("{d} {d}, {d} {d}\n", .{ t.tone(come, 523, 1), t.tone(come, 478, 1), t.tone(gone, 523, 1), t.tone(gone, 478, 1) });
     try expect(t.tone(come, 523, 1) > 3 * t.tone(come, 478, 1) and t.tone(gone, 478, 1) > 3 * t.tone(gone, 523, 1));
 }
+test "Sapphire keeps the longest ridge of the ear where it belongs at 192 kHz" {
+    const fast = 192000;
+    var a = try fx.Sapphire.init(alloc, fast);
+    defer a.deinit(alloc);
+    var values: [fx.Sapphire.info.params.len]f32 = undefined;
+    // From the left and below, the left ear has its longest ridge: 5 sin 65° + 13 frames at
+    // 44.1 kHz, which is 76.3 frames here.
+    for (fx.Sapphire.info.params, &values) |p, *v| {
+        v.* = @floatFromInt(p.initial);
+        for ([_]Setting{ .{ "ANGLE", -90 }, .{ "HEIGHT", -40 }, .{ "WIDTH", 0 }, .{ "DOPPLER", 0 }, .{ "ROOM", 0 }, .{ "EARS", 100 } }) |set| {
+            if (std.mem.eql(u8, p.name, set[0])) v.* = @floatFromInt(set[1]);
+        }
+    }
+    a.begin(.{ .v = &values }, &.{ .rate = fast });
+    var y: [400]f32 = undefined;
+    for (&y, 0..) |*v, i| v.* = a.tick(both(if (i == 100) 1 else 0), both(0), 0)[0];
+    var first: usize = 0;
+    for (y, 0..) |v, i| {
+        if (@abs(v) > @abs(y[first])) first = i;
+    }
+    // The click itself is a step, and so is each ridge that answers it. Between them the
+    // shadow of the head only fades.
+    var late: usize = 72;
+    for (72..90) |lag| {
+        if (@abs(y[first + lag] - y[first + lag - 1]) > @abs(y[first + late] - y[first + late - 1])) late = lag;
+    }
+    const step = @abs(y[first + late] - y[first + late - 1]);
+    errdefer std.debug.print("click at {d} of {d}, the last ridge {d} frames later with a step of {d}\n", .{ first, y[first], late, step });
+    // The near ear is 12 frames away at 192 kHz.
+    try expect(first > 100 and first < 120);
+    try expect(late == 76);
+    try expect(step > 0.05 * @abs(y[first]));
+}
 
 test "Amethyst lets one sound speak with the voice of the other, and is silent with it" {
     const s = try t.Sound.init(rate);

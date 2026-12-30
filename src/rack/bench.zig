@@ -86,7 +86,7 @@ const Record = struct {
     last: ?usize = null,
 };
 const Toss = struct { high: bool = false, heads: bool = true, seed: u32 };
-const Follow = struct { high: bool = false, since: f32 = 0, period: f32 = 0 };
+const Follow = struct { high: bool = false, since: f32 = 0, period: f32 = 0, met: bool = false };
 
 pub const State = union(Kind) {
     dual_scope: Scope,
@@ -253,7 +253,10 @@ pub fn process(b: *Bench, m: *Module, in: *const Module.Inputs, ctx: *const sig.
                 const high = in.cvAt(0, v, i) >= 0.5;
                 f.since += 1;
                 if (high and !f.high) {
-                    f.period = if (f.since < 8 * rate) f.since else 0;
+                    // The first tick says nothing about the pace, and neither does one
+                    // that comes after a rest: the next one does.
+                    f.period = if (f.met and f.since < 8 * rate and (f.period == 0 or f.since < 4 * f.period)) f.since else 0;
+                    f.met = true;
                     f.since = 0;
                 }
                 f.high = high;

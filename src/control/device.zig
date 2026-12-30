@@ -147,7 +147,9 @@ fn piece(d: *Device, what: u8, total: u8, offset: u8, bytes: []const u8) void {
     if (what >= wire.What.count or total > wire.Text.room) return;
     if (offset == 0) d.part = .{ .what = what };
     const p = if (d.part) |*p| p else return;
-    if (p.what != what or p.at != offset or bytes.len > total - offset) {
+    // A piece that begins behind the end of its own text is as wrong as one that is
+    // too long.
+    if (p.what != what or p.at != offset or offset > total or bytes.len > total - offset) {
         d.part = null;
         return;
     }

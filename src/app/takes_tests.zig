@@ -799,16 +799,29 @@ test "a song with its recordings goes into one file, and plays from it somewhere
     for (&before, 0..) |*x, i| x.* = d.comp().takes[i].sound.?.frames;
     const packs = try std.mem.concat(a, u8, &.{ root, "/Packs" });
     const file = try std.mem.concat(a, u8, &.{ root, "/Night.symbiosispack" });
-    const folder = try Parcel.begin(io, a, packs, file);
-    const inner = try std.mem.concat(a, u8, &.{ folder, "/Night.symbiosis" });
+    var versions = @import("versions.zig"){ .io = io, .alloc = alloc };
+    defer versions.deinit();
+    // The song has a file already, with a version from before.
+    const old = try std.mem.concat(a, u8, &.{ root, "/Old/Day.symbiosis" });
+    try cwd.createDirPath(io, std.fs.path.dirname(old).?);
+    try versions.save(s, old);
+    try cwd.createDirPath(io, try std.mem.concat(a, u8, &.{ root, "/Old/Day Versions" }));
+    try cwd.writeFile(io, .{ .sub_path = try std.mem.concat(a, u8, &.{ root, "/Old/Day Versions/Day 2026-01-02 03.04.05 first try.symbiosis" }), .data = "{}" });
+    try versions.begin(s, old);
+    // A place where nobody can write: the song is as it was, and plays what it played.
+    const was = try a.dupe(u8, d.comp().takes[0].sound.?.path);
+    try cwd.writeFile(io, .{ .sub_path = try std.mem.concat(a, u8, &.{ root, "/file" }), .data = "x" });
+    if (Parcel.gather(io, alloc, s, &versions, packs, try std.mem.concat(a, u8, &.{ root, "/file/Night.symbiosispack" }))) |_| return error.Gathered else |_| {}
+    try std.testing.expectEqualStrings(was, d.comp().takes[0].sound.?.path);
+    const g = try Parcel.gather(io, alloc, s, &versions, packs, file);
+    defer alloc.free(g.project);
+    const inner = g.project;
     // The two takes, and the noise of the other track that was never a file.
-    try equal(Collect.Report{ .copied = 3 }, try Collect.collect(io, alloc, s, inner, &.{}));
-    const text = try Project.write(alloc, s);
-    defer alloc.free(text);
-    try Project.save(io, alloc, inner, text);
-    const done = try Parcel.store(io, a, inner);
-    // The project, three sounds and the list of where they were.
-    try equal(5, done.files);
+    try equal(Collect.Report{ .copied = 3 }, g.report);
+    try cwd.access(io, try std.mem.concat(a, u8, &.{ std.fs.path.dirname(inner).?, "/Night Versions/Night 2026-01-02 03.04.05 first try.symbiosis" }), .{});
+    const done = g.done;
+    // The project, three sounds, the list of where they were and a version.
+    try equal(6, done.files);
     // Nothing but the file goes to another place, under another name.
     const sent = try std.mem.concat(a, u8, &.{ root, "/Sent.symbiosispack" });
     try cwd.rename(file, cwd, sent, io);
@@ -816,7 +829,7 @@ test "a song with its recordings goes into one file, and plays from it somewhere
     try cwd.rename(d.r.folder, cwd, try std.mem.concat(a, u8, &.{ root, "/Gone" }), io);
     const o = try Parcel.open(io, a, packs, sent);
     try std.testing.expectEqualStrings("Night.symbiosis", std.fs.path.basename(o.project));
-    try std.testing.expectEqualStrings(sent, Parcel.homeOf(io, a, o.project).?);
+    try std.testing.expectEqualStrings(sent, Parcel.homeOf(io, a, packs, o.project).?);
     const t = try Project.load(io, alloc, 48000, o.project);
     defer t.destroy();
     const x = &t.at(Desk.spot).?.body.sound.comp;
@@ -824,4 +837,10 @@ test "a song with its recordings goes into one file, and plays from it somewhere
     try same(d.r.noise, t.at(.{ .strip = Rig.player, .scene = 0 }).?.body.sound.comp.first().?.frames);
     try expect(std.mem.startsWith(u8, x.takes[0].sound.?.path, packs));
     try expect(try Collect.absent(alloc, t, &[_]u8{}) == null);
+}
+test "a file that is no sound is not collected, whatever a song calls it" {
+    const Collect2 = @import("collect.zig");
+    try std.testing.expect(!Collect2.isSound("/x/.ssh/id_ed25519"));
+    try std.testing.expect(!Collect2.isSound("/x/key.pem") and !Collect2.isSound("/x/wav"));
+    try std.testing.expect(Collect2.isSound("/x/Kick.WAV") and Collect2.isSound("a.b.flac"));
 }

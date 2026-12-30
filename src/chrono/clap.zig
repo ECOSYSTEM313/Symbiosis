@@ -13,17 +13,19 @@ pub const Factory = extern struct {
     descriptor: *const fn (*const Factory, u32) callconv(.c) ?*const Descriptor,
     create: *const fn (*const Factory, *const Host, String) callconv(.c) ?*const Plugin,
 };
+/// Only `id` and `name` are mandatory. A plug-in may leave every other text out, and its
+/// list of features too.
 pub const Descriptor = extern struct {
     clap_version: Version = .{},
     id: String,
     name: String,
-    vendor: String,
-    url: String = "",
-    manual_url: String = "",
-    support_url: String = "",
-    version: String,
-    description: String,
-    features: [*]const ?String,
+    vendor: ?String,
+    url: ?String = "",
+    manual_url: ?String = "",
+    support_url: ?String = "",
+    version: ?String,
+    description: ?String,
+    features: ?[*]const ?String,
 };
 pub const Host = extern struct {
     version: Version = .{},

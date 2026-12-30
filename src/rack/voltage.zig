@@ -53,8 +53,10 @@ pub fn process(v: *Voltage, m: *const Module, in: *const Module.Inputs, ctx: *co
             .pitch, .gate, .mod => blk: {
                 const jack = @backingInt(mode);
                 if (voice >= in.count[jack]) break :blk std.math.nan(f32);
-                const x = in.cvAt(jack, voice, i);
-                if (!std.math.isFinite(x)) break :blk std.math.nan(f32);
+                // As it comes: what is no number is not sent out at all, and nothing
+                // that is far out may be taken for a voltage.
+                const x = in.get(jack, voice, i)[0];
+                if (!(@abs(x) <= Module.Inputs.most)) break :blk std.math.nan(f32);
                 break :blk switch (mode) {
                     .pitch => x + bias,
                     .gate => if (x >= 0.5) high else 0,

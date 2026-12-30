@@ -358,3 +358,112 @@ test "an instrument follows whoever leads the tuning in another program" {
     c.destroy();
     try expect(F.clients == 0);
 }
+test "an Audio Unit says that its values have words, and a host that asks gets them" {
+    if (comptime @import("builtin").os.tag != .macos) return error.SkipZigTest;
+    const visit = @import("visit.zig");
+    const common = @import("../rack/plugin/common.zig");
+    // Lists of the host go with this. The plug-ins have a memory of their own.
+    var arena = std.heap.ArenaAllocator.init(alloc);
+    defer arena.deinit();
+    const a = arena.allocator();
+    for ([_][]const u8{ "utility", "sh101", "gate" }) |word| {
+        const d = Shelf.byWord(word).?;
+        var desk = common.Desk{};
+        const x = try visit.unitOf(a, d, &desk);
+        defer x.close();
+        // Another one of the same kind, to know what the words should be.
+        const c = try Core.create(a, d, 48000);
+        defer c.destroy();
+        const all = try x.survey();
+        var worded: usize = 0;
+        for (all, 0..) |*q, i| {
+            const k = c.indexOf(q.id) orelse continue;
+            var buf: [16]u8 = undefined;
+            const want = c.say(k, c.shareOf(k), &buf);
+            errdefer std.debug.print("{s} of {s}: {s}\n", .{ q.name.text(), word, want });
+            try expect(want.len > 0);
+            try std.testing.expectEqualStrings(want, x.says(i, x.value(i)).text());
+            worded += 1;
+        }
+        try equal(c.params.len, worded);
+    }
+}
+
+test "keys from a thread that does not play begin on their frame, and keep their order" {
+    const d = Shelf.byWord("sh101").?;
+    const direct = try Core.create(alloc, d, 48000);
+    defer direct.destroy();
+    const posted = try Core.create(alloc, d, 48000);
+    defer posted.destroy();
+    var out: [2][2][512]f32 = undefined;
+    var peak: f32 = 0;
+    for (0..8) |block| {
+        if (block == 1) {
+            direct.message(300, .{ 0x90, 60, 127 });
+            posted.post(300, .{ 0x90, 60, 127 });
+            // Nothing happens before the buffer.
+            try equal(0, posted.down[0]);
+        }
+        direct.run(512, .{}, &.{}, &.{ &out[0][0], &out[0][1] });
+        posted.run(512, .{}, &.{}, &.{ &out[1][0], &out[1][1] });
+        for (0..2) |ch| try std.testing.expectEqualSlices(f32, &out[0][ch], &out[1][ch]);
+        for (out[1][0]) |v| peak = @max(peak, @abs(v));
+        if (block == 0) try equal(0, peak);
+    }
+    try expect(peak > 0.001);
+    try equal(@as(u128, 1) << 60, posted.down[0]);
+    // A key, then the wish for silence, then another key: only the last one stays down.
+    posted.post(0, .{ 0x90, 62, 100 });
+    posted.calm();
+    posted.post(5, .{ 0x90, 64, 100 });
+    // A buffer without frames only turns knobs.
+    posted.run(0, .{}, &.{}, &.{});
+    try expect(!posted.mail.empty());
+    posted.run(64, .{}, &.{}, &.{ &out[1][0], &out[1][1] });
+    try equal(@as(u128, 1) << 64, posted.down[0]);
+    try expect(posted.mail.empty());
+    // Another rate leaves nothing of what was said before.
+    posted.post(0, .{ 0x90, 70, 100 });
+    try posted.prepare(44100);
+    posted.run(64, .{}, &.{}, &.{ &out[1][0], &out[1][1] });
+    try equal(0, posted.down[0]);
+}
+
+test "two threads send keys and silence while a third one plays, and no key stays down" {
+    const c = try Core.create(alloc, Shelf.byWord("sh101").?, 48000);
+    defer c.destroy();
+    const Hand = struct {
+        fn keys(x: *Core, quit: *std.atomic.Value(bool)) void {
+            var i: usize = 0;
+            while (!quit.load(.acquire)) : (i += 1) {
+                const pitch: u8 = @intCast(36 + i % 48);
+                x.post(i % 64, .{ 0x90, pitch, 100 });
+                x.post(i % 64, .{ 0x80, pitch, 0 });
+            }
+        }
+        fn rests(x: *Core, quit: *std.atomic.Value(bool)) void {
+            while (!quit.load(.acquire)) x.calm();
+        }
+    };
+    var quit = std.atomic.Value(bool).init(false);
+    var out: [2][256]f32 = undefined;
+    {
+        const a = try std.Thread.spawn(.{}, Hand.keys, .{ c, &quit });
+        const b = try std.Thread.spawn(.{}, Hand.rests, .{ c, &quit });
+        defer {
+            quit.store(true, .release);
+            a.join();
+            b.join();
+        }
+        for (0..300) |_| {
+            c.run(256, .{}, &.{}, &.{ &out[0], &out[1] });
+            for (out) |ch| for (ch) |v| try expect(std.math.isFinite(v));
+        }
+    }
+    // What still waits, and then silence for certain.
+    c.run(256, .{}, &.{}, &.{ &out[0], &out[1] });
+    c.calm();
+    c.run(256, .{}, &.{}, &.{ &out[0], &out[1] });
+    for (c.down) |keys| try equal(0, keys);
+    try expect(c.mail.empty() and c.count == 0);
+}

@@ -488,6 +488,16 @@ pub fn paths(v: *Versions, a: std.mem.Allocator) ![]const []const u8 {
     for (all, v.entries()) |*x, *e| x.* = try v.place.pathOf(a, e);
     return all;
 }
+/// The files of the versions that belong to this song. One without a file shares its
+/// folder with others that have none, and only its own are named here.
+pub fn mine(v: *Versions, a: std.mem.Allocator) ![]const []const u8 {
+    v.finish();
+    var all: std.ArrayList([]const u8) = .empty;
+    if (v.place.file.len == 0) {
+        for (v.own.items) |x| try all.append(a, try std.fs.path.join(a, &.{ v.place.folder, x }));
+    } else for (v.entries()) |*e| if (e.kind != .file) try all.append(a, try v.place.pathOf(a, e));
+    return all.items;
+}
 fn find(v: *const Versions, file: []const u8) ?usize {
     for (v.entries(), 0..) |*e, i| if (std.mem.eql(u8, e.file, file)) return i;
     return null;

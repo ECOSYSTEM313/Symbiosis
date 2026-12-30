@@ -17,6 +17,8 @@ pub const Press = union(enum) {
     lead,
     /// Uses it, or lets it go.
     connect: Near.Key,
+    /// Begins to type the code of a controller.
+    code: u64,
     follow: u64,
 };
 
@@ -69,6 +71,7 @@ pub fn press(ui: *Ui, s: *Session, p: Press) void {
             n.lead(on) catch |e| return fail(ui, e);
             ui.status = if (on) "Other computers can follow this song now: its tempo, its place, play and stop." else "This song keeps its clock to itself.";
         },
+        .code => |id| ask(ui, id),
         .connect => |key| {
             var buf: [Near.most_rows]Near.Row = undefined;
             const it = for (n.rows(&buf)) |*r| {
@@ -80,6 +83,10 @@ pub fn press(ui: *Ui, s: *Session, p: Press) void {
                 return;
             }
             n.connect(&key, &it.name) catch |e| return fail(ui, e);
+            if (key == .network and it.control) {
+                var again: [Near.most_rows]Near.Row = undefined;
+                for (n.rows(&again)) |*r| if (r.key.is(&key) and r.state == .locked) return ask(ui, key.network);
+            }
             ui.status = if (key == .bluetooth) "It connects. Some devices want to be paired first, and then macOS asks." else "It connects.";
         },
         .follow => |id| {
@@ -94,12 +101,24 @@ pub fn press(ui: *Ui, s: *Session, p: Press) void {
         },
     }
 }
+fn ask(ui: *Ui, id: u64) void {
+    ui.typing = .{ .pair = id };
+    ui.text = .{};
+    ui.status = "Type the code that the controller shows, and press Return. Esc leaves it.";
+}
+/// What was typed counts.
+pub fn typed(ui: *Ui, id: u64) void {
+    const n = ui.near orelse return;
+    n.pair(id, ui.text.text()) catch |e| return fail(ui, e);
+    ui.status = "It connects. If the code is wrong, the list says so.";
+}
 fn unfollow(ui: *Ui, s: *Session, n: *Near) void {
     n.follow(null) catch {};
     if (s.engine.follow.load(.monotonic)) ui.follow(s);
 }
 fn fail(ui: *Ui, e: anyerror) void {
     ui.status = switch (e) {
+        error.NotACode => "A code has 12 letters and figures, such as 7F3K-9QXM-2B8D. Press CODE and try again.",
         error.PortTaken => "Another program uses the port of the network. Close it and try again.",
         error.NoMidi => "Without MIDI devices, macOS gives no clock to share.",
         error.NoNetwork => "Turn on NETWORK first.",
@@ -184,7 +203,7 @@ fn row(ui: *Ui, r: *const Near.Row, a: Area) void {
     if (usable) {
         ui.small(at, a.y + 3, 88, 18, switch (r.state) {
             .found => "CONNECT",
-            .connecting => "CANCEL",
+            .connecting, .locked => "CANCEL",
             .away => "FORGET",
             .connected, .newer => "DISCONNECT",
         }, if (r.state == .found) style.teal else style.dim, r.state == .connected, .{ .nearby = .{ .connect = r.key } });
@@ -192,6 +211,11 @@ fn row(ui: *Ui, r: *const Near.Row, a: Area) void {
     if (r.leads or r.followed) {
         if (usable) at -= 92;
         ui.small(at, a.y + 3, 88, 18, "FOLLOW", style.cv, r.followed, .{ .nearby = .{ .follow = r.key.network } });
+    }
+    const code_for: ?u64 = if (ui.typing == .pair and r.key == .network and ui.typing.pair == r.key.network) ui.typing.pair else null;
+    if (r.state == .locked) {
+        at -= 92;
+        ui.small(at, a.y + 3, 88, 18, "CODE", style.teal, code_for != null, .{ .nearby = .{ .code = r.key.network } });
     }
     var buf: [64]u8 = undefined;
     const where = switch (r.key) {
@@ -201,6 +225,7 @@ fn row(ui: *Ui, r: *const Near.Row, a: Area) void {
     const what: []const u8 = switch (r.state) {
         .away => "NOT HERE",
         .connecting => "CONNECTING",
+        .locked => if (r.wrong) "WRONG CODE" else "NEEDS ITS CODE",
         .newer => "NEEDS A NEWER SYMBIOSIS",
         else => if (r.apart) "MIDI: OPEN AUDIO MIDI SETUP" else if (r.control and r.midi) "CONTROL + MIDI" else if (r.control) "CONTROL" else if (r.midi) "MIDI" else if (r.key == .network) "SYMBIOSIS" else "",
     };
@@ -210,6 +235,8 @@ fn row(ui: *Ui, r: *const Near.Row, a: Area) void {
         g.text(.small, at, a.y + 8, style.dim, where);
     }
     at -= 176;
-    g.text(.small, at, a.y + 8, if (r.state == .newer or r.apart) style.cv else if (lit) style.teal else style.dim, what);
+    if (code_for != null) {
+        g.text(.body, at, a.y + 5, style.bright, style.print(&buf, "{s}_", .{style.fit(ui.text.text(), style.body(160))}));
+    } else g.text(.small, at, a.y + 8, if (r.state == .newer or r.apart or r.wrong) style.cv else if (lit) style.teal else style.dim, what);
     g.text(.body, a.x + 22, a.y + 5, if (r.state == .away) style.dim else style.bright, style.fit(if (r.name.len > 0) r.name.text() else "Without a name", style.body(at - a.x - 30)));
 }

@@ -356,7 +356,7 @@ zig build run -Doptimize=ReleaseSafe -- device 10 decks
 zig build run -Doptimize=ReleaseSafe -- device 10 locked
 ```
 
-The first command measures the older barrier scheduler. The second renders six actual decks offline with and without key lock. The two `device` commands run the production serial Mac callback and silence the physical output. They use the current device settings. The [previous 96 kHz runs](Optimization.md#measurements-on-an-apple-m3-pro) found occasional misses. A favorable EQ benchmark cannot clear those cases.
+The first command measures the older barrier scheduler. The second renders six actual decks offline with and without key lock. The two `device` commands run the production serial Mac callback and silence the physical output. They use the current device settings. The [previous 96 kHz runs](Optimization.md#graph-and-playback-benchmarks) found occasional misses. A favorable EQ benchmark cannot clear those cases.
 
 ### Platform scheduling
 

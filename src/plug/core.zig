@@ -3,7 +3,8 @@
 //! knobs as its own. The formats only translate.
 //!
 //! The main thread makes and frees it, changes it, and calls `pulse` again and again. The
-//! audio thread calls `note`, `move` and `turn` with what comes, and then `run`.
+//! audio thread calls `note`, `move` and `turn` with what comes, and then `run`. A format
+//! whose hosts may send keys from any thread calls `post` and `calm` instead.
 const std = @import("std");
 const sig = @import("../rack/signal.zig");
 const Engine = @import("../rack/engine.zig");
@@ -16,6 +17,7 @@ const panel = @import("../app/ui/panel.zig");
 const Label = @import("../rack/label.zig");
 const midi = @import("midi");
 const Shelf = @import("shelf.zig");
+const Ring = @import("../rack/ring.zig").Ring;
 const Atomic = @import("wide").Value;
 const Core = @This();
 pub const Device = Shelf.Device;
@@ -111,6 +113,12 @@ switched: bool = false,
 /// Something has come at the side since the host has plugged it in. Many hosts always have
 /// silence there, and whoever listened to that would never hear anything.
 sided: Atomic(bool) = .init(false),
+// Any thread.
+/// What a host has said from a thread that does not play. `run` takes it in when a buffer
+/// begins, so that only the audio thread touches the keys.
+mail: Ring(Mail, 2048) = .{},
+/// The queue is for one thread that writes, and a host may have two.
+posting: Atomic(bool) = .init(false),
 
 const none = 0xffffffff;
 const nobody: std.Thread.Id = 0;
@@ -127,6 +135,8 @@ pub fn free(c: *Core) void {
 }
 
 const Event = struct { frame: u32, played: Engine.Played };
+/// Three bytes as they come from a device and their frame, or the wish to let go of all.
+const Mail = struct { frame: u32 = 0, data: [3]u8 = @splat(0), quiet: bool = false };
 /// So much is played at once. It is a whole number of blocks.
 const chunk = 4 * sig.block;
 
@@ -522,6 +532,7 @@ pub fn prepare(c: *Core, rate: f64) !void {
     c.down = @splat(0);
     c.count = 0;
     c.turned = 0;
+    while (c.mail.pop()) |_| {}
     c.guest.holds = 0;
     // The host still has the finer values.
     var found: [Shelf.most_parts]*Module = undefined;
@@ -577,6 +588,22 @@ pub fn message(c: *Core, frame: usize, data: [3]u8) void {
         },
         else => {},
     }
+}
+/// Any thread: the same bytes from a host that does not say on which thread it sends them.
+/// They count with the next buffer, at their frame in it and in the order in which they
+/// came. From the audio thread right before a buffer that is as exact as `message`.
+pub fn post(c: *Core, frame: usize, data: [3]u8) void {
+    c.send(.{ .frame = @intCast(@min(frame, 1 << 24)), .data = data });
+}
+/// Any thread: lets go of everything when the next buffer begins.
+pub fn calm(c: *Core) void {
+    c.send(.{ .quiet = true });
+}
+fn send(c: *Core, m: Mail) void {
+    // Held for as long as it takes to write one of them down.
+    while (c.posting.cmpxchgWeak(false, true, .acquire, .monotonic) != null) std.atomic.spinLoopHint();
+    defer c.posting.store(false, .release);
+    _ = c.mail.push(m);
 }
 /// Any thread: the host has nothing at the side any more.
 pub fn unplug(c: *Core) void {
@@ -647,6 +674,8 @@ pub fn run(c: *Core, frames: usize, song: Song, input: []const ?[*]const f32, ou
         return c.flip(plan);
     }
     c.ran.store(true, .release);
+    // What came from other threads is first, as it was said before this buffer.
+    while (c.mail.pop()) |m| if (m.quiet) c.silence() else c.message(m.frame, m.data);
     if (Mts.available) {
         // Another plug-in may say how all are tuned.
         c.untuned -|= @intCast(@min(frames, 1 << 20));

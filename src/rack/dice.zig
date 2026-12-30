@@ -370,7 +370,7 @@ pub fn process(s: *Dice, m: *Module, in: *const Module.Inputs, ctx: *const sig.C
     for (from..to) |i| {
         const raw = in.sum(0, i);
         const x = Pair{ finite(raw[0]), finite(raw[1]) };
-        const cable = Cable{ .grid = jack(in, .grid, i), .pitch = jack(in, .pitch, i), .place = jack(in, .place, i), .luck = std.math.clamp(jack(in, .luck, i), 0, 1) };
+        const cable = Cable{ .grid = std.math.clamp(jack(in, .grid, i), -8, 8), .pitch = jack(in, .pitch, i), .place = jack(in, .place, i), .luck = std.math.clamp(jack(in, .luck, i), 0, 1) };
 
         // Where the song is, or a song would be.
         if (ctx.playing) s.free = (ctx.position + ctx.increment * @as(f64, @floatFromInt(i))) / 960 else s.free += 1 / set.beat;

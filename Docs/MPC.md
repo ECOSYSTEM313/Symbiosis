@@ -78,7 +78,7 @@ The code is in [src/mpc](../src/mpc). It needs no C or C++.
 
 - `abi.zig` describes the part of VST 2.4 that an MPC uses. It is written from the documents of Akai's MPC Plugin Builder SDK, and its layout was compared with the header there.
 - `shell.zig` translates between an MPC and a device. An MPC pushes the first setting to one of its ends and back each time it begins to play. That is why the first one is the level, which glides and is back before that can be heard.
-- `effect.zig` runs an effect on its own, without the rack. `synth.zig` runs an instrument on a small rack, as the [plug-ins for other programs](../README.md#its-own-devices-in-other-programs) do.
+- `effect.zig` runs an effect on its own, without the rack. `synth.zig` runs an instrument on a small rack, as the [plug-ins for other programs](GUIDE.md#its-own-devices-in-other-programs) do.
 - `list.zig` has the names. `pages.zig` writes what lies beside each library: `plugin.json`, the pages for the screen and the knobs.
 
 Projects on an MPC know a setting by its number. So the order of the settings, the names of the devices and their codes never change. A test holds them. New settings come last.

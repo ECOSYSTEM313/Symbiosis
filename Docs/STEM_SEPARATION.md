@@ -176,7 +176,7 @@ European applications of the same family were still open ([example](https://pate
 | **4. Switches for the parts inside one clip** | One clip instead of four tracks | No clicks; with all parts on, the original file itself plays |
 | **5. Later** | Pieces of the drum kit, guitar and piano, a version tuned to electronic music | Real finished tracks and a blind listening test |
 
-**Step 1 exists since 25 December 2026.** It is called Watershed, and its parts are called *streams* ([how to use it](../README.md#taking-a-sound-apart)). Solo, removing the old track and the export by tracks now follow the cables, so the three problems of section 5 are gone. Very quiet input was a real problem: the network hears little in it. So Watershed first brings every piece to the level of finished music, and the streams back to their own. The rest of section 10 is still open.
+**Step 1 exists since 25 December 2026.** It is called Watershed, and its parts are called *streams* ([how to use it](GUIDE.md#taking-a-sound-apart)). Solo, removing the old track and the export by tracks now follow the cables, so the three problems of section 5 are gone. Very quiet input was a real problem: the network hears little in it. So Watershed first brings every piece to the level of finished music, and the streams back to their own. The rest of section 10 is still open.
 
 The sum of the parts tests the joining and the timing, but not the network: it is exact by design, even if the network fails. Users of Cubase 16 describe parts that sound right together and broken alone ([forum](https://forums.steinberg.net/t/is-the-problem-with-distorted-stems-being-looked-into/1046333)). So each part needs its own check, and a short one can run on every user's Mac before the first job.
 

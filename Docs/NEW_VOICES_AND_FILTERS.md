@@ -6,7 +6,7 @@ What was built on 2026-12-30 from [EXP/research.md](EXP/research.md), [EXP/filte
 
 | Module | Sort | What it is | Code |
 | --- | --- | --- | --- |
-| Tumbleweed 24 | Oscillator | Rössler and driven Duffing, held at the pitch | [chaos.zig](../src/synth/chaos.zig) |
+| Tumbleweed 27 | Oscillator | Rössler and driven Duffing, held at the pitch | [chaos.zig](../src/synth/chaos.zig) |
 | Lark 25 | Oscillator | A choir voice: glottis, breath, four resonators, a path of four vowels | [choir.zig](../src/synth/choir.zig) |
 | Ammonite 26 | Oscillator | Diode sine, ramp to pulse, triangle over square to saw, flattened triangle with spikes, a stepped eight-bit table | [early.zig](../src/synth/early.zig) |
 | Icicle F55 | Filter | All-pass lattice, Möbius orbit, Volterra and Duffing | [odd.zig](../src/synth/odd.zig) |

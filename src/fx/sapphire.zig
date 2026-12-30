@@ -34,6 +34,9 @@ const pace = 16;
 /// The way from the farthest place, with the farthest wall behind it.
 const farthest = 75;
 const walls = 6;
+/// Frames that an ear keeps for its ridges. The longest ridge is 18 frames at 44.1 kHz,
+/// which is 79 at 192 kHz.
+const ring = 128;
 
 /// One way from a source to an ear.
 const Way = struct {
@@ -56,7 +59,7 @@ const Ear = struct {
     x: f32 = 0,
     y: f32 = 0,
     /// What the ridges of the ear answer to.
-    past: [64]f32 = @splat(0),
+    past: [ring]f32 = @splat(0),
     ridges: [5]f32 = @splat(1),
     ridge_by: [5]f32 = @splat(0),
 };
@@ -73,6 +76,8 @@ middle: Place = .{ 0, 1, 0 },
 shown: [2]std.atomic.Value(f32) = .{ .init(0), .init(1.5) },
 lfo: d.Lfo = .{},
 dull: [walls]Pair = @splat(both(0)),
+/// How fast the walls follow, for a corner at 5 kHz.
+dull_by: f32,
 room: f32 = 0,
 gain: f32 = 0,
 
@@ -90,7 +95,7 @@ ridges: f32 = 0,
 want: f32 = 1,
 
 pub fn init(alloc: std.mem.Allocator, rate: f32) !Sapphire {
-    return .{ .line = try .init(alloc, rate * farthest / sound + 64), .rate = rate, .echoes = @splat(@splat(.{})) };
+    return .{ .line = try .init(alloc, rate * farthest / sound + 64), .rate = rate, .echoes = @splat(@splat(.{})), .dull_by = d.corner(5000, rate) };
 }
 pub fn deinit(s: *Sapphire, alloc: std.mem.Allocator) void {
     s.line.deinit(alloc);
@@ -173,7 +178,7 @@ fn look(s: *Sapphire, turn: f32) void {
             // The ear on that side sees it from ahead, the other one from the back.
             const seen = if (i == 0) -around else around;
             for (&ridges, [_]f32{ 1, 5, 5, 5, 5 }, [_]f32{ 2, 4, 7, 11, 13 }, [_]f32{ 1, 0.5, 0.5, 0.5, 0.5 }) |*r, a1, b, k| {
-                r.* = std.math.clamp((a1 * @cos((seen - std.math.pi / 2.0) / 2) * @sin(k * (std.math.pi / 2.0 - up)) + b) * s.rate / 44100, 1, 60);
+                r.* = std.math.clamp((a1 * @cos((seen - std.math.pi / 2.0) / 2) * @sin(k * (std.math.pi / 2.0 - up)) + b) * s.rate / 44100, 1, ring - 4);
             }
             s.lead(ear, new, &ridges);
         }
@@ -225,7 +230,7 @@ pub fn tick(s: *Sapphire, x: Pair, _: Pair, cv: f32) Pair {
     }
     s.wait -= 1;
     s.lfo.next();
-    s.head = (s.head + 1) % 64;
+    s.head = (s.head + 1) % ring;
     const smooth = 60 / s.rate;
     s.room += (s.want_room - s.room) * smooth;
     s.gain = if (s.gain == 0) s.want else s.gain + (s.want - s.gain) * smooth;
@@ -240,8 +245,8 @@ pub fn tick(s: *Sapphire, x: Pair, _: Pair, cv: f32) Pair {
         var sum = y;
         for (&ear.ridges, ear.ridge_by, [_]f32{ 0.5, -1, 0.5, -0.25, 0.25 }) |*r, by, g| {
             const whole: usize = @intFromFloat(r.*);
-            const a = ear.past[(s.head + 64 - whole) % 64];
-            const b = ear.past[(s.head + 63 - whole) % 64];
+            const a = ear.past[(s.head + ring - whole) % ring];
+            const b = ear.past[(s.head + ring - 1 - whole) % ring];
             sum += (a + (b - a) * (r.* - @floor(r.*))) * g * s.ridges * 0.6;
             r.* += by;
         }
@@ -255,7 +260,7 @@ pub fn tick(s: *Sapphire, x: Pair, _: Pair, cv: f32) Pair {
             ear.way.go(ear.by);
         }
         // Walls swallow the treble first.
-        dull.* += (@as(Pair, both_ears) - dull.*) * both(d.corner(5000, s.rate));
+        dull.* += (@as(Pair, both_ears) - dull.*) * both(s.dull_by);
         const add: [2]f32 = dull.* * both(s.room);
         out[0] += add[0];
         out[1] += add[1];

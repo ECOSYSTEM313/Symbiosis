@@ -524,7 +524,7 @@ slicing: u32 = 0,
 /// What Delete, Duplicate and Rename are about.
 focus: Focus = .clip,
 /// A clip goes by its number, or by that of its block.
-typing: union(enum) { none, board: Board.Edit, search, dj_search, dj_tags, track: usize, clip: u32, bounce, draft, version, mark: usize, tempo: usize, link_tempo, code, field, surface, chord, verse, sung, bay, preset, skin: Dresser.Field, courier: CourierPanel.Edit, set_entry: Show.Edit, bundle: u32 } = .none,
+typing: union(enum) { none, board: Board.Edit, search, dj_search, dj_tags, track: usize, clip: u32, bounce, draft, version, mark: usize, tempo: usize, link_tempo, code, field, surface, chord, verse, sung, bay, preset, skin: Dresser.Field, courier: CourierPanel.Edit, set_entry: Show.Edit, bundle: u32, pair: u64 } = .none,
 text: Label = .{},
 /// The browser and the lower part can be put away.
 side: bool = true,
@@ -1202,6 +1202,10 @@ fn carry(ui: *Ui, what: Carried, x: i32, y: i32) void {
 pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
     ui.status = "";
     Control.yield(ui, s);
+    // A word that is offered goes into what is being written, and that goes on.
+    if (ui.typing == .code) if (ui.over(x, y)) |h| {
+        if (h.action == .lab and h.action.lab == .pond and h.action.lab.pond == .offer) return Lab.press(ui, s, h.action.lab, x, y, false);
+    };
     // What was written may have moved everything.
     const wrote = ui.typing == .code or ui.typing == .field;
     ui.finish(s, true);
@@ -1968,6 +1972,27 @@ pub fn empty(ui: *Ui, s: *Session) void {
     ui.unhand(s);
     if (ui.drag == .dj) DJ.release(ui, s, ui.drag.dj);
     ui.drag = .none;
+}
+/// What the Edit menu means for one line of text that is being written. False if it
+/// is something else, which is then about the song.
+pub fn lineEdits(ui: *Ui, s: *Session, line: *Label, what: Command) bool {
+    switch (what) {
+        .copy, .cut => {
+            if (ui.board) |b| b.put(line.text());
+            if (what == .cut) line.* = .{};
+        },
+        .paste => if (ui.board) |b| {
+            const text = b.get(s.engine.alloc) orelse return true;
+            defer s.engine.alloc.free(text);
+            // One line, and no more than fits.
+            const first = std.mem.trim(u8, text[0 .. std.mem.findAny(u8, text, "\r\n") orelse text.len], " \t");
+            line.append(Label.from(first).text());
+        },
+        .delete => line.* = .{},
+        .undo, .redo, .all, .duplicate => {},
+        else => return false,
+    }
+    return true;
 }
 /// Shows the tracker in place of the clip view, or leaves it.
 pub fn showTracker(ui: *Ui, s: *Session, on: bool) void {
@@ -2971,6 +2996,7 @@ pub fn finish(ui: *Ui, s: *Session, keep: bool) void {
         .surface => Maker.finish(ui, s),
         .set_entry => |edit| Show.finish(ui, s, edit),
         .bundle => |n| Session.Bundle.rename(s, n, ui.text),
+        .pair => |id| Nearby.typed(ui, id),
     }
 }
 /// A key while something is typed. The others wait.
@@ -2991,10 +3017,14 @@ fn letter(ui: *Ui, s: *Session, ch: u16, text: []const u8) void {
     }
     if (ui.typing == .search) {
         const b = &ui.browser;
-        if (ch == 0x7f) b.search_len -|= 1 else for (text) |c| if (c >= ' ' and c < 0x7f and b.search_len < b.search.len) {
-            b.search[b.search_len] = c;
-            b.search_len += 1;
-        };
+        if (ch == 0x7f) {
+            // A whole letter, also where it is more than one byte.
+            b.search_len -|= 1;
+            while (b.search_len > 0 and b.search[b.search_len] & 0xc0 == 0x80) b.search_len -= 1;
+        } else if (ch < 0xf700 and text.len > 0 and text[0] >= ' ' and text[0] != 0x7f and b.search_len + text.len <= b.search.len and std.unicode.utf8ValidateSlice(text)) {
+            @memcpy(b.search[b.search_len..][0..text.len], text);
+            b.search_len += text.len;
+        }
         return ui.say(Browser.look(ui, s));
     }
     if (ui.typing == .surface) return Maker.letter(ui, ch, text);
@@ -3278,6 +3308,8 @@ pub fn command(ui: *Ui, s: *Session, what: Command) void {
     if (what == .preferences) return Preferences.show(ui, s, ui.preferences.last);
     if (ui.preferences.current != null) {
         if (ui.typing == .surface) _ = Maker.edits(ui, s, what);
+        // A code is pasted there.
+        if (ui.typing == .pair) _ = ui.lineEdits(s, &ui.text, what);
         // The skin of a track or a device is a step like any other.
         const dressing = ui.preferences.current == .look and ui.typing == .none and ui.drag == .none;
         if (what != .look and !(dressing and ui.dresser.target != .window and (what == .undo or what == .redo))) return;
@@ -3294,6 +3326,17 @@ pub fn command(ui: *Ui, s: *Session, what: Command) void {
     if (ui.typing == .courier and CourierPanel.edits(ui, s, what)) return;
     if (ui.set_list.on and Show.command(ui, s, what)) return;
     const wrote = ui.typing == .verse;
+    // A name or a number that is being written keeps the keys too, and the song is not meant.
+    switch (ui.typing) {
+        .none, .code, .surface, .courier, .verse, .sung => {},
+        // The search of the browser is no label. It keeps its keys all the same.
+        .search => switch (what) {
+            .undo, .redo, .cut, .copy, .paste, .all, .delete, .duplicate => return,
+            else => {},
+        },
+        .bay => if (ui.lineEdits(s, &ui.bay.words, what)) return,
+        else => if (ui.lineEdits(s, &ui.text, what)) return,
+    }
     if (ui.stage.on and Stage.command(ui, s, what)) return;
     if ((wrote or ui.typing == .none and ui.focus == .lyrics and Verse.inSight(ui) and !ui.map.on) and Verse.edits(ui, s, what)) return;
     ui.finish(s, true);
@@ -3326,6 +3369,8 @@ pub fn leap(ui: *Ui, s: *Session, to: usize) void {
     ui.resettle(s);
 }
 fn perform(ui: *Ui, s: *Session, what: Command) void {
+    // Whatever the mouse holds may be what goes now, and must not be dropped afterwards.
+    if (ui.drag != .none and (what == .delete or what == .cut)) ui.empty(s);
     if (ui.timeline.pending != null) {
         Timeline.cancel(ui, s);
         return;
@@ -4070,6 +4115,7 @@ test {
     _ = @import("ui/script.zig");
     _ = @import("ui/shapes.zig");
     _ = @import("ui/bundles_tests.zig");
+    _ = @import("ui/words_tests.zig");
     _ = @import("ui/lab_tests.zig");
     _ = @import("ui/pond_tests.zig");
     _ = @import("ui/pond_objects.zig");

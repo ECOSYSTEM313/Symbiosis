@@ -291,6 +291,8 @@ fn known(h: *const History, slot: *const Session.Slot) ?*Kept {
 pub fn alike(a: *const Session.Slot, b: *const Session.Slot, numbers: bool) bool {
     if (numbers and a.id() != b.id()) return false;
     if (std.meta.activeTag(a.body) != std.meta.activeTag(b.body) or !std.mem.eql(u8, a.name.text(), b.name.text())) return false;
+    // What it does when it has played is part of the clip, so Undo takes that back too.
+    if (!std.meta.eql(a.then, b.then)) return false;
     switch (a.body) {
         .sound => |*x| {
             const y = &b.body.sound;

@@ -1,13 +1,15 @@
 //! Ethernet and Wi-Fi. A thread of its own waits for packets, because every
 //! millisecond that one lies around makes the clocks disagree. It finds others by
 //! broadcasts, which pass every switch. A controller is always called from here, and
-//! only after somebody has chosen it: nobody can come in from outside. There is no
-//! encryption, so this belongs on networks that one trusts.
+//! only after somebody has chosen it: nobody can come in from outside. A controller
+//! has to know the same code as we do, see seal.zig. There is no encryption, and the
+//! clock between computers is not sealed, so this belongs on networks that one trusts.
 const std = @import("std");
 const builtin = @import("builtin");
 const wire = @import("wire.zig");
 const lan = @import("lan.zig");
 const Clock = @import("clock.zig");
+const Seal = @import("seal.zig");
 const Network = @This();
 const c = std.c;
 const mac = builtin.os.tag.isDarwin();
@@ -37,6 +39,10 @@ pub const Address = struct {
     fn from(x: *const c.sockaddr.in) Address {
         return .{ .ip = @bitCast(x.addr), .port = std.mem.bigToNative(u16, x.port) };
     }
+    /// The same computer, whatever the port.
+    fn at(a: Address, ip: [4]u8) bool {
+        return std.mem.eql(u8, &a.ip, &ip);
+    }
 };
 /// Somebody whom we hear.
 pub const Peer = struct {
@@ -61,6 +67,9 @@ pub const Peer = struct {
 pub const most_peers = 32;
 pub const most_links = 4;
 pub const most_followers = 16;
+/// So many of the list may come from one address, and so many of those who follow. Else
+/// one stranger could take every place.
+pub const most_from_one = 4;
 const gone = 6 * second;
 
 /// Calls from the thread of the network. They must not wait and not call back.
@@ -88,7 +97,8 @@ pub const Options = struct {
 /// What came from a controller that was called.
 pub const Incoming = struct {
     id: u64,
-    what: enum { opened, closed, frame } = .frame,
+    /// `refused`: it went, or we did, before the two knew that they have the same code.
+    what: enum { opened, closed, refused, frame } = .frame,
     len: u8 = 0,
     bytes: [wire.most_frame]u8 = undefined,
     pub fn frame(x: *const Incoming) []const u8 {
@@ -101,9 +111,10 @@ const Link = struct {
     fd: c.fd_t,
     open: bool = false,
     since: u64,
-    in: [1 + wire.most_frame]u8 = undefined,
+    seal: Seal,
+    in: [1 + Seal.most_body]u8 = undefined,
     in_len: usize = 0,
-    out: [1 + wire.most_frame]u8 = undefined,
+    out: [1 + Seal.most_body]u8 = undefined,
     out_len: usize = 0,
     /// It could not be closed yet, because nobody had room to hear of it.
     broken: bool = false,
@@ -162,7 +173,7 @@ pub fn open(alloc: std.mem.Allocator, how: Options) !*Network {
     const n = try alloc.create(Network);
     errdefer alloc.destroy(n);
     var id: u64 = 0;
-    if (mac) arc4random_buf(&id, 8) else _ = c.getrandom(@ptrCast(&id), 8, 0);
+    random(std.mem.asBytes(&id));
     n.* = .{ .id = id, .hooks = how.hooks, .broadcast = how.broadcast };
     n.name_len = @min(how.name.len, n.name.len);
     // Never half of a letter.
@@ -233,11 +244,7 @@ pub fn sight(n: *Network, p: Peer) void {
     n.hold();
     defer n.release();
     if (p.id == n.id) return;
-    const to = n.peer(p.id) orelse blk: {
-        if (n.peer_count == n.peers.len) return;
-        n.peer_count += 1;
-        break :blk &n.peers[n.peer_count - 1];
-    };
+    const to = n.spot(p.id, p.data.ip, p.cable, most_peers) orelse return;
     to.* = p;
     to.seen = now();
 }
@@ -327,8 +334,12 @@ pub fn also(n: *Network, where: ?Address) void {
     n.release();
     n.wake();
 }
-/// Calls a controller. `take` tells when it is there.
-pub fn call(n: *Network, id: u64) !void {
+/// What nobody can guess.
+pub fn random(to: []u8) void {
+    if (mac) arc4random_buf(to.ptr, to.len) else _ = c.getrandom(to.ptr, to.len, 0);
+}
+/// Calls a controller with the code that it shows. `take` tells when it is there.
+pub fn call(n: *Network, id: u64, code: Seal.Code) !void {
     n.hold();
     defer n.release();
     for (&n.links) |*l| if (l.*) |x| if (x.id == id) return;
@@ -337,8 +348,11 @@ pub fn call(n: *Network, id: u64) !void {
     const place = for (&n.links) |*l| {
         if (l.* == null) break l;
     } else return error.TooManyControllers;
+    var nonce: [16]u8 = undefined;
+    random(&nonce);
+    const seal = Seal.init(.computer, code, nonce);
     if (p.cable) {
-        place.* = .{ .id = id, .fd = -1, .since = now() };
+        place.* = .{ .id = id, .fd = -1, .since = now(), .seal = seal };
         n.hooks.seek(n.hooks.context);
         return;
     }
@@ -349,7 +363,7 @@ pub fn call(n: *Network, id: u64) !void {
     prompt(fd);
     const a = (Address{ .ip = p.data.ip, .port = p.control }).raw();
     if (c.connect(fd, @ptrCast(&a), @sizeOf(c.sockaddr.in)) != 0 and c.errno(@as(c_int, -1)) != .INPROGRESS) return error.NotThere;
-    place.* = .{ .id = id, .fd = fd, .since = now() };
+    place.* = .{ .id = id, .fd = fd, .since = now(), .seal = seal };
     n.wake();
 }
 /// Small messages leave at once, and a cable that is gone raises no signal.
@@ -371,17 +385,17 @@ pub fn ready(n: *Network, id: u64) bool {
     n.hold();
     defer n.release();
     const l = n.link(id) orelse return false;
-    return l.open and l.out_len == 0;
+    return l.seal.sealed() and l.out_len == 0;
 }
 /// False if it is gone or still busy. A frame goes out whole or not at all.
 pub fn send(n: *Network, id: u64, frame: []const u8) bool {
     n.hold();
     defer n.release();
     const l = n.link(id) orelse return false;
-    if (!l.open or l.out_len != 0 or frame.len == 0 or frame.len > wire.most_frame) return false;
-    l.out[0] = @intCast(frame.len);
-    @memcpy(l.out[1..][0..frame.len], frame);
-    l.out_len = 1 + frame.len;
+    if (!l.seal.sealed() or l.out_len != 0 or frame.len == 0 or frame.len > wire.most_frame) return false;
+    const body = l.seal.put(frame, l.out[1..]);
+    l.out[0] = @intCast(body.len);
+    l.out_len = 1 + body.len;
     push(l);
     if (l.out_len != 0) n.wake();
     return true;
@@ -494,7 +508,7 @@ fn tick(n: *Network, at: u64) void {
     };
     for (&n.links) |*l| if (l.*) |*x| {
         // A cable that was pulled says nothing. But controllers announce themselves.
-        if (x.broken or n.peer(x.id) == null or !x.open and at -| x.since > 5 * second) n.end(l);
+        if (x.broken or n.peer(x.id) == null or !x.seal.sealed() and at -| x.since > 5 * second) n.end(l);
     };
     if (n.leader) |id| if (n.peer(id)) |p| if (at -| n.pinged >= n.rate()) {
         n.pinged = at;
@@ -538,6 +552,27 @@ fn link(n: *Network, id: u64) ?*Link {
     for (&n.links) |*l| if (l.*) |*x| if (x.id == id) return x;
     return null;
 }
+/// Whether this comes from the one that we follow. Anybody can write its number into a
+/// packet, so it also has to come from where the leader is.
+fn fromLeader(n: *Network, id: u64, from: Address) bool {
+    if (n.leader != id) return false;
+    const p = n.peer(id) orelse return false;
+    return p.data.at(from.ip);
+}
+/// Where somebody is written down who says where it is, or null if it may not be. Who
+/// is known stays at its address unless the news comes from there: else a stranger could
+/// take the number of a controller, and its link with it. Who has really moved is found
+/// again once the old place has timed out. Of the new ones only `most` may share an
+/// address. Nobody is ever put out for somebody else.
+fn spot(n: *Network, id: u64, ip: [4]u8, cable: bool, most: usize) ?*Peer {
+    if (n.peer(id)) |p| return if (p.cable == cable and p.data.at(ip)) p else null;
+    if (n.peer_count == n.peers.len) return null;
+    var same: usize = 0;
+    for (n.peers[0..n.peer_count]) |*p| same += @intFromBool(p.data.at(ip));
+    if (same >= most) return null;
+    n.peer_count += 1;
+    return &n.peers[n.peer_count - 1];
+}
 fn hear(n: *Network, fd: c.fd_t) void {
     // Somebody who shouts does not keep the rest waiting.
     for (0..64) |_| {
@@ -554,11 +589,7 @@ pub fn handle(n: *Network, x: *const lan.Packet, from: Address, at: u64) void {
     switch (x.*) {
         .announce => |a| {
             if (a.id == n.id or a.data == 0) return;
-            const p = n.peer(a.id) orelse blk: {
-                if (n.peer_count == n.peers.len) return;
-                n.peer_count += 1;
-                break :blk &n.peers[n.peer_count - 1];
-            };
+            const p = n.spot(a.id, from.ip, false, most_from_one) orelse return;
             p.* = .{ .id = a.id, .data = .{ .ip = from.ip, .port = a.data }, .control = a.control, .leads = a.leads, .seen = at };
             if (!std.unicode.utf8ValidateSlice(a.name)) return;
             p.call(a.name);
@@ -568,24 +599,30 @@ pub fn handle(n: *Network, x: *const lan.Packet, from: Address, at: u64) void {
             var buf: [lan.most]u8 = undefined;
             n.post(from, lan.write(&buf, .{ .pong = .{ .id = n.id, .leads = n.leads, .t0 = a.t0, .t1 = at, .t2 = now() } }));
             if (!a.follow or !n.leads) return;
-            for (n.followers[0..n.follower_count]) |*f| if (f.id == a.id) {
+            // A follower is its number at its address. So a stranger who takes the number
+            // gets pulses of its own, and not those of somebody else.
+            var same: usize = 0;
+            for (n.followers[0..n.follower_count]) |*f| if (f.to.at(from.ip)) {
+                same += 1;
+                if (f.id != a.id) continue;
                 f.* = .{ .id = a.id, .to = from, .seen = at };
                 if (a.lost) n.hooks.recall(n.hooks.context);
                 return;
             };
-            if (n.follower_count == n.followers.len) return;
+            if (n.follower_count == n.followers.len or same >= most_from_one) return;
             n.followers[n.follower_count] = .{ .id = a.id, .to = from, .seen = at };
             n.follower_count += 1;
             n.hooks.recall(n.hooks.context);
         },
         .pong => |a| {
-            if (n.leader != a.id) return;
+            if (!n.fromLeader(a.id, from)) return;
             n.clock.add(a.t0, a.t1, a.t2, at);
             // Whoever leads no longer cannot be followed.
             if (a.leads) n.heard = at;
         },
-        .pulses => |a| if (n.leader == a.id) n.pulses(a.first, a.bytes, at),
-        .bye => |id| for (n.peers[0..n.peer_count], 0..) |*p, i| if (p.id == id and std.mem.eql(u8, &p.data.ip, &from.ip)) {
+        .pulses => |a| if (n.fromLeader(a.id, from)) n.pulses(a.first, a.bytes, at),
+        // Nobody says goodbye for somebody else, and what hangs on a cable says none.
+        .bye => |id| for (n.peers[0..n.peer_count], 0..) |*p, i| if (p.id == id and !p.cable and p.data.at(from.ip)) {
             n.peer_count -= 1;
             n.peers[i] = n.peers[n.peer_count];
             break;
@@ -652,7 +689,8 @@ fn arrive(n: *Network, x: Incoming) bool {
 }
 fn end(n: *Network, l: *?Link) void {
     l.*.?.broken = true;
-    if (!n.arrive(.{ .id = l.*.?.id, .what = .closed })) return;
+    // We have shown that we know the code, and nothing that fits has come back.
+    if (!n.arrive(.{ .id = l.*.?.id, .what = if (l.*.?.seal.phase == .proving) .refused else .closed })) return;
     if (l.*.?.fd >= 0) _ = c.close(l.*.?.fd);
     l.* = null;
 }
@@ -664,7 +702,6 @@ fn serve(n: *Network, l: *?Link, events: i16) void {
         var len: c.socklen_t = @sizeOf(c_int);
         if (c.getsockopt(x.fd, c.SOL.SOCKET, c.SO.ERROR, &err, &len) != 0 or err != 0) return n.end(l);
         if (events & c.POLL.OUT == 0) return;
-        if (!n.arrive(.{ .id = x.id, .what = .opened })) return;
         x.open = true;
         return;
     }
@@ -678,12 +715,27 @@ fn serve(n: *Network, l: *?Link, events: i16) void {
             if (k < 0) return;
             x.in_len += @intCast(k);
             // Such a length does not exist, so this is something else.
-            if (x.in[0] == 0 or x.in[0] > wire.most_frame) return n.end(l);
+            if (x.in[0] == 0 or x.in[0] > Seal.most_body) return n.end(l);
             continue;
         }
-        var got = Incoming{ .id = x.id, .len = x.in[0] };
-        @memcpy(got.bytes[0..got.len], x.in[1..][0..got.len]);
-        _ = n.arrive(got);
+        var answer: [Seal.most_body]u8 = undefined;
+        const heard = x.seal.hear(x.in[1..][0..x.in[0]], &answer);
         x.in_len = 0;
+        switch (heard) {
+            .frame => |frame| {
+                var got = Incoming{ .id = x.id, .len = @intCast(frame.len) };
+                @memcpy(got.bytes[0..got.len], frame);
+                _ = n.arrive(got);
+            },
+            .answer => |a| {
+                if (x.out_len != 0) return n.end(l);
+                x.out[0] = @intCast(a.len);
+                @memcpy(x.out[1..][0..a.len], a);
+                x.out_len = 1 + a.len;
+                push(x);
+            },
+            .done => _ = n.arrive(.{ .id = x.id, .what = .opened }),
+            .stranger => return n.end(l),
+        }
     }
 }

@@ -636,7 +636,7 @@ const Work = struct {
         const parts = item.patch().?.parts;
         const ids = try x.a.alloc(u32, parts.len);
         for (parts, 0..) |p, i| ids[i] = for (f.modules) |*e| {
-            if (e.track == t.module and std.mem.eql(u8, e.kind, @tagName(p.kind)) and std.mem.findScalar(u32, ids[0..i], e.id) == null) break e.id;
+            if (e.track == t.module and Module.kindNamed(e.kind) == p.kind and std.mem.findScalar(u32, ids[0..i], e.id) == null) break e.id;
         } else return null;
         return .{ .item = item, .name = if (item == .ready) voice.about(item.ready).name else try x.print("{s} voice", .{voice.name(item.voice)}), .ids = ids };
     }

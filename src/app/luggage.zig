@@ -309,7 +309,7 @@ fn returnLike(s: *const Session, f: *const File, r: *const File.Column) ?usize {
         const same = for (f.modules) |*e| {
             if (e.track != r.module or e.id == r.module) continue;
             while (k < s.places.items.len and (s.places.items[k].owner != x.module.id or s.places.items[k].id == x.module.id)) k += 1;
-            if (k == s.places.items.len or !std.mem.eql(u8, e.kind, @tagName(s.patch.find(s.places.items[k].id).?.kind))) break false;
+            if (k == s.places.items.len or Module.kindNamed(e.kind) != s.patch.find(s.places.items[k].id).?.kind) break false;
             k += 1;
         } else for (s.places.items[k..]) |p| {
             if (p.owner == x.module.id and p.id != x.module.id) break false;

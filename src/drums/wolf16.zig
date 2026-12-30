@@ -1101,12 +1101,19 @@ const Ring = struct {
         // As long as nobody has moved the ends, the file knows best.
         const exact = told != null and p.loop_from == 0 and p.loop_to == 1;
         if (exact) {
-            a = @intCast(@min(told.?[0], s.data.len - 1));
-            b = @intCast(@min(told.?[1], s.data.len - 1));
+            // Only as far as it lies in the part that is played.
+            a = std.math.clamp(@as(i32, @intCast(@min(told.?[0], s.data.len - 1))), first, last);
+            b = std.math.clamp(@as(i32, @intCast(@min(told.?[1], s.data.len - 1))), first, last);
         } else {
             const all: f32 = @floatFromInt(n - 1);
             a = @max(a, @as(i32, @intFromFloat(@round(@min(p.loop_from, p.loop_to) * all))));
             b = @min(b, @as(i32, @intFromFloat(@round(@max(p.loop_from, p.loop_to) * all))));
+        }
+        // A loop that lies outside of the part: then the part goes round as a whole,
+        // which is a sound. A few frames at its beginning would be a buzz.
+        if (b < a + least) {
+            a = first;
+            b = last;
         }
         if (b < a + least) {
             a = @max(0, @min(a, n - 1 - least));

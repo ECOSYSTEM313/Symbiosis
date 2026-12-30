@@ -226,6 +226,59 @@ test "noise never gets further than the reader" {
     }
 }
 
+test "a piece of a text that begins behind its own end is dropped" {
+    var d = Device{ .phase = .open };
+    d.state.texts[0] = .from("Bass");
+    var buf: [wire.most_frame]u8 = undefined;
+    // Forty letters of a longer name, and then a piece that says: ten in all, from 40 on.
+    var w = wire.Writer.init(&buf, 0);
+    try t.expect(w.add(wire.Report{ .text = .{ .what = 0, .total = wire.Text.room, .offset = 0, .bytes = &@as([40]u8, @splat('a')) } }));
+    d.receive(w.written().?);
+    try t.expect(d.part != null and d.part.?.at == 40);
+    w = .init(&buf, 1);
+    try t.expect(w.add(wire.Report{ .text = .{ .what = 0, .total = 10, .offset = 40, .bytes = "b" } }));
+    d.receive(w.written().?);
+    try t.expectEqual(null, d.part);
+    try t.expectEqualStrings("Bass", d.state.texts[0].text());
+    try t.expect(!d.again and d.changed() == null);
+    // The same within one frame, and with nothing in the piece.
+    w = .init(&buf, 2);
+    try t.expect(w.add(wire.Report{ .text = .{ .what = 3, .total = wire.Text.room, .offset = 0, .bytes = &@as([40]u8, @splat('a')) } }));
+    try t.expect(w.add(wire.Report{ .text = .{ .what = 3, .total = 10, .offset = 40, .bytes = "" } }));
+    d.receive(w.written().?);
+    try t.expectEqual(null, d.part);
+    try t.expectEqual(0, d.state.texts[3].len);
+}
+
+test "pieces of texts in any order and of any size never write outside a text" {
+    var rng = std.Random.DefaultPrng.init(23);
+    const r = rng.random();
+    var d = Device{ .phase = .open };
+    var h = Host{ .phase = .open };
+    var counter: u8 = 0;
+    for (0..200_000) |_| {
+        var buf: [wire.most_frame]u8 = undefined;
+        var w = wire.Writer.init(&buf, counter);
+        // Mostly the next frame, so that a text that has begun goes on.
+        counter +%= if (r.uintLessThan(u8, 16) == 0) 2 else 1;
+        for (0..1 + r.uintLessThan(usize, 3)) |_| {
+            var bytes: [64]u8 = undefined;
+            r.bytes(&bytes);
+            const total = r.uintLessThan(u8, wire.Text.room + 4);
+            // Often where the last piece ended, and else anywhere.
+            const offset = if (r.boolean()) (if (d.part) |p| p.at else 0) else r.uintLessThan(u8, 70);
+            _ = w.add(wire.Report{ .text = .{ .what = r.uintLessThan(u8, 3), .total = total, .offset = offset, .bytes = bytes[0..r.uintLessThan(usize, 60)] } });
+        }
+        const frame = w.written() orelse continue;
+        d.receive(frame);
+        if (d.part) |p| try t.expect(p.at <= wire.Text.room);
+        for (&d.state.texts) |*x| try t.expect(x.len <= wire.Text.room);
+        // The other side reads the same bytes as commands, and finds none that it knows.
+        var it = h.receive(frame, 0);
+        while (it.next()) |_| {}
+    }
+}
+
 fn hears(reader: *ble.Reader, packet: []const u8, out: *std.ArrayList(u8), last: *u13) !void {
     var p = reader.read(packet);
     while (p.next()) |e| {

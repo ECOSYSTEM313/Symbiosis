@@ -38,6 +38,11 @@ pub const Parameter = struct {
         return @intFromFloat(@round(p.share(v) * full));
     }
 };
+/// No plug-in has more settings than this, or a state that is larger. One that says so
+/// is broken: nobody asks it that often, and nobody keeps that much for it. The same for
+/// a plug-in in this program and for one in a program of its own.
+pub const max_params = 32768;
+pub const max_state = 256 * 1024 * 1024;
 /// So many inputs and outputs have a jack besides the main ones and the side.
 pub const more_ins = 6;
 pub const more_outs = 15;

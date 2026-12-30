@@ -122,6 +122,13 @@ fn head(title: []const u8) []const u8 {
     while (n > 0 and n < title.len and title[n] & 0xc0 == 0x80) n -= 1;
     return title[0..n];
 }
+/// The name that the version of a song has once the song is called something else.
+/// Whatever does not begin with the name of the song stays as it is.
+pub fn renamed(a: std.mem.Allocator, name: []const u8, old: []const u8, new: []const u8) ![]u8 {
+    const was = head(old);
+    if (!std.mem.startsWith(u8, name, was) or name.len <= was.len or name[was.len] != ' ') return a.dupe(u8, name);
+    return std.mem.concat(a, u8, &.{ head(new), name[was.len..] });
+}
 /// A name that somebody typed, as it can be part of that of a file. What looks
 /// like a mark of our own does not stay.
 pub fn tidy(label: Label) Label {

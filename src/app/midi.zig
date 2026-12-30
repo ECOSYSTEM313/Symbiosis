@@ -547,15 +547,21 @@ fn receiveOwn(raw: *const anyopaque, context: ?*anyopaque, _: ?*anyopaque) callc
     const m: *Midi = @ptrCast(@alignCast(context.?));
     m.unpack(raw, own);
 }
-/// Packets lie one after another, each on a multiple of four.
+/// On ARM each packet begins on a multiple of four. On Intel they lie packed, one right
+/// behind the other.
+pub const packet_step: usize = if (@import("builtin").cpu.arch == .aarch64) 4 else 1;
 fn unpack(m: *Midi, raw: *const anyopaque, port: u8) void {
+    m.walk(raw, port, packet_step);
+}
+/// Packets lie one after another, each on a multiple of `step`. Tests walk both ways.
+pub fn walk(m: *Midi, raw: *const anyopaque, port: u8, step: usize) void {
     const bytes: [*]const u8 = @ptrCast(raw);
     var at: usize = 4;
     for (0..std.mem.readInt(u32, bytes[0..4], .little)) |_| {
         const time = std.mem.readInt(u64, bytes[at..][0..8], .little);
         const len = std.mem.readInt(u16, bytes[at + 8 ..][0..2], .little);
         m.parse(port, if (time == 0) now() else time, bytes[at + 10 ..][0..len]);
-        at = std.mem.alignForward(usize, at + 10 + len, 4);
+        at = std.mem.alignForward(usize, at + 10 + len, step);
     }
 }
 fn sizeOf(status: u8) usize {

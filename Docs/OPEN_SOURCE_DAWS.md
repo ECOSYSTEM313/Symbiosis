@@ -28,7 +28,7 @@ Items 1 to 3 change how a song is made in a clip grid. Item 6 is small and makes
 
 Bespoke's [looper recorder](https://www.bespokesynth.com/docs/) always listens, and a click keeps the last 1, 2, 4 or 8 measures. Its buffer holds 60 seconds.
 
-- **Built:** [RECALL](../README.md#recall-sound) opens on audio tracks and on the master, with the same choice of bars and the same keys. An audio track can listen to any other track, so any of them can be a source.
+- **Built:** [RECALL](GUIDE.md#recall-sound) opens on audio tracks and on the master, with the same choice of bars and the same keys. An audio track can listen to any other track, so any of them can be a source.
 - **Cost:** 60 seconds of stereo at 48 kHz take 23 MB for each source, so it keeps armed tracks and the master, not everything.
 - **Rule:** it only keeps inputs that a track is already listening to. It never opens a microphone by itself, and nothing reaches the disk before somebody keeps it.
 
@@ -36,7 +36,7 @@ Bespoke's [looper recorder](https://www.bespokesynth.com/docs/) always listens, 
 
 In [Ardour](https://manual.ardour.org/cue/setting-up-cues/clip-follow-actions/), a clip that has played a set number of times can stop, play again, go to the clip above or below, or jump to a scene. Two choices with a probability between them add variation. [Tracktion Engine](https://github.com/Tracktion/tracktion_engine) adds first, last, any, any other and round robin, each with a weight.
 
-- **Built:** [**THEN** on a clip](../README.md#what-comes-after-a-clip), with a number of repeats, two choices and their odds. Exporting a clip or a row plays that clip only, so there is no chance in an export.
+- **Built:** [**THEN** on a clip](GUIDE.md#what-comes-after-a-clip), with a number of repeats, two choices and their odds. Exporting a clip or a row plays that clip only, so there is no chance in an export.
 - **Still open: launch timing.** Clips now start at the next bar. A choice of at once, a beat, one bar or several, and a clip that plays only while a pad is held, would matter most to players with a grid.
 - **WRITE** puts what follows on the timeline, as it does for a launch by hand. No test covers that for **THEN** yet.
 
@@ -71,7 +71,7 @@ The measurement uses a cable or a microphone, so it runs only after a click on *
 
 ### 7. One spectrum for several tracks
 
-**Built** as [Emerald](../README.md#emerald-the-sound-analyser), a window with up to eight tracks in their own colors, a spectrogram and the names of tracks that share a range. The idea:
+**Built** as [Emerald](GUIDE.md#emerald-the-sound-analyser), a window with up to eight tracks in their own colors, a spectrogram and the names of tracks that share a range. The idea:
 
 [Ardour 9.0](https://ardour.org/news/9.0.html) draws the live spectra of several tracks over each other, which shows where two of them fight for the same range. A window with the chosen tracks in their own colors would also close the open point *a spectrum analyzer while mixing*. Since the windows are [painted by the graphics processor](GPU.md), a large moving picture costs little.
 
@@ -83,7 +83,7 @@ Freezing already computes sound ahead in Symbiosis. The smaller first step is Tr
 
 ### 9. Tunings
 
-**Done since**, with Scala files, keyboard maps and plug-ins through MTS-ESP: see [Tuning](../README.md#tuning).
+**Done since**, with Scala files, keyboard maps and plug-ins through MTS-ESP: see [Tuning](GUIDE.md#tuning).
 
 LMMS 1.3 alpha has other tunings and keyboard maps, and Helio is built around unusual temperaments. Loading Scala files for the song, with Symbiosis' own instruments following them, would suit a modular DAW. Plug-ins and hardware need MPE or their own tuning support to follow.
 

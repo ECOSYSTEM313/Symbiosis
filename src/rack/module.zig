@@ -1041,8 +1041,13 @@ pub const Inputs = struct {
             else => in.values[jack][voice][i],
         };
     }
+    /// What a cable can mean at the most. No pitch, gate or level is ever near it.
+    pub const most = 1000;
+    /// A voltage, never wild: a module that broke further up must not take the next
+    /// one with it. No number at all is nothing, and none is further out than `most`.
     pub fn cvAt(in: *const Inputs, jack: usize, voice: usize, i: usize) f32 {
-        return in.get(jack, voice, i)[0];
+        const x = in.get(jack, voice, i)[0];
+        return if (@abs(x) <= most) x else if (x > most) most else if (x < -most) -most else 0;
     }
     /// All voices together.
     pub fn sum(in: *const Inputs, jack: usize, i: usize) Pair {
@@ -1182,7 +1187,7 @@ pub fn create(alloc: std.mem.Allocator, kind: Kind, id: u32, rate: f32) !*Module
         .bulrush => if (comptime !here(.bulrush)) return error.LeftOut else .{ .bulrush = try make(alloc, @TypeOf(m.state.bulrush.*)) },
         .chameleon => if (comptime !here(.chameleon)) return error.LeftOut else .{ .chameleon = try make(alloc, @TypeOf(m.state.chameleon.*)) },
         .fiddlehead, .moonflower, .foothills, .dandelion => .{ .west = try West.create(alloc, westOf(kind).?) },
-        .icicle, .resin, .mangrove, .toad, .walrus, .shale, .lamprey, .rainfall, .butte => .{ .quarry = try Quarry.create(alloc, quarryOf(kind).?) },
+        .icicle, .resin, .mangrove, .toad, .walrus, .shale, .lamprey, .rainfall, .butte => .{ .quarry = try Quarry.create(alloc, quarryOf(kind).?, rate) },
         .dual_scope, .coin_gate, .volt_recorder, .clock_multiplier => .{ .bench = try Bench.create(alloc, benchOf(kind).?, id) },
         .orb_weaver, .cicada, .stepping_stones, .beaver, .estuary, .whirlpool, .braided_river, .tributary, .river_delta, .confluence, .millipede => .{ .works = try Works.create(alloc, worksOf(kind).?) },
         .dragonfly, .beehive, .centipede, .switchback, .crossroads => .{ .wilds = try Wilds.create(alloc, wildsOf(kind).?) },

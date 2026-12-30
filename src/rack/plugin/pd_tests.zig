@@ -567,6 +567,23 @@ test "a patch that plays asks the system for no memory, and gives all back when 
     try equal(before, Machine.Pool.lost.load(.monotonic));
 }
 
+test "an object that nobody knows may come up again after its patch was closed" {
+    var d = try Desk.init();
+    defer d.deinit();
+    try d.write("odd.pd", "#X obj 20 20 nobodyhasthisone;\n#X obj 20 50 dac~;\n");
+    for (0..3) |_| {
+        var r = try d.module("odd.pd");
+        defer r.deinit();
+        r.run(64);
+    }
+    // The list that Pd looks through belongs to all patches, so it goes with none of them.
+    const list = Machine.sys_get_dllextensions();
+    try expect(Machine.Pool.ownerOf(@ptrCast(list)) == null);
+    var n: usize = 0;
+    while (list[n]) |x| : (n += 1) try expect(x[0] == '.');
+    try expect(n > 0);
+}
+
 test "an audio thread with a small stack is enough for a patch" {
     var r = try starter("Sea Anemone", .instrument);
     defer r.deinit();

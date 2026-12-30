@@ -14,15 +14,15 @@ A review of Csound and of well-known C and C++ audio libraries ended with this d
 
 | Feature | Comes from | In Symbiosis |
 | --- | --- | --- |
-| Scanned synthesis | Csound (`scanu`, `scans`) | [Opal](../README.md#five-gemstones) |
-| Stochastic synthesis | Csound (`gendy`) | [Ruby](../README.md#five-gemstones) |
-| Wavesets | Csound (`waveset`), CDP | [Garnet](../README.md#five-gemstones) |
-| Sound around the head | Csound (`hrtfmove`) | [Sapphire](../README.md#five-gemstones), with a model instead of recorded ears |
-| Spectral crossing and formant shift | Csound (`pvscross`, `pvsmorph`, `pvstencil`) | [Amethyst](../README.md#five-gemstones) |
-| Linear prediction of speech | Csound (`lpanal`, `lpreson`), [vocoder research](vocoder.md) | [Howler Monkey and Kelpie](../README.md#voices) |
-| Pitch moved pulse by pulse, with the throat kept | [Vocoder research](vocoder.md) (PSOLA) | [Nightingale and Dawn Chorus](../README.md#voices) |
-| Vintage vocoder with band patching and the chords of the song | [Vocoder research](vocoder.md) | [Magpie](../README.md#voices) |
-| Spectra of several tracks and a spectrogram | Ardour, analyser plug-ins | [Emerald](../README.md#emerald-the-sound-analyser) |
+| Scanned synthesis | Csound (`scanu`, `scans`) | [Opal](GUIDE.md#five-gemstones) |
+| Stochastic synthesis | Csound (`gendy`) | [Ruby](GUIDE.md#five-gemstones) |
+| Wavesets | Csound (`waveset`), CDP | [Garnet](GUIDE.md#five-gemstones) |
+| Sound around the head | Csound (`hrtfmove`) | [Sapphire](GUIDE.md#five-gemstones), with a model instead of recorded ears |
+| Spectral crossing and formant shift | Csound (`pvscross`, `pvsmorph`, `pvstencil`) | [Amethyst](GUIDE.md#five-gemstones) |
+| Linear prediction of speech | Csound (`lpanal`, `lpreson`), [vocoder research](vocoder.md) | [Howler Monkey and Kelpie](GUIDE.md#voices) |
+| Pitch moved pulse by pulse, with the throat kept | [Vocoder research](vocoder.md) (PSOLA) | [Nightingale and Dawn Chorus](GUIDE.md#voices) |
+| Vintage vocoder with band patching and the chords of the song | [Vocoder research](vocoder.md) | [Magpie](GUIDE.md#voices) |
+| Spectra of several tracks and a spectrogram | Ardour, analyser plug-ins | [Emerald](GUIDE.md#emerald-the-sound-analyser) |
 
 ## Next
 
@@ -31,7 +31,7 @@ Ordered by what they give for the work they take. The list was checked against t
 | | Feature | What it gives | What is there today | Size |
 | --- | --- | --- | --- | --- |
 | 1 | **MP3 on Windows and Linux** | Songs that contain MP3 files play there too | macOS reads them with Apple's decoder. The players read WAV, AIFF and FLAC | Small |
-| 2 | **Tunings**. Done since | Scala files for the whole song, a pitch for A4, followed by our own instruments and by plug-ins with MTS-ESP | The [TUNING page](../README.md#tuning). Synths outside do not follow yet, which would work over MPE | Done |
+| 2 | **Tunings**. Done since | Scala files for the whole song, a pitch for A4, followed by our own instruments and by plug-ins with MTS-ESP | The [TUNING page](GUIDE.md#tuning). Synths outside do not follow yet, which would work over MPE | Done |
 | 3 | **Clips as spectrograms** | Finds a click or a wrong note inside a clip | Emerald has the analysis and the drawing | Small |
 | 4 | **Clean rates for clips** | Files at another rate than the song keep their highs | Sixteen points for every speed. See the measurement below | Medium |
 | 5 | **SoundFont and SFZ files** | Thousands of free instruments | Not in Wolf 16, which stays a drum sampler: see below. They would need an instrument of their own | Large |

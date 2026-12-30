@@ -418,7 +418,8 @@ pub fn paint(t: *Tablet, w: u32, h: u32, pixels: []u32) void {
     if (all.len == 1) {
         const end = b.tab(0, 1);
         const rest = b.all.across(end.w, b.all.w - b.keys().w).inset(layout.gap * 2, 0);
-        const hint = if (t.station == null) "No network. The tablet plays by itself." else "To take over a computer: MIDI, NEARBY, CONNECT there";
+        var says: [96]u8 = undefined;
+        const hint = if (t.station) |*s| std.fmt.bufPrint(&says, "On a computer: MIDI, NEARBY, CONNECT. Code {s}", .{control.Seal.show(s.how.code)}) catch "" else "No network. The tablet plays by itself.";
         c.text(rest, @max(6, fits(rest, hint, layout.unit)), Panel.dim, hint);
     }
     button(c, b.keys(), "KEYS", Panel.violet, t.keys);

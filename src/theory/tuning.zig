@@ -99,7 +99,10 @@ fn place(t: *const Tuning, k: u7) ?f64 {
     if (t.mapped == 0) return t.cents(from);
     const note = t.map[@intCast(@mod(from, @as(i32, t.mapped)))];
     if (note == none) return null;
-    return @as(f64, @floatFromInt(@divFloor(from, @as(i32, t.mapped)))) * t.cents(t.again) + t.cents(note);
+    // Without a number of its own the map begins again with the scale, however many
+    // notes that has by now.
+    const again: i32 = if (t.again != 0) t.again else if (t.count == 0) 12 else t.count;
+    return @as(f64, @floatFromInt(@divFloor(from, @as(i32, t.mapped)))) * t.cents(again) + t.cents(note);
 }
 /// How far the key that has the pitch is above the first note. If the map leaves that key
 /// out, it is where the scale would have it without one.
@@ -322,7 +325,7 @@ pub fn keyboard(t: *Tuning, text: []const u8) !void {
     t.hz = hz;
     t.map = map;
     t.mapped = @intCast(size);
-    t.again = if (size > 0 and again == 0) @max(1, t.count) else again;
+    t.again = again;
 }
 /// Whether a file or a song could have it. Whatever comes from outside goes through here.
 pub fn good(t: *const Tuning) bool {
@@ -417,6 +420,12 @@ test "a keyboard leaves keys out, begins again where it says, and tunes only its
     x = t.table();
     try testing.expectApproxEqAbs(2, x.hertz(67) / x.hertz(60), 1e-5);
     try testing.expectApproxEqAbs(1.5, x.hertz(64) / x.hertz(60), 1e-5);
+    // A map that names no note to begin again with does so with the scale: twelve
+    // notes if there is none, and as many as the next one has.
+    var plain = Tuning{};
+    try plain.keyboard("12\n0\n127\n60\n69\n440\n0\n0\n1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11");
+    try testing.expectApproxEqAbs(2, plain.table().hertz(72) / plain.table().hertz(60), 1e-5);
+    try testing.expectApproxEqAbs(4, plain.table().hertz(84) / plain.table().hertz(60), 1e-5);
     // What is missing at the end is silent, and a map of no size is a straight one.
     try t.keyboard("3\n0\n127\n60\n60\n261.6256\n12\n0\n2");
     try testing.expect(!t.table().plays(62) and t.table().plays(61));

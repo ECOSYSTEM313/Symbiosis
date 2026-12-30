@@ -7,7 +7,7 @@ Facts come from makers' papers and the MIDI specification where a link stands be
 ## In short
 
 1. **MIDI in is in good shape.** Knobs with 7 and 14 bits, NRPN, RPN, endless knobs, SysEx, 33 built-in surface models and your own ones all work in the tests.
-2. **[MIDI Control](../README.md#midi-control) sends to hardware.** Eight automatable knobs send 7-bit CC, 14-bit CC pairs, NRPN and SysEx. The next check is a physical synth with a documented parameter map.
+2. **[MIDI Control](GUIDE.md#midi-control) sends to hardware.** Eight automatable knobs send 7-bit CC, 14-bit CC pairs, NRPN and SysEx. The next check is a physical synth with a documented parameter map.
 3. **[CV Out](CV.md) uses dedicated channels on the named multichannel interface.** Choose and verify the DC lines, measure both test levels and arm each bus by hand. Enable [CV In](CV.md#play-the-rack-from-an-external-sequencer) separately. The oscillator sweep uses a mono audio return. Physical testing remains open.
 4. **Physical audio outputs** have a 5 Hz DC blocker and a hard sample ceiling. CV enters the output buffer after this stage. Check the routing inside the interface separately.
 
@@ -88,8 +88,8 @@ Effort is an estimate for this code: small, medium or large.
 | | Step | Effort | What it gives |
 | --- | --- | --- | --- |
 | 1 | DC blocker and hard sample ceiling after monitoring | Implemented | Reduces steady offsets and bounds physical audio samples |
-| 2 | [MIDI Control](../README.md#midi-control) | Implemented | Clip automation for hardware parameters. Verify timing and templates with a physical instrument |
-| 3 | [Homing Pigeon](../README.md#instruments-outside-the-computer) | Implemented | A chosen MIDI device, channel and audio return |
+| 2 | [MIDI Control](GUIDE.md#midi-control) | Implemented | Clip automation for hardware parameters. Verify timing and templates with a physical instrument |
+| 3 | [Homing Pigeon](GUIDE.md#instruments-outside-the-computer) | Implemented | A chosen MIDI device, channel and audio return |
 | 4 | Multichannel outputs on a chosen audio device | Implemented | Individual track outputs and dedicated CV channels |
 | 5 | [CV Out](CV.md) with pitch, gate, modulation and manual calibration | Implemented | Verify the measured range on hardware |
 | 6 | Clock, run and reset as voltages, 1 to 48 a quarter | Implemented | The same DC line checks apply to all modes |
@@ -98,7 +98,7 @@ Effort is an estimate for this code: small, medium or large.
 | 9 | A librarian that asks for the sounds of a synthesizer and keeps them in the project | Medium | A song opens with its hardware as it was |
 | 10 | Identity request on plugging in | Small | Devices are known even under another name |
 | 11 | MIDI time code and machine control | Medium | Old recorders and video |
-| 12 | [MPE input and output](../README.md#mpe-and-per-note-expression) | Implemented with manual zones | Verify member channels and bend ranges on physical devices |
+| 12 | [MPE input and output](GUIDE.md#mpe-and-per-note-expression) | Implemented with manual zones | Verify member channels and bend ranges on physical devices |
 
 The [practice rack](CV%20Practice.symbiosis) demonstrates steps 5 and 6 without storing permission to use an output.
 

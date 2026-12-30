@@ -103,7 +103,7 @@ Press **⌘,** for settings: audio, MIDI, DJ music, plug-in folders, drum sample
 ## 4. Tracks and clips
 
 - Add tracks in the **Create** menu: audio (**⌘T**), MIDI (**⇧⌘T**), return (**⌥⌘T**).
-- There are up to 48 tracks, counting groups and returns, with 16 clips each.
+- There are up to 256 tracks, counting groups and returns, with 16 clips each.
 - **▶** on a clip launches it on the next bar. **▶** in the master column launches a whole row. **■** stops a track.
 - Drag a clip to move it. Hold **Option** to copy it.
 - In the mixer, the number switches a track off, **S** plays it alone, and **A** to **D** send it to the returns.
@@ -302,11 +302,11 @@ Drag an effect onto a track, a return, a group or the master. Order matters: the
 | Shelf | Examples |
 | --- | --- |
 | Dynamics | Boa D01 (compressor), Vintage D02, Airlock D08 (gate), Firmament D09 (limiter), Tidemark D14 (loudness meter), the star compressors |
-| EQ and filters | Peaks E08 (8 bands), Rivers E03 (3 bands), Passive E12 E12, Moon Tide E14 (moving filter) |
-| Drive | Glowworm X02 (preamp), Lodestone X03 (tape), Hearth X04, Pedals X06 X06 (pedals), Buttes X18 (guitar amps), Whales X19 (bass amps) |
-| Modulation | Flock M01 (chorus), Jetstream M03 (flanger), Jet Stream, Mercury M04 (phaser), Vane M05, Maple M06 (rotary speaker) |
+| EQ and filters | Peaks E08 (8 bands), Rivers E03 (3 bands), Passive E12, Moon Tide E14 (moving filter) |
+| Drive | Glowworm X02 (preamp), Lodestone X03 (tape), Hearth X04, Pedals X06 (pedals), Buttes X18 (guitar amps), Whales X19 (bass amps) |
+| Modulation | Flock M01 (chorus), Jetstream M03 (flanger), Twin Jets M09, Mercury M04 (phaser), Vane M05, Maple M06 (rotary speaker) |
 | Delay and reverb | Valley T01 (echo), Binary T02, Canyon T04, Temple R01, Basin R03, Glacier R05 (plate), Spring R06, Fossil R07 (convolution) |
-| Time and stutter | Rattle T07, DICE T11, Scramble T08 T08, Bender T09 T09, Freeze R09 R09 |
+| Time and stutter | Rattle T07, DICE T11, Scramble T08, Bender T09, Freeze R09 |
 | Pitch and resonance | Doppler P01, Wind Harp P02, Cobweb P03, Shell P04, North P07 (tuner), Starling P06 |
 | Voice | Larynx P05 and Magpie P09 (vocoders), Howler P10 (talk box), Philomel P11 (tuning), Chorale P12 (harmonies), Kelpie P13, Still D17 |
 
@@ -382,7 +382,7 @@ A yellow **CV** output, for example from an LFO, can be dragged onto most knobs.
 3. Press **PANEL** and click the knobs and jacks that belong on the front.
 4. Press **KEEP** to use it in other songs, or **SPLIT** to take it apart again.
 
-**A drum machine in the rack:** drag **Barnyard** from the premade modules and connect its **Out**. Click the steps while the song plays. A second click makes a step loud, and a third clears it. To build your own, use the sequencer **Millipede** and connect its outputs **1** to **8** to the **Gate** of drum modules. See [Drum circuits](../README.md#drum-circuits).
+**A drum machine in the rack:** drag **Barnyard** from the premade modules and connect its **Out**. Click the steps while the song plays. A second click makes a step loud, and a third clears it. To build your own, use the sequencer **Millipede** and connect its outputs **1** to **8** to the **Gate** of drum modules. See [Drum circuits](GUIDE.md#drum-circuits).
 
 **⌘7** opens the **lab**, where you build your own devices, called **Proteins**, from blocks and cables or as text, while the song plays. There are 32 to start from. A Protein with an error only silences itself.
 
@@ -415,7 +415,7 @@ Symbiosis records channel and per-key aftertouch, and MPE.
 
 - **Ableton Link:** switch it on in the MIDI tab.
 - **EXT:** follow another device's MIDI clock.
-- **NEARBY:** Bluetooth instruments and other computers running Symbiosis. Network traffic is not encrypted, so use it only on a network you trust.
+- **NEARBY:** Bluetooth instruments, tablets and controllers, and other computers running Symbiosis. A tablet or controller on the network asks for the code on its screen, once. Network traffic is not encrypted, so use it only on a network you trust.
 
 ### Audio interfaces
 
@@ -435,7 +435,7 @@ Put a mark on the timeline at each song or section, then open the set list (**�
 
 **⌥⌘3** shows two, four or six decks with a library. Drag songs onto a deck, **SYNC** them to the tempo, set hot cues and loops, and use each deck's EQ and filter. **KEEP 8** and **PRINT 8** turn what you just played into clips.
 
-If you prepare your music in Rekordbox, drop your USB stick into **LIBRARY**. Tracks, playlists, beat grids, keys and cues come with it, and nothing on the stick is changed. Choose a playlist with **<** and **>** above the list, and leave the stick in while you play from it. See [A Rekordbox stick](../README.md#a-rekordbox-stick).
+If you prepare your music in Rekordbox, drop your USB stick into **LIBRARY**. Tracks, playlists, beat grids, keys and cues come with it, and nothing on the stick is changed. Choose a playlist with **<** and **>** above the list, and leave the stick in while you play from it. See [A Rekordbox stick](GUIDE.md#a-rekordbox-stick).
 
 ### Controls view
 
@@ -444,7 +444,7 @@ If you prepare your music in Rekordbox, drop your USB stick into **LIBRARY**. Tr
 ## 17. Saving, versions and recovery
 
 - **⌘S** saves the song as a `.symbiosis` file. **File > Collect Sounds** copies every sound it uses beside it, so you can move both to another computer.
-- **File > Collect All and Save…** puts the song, all its sounds and its versions into one `.symbiosispack` file. Send or back up that one file. Open it like a project, and **⌘S** keeps it complete.
+- **File > Collect All and Save…** puts the song, all its sounds and its versions into one `.symbiosispack` file. Send or back up that one file. Open it like a project, and **⌘S** keeps it complete. If somebody else changed the file meanwhile, their copy is moved aside and the app says where. Damaged or half-copied files are refused without touching your work. The file does not contain the name of your account. Unpacked copies that you have not opened for a month are cleared away, if the file still has all that is in them.
 - A missing sound shows **FIND IT…**.
 - **Versions** (**⌘5**) keeps earlier states while you work. **LOOK** opens one without losing your song, **RESTORE** makes it the song, and **KEEP** saves a named one.
 - After a crash, the next start offers to go on where you were.

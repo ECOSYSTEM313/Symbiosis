@@ -19,6 +19,7 @@ test {
     _ = @import("voltage_tests.zig");
     _ = @import("cv_input_tests.zig");
     _ = @import("parameter_cv_tests.zig");
+    _ = @import("jack_tests.zig");
 }
 
 pub const Rig = struct {
@@ -2714,4 +2715,19 @@ test "the bench: a scope that lets through, a coin, a recorder of voltages and a
     // 48000 frames are left out, which are ten ticks of the clock.
     try expect(rises[0] >= 19 and rises[0] <= 22);
     try expect(rises[1] >= 9 and rises[1] <= 11);
+    // After a rest the first tick says nothing about the pace. It is passed on as it
+    // is, and not stretched over the time in which nothing came.
+    for (&h.in.values[0][0]) |*x| x.* = sig.both(0);
+    for (0..400) |_| h.run(clock, 1, 64);
+    var long: usize = 0;
+    t = 0;
+    for (0..75) |_| {
+        for (&h.in.values[0][0]) |*x| {
+            x.* = sig.both(if (t < 100) 1 else 0);
+            t += 1;
+        }
+        h.run(clock, 1, 64);
+        for (0..64) |i| long += @intFromBool(clock.out[0].cv.data[0][i] > 0.5);
+    }
+    try expect(long <= 200);
 }

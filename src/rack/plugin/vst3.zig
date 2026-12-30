@@ -200,7 +200,7 @@ fn link(x: *Vst3, factory: *Object) void {
     if (!x.single) x.introduce(3);
     var state = Stream{ .alloc = x.alloc };
     defer state.bytes.deinit(x.alloc);
-    if (x.component.call(13, fn (*Object, *Object) callconv(.c) Result)(x.component, &state.object) != ok) return;
+    if (x.component.call(13, fn (*Object, *Object) callconv(.c) Result)(x.component, &state.object) != ok or state.failed or state.over) return;
     state.at = 0;
     _ = c.call(5, fn (*Object, *Object) callconv(.c) Result)(c, &state.object);
 }
@@ -323,7 +323,8 @@ pub fn close(x: *Vst3) void {
 pub fn survey(x: *Vst3) ![]Parameter {
     var out: std.ArrayList(Parameter) = .empty;
     errdefer out.deinit(x.alloc);
-    if (x.controller) |c| for (0..@intCast(@max(0, c.call(8, fn (*Object) callconv(.c) i32)(c)))) |i| {
+    // Whatever it says, nobody asks more often than a plug-in can have settings.
+    if (x.controller) |c| for (0..@min(common.max_params, @as(usize, @intCast(@max(0, c.call(8, fn (*Object) callconv(.c) i32)(c)))))) |i| {
         var info = std.mem.zeroes(abi.Parameter);
         if (c.call(9, fn (*Object, i32, *abi.Parameter) callconv(.c) Result)(c, @intCast(i), &info) != ok) continue;
         // Those that a host may move, and those that show something. None that are hidden.
@@ -530,18 +531,24 @@ pub fn tick(x: *Vst3) bool {
 }
 /// Both halves: how long the first one is, and then one after the other.
 pub fn save(x: *const Vst3, alloc: std.mem.Allocator) ![]u8 {
-    var s = Stream{ .alloc = alloc };
+    return x.saveWithin(alloc, common.max_state);
+}
+/// The same with another limit for all of it. A plug-in that writes more has no state.
+pub fn saveWithin(x: *const Vst3, alloc: std.mem.Allocator, most: usize) ![]u8 {
+    var s = Stream{ .alloc = alloc, .most = most };
     defer s.bytes.deinit(alloc);
     try s.bytes.appendNTimes(alloc, 0, 4);
     s.from = 4;
     const result = x.component.call(13, fn (*Object, *Object) callconv(.c) Result)(x.component, &s.object);
     if (s.failed) return error.OutOfMemory;
+    if (s.over) return error.PluginState;
     if (result == abi.missing) s.bytes.shrinkRetainingCapacity(4) else if (result != ok) return error.PluginState;
     const n = s.bytes.items.len - 4;
     s.from += n;
     s.at = 0;
     if (x.controller) |c| if (c.call(7, fn (*Object, *Object) callconv(.c) Result)(c, &s.object) != ok) s.bytes.shrinkRetainingCapacity(4 + n);
     if (s.failed) return error.OutOfMemory;
+    if (s.over) return error.PluginState;
     std.mem.writeInt(u32, s.bytes.items[0..4], @intCast(n), .little);
     return s.bytes.toOwnedSlice(alloc);
 }
@@ -573,7 +580,7 @@ pub fn unpack(alloc: std.mem.Allocator, id: *const Id, file: []const u8) ![]u8 {
     return out;
 }
 pub fn restore(x: *Vst3, state: []const u8) !void {
-    if (state.len < 4) return error.PluginState;
+    if (state.len < 4 or state.len > common.max_state) return error.PluginState;
     const n = std.mem.readInt(u32, state[0..4], .little);
     if (n > state.len - 4) return error.PluginState;
     const parts = [_][]const u8{ state[4..][0..n], state[4 + n ..] };
@@ -820,6 +827,9 @@ const Stream = struct {
     from: usize = 0,
     at: usize = 0,
     failed: bool = false,
+    /// So long may all of it get, and whether the plug-in wanted more.
+    most: usize = common.max_state,
+    over: bool = false,
     fn of(o: *Object) *Stream {
         return @alignCast(@fieldParentPtr("object", o));
     }
@@ -836,6 +846,13 @@ const Stream = struct {
         const s = of(o);
         const k: usize = @intCast(@max(0, n));
         const need = s.from + s.at + k;
+        // No state is that long. Nothing of it is kept, so that half of one is not
+        // taken for a whole one.
+        if (need > s.most) {
+            s.over = true;
+            if (done) |d| d.* = 0;
+            return abi.no;
+        }
         if (need > s.bytes.items.len) s.bytes.resize(s.alloc, need) catch {
             s.failed = true;
             if (done) |d| d.* = 0;

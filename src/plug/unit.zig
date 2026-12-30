@@ -376,12 +376,13 @@ fn uninitialize(u: *Unit) callconv(.c) Status {
     if (!x.up) return 0;
     x.up = false;
     x.core.heed();
-    x.core.silence();
+    // A host may still be playing on another thread, so the keys are not touched here.
+    x.core.calm();
     dry(x);
     return 0;
 }
 fn reset(u: *Unit, _: u32, _: u32) callconv(.c) Status {
-    u.me.core.silence();
+    u.me.core.calm();
     return 0;
 }
 
@@ -519,8 +520,9 @@ fn describe(x: *Instance, k: usize) Info {
         .min = @as(f32, @floatFromInt(p.about.min)) / by,
         .max = @as(f32, @floatFromInt(p.about.max)) / by,
         .initial = x.valueOf(k, p.begins),
-        // It has a long name, and the host lets go of it.
-        .flags = @as(u32, readable | writable | 1 << 27 | 1 << 4),
+        // It has a long name, and the host lets go of it. Each of its values can be said
+        // in words, and understood from them: see `property.says` and `property.means`.
+        .flags = @as(u32, readable | writable | 1 << 27 | 1 << 4 | 1 << 21),
     };
     if (p.steps() > 0) info.unit = 1 else {
         info.flags |= 1 << 23 | 1 << 25;
@@ -728,9 +730,11 @@ fn render(u: *Unit, flags_: ?*u32, stamp: ?*const anyopaque, bus: u32, frames: u
     };
     return if (said != 0) x.fail(said) else 0;
 }
+/// Any thread: hosts send keys from the one that plays, right before a buffer, or from
+/// the one that hears a device.
 fn event(u: *Unit, status: u32, a: u32, b: u32, offset: u32) callconv(.c) Status {
     if (!u.me.core.device.instrument()) return wrong.property;
-    u.me.core.message(offset, .{ @truncate(status), @truncate(a), @truncate(b) });
+    u.me.core.post(offset, .{ @truncate(status), @truncate(a), @truncate(b) });
     return 0;
 }
 fn sysex(_: *Unit, _: ?[*]const u8, _: u32) callconv(.c) Status {

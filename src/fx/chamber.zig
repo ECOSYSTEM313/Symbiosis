@@ -42,8 +42,11 @@ const early_taps = 6;
 /// Max delay per FDN line (~130 ms at 192 kHz, >500 ms at 48 kHz).
 const line_cap = 16384;
 const line_mask = line_cap - 1;
-const early_cap = 8192;
-const early_mask = early_cap - 1;
+/// Smallest line for the PRE DELAY and the early reflections (170 ms at 48 kHz). `init` doubles
+/// it for higher rates.
+const min_early_cap = 8192;
+/// Longest PRE DELAY of the knob plus the longest way of a reflection (47 ms), in seconds.
+const max_early_s = 0.17;
 
 /// Mutually prime base lengths (in samples at 48 kHz) scaled by room volume.
 const base_primes = [lines]f32{ 1103, 1307, 1523, 1747, 1987, 2239, 2503, 2791 };
@@ -74,7 +77,13 @@ early_head: usize = 0,
 damp_lp: [lines]f32 = @splat(0),
 air_lp: [lines]f32 = @splat(0),
 lengths: [lines]f32 = base_primes,
+/// Loop gain of each line for the decay in `gains_for`. Worked out again when that changes.
 gains: [lines]f32 = @splat(0.8),
+gains_for: f32 = -1,
+/// The last CV and its factor, which is only worked out when the CV moves.
+cv_seen: f32 = 0,
+cv_gain: f32 = 1,
+dc_coeff: f32 = 0,
 early_delays: [early_taps]usize = @splat(64),
 early_gains: [early_taps]f32 = @splat(0.2),
 rate: f32,
@@ -88,6 +97,12 @@ drive: f32 = 1.0,
 predelay: usize = 0,
 width: f32 = 0.8,
 lfo_phase: f32 = 0,
+/// The second drift has its own phase, 1.31 times as fast, so that it never jumps.
+lfo_phase_b: f32 = 0,
+lfo_inc: f32 = 0,
+lfo_inc_b: f32 = 0,
+/// How far the drifts move the lines: 3.5 samples at 48 kHz, the same time at any rate.
+mod_depth: f32 = 3.5,
 send_hp: d.Svf = .{},
 send_hp_s: d.Svf.Setup = .{},
 horn_lp: d.Svf = .{},
@@ -105,6 +120,7 @@ pub fn init(alloc: std.mem.Allocator, rate: f32) !Chamber {
         @memset(b.*, 0);
         made += 1;
     }
+    const early_cap = @max(min_early_cap, try std.math.ceilPowerOfTwo(usize, @as(usize, @intFromFloat(@ceil(max_early_s * rate))) + 16));
     const early = try alloc.alloc(Pair, early_cap);
     @memset(early, both(0));
     return .{ .bufs = bufs, .early = early, .rate = rate };
@@ -124,7 +140,7 @@ pub fn begin(s: *Chamber, p: Reader(info.params), c: *const Clock) void {
     const damp = p.part("DAMP");
     s.speaker_amt = p.part("SPEAKER");
     s.drive = 0.7 + 3.0 * p.part("DRIVE");
-    s.predelay = @min(early_cap - 64, @as(usize, @intFromFloat(@round(p.get("PRE DELAY") * 0.001 * c.rate))));
+    s.predelay = @min(s.early.len - 64, @as(usize, @intFromFloat(@round(p.get("PRE DELAY") * 0.001 * c.rate))));
     s.width = p.part("WIDTH");
 
     // Scale physical room-mode FDN lengths by cube-root of room volume ratio.
@@ -146,7 +162,7 @@ pub fn begin(s: *Chamber, p: Reader(info.params), c: *const Clock) void {
     for (&s.early_delays, &s.early_gains, paths, 0..) |*del, *g, meters, idx| {
         const dist = meters * (0.65 + 0.70 * s.distance);
         const frames: usize = @intFromFloat(@round(dist / speed_of_sound * c.rate));
-        del.* = @min(early_cap - 16, @max(16, s.predelay + frames));
+        del.* = @min(s.early.len - 16, @max(16, s.predelay + frames));
         g.* = r.tile * (0.55 / (1.0 + 0.14 * dist)) * (if (idx % 2 == 0) @as(f32, 1.0) else -1.0);
     }
 
@@ -160,11 +176,31 @@ pub fn begin(s: *Chamber, p: Reader(info.params), c: *const Clock) void {
     s.send_hp_s = .init(.high, p.get("LOW CUT"), 0.7, 0, c.rate);
     s.horn_lp_s = .init(.low, @min(0.44 * c.rate, 5800.0 + (1.0 - s.speaker_amt) * 10000.0), 0.75, 0, c.rate);
     s.horn_pk_s = .init(.bell, r.horn_hz, 1.35, 3.8 * s.speaker_amt, c.rate);
+    s.gains_for = -1;
+    s.dc_coeff = d.corner(10, c.rate);
+    s.lfo_inc = 0.37 / c.rate;
+    s.lfo_inc_b = 0.37 * 1.31 / c.rate;
+    s.mod_depth = 3.5 * c.rate / 48000.0;
+}
+
+/// Loop gain of each line, so that the tail falls by 60 dB in `decay` seconds.
+fn setGains(s: *Chamber, decay: f32) void {
+    s.gains_for = decay;
+    for (&s.gains, s.lengths) |*g, len| g.* = @exp(-6.907755 * (len / (decay * s.rate)));
 }
 
 inline fn tubeSat(x: f32) f32 {
     const u = std.math.clamp(x, -3.0, 3.0);
     return u * (27.0 + u * u) / (27.0 + 9.0 * u * u);
+}
+
+/// The two slow drifts of the line lengths for the next frame, in samples.
+fn drifts(s: *Chamber) [2]f32 {
+    s.lfo_phase += s.lfo_inc;
+    if (s.lfo_phase >= 1.0) s.lfo_phase -= 1.0;
+    s.lfo_phase_b += s.lfo_inc_b;
+    if (s.lfo_phase_b >= 1.0) s.lfo_phase_b -= 1.0;
+    return .{ @sin(std.math.tau * s.lfo_phase) * s.mod_depth, @cos(std.math.tau * s.lfo_phase_b) * s.mod_depth };
 }
 
 fn readLine(buf: []const f32, head: usize, delay: f32) f32 {
@@ -183,6 +219,8 @@ pub fn tick(s: *Chamber, in: Pair, _: Pair, cv: f32) Pair {
     const driven: Pair = .{ tubeSat(speaker[0] * s.drive) / @max(0.7, s.drive * 0.72), tubeSat(speaker[1] * s.drive) / @max(0.7, s.drive * 0.72) };
 
     // 2. Geometric early reflections from physical room surfaces.
+    const early_cap = s.early.len;
+    const early_mask = early_cap - 1;
     s.early[s.early_head] = driven;
     var er = both(0);
     for (s.early_delays, s.early_gains, 0..) |del, g, k| {
@@ -190,21 +228,24 @@ pub fn tick(s: *Chamber, in: Pair, _: Pair, cv: f32) Pair {
         const side: Pair = if (k % 2 == 0) .{ 1.0, 1.0 - 0.55 * s.width } else .{ 1.0 - 0.55 * s.width, 1.0 };
         er += tap * both(g) * side;
     }
+    // The PRE DELAY holds back the tail as well: the chamber is driven with what the line gives after it.
+    const sent = s.early[(s.early_head + early_cap - s.predelay) & early_mask];
     s.early_head = (s.early_head + 1) & early_mask;
 
     // 3. 8-mode Hadamard diffuse chamber tail with wall + atmospheric air absorption.
-    const decay = std.math.clamp(s.decay_s * @exp2(cv), 0.15, 10.0);
-    s.lfo_phase += 0.37 / s.rate;
-    if (s.lfo_phase >= 1.0) s.lfo_phase -= 1.0;
-    const mod_a = @sin(std.math.tau * s.lfo_phase) * 3.5;
-    const mod_b = @cos(std.math.tau * s.lfo_phase * 1.31) * 3.5;
+    if (cv != s.cv_seen) {
+        s.cv_seen = cv;
+        s.cv_gain = @exp2(cv);
+    }
+    const decay = std.math.clamp(s.decay_s * s.cv_gain, 0.15, 10.0);
+    if (decay != s.gains_for) s.setGains(decay);
+    const mod_a, const mod_b = s.drifts();
 
     var tapped: [lines]f32 = undefined;
     for (0..lines) |k| {
         const drift = if (k % 2 == 0) mod_a else mod_b;
         const len = s.lengths[k] + drift;
-        const g = @exp(-6.907755 * (s.lengths[k] / (decay * s.rate)));
-        const raw = readLine(s.bufs[k], s.heads[k], len) * g;
+        const raw = readLine(s.bufs[k], s.heads[k], len) * s.gains[k];
         s.damp_lp[k] += (raw - s.damp_lp[k]) * s.damp_coeff;
         s.air_lp[k] += (s.damp_lp[k] - s.air_lp[k]) * s.air_coeff;
         tapped[k] = s.air_lp[k];
@@ -224,10 +265,10 @@ pub fn tick(s: *Chamber, in: Pair, _: Pair, cv: f32) Pair {
         }
     }
     const norm: f32 = 1.0 / @sqrt(@as(f32, lines));
-    const feed = (driven[0] + driven[1]) * 0.5;
+    const feed = (sent[0] + sent[1]) * 0.5;
     for (0..lines) |k| {
         const sign: f32 = if (k % 2 == 0) 1.0 else -1.0;
-        const side_in = if (k % 2 == 0) driven[0] else driven[1];
+        const side_in = if (k % 2 == 0) sent[0] else sent[1];
         const excite = if (k < 4) side_in * 0.35 else feed * 0.30 * sign;
         s.bufs[k][s.heads[k]] = tubeSat(h[k] * norm + excite);
         s.heads[k] = (s.heads[k] + 1) & line_mask;
@@ -244,7 +285,7 @@ pub fn tick(s: *Chamber, in: Pair, _: Pair, cv: f32) Pair {
     const mid = both(0.5 * (late[0] + late[1]));
     const wide_late = mid + (late - mid) * both(s.width);
     const out = er * both(1.0 - 0.55 * s.distance) + wide_late * both(0.45 + 0.55 * s.distance);
-    s.dc += (out - s.dc) * both(d.corner(10, s.rate));
+    s.dc += (out - s.dc) * both(s.dc_coeff);
     return out - s.dc;
 }
 
@@ -274,5 +315,64 @@ test "Echo Chamber models all four rooms with bounded smooth decay" {
         }
         try testing.expect(early_energy > 0.1);
         try testing.expect(late_energy > 1e-4 and late_energy < early_energy);
+    }
+}
+
+test "Echo Chamber drifts without a jump" {
+    const alloc = testing.allocator;
+    for ([_]f32{ 48000, 96000 }) |rate| {
+        var s = try Chamber.init(alloc, rate);
+        defer s.deinit(alloc);
+        var vals: [info.params.len]f32 = undefined;
+        for (info.params, &vals) |param, *v| v.* = @floatFromInt(param.initial);
+        const clock = Clock{ .rate = rate, .tempo = 120, .playing = true, .frames = 64 };
+        s.begin(.{ .v = &vals }, &clock);
+        // Seven seconds hold two turns of the first drift (2.7 s each) and three of the second.
+        // The steepest that a sine of 3.5 samples at 48 kHz and 0.48 Hz gets is 0.0002 samples per frame.
+        var last = s.drifts();
+        var most: [2]f32 = .{ 0, 0 };
+        var steepest: f32 = 0;
+        for (0..@intFromFloat(7 * rate)) |_| {
+            const now = s.drifts();
+            for (now, last, &most) |a, b, *m| {
+                steepest = @max(steepest, @abs(a - b));
+                m.* = @max(m.*, @abs(a));
+            }
+            last = now;
+        }
+        errdefer std.debug.print("rate {d}: steepest {d}, farthest {any}\n", .{ rate, steepest, most });
+        try testing.expect(steepest < 0.0005);
+        // Both swing as far in time at every rate: 3.5 samples at 48 kHz.
+        for (most) |m| try testing.expectApproxEqAbs(3.5 * rate / 48000.0, m, 0.01);
+    }
+}
+
+test "Echo Chamber holds back all of its sound by the PRE DELAY, at any rate" {
+    const alloc = testing.allocator;
+    for ([_]f32{ 48000, 192000 }) |rate| {
+        var s = try Chamber.init(alloc, rate);
+        defer s.deinit(alloc);
+        var vals: [info.params.len]f32 = undefined;
+        for (info.params, &vals) |param, *v| v.* = @floatFromInt(param.initial);
+        vals[6] = 120; // Longest pre-delay: 120 ms
+        const clock = Clock{ .rate = rate, .tempo = 120, .playing = true, .frames = 64 };
+        s.begin(.{ .v = &vals }, &clock);
+        const wait: usize = @intFromFloat(0.12 * rate);
+        try testing.expectEqual(wait, s.predelay);
+        // No reflection is cut short by the end of its line.
+        for (s.early_delays) |del| try testing.expect(del > wait and del < s.early.len - 16);
+
+        // A click: nothing comes back before 120 ms, neither a reflection nor the tail.
+        // The first reflection follows 7 ms later.
+        var before: f32 = 0;
+        var after: f32 = 0;
+        for (0..wait + @as(usize, @intFromFloat(0.02 * rate))) |i| {
+            const y = s.tick(if (i == 0) both(0.8) else both(0), both(0), 0);
+            const loud = @max(@abs(y[0]), @abs(y[1]));
+            if (i < wait) before = @max(before, loud) else after = @max(after, loud);
+        }
+        errdefer std.debug.print("rate {d}: {e} before, {e} after\n", .{ rate, before, after });
+        try testing.expect(before < 1e-9);
+        try testing.expect(after > 1e-3);
     }
 }

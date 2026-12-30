@@ -554,6 +554,41 @@ test "scenes follow one another without a gap, and what is empty is left out" {
     try set(s, .{ .from = 6, .to = 8 });
     try std.testing.expectError(error.NothingToExport, r.begin("Song"));
 }
+test "what comes after a clip of the grid is in the file as it is on the stage" {
+    var r = try Rig.init(try quiet());
+    defer r.deinit();
+    const s = r.s;
+    const a = try hiss(s, first, 1, 1);
+    const b = try hiss(s, first, 2, 1);
+    for (s.strips.items) |*x| x.channel.set(0, 50);
+    s.at(.{ .strip = first, .scene = 1 }).?.then = .{ .after = 1, .first = .next };
+    // The scene of the first one alone, for two bars.
+    try set(s, .{ .what = 1, .from = 2, .to = 2, .bars = 2 });
+    const all = try r.one("Song");
+    defer all.release();
+    try equal(2 * bar, all.frames.len);
+    try half(a[1000..], all.frames[1000..bar]);
+    try half(b[1000..], all.frames[bar + 1000 ..][0 .. bar - 1000]);
+}
+test "a sound that plays once is followed as well, after it has ended" {
+    var r = try Rig.init(try quiet());
+    defer r.deinit();
+    const s = r.s;
+    _ = try hiss(s, first, 1, 1);
+    _ = try hiss(s, first, 2, 1);
+    const one = s.at(.{ .strip = first, .scene = 1 }).?;
+    one.body.sound.loop = false;
+    // Twice its length: the second half of that is silence.
+    one.then = .{ .after = 2, .first = .next };
+    s.launch(.{ .strip = first, .scene = 1 });
+    var buf: [800]Pair = undefined;
+    // A bar is two seconds here. Looked at sixty times a second, for five of them.
+    for (0..5 * 60) |_| {
+        s.engine.render(&buf);
+        _ = s.follow();
+    }
+    try equal(s.at(.{ .strip = first, .scene = 2 }).?.id(), s.strips.items[first].current()[0]);
+}
 test "scene tempo changes determine exported frames, downbeats and duration" {
     var r = try Rig.init(try quiet());
     defer r.deinit();

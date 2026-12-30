@@ -98,7 +98,7 @@ fn launched(self: Obj, _: Obj, app: Obj, _: ?Obj) callconv(.c) bool {
     // An instrument that nobody touches for a while is still on stage.
     call(void, app, "setIdleTimerDisabled:", .{true});
     sound.prepare();
-    tablet = Tablet.create(alloc, sound.rate, .{ .name = deviceName(), .id = identity(), .local = std.c.getenv("SYMBIOSIS_LOCAL") != null }) catch return false;
+    tablet = Tablet.create(alloc, sound.rate, .{ .name = deviceName(), .id = identity(), .code = pairing(), .local = std.c.getenv("SYMBIOSIS_LOCAL") != null }) catch return false;
     sound.start();
     const center = call(Obj, class("NSNotificationCenter"), "defaultCenter", .{});
     for ([_]Text{ "AVAudioSessionInterruptionNotification", "AVAudioSessionMediaServicesWereResetNotification" }) |name|
@@ -119,6 +119,18 @@ fn identity() u64 {
     var buf: [17]u8 = undefined;
     call(void, store, "setObject:forKey:", .{ string(std.fmt.bufPrintSentinel(&buf, "{x}", .{id}, 0) catch unreachable), key });
     return id;
+}
+/// What a computer has to type before it is listened to. Made once, like the number.
+fn pairing() control.Seal.Code {
+    const store = call(Obj, class("NSUserDefaults"), "standardUserDefaults", .{});
+    const key = string("SymbiosisCode");
+    if (call(?Obj, store, "stringForKey:", .{key})) |s| if (control.Seal.read(std.mem.span(call(Text, s, "UTF8String", .{})))) |code| return code;
+    var random: [12]u8 = undefined;
+    arc4random_buf(&random, random.len);
+    const code = control.Seal.make(random);
+    var buf: [15]u8 = undefined;
+    call(void, store, "setObject:forKey:", .{ string(std.fmt.bufPrintSentinel(&buf, "{s}", .{control.Seal.show(code)}, 0) catch unreachable), key });
+    return code;
 }
 fn connected(self: Obj, _: Obj, scene: Obj, _: Obj, _: Obj) callconv(.c) void {
     const w = call(Obj, call(Obj, class("UIWindow"), "alloc", .{}), "initWithWindowScene:", .{scene});

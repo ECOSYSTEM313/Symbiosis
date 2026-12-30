@@ -10,7 +10,7 @@ Symbiosis reaches instruments, controllers, [tablets](TABLETS.md) and other comp
 | USB, Symbiosis control | The same, with a tablet or phone |
 | Ethernet or Wi-Fi, song clock | Tempo, song position, play and stop between computers that run Symbiosis |
 
-This page is for those who build a controller. The [README](../README.md#nearby) explains the panel. The code is in [src/control](../src/control) and has no dependencies besides libc for the network part.
+This page is for those who build a controller. The [guide](GUIDE.md#nearby) explains the panel. The code is in [src/control](../src/control) and has no dependencies besides libc for the network part.
 
 ## What was tried, and what was not
 
@@ -26,9 +26,23 @@ Still open:
 
 ## Trust
 
-**Nothing is encrypted on the network, and nobody has to prove who they are.** Use it on a network of your own. It is off until someone switches it on, and it opens no way in for orders: Symbiosis calls the controllers that somebody chose in the list, and accepts no connections itself. Controllers do listen, and so does the [tablet app](TABLETS.md#trust). Another device on the same network could still pretend to be a controller that you chose, or send false clock pulses.
+**On the network a controller and Symbiosis have to show each other that they know the same code. Nothing is encrypted.** The controller makes the code once and shows it. Somebody types it into **NEARBY** on the computer. It never travels. So a stranger on the network can neither pretend to be your controller nor give orders to it, nor slip words into a connection, but can read what is said. A stranger can also get in the way: hold a controller's number while it is switched off, or cut a connection. Symbiosis makes that harder: a controller or leader that it knows only counts from the address where it was found, and one address can take at most four places in the list. So a device whose address changes is found again only after about six seconds.
 
-Bluetooth uses whatever pairing the device asks for. The control service itself does not require any.
+**The clock between computers carries no code.** Somebody who forges addresses can send false pulses to a computer that follows. Use **FOLLOW** in a network of your own, or [Ableton Link](GUIDE.md#ableton-link).
+
+The network is off until someone switches it on, and it opens no way in for orders: Symbiosis calls the controllers that somebody chose in the list, and accepts no connections itself. Controllers do listen, and so does the [tablet app](TABLETS.md#trust).
+
+Bluetooth uses whatever pairing the device asks for. The control service itself does not require any, and no code.
+
+### The handshake
+
+It happens over TCP and the USB cable, in front of the frames below. Each message has its length in front, like a frame.
+
+1. The controller says `SYMP`, a byte `01` and 16 random bytes `nc`.
+2. The computer answers with 16 random bytes `nh` and the proof `"computer"`.
+3. The controller checks it, and answers with the proof `"controller"`. A wrong proof ends the connection without an answer.
+
+A proof is the first 16 bytes of HMAC-SHA-256 over the words, a zero byte, `nc` and `nh`, keyed with the twelve characters of the code. After that each direction has its own key, made the same way from `from the computer` or `from the controller`, and every frame is followed by 10 bytes of HMAC-SHA-256 over the number of the frame in that direction, as u64 from 0, and the frame. The length counts them. [seal.zig](../src/control/seal.zig) is the whole of it, and needs no allocation and no system calls.
 
 ## Frames
 
@@ -128,7 +142,7 @@ The id must stay the same for the life of a board, or Symbiosis does not know it
 
 **Bonjour.** iPadOS does not let apps send broadcasts without a permission from Apple. Controllers can register `_symbiosis._tcp` instead. The TXT record holds `id=` and the id in 16 hexadecimal digits. This only works with a Mac on the other side.
 
-**Control.** The controller listens on the TCP port that it announced and takes one connection. Each frame has its length in front, in one byte. The controller sends `hello` first.
+**Control.** The controller listens on the TCP port that it announced. Each frame has its length in front, in one byte. After the [handshake](#the-handshake) the controller sends `hello`.
 
 **Clock.** One computer leads and up to 16 follow. The leader sends the pulses of its MIDI clock, 24 for each beat, with the time at which each one is heard. Song position, start, continue and stop go the same way. A pulse is a time u64 in nanoseconds, a MIDI status u8, a flag u8 for pulses that only tell a newcomer where the song is, and a song position u16.
 
@@ -136,7 +150,7 @@ The id must stay the same for the life of a board, or Symbiosis does not know it
 - Pings compare the two clocks, and the quickest answers count. The follower plays each pulse when it is due by its own clock, so an uneven network does not move the beat.
 - **LATER BY** has no effect on this clock.
 
-[Ableton Link](../README.md#ableton-link) is the better choice with other programs, or if nobody should lead. The Symbiosis clock also carries the place in the song.
+[Ableton Link](GUIDE.md#ableton-link) is the better choice with other programs, or if nobody should lead. The Symbiosis clock also carries the place in the song.
 
 ## USB
 
@@ -148,7 +162,7 @@ There is no protocol of its own for the cable. While **NETWORK** is on, Symbiosi
 zig build control-kit -Dtarget=thumb-freestanding-eabihf -Dcpu=cortex_m4 -Doptimize=ReleaseSmall
 ```
 
-This writes `zig-out/lib/symbiosis-control.o`. Link it with your firmware and include [symbiosis_control.h](../src/control/symbiosis_control.h). `symbiosis_control_name` says what the list shall call it. The kit allocates nothing, makes no system calls and expects to be called from one task. The radio or the network stack stays yours.
+This writes `zig-out/lib/symbiosis-control.o`. Link it with your firmware and include [symbiosis_control.h](../src/control/symbiosis_control.h). `symbiosis_control_name` says what the list shall call it. The kit allocates nothing, makes no system calls and expects to be called from one task. The radio or the network stack stays yours. The kit is for Bluetooth: on the network a board also has to do the [handshake](#the-handshake), which the C header does not offer yet.
 
 ```c
 #include "symbiosis_control.h"

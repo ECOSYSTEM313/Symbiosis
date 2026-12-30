@@ -13,6 +13,7 @@ const expect = std.testing.expect;
 const w = 1024;
 const h = 768;
 const id = 0x7ab1e7;
+const code: control.Seal.Code = "TAB1ETC0DE12".*;
 
 const Desk = struct {
     t: *Tablet,
@@ -22,7 +23,7 @@ const Desk = struct {
     n: Nearby,
 
     fn init(d: *Desk) !void {
-        d.t = try .create(alloc, 48000, .{ .name = "Pad", .id = id, .port = 0, .broadcast = false, .bonjour = false });
+        d.t = try .create(alloc, 48000, .{ .name = "Pad", .id = id, .code = code, .port = 0, .broadcast = false, .bonjour = false });
         errdefer d.t.destroy();
         d.pixels = try alloc.alloc(u32, w * h);
         errdefer alloc.free(d.pixels);
@@ -41,6 +42,7 @@ const Desk = struct {
         try d.n.setNetwork(true);
         d.n.network.?.sight(.{ .id = id, .data = .{ .ip = .{ 127, 0, 0, 1 }, .port = 0 }, .control = d.t.station.?.port });
         try d.n.connect(&.{ .network = id }, &.from("Pad"));
+        try d.n.pair(id, &control.Seal.show(code));
         try d.until(struct {
             fn f(x: *Desk) bool {
                 return x.t.device(0) != null and x.t.device(0).?.state.song.channel != 0 and x.t.device(0).?.host.len > 0;

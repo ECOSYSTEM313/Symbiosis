@@ -120,6 +120,45 @@ test "a damaged database is refused or read in part, and never read past its end
     }
 }
 
+test "a page far behind what 32 bits can count is damage at the start, and the end of a chain" {
+    const data = try stick();
+    defer alloc.free(data);
+    var arena = std.heap.ArenaAllocator.init(alloc);
+    defer arena.deinit();
+    // The first page of the tracks. Times the size of a page, two of these come around
+    // to a page that is there on a machine of 32 bits.
+    for ([_]u32{ 0xffff_ffff, 0x0010_0000, 0x8000_0001, 6 }) |far| {
+        set(data, 0x1c + 8, u32, far);
+        try std.testing.expectError(error.Damaged, rekordbox.read(arena.allocator(), data));
+    }
+    set(data, 0x1c + 8, u32, 1);
+    // Now the page of the tracks is not the last one, and says which one follows.
+    set(data, 0x1c + 12, u32, 99);
+    for ([_]u32{ 0xffff_ffff, 0x0010_0000, 0x000f_ffff, 0x8000_0001, 6 }) |far| {
+        set(data, size + 0x0c, u32, far);
+        const x = try rekordbox.read(arena.allocator(), data);
+        try std.testing.expectEqual(1, x.tracks.len);
+        try expectEqualStrings("Night Drive", x.tracks[0].title);
+    }
+}
+test "an analysis whose first section or first cue is far behind its end holds nothing" {
+    var arena = std.heap.ArenaAllocator.init(alloc);
+    defer arena.deinit();
+    var got: rekordbox.Analysis = .{};
+    for ([_]u32{ 0xffff_ffff, 0xffff_fff8, 0xffff_fff4, 0xffff_ffd8 }) |far| {
+        var bytes: [64]u8 = @splat(0);
+        @memcpy(bytes[0..4], "PMAI");
+        std.mem.writeInt(u32, bytes[4..8], far, .big);
+        try rekordbox.analysis(arena.allocator(), &got, &bytes);
+        // The same for the first cue in a section of cues.
+        std.mem.writeInt(u32, bytes[4..8], 12, .big);
+        @memcpy(bytes[12..16], "PCOB");
+        std.mem.writeInt(u32, bytes[16..20], far, .big);
+        std.mem.writeInt(u32, bytes[20..24], 52, .big);
+        try rekordbox.analysis(arena.allocator(), &got, &bytes);
+    }
+    try expect(got.beats.len == 0 and got.cues.len == 0);
+}
 fn section(out: *std.Io.Writer, tag: []const u8, head: u32, body: []const u8) !void {
     try out.writeAll(tag);
     try out.writeInt(u32, head, .big);

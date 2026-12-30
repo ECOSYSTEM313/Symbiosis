@@ -1,6 +1,6 @@
 # Skins and their files
 
-How skins work, how to write one by hand, and where the shapes of the knobs come from. How to use them stands in the [README](../README.md#skins).
+How skins work, how to write one by hand, and where the shapes of the knobs come from. How to use them stands in the [guide](GUIDE.md#skins).
 
 ## What a skin is
 

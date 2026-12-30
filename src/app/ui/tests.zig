@@ -301,6 +301,14 @@ test "celestial instruments have their own folder and load through search with t
     try t.press(lead, 2);
     try equal(.mercury, t.s.strip().made.?.ready);
 }
+/// The last word of a name if it is a number, with or without a letter before it.
+fn code(name: []const u8) ?[]const u8 {
+    const last = name[(std.mem.findScalarLast(u8, name, ' ') orelse return null) + 1 ..];
+    const digits = if (last.len > 0 and std.ascii.isUpper(last[0])) last[1..] else last;
+    if (digits.len == 0) return null;
+    for (digits) |c| if (!std.ascii.isDigit(c)) return null;
+    return last;
+}
 test "our devices have names of their own, and are found by what they are" {
     const t = try Test.init();
     defer t.deinit();
@@ -331,6 +339,15 @@ test "our devices have names of their own, and are found by what they are" {
         for (all[0..i]) |other| try expect(!std.mem.eql(u8, Module.describe(other).name, name));
         // So much fits into the mixer.
         if (effect) try expect(name.len <= 13);
+    }
+    // A number says which one is meant, so no two devices end with the same one.
+    for (all, 0..) |kind, i| {
+        const mine = code(Module.describe(kind).name) orelse continue;
+        for (all[0..i]) |other| {
+            const theirs = code(Module.describe(other).name) orelse continue;
+            errdefer std.debug.print("{t} and {t}: {s}\n", .{ kind, other, mine });
+            try expect(!std.mem.eql(u8, mine, theirs));
+        }
     }
     // By their old names, by those of others, and by what they do.
     for ([_]struct { []const u8, Module.Kind }{

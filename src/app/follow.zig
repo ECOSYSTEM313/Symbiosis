@@ -7,7 +7,7 @@
 //! that, the change comes one bar later.
 const std = @import("std");
 const Session = @import("session.zig");
-const Track = @import("../rack/track.zig");
+const Recorder = @import("recorder.zig");
 
 pub const Then = struct {
     /// What is done. Those that name a place go by the clips that stand in one piece
@@ -63,6 +63,11 @@ pub fn tend(s: *Session) bool {
         for (s.strips.items) |*x| x.mind = .{};
         return false;
     }
+    const now = s.engine.where().?;
+    // Half of the bar that the song is in: in a short bar, half of a long one would
+    // be before the bar line, and the next clip would come a bar too early.
+    const bar = s.time.meters.at(Session.Timeline.place(s));
+    const early: f64 = @floatFromInt(@divFloor(bar.end - bar.start, 2));
     var any = false;
     for (0..s.strips.items.len) |i| {
         const x = &s.strips.items[i];
@@ -70,12 +75,16 @@ pub fn tend(s: *Session) bool {
         const slot = x.clips[scene] orelse continue;
         const then = slot.then;
         if (!then.on() or slot.recording()) continue;
+        // Nor while somebody records into it: takes that go round, or notes that are played.
+        if (Recorder.runOf(s, slot.id()) != null or s.capture and i == s.open.strip and scene == s.open.scene) continue;
         // Nothing while it still waits for its bar.
-        const passed = s.passed(slot.id()) orelse continue;
+        const plays, const began = x.current();
+        if (plays != slot.id()) continue;
+        // A sound that plays once counts on after its end, which is its first time round.
+        const passed = @max(0, now - @as(f64, @floatFromInt(began)));
         const total: f64 = @floatFromInt(slot.length() * then.after);
-        const done: i64 = @intFromFloat(@floor((passed + Track.bar / 2) / total));
+        const done: i64 = @intFromFloat(@floor((passed + early) / total));
         if (done < 1) continue;
-        const began = x.current()[1];
         if (x.mind.id == slot.id() and x.mind.began == began and x.mind.done >= done) continue;
         x.mind = .{ .id = slot.id(), .began = began, .done = done, .turns = x.mind.turns + 1 };
         const dice = std.hash.int(@as(u64, slot.id()) << 32 | x.mind.turns);

@@ -1,6 +1,6 @@
 # Drum modules
 
-How the drum modules of 2026-12-30 work: eleven voices, a step sequencer, a drum machine made of them, and one more model for Wolf 16. For everyone who wants to build on them. How to play them stands in the [README](../README.md#drum-circuits), and every knob in the [device reference](DEVICE_REFERENCE.md). The older drums and the 48 pads are in [DRUM_CANYON.md](DRUM_CANYON.md).
+How the drum modules of 2026-12-30 work: eleven voices, a step sequencer, a drum machine made of them, and one more model for Wolf 16. For everyone who wants to build on them. How to play them stands in the [guide](GUIDE.md#drum-circuits), and every knob in the [device reference](DEVICE_REFERENCE.md). The older drums and the 48 pads are in [DRUM_CANYON.md](DRUM_CANYON.md).
 
 Everything here was written new in Zig. Published circuits, chip descriptions and ideas were used, but no code, panels or product names. **Nobody has compared any of it with the original hardware, or tuned it by ear.** The tests check that a voice sounds, stays within bounds, ends, and has its pitch.
 

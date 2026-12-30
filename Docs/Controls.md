@@ -40,7 +40,7 @@ Choose **A**, **B**, **C** or **D**. Click **NAME BANK**, type a name, then pres
 
 Choose an empty bank and press **+ MACRO BANK**. Symbiosis adds a Macros device to the selected track and assigns the eight slots. You can also assign an existing macro to a single slot through the device browser.
 
-Select a macro's numbered header and press **+ LINK MACRO**. Click the target knobs on any track or move a parameter in a plug-in window. Click a linked knob again to remove it. Press **Esc** to finish linking. In the link list, set each target's start, end and curve. Reverse one range to create a crossfade. The usual [macro CV inputs, clip automation and MIDI assignments](../README.md#macros) still work.
+Select a macro's numbered header and press **+ LINK MACRO**. Click the target knobs on any track or move a parameter in a plug-in window. Click a linked knob again to remove it. Press **Esc** to finish linking. In the link list, set each target's start, end and curve. Reverse one range to create a crossfade. The usual [macro CV inputs, clip automation and MIDI assignments](GUIDE.md#macros) still work.
 
 ## Mix and edit steps
 

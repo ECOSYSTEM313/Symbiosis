@@ -334,3 +334,28 @@ test "a voice is tuned to the chord that the song has at that place, and to its 
         try std.testing.expectApproxEqAbs(want[2], 69 + 12 * @log2(got / 440), 0.05);
     }
 }
+
+test "a key that loses its voice while it is held does not sound again when the voices come back" {
+    for ([_]Module.Kind{ .mega_parsec, .nimbus }) |kind| {
+        errdefer std.debug.print("{t}\n", .{kind});
+        var p: Player = undefined;
+        try p.init(kind, 6);
+        defer p.deinit();
+        for (0..4) |_| p.block(&.usual);
+        for ([_]u7{ 48, 55, 60, 64 }) |k| p.key(k, true);
+        for (0..60) |_| p.block(&.usual);
+        try expect(p.m.setNamed("VOICES", 1));
+        for (0..30) |_| p.block(&.usual);
+        for ([_]u7{ 48, 55, 60, 64 }) |k| p.key(k, false);
+        for (0..30) |_| p.block(&.usual);
+        try expect(p.m.setNamed("VOICES", 6));
+        // Long enough for every release and every echo to end.
+        for (0..9000) |_| p.block(&.usual);
+        var loud: f32 = 0;
+        for (0..60) |_| {
+            p.block(&.usual);
+            for (p.m.out[0].audio.data[0]) |y| loud = @max(loud, @abs(y[0]), @abs(y[1]));
+        }
+        try expect(loud < 0.003);
+    }
+}

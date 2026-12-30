@@ -2,7 +2,7 @@
 
 A set lives on one Symbiosis timeline. Put the songs or sections side by side
 in the project so their instruments, audio and mix are ready before you play.
-Use [cross-project copy](../README.md#taking-tracks-and-devices-into-another-song)
+Use [cross-project copy](GUIDE.md#taking-tracks-and-devices-into-another-song)
 to assemble material from different projects.
 
 ## Rehearse with the practice set

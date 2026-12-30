@@ -24,7 +24,7 @@ pub fn from(file: []const u8) error{NotASound}!Wave {
     var sound: ?[]const u8 = null;
     var at: usize = 12;
     // The parts may come in any order.
-    while (at + 8 <= file.len and (w == null or sound == null)) {
+    while (at +| 8 <= file.len and (w == null or sound == null)) {
         const name = file[at..][0..4];
         const said: usize = std.mem.readInt(u32, file[at + 4 ..][0..4], .big);
         const body = file[at + 8 ..];
@@ -79,7 +79,8 @@ pub fn from(file: []const u8) error{NotASound}!Wave {
             frames = std.mem.readInt(u32, part[2..6], .big);
             w = .{ .rate = rate, .wide = wide, .kind = kind orelse return no, .big = big, .data = &.{} };
         }
-        at += 8 +| said +| said % 2;
+        // A part may say more than a machine of 32 bits can count. Then the file ends here.
+        at +|= 8 +| said +| said % 2;
     }
     var got = w orelse return no;
     const all = sound orelse return no;
@@ -175,6 +176,19 @@ test "every kind of number comes out, wherever the parts of the file are" {
     try std.testing.expectEqual(null, extended("\xc0\x0e\xac\x44\x00\x00\x00\x00\x00\x00"));
     try std.testing.expectEqual(null, extended("\x7f\xff\xac\x44\x00\x00\x00\x00\x00\x00"));
     try std.testing.expectEqual(null, extended("\x40\x0e\x00\x00\x00\x00\x00\x00\x00\x00"));
+}
+test "a sound that says it has no end is the last part, and nothing behind it is read" {
+    var file: [200]u8 = undefined;
+    // The sound comes first here, so the reader has to step over it to find the rest.
+    const good = make(&file, "AIFF".*, null, 1, 16, rate48, 2, "\x40\x00\xc0\x00", false);
+    // It lies behind the part that no reader knows.
+    try std.testing.expectEqualStrings("SSND", good[24..28]);
+    _ = try from(good);
+    // On a machine of 32 bits these steps came around to the start of the file.
+    for ([_]u32{ 0xffff_ffff, 0xffff_fffe, 0xffff_fff8, 0xffff_fff7, 0xffff_ffe0, 0xffff_ffd8 }) |said| {
+        std.mem.writeInt(u32, good[28..32], said, .big);
+        try std.testing.expectError(error.NotASound, from(good));
+    }
 }
 test "a file that is damaged is none, wherever it is cut or changed" {
     var file: [200]u8 = undefined;

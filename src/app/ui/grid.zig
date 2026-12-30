@@ -420,7 +420,13 @@ fn drawLevels(ui: *Ui, s: *const Session, strip: *const Session.Strip, i: usize,
     // together in a low window.
     var backs: i32 = 0;
     for (s.strips.items) |*r| backs += @intFromBool(r.sort() == .back);
-    const line: i32 = if (strip.sort() != .back and backs > 3) @min(40, @divTrunc(foot - y - 4, 3)) else 40;
+    // In one that is lower still there is only room for two lines, or for one. What
+    // does not fit is left out here, and is in the mixer: two things in one place
+    // could neither be read nor turned.
+    const lines: i32 = std.math.clamp(@divTrunc(foot - y - 2, 34), 1, 3);
+    const line: i32 = if (lines < 3 or strip.sort() != .back and backs > 3) @min(40, @divTrunc(foot - y - 4, lines)) else 40;
+    const last = y + 12 + (lines - 1) * line;
+    const buttons = if (lines == 3) @min(y + 93, foot - 20) else @min(last, foot - 20);
     var n: i32 = 0;
     for (0..1 + Module.sends) |k| {
         const index = if (k == 0) 1 else Module.first_send + k - 1;
@@ -430,6 +436,7 @@ fn drawLevels(ui: *Ui, s: *const Session, strip: *const Session.Strip, i: usize,
                 if (r.sort() == .back and r.send == k - 1) break;
             } else continue;
         }
+        if (n >= 2 * lines) break;
         const spec = &params[index];
         const cx = x + 20 + @mod(n, 2) * 36;
         const cy = y + 2 + @divTrunc(n, 2) * line;
@@ -443,11 +450,11 @@ fn drawLevels(ui: *Ui, s: *const Session, strip: *const Session.Strip, i: usize,
         n += 1;
     }
     // What the clips do with the knobs. The last of six places is always free.
-    if (strip.sort().plays()) ui.small(x + 39, @min(y + 93, foot - 20), 34, 18, Map.modes[@backingInt(strip.mode)], if (strip.mode.writes()) style.red else if (strip.mode == .off) style.off else style.dim, strip.mode.writes(), .{ .next_mode = i });
+    if (strip.sort().plays() and n < 2 * lines) ui.small(x + 39, buttons, 34, 18, Map.modes[@backingInt(strip.mode)], if (strip.mode.writes()) style.red else if (strip.mode == .off) style.off else style.dim, strip.mode.writes(), .{ .next_mode = i });
     // Beside it stands where the track goes, if that is not the usual way.
-    if (n < 5) {
+    if (n < 2 * lines - 1) {
         const goal = Outlets.goal(s, i);
-        const y0 = @min(y + 93, foot - 20);
+        const y0 = buttons;
         switch (goal) {
             .inside => {},
             .pair => |k| ui.small(x + 3, y0, 34, 18, Module.pair_names[k], style.audio, false, .{ .wire = .show }),

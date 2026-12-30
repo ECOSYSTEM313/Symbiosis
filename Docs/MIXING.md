@@ -1,6 +1,6 @@
 # Symbiosis mixing review
 
-The [operator guide](../README.md#mixing) covers the MIX tab and the [Mixer Window](../README.md#mixer-window). This review maps the feature ideas to the implementation and identifies the boundaries that still matter for a studio session.
+The [operator guide](GUIDE.md#mixing) covers the MIX tab and the [Mixer Window](GUIDE.md#mixer-window). This review maps the feature ideas to the implementation and identifies the boundaries that still matter for a studio session.
 
 ## What the review found
 
@@ -69,12 +69,12 @@ The interface tests use simulated hardware. Before using the cues in a session, 
 
 ## Current mixer and remaining work
 
-The [Mixer Window](../README.md#mixer-window) shares the project's channels, automation and undo history. Channel inspection and scrolling are local to that window. Inserts include the serial chain and audio processors on parallel rack branches. View lock protects the main window when an insert needs the Devices or Rack view. With Set List open, Space follows the selected section's launch and stop rules. Run `zig build test-app -- 'Mixer Space'` to check that path.
+The [Mixer Window](GUIDE.md#mixer-window) shares the project's channels, automation and undo history. Channel inspection and scrolling are local to that window. Inserts include the serial chain and audio processors on parallel rack branches. View lock protects the main window when an insert needs the Devices or Rack view. With Set List open, Space follows the selected section's launch and stop rules. Run `zig build test-app -- 'Mixer Space'` to check that path.
 
 - The existing host supports CLAP, VST3 and Audio Units. The graph processes stereo pairs. Multichannel buses, immersive panning, binaural monitoring, calibrated hardware inserts, speaker profiles and separate cue latency alignment remain open.
 - Groups have one level. VCAs can overlap. Record safe, nested summing folders and motorized controller feedback need further work.
-- [Song automation](../README.md#song-automation) spans clips and empty bars. Editing several lanes together, sample-anchored lanes, timed scene transitions and recall of plug-in state and routing in mix scenes remain open.
-- [Freeze and commit](../README.md#freezing-a-track) are available. Clip-specific effect chains, spectral repair, editable processing renders and automatic transitions between adjacent clips remain open.
+- [Song automation](GUIDE.md#song-automation) spans clips and empty bars. Editing several lanes together, sample-anchored lanes, timed scene transitions and recall of plug-in state and routing in mix scenes remain open.
+- [Freeze and commit](GUIDE.md#freezing-a-track) are available. Clip-specific effect chains, spectral repair, editable processing renders and automatic transitions between adjacent clips remain open.
 - The three bands are a broad comparison. The reference stores measurements. Cross-track masking detection, automatic reference alignment and independent standards validation require further work.
-- [Isolated hosting](../README.md#isolated-playback-and-editor-windows-experimental) is optional. Worker restart, state recovery and editor closure have automated coverage. Commercial plug-in compatibility, AAF and broadcast metadata still need work.
-- Projects support 256 tracks including groups and returns. [MIDI hardware stacks](../README.md#midi-hardware-stacks) share their parent strip. Each layer consumes one rack module. The rack holds 2,048 modules, so complex patches can run out before the track limit. [Measurements](Optimization.md#graph-and-playback-benchmarks) cover representative clip playback and synth loads on one Mac. Check the target audio interface, plug-ins and buffer size before performing.
+- [Isolated hosting](GUIDE.md#isolated-playback-and-editor-windows-experimental) is optional. Worker restart, state recovery and editor closure have automated coverage. Commercial plug-in compatibility, AAF and broadcast metadata still need work.
+- Projects support 256 tracks including groups and returns. [MIDI hardware stacks](GUIDE.md#instruments-outside-the-computer) share their parent strip. Each layer consumes one rack module. The rack holds 2,048 modules, so complex patches can run out before the track limit. [Measurements](Optimization.md#graph-and-playback-benchmarks) cover representative clip playback and synth loads on one Mac. Check the target audio interface, plug-ins and buffer size before performing.

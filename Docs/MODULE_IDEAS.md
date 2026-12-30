@@ -18,7 +18,7 @@ This compares what the modules are said to do with what our rack has. The other 
 | Sequential switches | One of several, step by step | Crossroads |
 | Drum voices and step sequencers | Circuits of drum machines, rows of steps | [Drum modules](DRUM_MODULES.md) |
 | Mixers with CV, split and merge | Levels by voltage, single voices of a cable | Tributary, River Delta, Confluence |
-| Blocks that are ready to use | Small instruments with a chosen panel | [Premade modules](../README.md#premade-modules) |
+| Blocks that are ready to use | Small instruments with a chosen panel | [Premade modules](GUIDE.md#premade-modules) |
 
 ## What was missing
 

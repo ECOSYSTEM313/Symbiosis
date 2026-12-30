@@ -3866,7 +3866,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | CV AMT | -100 to 100, 50 |
 | MIX | 0 to 100, 50 |
 
-### Tall Grass, Modular chorus
+### Grass M08, Modular chorus
 
 **In:** In (audio), Sway (cv)  
 **Out:** Out (audio)
@@ -3924,7 +3924,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | CV AMT | -100 to 100, 50 |
 | MIX | 0 to 100, 50 |
 
-### Jet Stream, Dual vintage flanger
+### Twin Jets M09, Dual vintage flanger
 
 **In:** In (audio), Manual (cv)  
 **Out:** Out (audio)
@@ -4148,7 +4148,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | CV AMT | -100 to 100, 50 |
 | MIX | 0 to 100, 35 |
 
-### Oil Can, Oil-can drum delay
+### Oil Can T13, Oil-can drum delay
 
 **In:** In (audio), Speed (cv)  
 **Out:** Out (audio)
@@ -4167,7 +4167,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | CV AMT | -100 to 100, 50 |
 | MIX | 0 to 100, 40 |
 
-### Horizon 80, 80s & modern delay
+### Horizon T14, 80s & modern delay
 
 **In:** In (audio), Time (cv)  
 **Out:** Out (audio)
@@ -4386,7 +4386,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | WIDTH | 0 to 200, 100 |
 | MIX | 0 to 100, 30 |
 
-### Echo Chamber, Acoustic tile chamber
+### Chamber R11, Acoustic tile chamber
 
 **In:** In (audio), Decay (cv)  
 **Out:** Out (audio)
@@ -4405,7 +4405,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | CV AMT | -100 to 100, 50 |
 | MIX | 0 to 100, 30 |
 
-### Vesper 80, 80s & modern reverb
+### Vesper R12, 80s & modern reverb
 
 **In:** In (audio), Decay (cv)  
 **Out:** Out (audio)
@@ -5337,7 +5337,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | KEYS | Begin anew*, Go on |
 | SPREAD | 0 to 100, 40 |
 
-### Tumbleweed 24, Chaos osc
+### Tumbleweed 27, Chaos osc
 
 **In:** Pitch (cv), Gate (cv), FM (cv), Chaos (cv)  
 **Out:** Out (audio)

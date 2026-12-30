@@ -1,6 +1,6 @@
 ## Graph and playback benchmarks
 
-Symbiosis accepts up to 256 track strips and 2,048 rack modules. Track count, interface width and the number of active synth voices are separate limits. The [performance meters](../README.md#performance-and-track-limits) use the current buffer duration. At 48 kHz, 128 frames leave 2.667 ms and 512 frames leave 10.667 ms. Audio load for a measurement window is total processing time divided by total buffer duration. The control thread samples cumulative counters about every 250 ms. A three-window 95% threshold pauses additions. Four windows below 85% reopen them. System CPU participates in this decision while audio is running. Time spent on the app’s own Metal work affects the display rate only.
+Symbiosis accepts up to 256 track strips and 2,048 rack modules. Track count, interface width and the number of active synth voices are separate limits. The [performance meters](GUIDE.md#audio-interfaces) use the current buffer duration. At 48 kHz, 128 frames leave 2.667 ms and 512 frames leave 10.667 ms. Audio load for a measurement window is total processing time divided by total buffer duration. The control thread samples cumulative counters about every 250 ms. A three-window 95% threshold pauses additions. Four windows below 85% reopen them. System CPU participates in this decision while audio is running. Time spent on the app’s own Metal work affects the display rate only.
 
 ### Reproduce a channel load
 

@@ -103,7 +103,7 @@ export fn ANativeActivity_onCreate(a: *Activity, _: ?*anyopaque, _: usize) void 
     // The rate of the device is only known once a stream is open.
     listen() catch {};
     const rate: f64 = if (stream) |s| @floatFromInt(AAudioStream_getSampleRate(s)) else 48000;
-    tablet = Tablet.create(alloc, rate, .{ .name = "Android tablet", .id = identity(a) }) catch null;
+    tablet = Tablet.create(alloc, rate, .{ .name = "Android tablet", .id = identity(a), .code = pairing(a) }) catch null;
 }
 /// Made once, so that computers know this tablet again.
 fn identity(a: *Activity) u64 {
@@ -122,6 +122,26 @@ fn identity(a: *Activity) u64 {
         _ = c.close(new);
     }
     return id;
+}
+/// What a computer has to type before it is listened to. Made once, like the number.
+fn pairing(a: *Activity) control.Seal.Code {
+    var buf: [512]u8 = undefined;
+    const path = std.fmt.bufPrintSentinel(&buf, "{s}/code", .{if (a.internal_path) |p| std.mem.span(p) else "."}, 0) catch "code";
+    var typed: [12]u8 = undefined;
+    const old = c.open(path, .{});
+    if (old >= 0) {
+        defer _ = c.close(old);
+        if (c.read(old, &typed, typed.len) == typed.len) if (control.Seal.read(&typed)) |code| return code;
+    }
+    var random: [12]u8 = undefined;
+    Network.random(&random);
+    const code = control.Seal.make(random);
+    const new = c.open(path, .{ .ACCMODE = .WRONLY, .CREAT = true, .TRUNC = true }, @as(c_uint, 0o600));
+    if (new >= 0) {
+        _ = c.write(new, &code, code.len);
+        _ = c.close(new);
+    }
+    return code;
 }
 fn resumed(_: *Activity) callconv(.c) void {
     awake = true;

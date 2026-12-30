@@ -5,6 +5,7 @@ const std = @import("std");
 const control = @import("control");
 const wire = control.wire;
 const lan = control.lan;
+const Seal = control.Seal;
 const Network = control.Network;
 const Bluetooth = @import("bluetooth.zig");
 const Native = @import("../performance/native.zig");
@@ -29,6 +30,8 @@ pub const State = enum {
     /// It was used before, and comes back by itself.
     away,
     connecting,
+    /// A controller of the network whose code we do not have, or have wrong.
+    locked,
     connected,
     /// It speaks a newer language than this version understands.
     newer,
@@ -43,6 +46,8 @@ pub const Row = struct {
     leads: bool = false,
     followed: bool = false,
     state: State = .found,
+    /// The code that was typed is not the one that it shows.
+    wrong: bool = false,
     strength: i32 = 0,
     ip: [4]u8 = @splat(0),
     /// It hangs on a USB cable.
@@ -53,7 +58,7 @@ pub const Row = struct {
 pub const most_rows = Bluetooth.most + Network.most_peers + most_saved;
 const most_saved = 32;
 const most_controllers = 8;
-const Saved = struct { key: Key, name: Label = .{} };
+const Saved = struct { key: Key, name: Label = .{}, code: ?Seal.Code = null, wrong: bool = false };
 const Controller = struct {
     key: Key,
     native: Native,
@@ -107,7 +112,7 @@ const File = struct {
     symbiosis: u32 = 1,
     network: bool = false,
     devices: []const Entry = &.{},
-    const Entry = struct { name: []const u8 = "", bluetooth: []const u8 = "", network: []const u8 = "" };
+    const Entry = struct { name: []const u8 = "", bluetooth: []const u8 = "", network: []const u8 = "", code: []const u8 = "" };
 };
 /// Devices that were used before come back by themselves. Who has none is not asked
 /// for permission.
@@ -122,7 +127,7 @@ pub fn remember(n: *Nearby, io: std.Io, file: []const u8) void {
         if (n.saved_count == most_saved) break;
         const key: Key = if (e.bluetooth.len == 36) .{ .bluetooth = e.bluetooth[0..36].* } else .{ .network = std.fmt.parseInt(u64, e.network, 16) catch continue };
         if (n.savedAt(&key) != null) continue;
-        n.saved[n.saved_count] = .{ .key = key, .name = .from(e.name) };
+        n.saved[n.saved_count] = .{ .key = key, .name = .from(e.name), .code = Seal.read(e.code) };
         n.saved_count += 1;
     }
     if (parsed.value.network) n.setNetwork(true) catch {};
@@ -142,7 +147,7 @@ fn write(n: *Nearby) !void {
     const all = try a.alloc(File.Entry, n.saved_count);
     for (all, n.saved[0..n.saved_count]) |*e, *x| e.* = switch (x.key) {
         .bluetooth => |*id| .{ .name = x.name.text(), .bluetooth = id },
-        .network => |id| .{ .name = x.name.text(), .network = try std.fmt.allocPrint(a, "{x}", .{id}) },
+        .network => |id| .{ .name = x.name.text(), .network = try std.fmt.allocPrint(a, "{x}", .{id}), .code = if (x.code) |code| try a.dupe(u8, &Seal.show(code)) else "" },
     };
     const said = try std.json.Stringify.valueAlloc(a, File{ .network = n.network != null, .devices = all }, .{ .whitespace = .indent_1 });
     if (std.fs.path.dirname(n.file)) |folder| try std.Io.Dir.cwd().createDirPath(io, folder);
@@ -214,9 +219,26 @@ pub fn connect(n: *Nearby, key: *const Key, name: *const Label) !void {
             n.bluetooth.start();
             n.bluetooth.connect(id);
         },
-        // If it is not there now, `tick` asks again.
-        .network => |id| (n.network orelse return error.NoNetwork).call(id) catch |e| if (e != error.NotThere) return e,
+        // Without its code there is no use in calling. If it is not there now, `tick`
+        // asks again.
+        .network => |id| {
+            const net = n.network orelse return error.NoNetwork;
+            const code = n.saved[n.savedAt(key).?].code orelse return;
+            net.call(id, code) catch |e| if (e != error.NotThere) return e;
+        },
     }
+}
+/// The code that the controller shows, as somebody has typed it.
+pub fn pair(n: *Nearby, id: u64, typed: []const u8) !void {
+    const code = Seal.read(typed) orelse return error.NotACode;
+    const key = Key{ .network = id };
+    const x = &n.saved[n.savedAt(&key) orelse return error.NotThere];
+    x.code = code;
+    x.wrong = false;
+    n.save();
+    const net = n.network orelse return error.NoNetwork;
+    net.hangUp(id);
+    net.call(id, code) catch |e| if (e != error.NotThere) return e;
 }
 /// It does not come back by itself either.
 pub fn disconnect(n: *Nearby, key: *const Key) void {
@@ -264,7 +286,12 @@ pub fn rows(n: *Nearby, to: *[most_rows]Row) []const Row {
             .followed = n.follows == p.id,
             .ip = p.data.ip,
             .cable = p.cable,
-            .state = if (n.controller(&key) == null) (if (n.savedAt(&key) != null) .connecting else .found) else if (n.refused(&key)) .newer else .connected,
+            .state = if (n.controller(&key) != null) (if (n.refused(&key)) .newer else .connected) else .found,
+        };
+        if (n.controller(&key) == null) if (n.savedAt(&key)) |i| {
+            const it = &n.saved[i];
+            to[count].wrong = it.wrong;
+            to[count].state = if (p.control != 0 and (it.code == null or it.wrong)) .locked else .connecting;
         };
         count += 1;
     };
@@ -348,8 +375,15 @@ pub fn hear(n: *Nearby, s: *Session, locked: bool) bool {
     if (n.network) |net| while (net.take()) |x| {
         const key = Key{ .network = x.id };
         switch (x.what) {
-            .opened => n.meet(s, &key),
+            .opened => {
+                if (n.savedAt(&key)) |i| n.saved[i].wrong = false;
+                n.meet(s, &key);
+            },
             .closed => n.lose(&key),
+            .refused => {
+                if (n.savedAt(&key)) |i| n.saved[i].wrong = true;
+                n.lose(&key);
+            },
             .frame => any = n.obey(s, &key, x.frame(), locked) or any,
         }
     };
@@ -426,7 +460,10 @@ pub fn tick(n: *Nearby) bool {
     // Those that were used before are called again once in a while.
     if (n.ticks % 30 == 1) for (n.saved[0..n.saved_count]) |*x| switch (x.key) {
         .bluetooth => |*id| if (n.bluetooth.power == .on) n.bluetooth.remember(id, x.name.text()),
-        .network => |id| if (n.network) |net| net.call(id) catch {},
+        // With a code that was turned down, only twice in a minute.
+        .network => |id| if (n.network) |net| if (x.code) |code| {
+            if (!x.wrong or n.ticks % 900 == 1) net.call(id, code) catch {};
+        },
     };
     // A radio that searches takes power, and disturbs what plays over it.
     if (n.bluetooth.scanning) {

@@ -71,6 +71,7 @@ const Button = extern struct { gui: Gui, flashed: c_int };
 /// Many of the same patch. The first one stands for all of them.
 const Clone = extern struct { text: Text, canvas: ?*Canvas, n: c_int, all: ?[*]extern struct { canvas: ?*Canvas, on: c_int } };
 
+pub extern fn sys_get_dllextensions() [*:null]const ?[*:0]const u8;
 extern fn pdinstance_new() ?*Instance;
 extern fn pdinstance_free(*Instance) void;
 extern fn pd_setinstance(*Instance) void;
@@ -177,6 +178,11 @@ const House = struct {
         sys_libdir = gensym("");
         sys_lock();
         defer sys_unlock();
+        // The endings that libraries can have. Pd makes this list when the first unknown
+        // object comes up, out of the memory of the patch that has it. Once that patch was
+        // closed, the next unknown object read a list that was gone. So it is made here,
+        // where there is no patch yet.
+        _ = sys_get_dllextensions();
         for ([_]*const fn () callconv(.c) void{ bob_tilde_setup, bonk_tilde_setup, choice_setup, fiddle_tilde_setup, loop_tilde_setup, lrshift_tilde_setup, pique_setup, sigmund_tilde_setup }) |f| f();
         // What is made later under the same name is what a patch gets.
         Until.class = class_new(gensym("until"), &Until.make, null, @sizeOf(Until), 0, 0);

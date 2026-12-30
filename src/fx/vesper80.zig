@@ -57,12 +57,16 @@ pub const Color = enum {
 
 const lines = 8;
 const diff_stages = 4;
-const predelay_cap = 32768; // > 170 ms @ 192 kHz, > 680 ms @ 48 kHz
-const predelay_mask = predelay_cap - 1;
+// Smallest predelay and tank buffers (enough up to 96 kHz). `init` doubles them for higher rates,
+// so that the longest PRE DELAY and the longest tank line still fit at 192 kHz.
+const min_predelay_cap = 32768;
+const min_tank_cap = 16384;
 const diff_cap = 2048;
 const diff_mask = diff_cap - 1;
-const tank_cap = 16384;
-const tank_mask = tank_cap - 1;
+/// Longest PRE DELAY of the knob in seconds.
+const max_predelay_s = 0.2;
+/// Longest tank line in samples at 48 kHz (SIZE 100 in Sanctuary) with its deepest modulation.
+const max_tank_len = 3187.0 * 1.55 * 1.28 + 18.0;
 
 const base_diff = [diff_stages]f32{ 149, 211, 307, 431 };
 const base_tank = [lines]f32{ 1277, 1499, 1741, 1997, 2269, 2557, 2861, 3187 };
@@ -131,6 +135,19 @@ bass_mult: f32 = 1.2,
 drive_gain: f32 = 1.0,
 drive_trim: f32 = 1.0,
 
+// What only the knobs decide, worked out once per block and not per frame.
+base_len: [lines]f32 = @splat(0),
+g_mid: [lines]f32 = @splat(1),
+g_bass: [lines]f32 = @splat(1),
+// The decay that the two gains are for. Another one works them out again.
+gains_for: f32 = -1,
+// The last CV and its factor, which is only worked out when the CV moves.
+cv_seen: f32 = 0,
+cv_gain: f32 = 1,
+gate_rise: f32 = 0,
+gate_fall: f32 = 0,
+dc_coeff: f32 = 0,
+
 // Vintage converter clock + 4th-order anti-aliasing / reconstruction filters + noise shaping.
 clock_acc: f32 = 0,
 clock_ratio: f32 = 1,
@@ -157,6 +174,9 @@ dc: Pair = both(0),
 
 pub fn init(alloc: std.mem.Allocator, rate: f32) !Vesper80 {
     const curves = studio.curves();
+    // Powers of two that hold the longest settings at this rate, with a few samples to spare.
+    const predelay_cap = @max(min_predelay_cap, try std.math.ceilPowerOfTwo(usize, @as(usize, @intFromFloat(@ceil(max_predelay_s * rate))) + 32));
+    const tank_cap = @max(min_tank_cap, try std.math.ceilPowerOfTwo(usize, @as(usize, @intFromFloat(@ceil(max_tank_len * rate / 48000.0))) + 8));
     const predelay = try alloc.alloc(Pair, predelay_cap);
     errdefer alloc.free(predelay);
     @memset(predelay, both(0));
@@ -237,7 +257,7 @@ pub fn begin(s: *Vesper80, p: Reader(info.params), c: *const Clock) void {
     s.bits = @fromBackingInt(@intCast(p.pick("BITS")));
     s.color = @fromBackingInt(@intCast(p.pick("COLOR")));
     s.decay_s = p.get("DECAY MS") / 1000.0;
-    s.predelay_frames = @min(predelay_cap - 16, @as(usize, @intFromFloat(@round(p.get("PRE DELAY") * 0.001 * c.rate))));
+    s.predelay_frames = @min(s.predelay.len - 16, @as(usize, @intFromFloat(@round(p.get("PRE DELAY") * 0.001 * c.rate))));
     s.size = 0.45 + 1.10 * p.part("SIZE");
     s.diffuse = p.part("DIFFUSE");
     s.mod_depth = p.part("MOD");
@@ -268,6 +288,32 @@ pub fn begin(s: *Vesper80, p: Reader(info.params), c: *const Clock) void {
     const damp_hz = 1200.0 + (1.0 - damp) * (1.0 - damp) * 14000.0;
     s.damp_coeff = 1.0 - @exp(-tau * @min(0.45 * c.rate, damp_hz) / c.rate);
     s.bass_coeff = 1.0 - @exp(-tau * 260.0 / c.rate);
+
+    // Tank line lengths, gate envelope rates and the DC block pole are the same for the whole block.
+    const rate_scale = c.rate / 48000.0;
+    const mode_size: f32 = switch (s.mode) {
+        .plate_250 => 0.62,
+        .gated_rmx => 0.52,
+        .bloom_ii => 0.88,
+        .sanctuary => 1.28,
+        .hall_480 => 1.0,
+    };
+    for (&s.base_len, base_tank) |*len, base| len.* = base * rate_scale * s.size * mode_size;
+    s.gains_for = -1;
+    s.gate_rise = d.reach(3.0, c.rate);
+    s.gate_fall = @exp(-1.0 / (0.018 * c.rate));
+    s.dc_coeff = d.corner(8, c.rate);
+}
+
+/// Per-line loop gains for one decay time (mid/high band and Lexicon bass band).
+fn setGains(s: *Vesper80, decay: f32) void {
+    s.gains_for = decay;
+    const rt60_mid = if (s.mode == .gated_rmx) @min(1.6, decay * 2.2) else decay;
+    const rt60_bass = std.math.clamp(rt60_mid * s.bass_mult, 0.10, 28.0);
+    for (&s.g_mid, &s.g_bass, s.base_len) |*mid, *bass, base_len| {
+        mid.* = @exp(-6.907755 * (base_len / (rt60_mid * s.rate)));
+        bass.* = @exp(-6.907755 * (base_len / (rt60_bass * s.rate)));
+    }
 }
 
 inline fn nextDither(s: *Vesper80) f32 {
@@ -309,11 +355,11 @@ fn quantize(s: *Vesper80, x: Pair) Pair {
 }
 
 inline fn readTank(buf: []const f32, head: usize, delay: f32) f32 {
-    const clamped = std.math.clamp(delay, 2.0, @as(f32, tank_cap - 4));
+    const clamped = std.math.clamp(delay, 2.0, @as(f32, @floatFromInt(buf.len - 4)));
     const d0: usize = @intFromFloat(@floor(clamped));
     const f = clamped - @as(f32, @floatFromInt(d0));
-    const a = (head + tank_cap - d0) & tank_mask;
-    const b = (head + tank_cap - d0 - 1) & tank_mask;
+    const a = (head + buf.len - d0) & (buf.len - 1);
+    const b = (head + buf.len - d0 - 1) & (buf.len - 1);
     return buf[a] + (buf[b] - buf[a]) * f;
 }
 
@@ -352,8 +398,9 @@ pub fn tick(s: *Vesper80, in: Pair, _: Pair, cv: f32) Pair {
     }
 
     // 2. Predelay line.
+    const predelay_mask = s.predelay.len - 1;
     s.predelay[s.predelay_head] = sig;
-    const pre = if (s.predelay_frames == 0) sig else s.predelay[(s.predelay_head + predelay_cap - s.predelay_frames) & predelay_mask];
+    const pre = if (s.predelay_frames == 0) sig else s.predelay[(s.predelay_head + s.predelay.len - s.predelay_frames) & predelay_mask];
     s.predelay_head = (s.predelay_head + 1) & predelay_mask;
 
     // 3. Multi-stage input diffusion (scaled by mode & DIFFUSE).
@@ -373,14 +420,12 @@ pub fn tick(s: *Vesper80, in: Pair, _: Pair, cv: f32) Pair {
     }
 
     // 4. 8-channel modulated Hadamard FDN tank with Lexicon dual-band bass decay.
-    const decay = std.math.clamp(s.decay_s * @exp2(cv), 0.12, 20.0);
-    const mode_size: f32 = switch (s.mode) {
-        .plate_250 => 0.62,
-        .gated_rmx => 0.52,
-        .bloom_ii => 0.88,
-        .sanctuary => 1.28,
-        .hall_480 => 1.0,
-    };
+    if (cv != s.cv_seen) {
+        s.cv_seen = cv;
+        s.cv_gain = @exp2(cv);
+    }
+    const decay = std.math.clamp(s.decay_s * s.cv_gain, 0.12, 20.0);
+    if (decay != s.gains_for) s.setGains(decay);
     const mode_mod: f32 = switch (s.mode) {
         .gated_rmx => 2.5,
         .plate_250 => 8.0,
@@ -394,21 +439,19 @@ pub fn tick(s: *Vesper80, in: Pair, _: Pair, cv: f32) Pair {
     for (0..lines) |k| {
         s.lfo_phase[k] += lfo_rates[k] / s.rate;
         if (s.lfo_phase[k] >= 1.0) s.lfo_phase[k] -= 1.0;
-        const spin = @sin(tau * s.lfo_phase[k]) * mod_samples;
-        const base_len = base_tank[k] * rate_scale * s.size * mode_size;
-        const read_len = base_len + spin;
-        const rt60_mid = if (s.mode == .gated_rmx) @min(1.6, decay * 2.2) else decay;
-        const rt60_bass = std.math.clamp(rt60_mid * s.bass_mult, 0.10, 28.0);
-        const g_mid = @exp(-6.907755 * (base_len / (rt60_mid * s.rate)));
-        const g_bass = @exp(-6.907755 * (base_len / (rt60_bass * s.rate)));
+        // With MOD at 0 the lines stand still, and their sines are not needed.
+        const spin = if (mod_samples != 0) @sin(tau * s.lfo_phase[k]) * mod_samples else 0;
+        const read_len = s.base_len[k] + spin;
+        const g_mid = s.g_mid[k];
+        const g_bass = s.g_bass[k];
 
         const raw = readTank(s.tanks[k], s.tank_heads[k], read_len);
-        // Split low band (< 260 Hz) vs mid/high band for independent Lexicon bass decay.
-        s.bass_lp[k] += (raw - s.bass_lp[k]) * s.bass_coeff;
-        const lo = s.bass_lp[k] * g_bass;
-        const hi_raw = (raw - s.bass_lp[k]) * g_mid;
-        s.damp_lp[k] += (hi_raw - s.damp_lp[k]) * s.damp_coeff;
-        tapped[k] = lo + s.damp_lp[k];
+        // Damp first, then split low band (< 260 Hz) vs mid/high band for independent Lexicon bass decay.
+        // The two bands add up to the damped signal again, so the loop gain never exceeds max(g_bass, g_mid).
+        s.damp_lp[k] += (raw - s.damp_lp[k]) * s.damp_coeff;
+        const damped = s.damp_lp[k];
+        s.bass_lp[k] += (damped - s.bass_lp[k]) * s.bass_coeff;
+        tapped[k] = s.bass_lp[k] * g_bass + (damped - s.bass_lp[k]) * g_mid;
     }
 
     // 8x8 Walsh-Hadamard mixing matrix (energy-preserving orthogonal diffusion).
@@ -430,7 +473,7 @@ pub fn tick(s: *Vesper80, in: Pair, _: Pair, cv: f32) Pair {
         const ch_in = if (k % 2 == 0) x[0] else x[1];
         const sign: f32 = if ((k & 2) == 0) 1.0 else -1.0;
         s.tanks[k][s.tank_heads[k]] = softLimit(h[k] * norm + ch_in * inj * sign);
-        s.tank_heads[k] = (s.tank_heads[k] + 1) & tank_mask;
+        s.tank_heads[k] = (s.tank_heads[k] + 1) & (s.tanks[k].len - 1);
     }
 
     // Decorrelated multi-tap stereo output.
@@ -453,9 +496,9 @@ pub fn tick(s: *Vesper80, in: Pair, _: Pair, cv: f32) Pair {
         }
         if (s.gate_hold > 0) {
             s.gate_hold -= 1;
-            s.gate_env += (1.0 - s.gate_env) * d.reach(3.0, s.rate);
+            s.gate_env += (1.0 - s.gate_env) * s.gate_rise;
         } else {
-            s.gate_env *= @exp(-1.0 / (0.018 * s.rate));
+            s.gate_env *= s.gate_fall;
         }
         wet *= both(s.gate_env * 1.45);
     }
@@ -465,7 +508,7 @@ pub fn tick(s: *Vesper80, in: Pair, _: Pair, cv: f32) Pair {
         if (step_clock) s.held_out = wet;
         wet = s.aa_out[1].tick(&s.aa_setup[1], s.aa_out[0].tick(&s.aa_setup[0], s.held_out));
     }
-    s.dc += (wet - s.dc) * both(d.corner(8, s.rate));
+    s.dc += (wet - s.dc) * both(s.dc_coeff);
     return wet - s.dc;
 }
 
@@ -541,4 +584,70 @@ test "Vesper 80 runs all modes, eras, bit depths and circuit colors cleanly" {
         }
         try testing.expect(peak > 0.01);
     }
+}
+
+test "Vesper 80 tank dies away at the longest DECAY with full DAMP in every mode" {
+    const alloc = testing.allocator;
+    const rate: f32 = 48000;
+    const clock = Clock{ .rate = rate, .tempo = 120, .playing = true, .frames = 64 };
+    for (0..Mode.names.len) |mode_idx| {
+        var s = try Vesper80.init(alloc, rate);
+        defer s.deinit(alloc);
+        var vals: [info.params.len]f32 = undefined;
+        for (info.params, &vals) |param, *v| v.* = @floatFromInt(param.initial);
+        vals[0] = @floatFromInt(mode_idx);
+        vals[2] = 0; // Float
+        vals[3] = 0; // Clean
+        vals[4] = 12000; // Longest decay: 12 s (14.4 s in the bass band)
+        vals[9] = 100; // Darkest damping
+        s.begin(.{ .v = &vals }, &clock);
+
+        // Energy of the first second against the 25th second, which is twice the decay time later.
+        var early: f64 = 0;
+        var late: f64 = 0;
+        for (0..25 * 48000) |i| {
+            const x: Pair = if (i < 64) both(@sin(@as(f32, @floatFromInt(i)) * 0.25) * 0.7) else both(0);
+            const y = s.tick(x, both(0), 0);
+            try testing.expect(std.math.isFinite(y[0]) and std.math.isFinite(y[1]));
+            const e: f64 = y[0] * y[0] + y[1] * y[1];
+            if (i < 48000) early += e;
+            if (i >= 24 * 48000) late += e;
+        }
+        errdefer std.debug.print("mode {d}: {d} dB after 24 s\n", .{ mode_idx, 10 * @log10(late / early) });
+        // RT60 says 100 dB down by then. 40 dB (1e-4 in energy) leaves a wide margin.
+        try testing.expect(early > 1e-4);
+        try testing.expect(late < early * 1e-4);
+    }
+}
+
+test "Vesper 80 keeps its longest PRE DELAY and tank lines at 192 kHz" {
+    const alloc = testing.allocator;
+    const rate: f32 = 192000;
+    const clock = Clock{ .rate = rate, .tempo = 120, .playing = true, .frames = 64 };
+    var s = try Vesper80.init(alloc, rate);
+    defer s.deinit(alloc);
+    var vals: [info.params.len]f32 = undefined;
+    for (info.params, &vals) |param, *v| v.* = @floatFromInt(param.initial);
+    vals[0] = @floatFromInt(@backingInt(Mode.sanctuary));
+    vals[1] = @floatFromInt(@backingInt(Era.modern));
+    vals[2] = 0; // Float
+    vals[3] = 0; // Clean
+    vals[5] = 200; // Longest predelay: 38400 samples at 192 kHz
+    vals[6] = 100; // Largest size
+    vals[8] = 100; // Deepest modulation
+    s.begin(.{ .v = &vals }, &clock);
+
+    // 1. The longest tank line with its modulation fits, so no two lines are clamped to the same length.
+    const swing = 18.0 * rate / 48000.0;
+    try testing.expect(s.base_len[lines - 1] + swing <= @as(f32, @floatFromInt(s.tanks[lines - 1].len - 4)));
+
+    // 2. A click comes back after the 200 ms predelay plus the shortest tank line, and not earlier.
+    const expected: f32 = 0.2 * rate + s.base_len[0];
+    var first: usize = 0;
+    for (0..60000) |i| {
+        const y = s.tick(if (i == 0) both(0.8) else both(0), both(0), 0);
+        if (first == 0 and @max(@abs(y[0]), @abs(y[1])) > 1e-6) first = i;
+    }
+    errdefer std.debug.print("first sound at frame {d}, expected near {d}\n", .{ first, expected });
+    try testing.expectApproxEqAbs(expected, @as(f32, @floatFromInt(first)), swing + 8.0);
 }

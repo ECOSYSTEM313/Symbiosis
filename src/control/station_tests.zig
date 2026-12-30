@@ -10,15 +10,17 @@ const Network = @import("network.zig");
 const Station = @import("station.zig");
 const Finder = @import("finder.zig");
 const Bonjour = @import("bonjour.zig");
+const Seal = @import("seal.zig");
 const c = std.c;
 const t = std.testing;
 const home = [4]u8{ 127, 0, 0, 1 };
+const code: Seal.Code = "PADTESTC0DE1".*;
 
 fn nap() void {
     _ = c.nanosleep(&.{ .sec = 0, .nsec = 2 * std.time.ns_per_ms }, null);
 }
 fn tablet(port: u16) !Station {
-    return Station.open(.{ .name = "Käfer Pad", .id = 0xcafe, .port = port, .broadcast = false, .bonjour = false });
+    return Station.open(.{ .name = "Käfer Pad", .code = code, .id = 0xcafe, .port = port, .broadcast = false, .bonjour = false });
 }
 /// Both sides in turn, as two programs would do it.
 const Pair = struct {
@@ -33,7 +35,7 @@ const Pair = struct {
         p.s.poll(Network.now());
         while (p.n.take()) |x| switch (x.what) {
             .opened => p.closed = false,
-            .closed => p.closed = true,
+            .closed, .refused => p.closed = true,
             .frame => {
                 var it = p.host.receive(x.frame(), Network.now());
                 while (it.next()) |k| p.got = k;
@@ -76,7 +78,7 @@ test "a station takes the call of a computer, tells its name, and hears when it 
     const n = try network();
     defer n.close(t.allocator);
     n.sight(.{ .id = 5, .data = .{ .ip = home, .port = 0 }, .control = s.port });
-    try n.call(5);
+    try n.call(5, code);
     var p = Pair{ .s = &s, .n = n };
     try p.play(5);
     n.hangUp(5);
@@ -103,6 +105,75 @@ test "a station takes the call of a computer, tells its name, and hears when it 
     s.door = -1;
     s.poll(Network.now() + 9 * std.time.ns_per_s);
     try t.expect(s.door >= 0);
+}
+
+test "those who only knock do not keep a computer out, and do not put one out either" {
+    var s = try tablet(0);
+    defer s.close();
+    const a = c.sockaddr.in{ .port = std.mem.nativeToBig(u16, s.port), .addr = @bitCast(home) };
+    var fds: [Station.most + 1]c.fd_t = @splat(-1);
+    defer for (fds) |fd| if (fd >= 0) {
+        _ = c.close(fd);
+    };
+    const full = struct {
+        fn f(x: *Station) !void {
+            for (0..1000) |_| {
+                x.poll(Network.now());
+                for (x.links) |l| {
+                    if (l == null) break;
+                } else return;
+                nap();
+            }
+            return error.TookTooLong;
+        }
+    }.f;
+    // Every place is taken by somebody who says nothing.
+    for (fds[0..Station.most]) |*fd| {
+        fd.* = c.socket(c.AF.INET, c.SOCK.STREAM, 0);
+        try t.expectEqual(0, c.connect(fd.*, @ptrCast(&a), @sizeOf(c.sockaddr.in)));
+    }
+    try full(&s);
+    for (0..Station.most) |i| try t.expect(s.device(i) == null);
+    const n = try network();
+    defer n.close(t.allocator);
+    n.sight(.{ .id = 5, .data = .{ .ip = home, .port = 0 }, .control = s.port });
+    try n.call(5, code);
+    var p = Pair{ .s = &s, .n = n };
+    // The one that has waited longest has made room, and that was the first.
+    try p.play(5);
+    try full(&s);
+    // One more of them takes the place of another one, and not that of the computer.
+    fds[Station.most] = c.socket(c.AF.INET, c.SOCK.STREAM, 0);
+    try t.expectEqual(0, c.connect(fds[Station.most], @ptrCast(&a), @sizeOf(c.sockaddr.in)));
+    var gone: u8 = 0;
+    for (0..1000) |_| {
+        try p.turn(5);
+        // The one that had to go hears that the line is closed.
+        if (c.recv(fds[1], &gone, 1, c.MSG.DONTWAIT) == 0) break;
+        nap();
+    } else return error.TookTooLong;
+    try full(&s);
+    try t.expect(s.device(0) != null and !p.closed);
+    try t.expect(s.device(0).?.level(1, 555));
+}
+
+test "a computer with another code is not listened to, and hears that" {
+    var s = try tablet(0);
+    defer s.close();
+    const n = try network();
+    defer n.close(t.allocator);
+    n.sight(.{ .id = 5, .data = .{ .ip = home, .port = 0 }, .control = s.port });
+    try n.call(5, "PADTESTC0DE2".*);
+    for (0..2000) |_| {
+        s.poll(Network.now());
+        try t.expect(s.device(0) == null and !n.ready(5));
+        if (n.take()) |x| {
+            try t.expectEqual(.refused, x.what);
+            break;
+        }
+        nap();
+    } else return error.TookTooLong;
+    try t.expect(s.links[0] == null);
 }
 
 /// Answers as the service of a cable does, and then carries bytes both ways.
@@ -250,7 +321,7 @@ fn throughCable(android: bool) !void {
     try t.expect(x.cable and x.control == s.port);
     try t.expectEqualStrings(if (android) "Android" else "iPad or iPhone", x.text());
     // The app is not running there yet.
-    try n.call(x.id);
+    try n.call(x.id, code);
     for (0..1500) |_| {
         if (n.take()) |k| {
             try t.expectEqual(.closed, k.what);
@@ -259,7 +330,7 @@ fn throughCable(android: bool) !void {
         nap();
     } else return error.TookTooLong;
     service.refuses.store(false, .release);
-    try n.call(x.id);
+    try n.call(x.id, code);
     var p = Pair{ .s = &s, .n = n };
     try p.play(x.id);
     // Somebody pulls the cable.
@@ -297,7 +368,7 @@ test "nobody there to ask, or nonsense for an answer, is no tablet" {
 
 test "Bonjour finds a tablet that may not shout" {
     if (!builtin.os.tag.isDarwin()) return error.SkipZigTest;
-    var s = try Station.open(.{ .name = "Symbiosis Test Pad", .id = 0xbeefcafe12345678, .port = 0, .broadcast = false, .local = true });
+    var s = try Station.open(.{ .name = "Symbiosis Test Pad", .code = code, .id = 0xbeefcafe12345678, .port = 0, .broadcast = false, .local = true });
     defer s.close();
     if (s.sign.ref == null) return error.NoBonjour;
     const n = try network();
@@ -308,7 +379,7 @@ test "Bonjour finds a tablet that may not shout" {
     try t.expectEqual(0xbeefcafe12345678, x.id);
     try t.expectEqual(s.port, x.control);
     try t.expectEqualStrings("Symbiosis Test Pad", x.text());
-    try n.call(x.id);
+    try n.call(x.id, code);
     var p = Pair{ .s = &s, .n = n };
     for (0..2000) |_| {
         try p.turn(x.id);

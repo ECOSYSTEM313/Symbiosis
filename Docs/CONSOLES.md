@@ -97,4 +97,4 @@ Use the strip's **MODE** switch to choose what you hear. **LIVE** selects the ph
 
 The current in-memory recorder has a **12-minute buffer per take**. Longer live sets need another capture plan. A 48-track layout describes routing capacity. Sustained recording depends on your machine, interface and available memory.
 
-Arm just one track in Symbiosis and record a short test. Stop the live source and play back the recording at low level. Check that left and right arrive where expected. Then arm the remaining tracks, disarm any duplicate inputs and save the project. Recheck the interface and master pair after switching desks. [Audio device choices](../README.md#audio-interfaces) stay on this Mac.
+Arm just one track in Symbiosis and record a short test. Stop the live source and play back the recording at low level. Check that left and right arrive where expected. Then arm the remaining tracks, disarm any duplicate inputs and save the project. Recheck the interface and master pair after switching desks. [Audio device choices](GUIDE.md#audio-interfaces) stay on this Mac.

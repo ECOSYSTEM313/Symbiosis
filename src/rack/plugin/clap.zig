@@ -65,14 +65,15 @@ pub fn look(alloc: std.mem.Allocator, path: []const u8, all: *std.ArrayList(Entr
         const d = factory.descriptor(factory, @intCast(i)) orelse continue;
         var sort: Entry.Sort = .effect;
         var k: usize = 0;
-        while (d.features[k]) |f| : (k += 1) {
+        // Only its id and its name have to be there. Without a list it is an effect.
+        if (d.features) |features| while (features[k]) |f| : (k += 1) {
             if (std.mem.eql(u8, std.mem.span(f), "instrument")) sort = .instrument;
             if (std.mem.eql(u8, std.mem.span(f), "note-effect") and sort == .effect) sort = .player;
-        }
+        };
         try all.append(alloc, .{
             .id = .{ .clap = .from(std.mem.span(d.id)) },
             .sort = sort,
-            .maker = .from(std.mem.span(d.vendor)),
+            .maker = .from(if (d.vendor) |v| std.mem.span(v) else ""),
             .name = .from(std.mem.span(d.name)),
             .path = path,
         });
@@ -319,7 +320,8 @@ pub fn collect(x: *Clap) !Survey {
     errdefer out.deinit(x.alloc);
     var cookies: std.ArrayList(?*anyopaque) = .empty;
     errdefer cookies.deinit(x.alloc);
-    if (x.params) |q| for (0..q.count(x.plugin)) |i| {
+    // Whatever it says, nobody asks more often than a plug-in can have settings.
+    if (x.params) |q| for (0..@min(common.max_params, q.count(x.plugin))) |i| {
         var info: abi.ParamInfo = undefined;
         if (!q.get_info(x.plugin, @intCast(i), &info)) continue;
         // Hidden ones, and those that only its own window may turn.
@@ -587,15 +589,20 @@ pub fn program(x: *Clap, k: usize) !void {
     if (!x.needs_scan.load(.acquire)) x.refresh();
 }
 pub fn save(x: *const Clap, alloc: std.mem.Allocator) ![]u8 {
+    return x.saveWithin(alloc, common.max_state);
+}
+/// The same with another limit. A plug-in that writes more has no state.
+pub fn saveWithin(x: *const Clap, alloc: std.mem.Allocator, most: usize) ![]u8 {
     const s = x.get(abi.State, "clap.state") orelse return alloc.alloc(u8, 0);
-    var file = File{ .alloc = alloc };
+    var file = File{ .alloc = alloc, .most = most };
     defer file.bytes.deinit(alloc);
     const saved = s.save(x.plugin, &.{ .ctx = &file, .write = &File.write });
     if (file.failed) return error.OutOfMemory;
-    if (!saved) return error.PluginState;
+    if (file.over or !saved) return error.PluginState;
     return file.bytes.toOwnedSlice(alloc);
 }
 pub fn restore(x: *Clap, state: []const u8) !void {
+    if (state.len > common.max_state) return error.PluginState;
     const s = x.get(abi.State, "clap.state") orelse return error.PluginState;
     var file = Reader{ .left = state };
     if (!s.load(x.plugin, &.{ .ctx = &file, .read = &Reader.read })) return error.PluginState;
@@ -605,8 +612,16 @@ const File = struct {
     alloc: std.mem.Allocator,
     bytes: std.ArrayList(u8) = .empty,
     failed: bool = false,
+    /// So long may it get, and whether the plug-in wanted more.
+    most: usize = common.max_state,
+    over: bool = false,
     fn write(s: *const abi.OutStream, from: [*]const u8, n: u64) callconv(.c) i64 {
         const f: *File = @ptrCast(@alignCast(s.ctx.?));
+        // No state is that long, and such a number may not even fit into the memory.
+        if (n > f.most - f.bytes.items.len) {
+            f.over = true;
+            return -1;
+        }
         f.bytes.appendSlice(f.alloc, from[0..@intCast(n)]) catch {
             f.failed = true;
             return -1;
