@@ -234,7 +234,7 @@ fn twins(d: *const Device, part: usize) struct { usize, usize } {
 fn numberOf(d: *const Device, part: usize, name: []const u8) u32 {
     var h = std.hash.Fnv1a_32.init();
     if (d.item.patch() != null) {
-        h.update(@tagName(d.part(part).?));
+        h.update(Module.word(d.part(part).?));
         h.update(&.{ '0' + @as(u8, @intCast(twins(d, part)[0])), '.' });
     }
     h.update(name);

@@ -382,12 +382,12 @@ Main module families:
 | Family | Modules |
 | --- | --- |
 | Oscillators | Analog, FM, 3D, Wavetable, Terrain, Granular, String (GLIESE_710); Katydid (pulsar); Aspen Grove (64-partial additive); Opal and Ruby (scanned and stochastic); Lyrebird, Taproot (complex and subharmonic); Chip osc (nine sound chips); Arcade FM osc (nine FM chips); Chameleon (eighteen engines); Driftwood; Gossamer and Bulrush (physical) |
-| Filters | GLIESE_710 filter (31 models); Z1 filter (20 more); Dragonfly (six outputs); Twin Tied Filter (two tied filters); Icicle, Resin, Mangrove, Toad, Walrus, Shale, Lamprey, Rainfall, Butte (new in Docs/NEW_VOICES_AND_FILTERS.md) |
+| Filters | GLIESE_710 filter (31 models); Z1 filter (20 more); Dragonfly (six outputs); Tied VCF F05 (two tied filters); Icicle, Resin, Mangrove, Toad, Walrus, Shale, Lamprey, Rainfall, Butte (new in Docs/NEW_VOICES_AND_FILTERS.md) |
 | Vintage circuits | Castor 43, Pollux 44, Mira 45, Hydra 41–42, Lyra 46, Ion 47, Rhea 48, Zorya F51 and others, with the SSM2040, CEM3340, CEM3394, IR3109, Korg35 and Moog 904 analog parts. Documented in [Docs/MODULE_IDEAS.md](Docs/MODULE_IDEAS.md) and the rack file |
 | Envelopes and LFOs | ADSR and LFO (36 shapes); Swoop, Phase and RC envelopes |
-| Sequencers and logic | Orb Weaver, Cicada, Stepping Stones, Beaver, Estuary, Whirlpool, Braided River, Beehive, Centipede, Switchback, Crossroads, Burst Gate, Melody Walker, Quad Phase LFO, Drawn Steps |
+| Sequencers and logic | Orb Weaver, Cicada, Stepping Stones, Beaver, Estuary, Whirlpool, Braided River, Beehive, Centipede, Switchback, Crossroads, Burst C01, Walker C02, Quad LFO C03, Drawn Steps |
 | Mixers and voices | Tributary (four sounds), River Delta (eight voices apart), Confluence (eight voices on one cable), Vector mixer and Vector path (Four Winds) |
-| Scope and helpers | Dual Scope (scope), Coin Gate (gate split), Volt Recorder (voltage recorder, 32 beats), Clock Multiplier (clock multiplier) |
+| Scope and helpers | Scope C04 (scope), Coin Gate C05 (gate split), Recorder C06 (voltage recorder, 32 beats), Multiply C07 (clock multiplier) |
 | I/O | Clips, Voices, Audio in, Audio out (straight to a pair of outputs), CV In, CV Out |
 
 **Faceplates:** **FACEPLATES** above the rack shows every module as a tall panel between rails, with outputs at the foot.

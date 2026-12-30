@@ -660,7 +660,7 @@ const Work = struct {
         if (std.mem.eql(u8, me.kind, @tagName(.tape))) return "Audio";
         if (try x.wholeOf(f, t)) |w| if (w.item == .ready) return w.name;
         for (f.modules) |*e| if (e.track == t.module) {
-            const kind = std.meta.stringToEnum(Module.Kind, e.kind) orelse continue;
+            const kind = Module.kindNamed(e.kind) orelse continue;
             if (kind == .plugin) if (e.plugin) |*u| if (u.sort == .instrument) return u.name;
             if (Module.oscillates(kind) or Module.synthOf(kind) != null or kind == .drums or kind == .grain or kind == .mega_parsec or kind == .nimbus or kind == .sh101 or kind == .pigeon) return Module.describe(kind).name;
         };
@@ -685,10 +685,10 @@ fn numberOf(t: *const File.Column) u8 {
 fn nameOf(e: *const Entry) []const u8 {
     if (e.plugin) |*u| return u.name;
     if (e.protein) |text| return Proteins.library.nameOf(text);
-    return if (std.meta.stringToEnum(Module.Kind, e.kind)) |kind| Module.describe(kind).name else e.kind;
+    return if (Module.kindNamed(e.kind)) |kind| Module.describe(kind).name else e.kind;
 }
 fn paramOf(kind: []const u8, name: []const u8) ?*const Module.Param {
-    const k = std.meta.stringToEnum(Module.Kind, kind) orelse return null;
+    const k = Module.kindNamed(kind) orelse return null;
     for (Module.describe(k).params) |*p| if (std.mem.eql(u8, p.name, name)) return p;
     return null;
 }

@@ -29,11 +29,11 @@ The twelve that are named after stars each show one way to build a compressor. T
 | X_13 Perseids | Drum compressor | Any of the twelve | The drum, found by itself | As the harness says | As chosen | 12 drum harnesses |
 | X_14 Almanac | Instrument compressor | Any of the twelve | The instrument, found by itself | As the harness says | As chosen | 24 harnesses |
 | Boa | Compressor | A plain gain | Input or output | One curve, or two | | Anything, also upward |
-| Old Badger | Vintage compressor | Any of five parts | Depends on the part | Depends on the part | Its amplifier | One part, more freedom |
-| Wolverine | Two compressors | Two of those | | | | In a row or side by side |
-| Badlands | 5-band compressor | One of those for each band | | | | Buses |
-| Tundra | Spectral compressor | A thousand narrow gains | | | | Balance |
-| Undertow | Drawn ducking | A drawn curve | A beat, a hit or a gate | As drawn | | Bass under a kick |
+| Vintage D02 | Vintage compressor | Any of five parts | Depends on the part | Depends on the part | Its amplifier | One part, more freedom |
+| Dual Comp D03 | Two compressors | Two of those | | | | In a row or side by side |
+| 5-Band D04 | 5-band compressor | One of those for each band | | | | Buses |
+| Spectral D05 | Spectral compressor | A thousand narrow gains | | | | Balance |
+| Ducker D07 | Drawn ducking | A drawn curve | A beat, a hit or a gate | As drawn | | Bass under a kick |
 
 Still missing are a compressor for separated stems, settings that suggest themselves from the sound, and any calibration against hardware. Nothing here was measured from a machine.
 
@@ -84,11 +84,11 @@ Conceptual component diagrams, not complete electrical schematics.
 | Feature | Where |
 | --- | --- |
 | Knee, range, hold, lookahead, filtered key | Spica, Boa |
-| Several styles in one device | Old Badger, Procyon, Perseids, Almanac |
+| Several styles in one device | Vintage D02, Procyon, Perseids, Almanac |
 | Parallel compression without a comb | **MIX** of every star, delayed by the same number of frames |
-| Upward and downward compression in bands | Chimera, Badlands, Boa |
-| Dynamics in narrow bands | Tundra, River Stone |
-| Drawn gain curves | Undertow |
+| Upward and downward compression in bands | Chimera, 5-Band D04, Boa |
+| Dynamics in narrow bands | Spectral D05, River Stone |
+| Drawn gain curves | Ducker D07 |
 | Soft clipping on a bus | **CLIP** of Perseids and Almanac, Timber |
 | Settings that suit an instrument | Perseids, Almanac |
 

@@ -301,12 +301,12 @@ Drag an effect onto a track, a return, a group or the master. Order matters: the
 
 | Shelf | Examples |
 | --- | --- |
-| Dynamics | Boa D01 (compressor), Badger D02, Airlock D08 (gate), Firmament D09 (limiter), Tidemark D14 (loudness meter), the star compressors |
-| EQ and filters | Peaks E08 (8 bands), Rivers E03 (3 bands), Sandstone E12, Moon Tide E14 (moving filter) |
-| Drive | Glowworm X02 (preamp), Lodestone X03 (tape), Hearth X04, Porcupine X06 (pedals), Buttes X18 (guitar amps), Whales X19 (bass amps) |
+| Dynamics | Boa D01 (compressor), Vintage D02, Airlock D08 (gate), Firmament D09 (limiter), Tidemark D14 (loudness meter), the star compressors |
+| EQ and filters | Peaks E08 (8 bands), Rivers E03 (3 bands), Passive E12 E12, Moon Tide E14 (moving filter) |
+| Drive | Glowworm X02 (preamp), Lodestone X03 (tape), Hearth X04, Pedals X06 X06 (pedals), Buttes X18 (guitar amps), Whales X19 (bass amps) |
 | Modulation | Flock M01 (chorus), Jetstream M03 (flanger), Jet Stream, Mercury M04 (phaser), Vane M05, Maple M06 (rotary speaker) |
 | Delay and reverb | Valley T01 (echo), Binary T02, Canyon T04, Temple R01, Basin R03, Glacier R05 (plate), Spring R06, Fossil R07 (convolution) |
-| Time and stutter | Rattle T07, DICE T11, Packrat T08, Oxbow T09, Hoarfrost R09 |
+| Time and stutter | Rattle T07, DICE T11, Scramble T08 T08, Bender T09 T09, Freeze R09 R09 |
 | Pitch and resonance | Doppler P01, Wind Harp P02, Cobweb P03, Shell P04, North P07 (tuner), Starling P06 |
 | Voice | Larynx P05 and Magpie P09 (vocoders), Howler P10 (talk box), Philomel P11 (tuning), Chorale P12 (harmonies), Kelpie P13, Still D17 |
 

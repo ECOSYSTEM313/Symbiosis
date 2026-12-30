@@ -51,7 +51,7 @@ Ordered by what they give for the work they take. The list was checked against t
 | **Prepared piano, bar and plate** | Csound `prepiano`, `barmodel`, `platerev` | Strings with rattles and rubbers on them, solved step by step. Driftwood and Frozen Lake use modes, which cannot rattle |
 | **VOSIM** | Csound `vosim` | A voice-like tone of a few numbers. Small, and could be another engine in Chameleon |
 | **More for grains** | Csound `partikkel` | A different sound, pitch course and output for each grain, and grains in sync with the note |
-| **Beat cutter** | Csound `bbcut` | Cuts loops into new phrases in time. Slices and Packrat have most of the parts |
+| **Beat cutter** | Csound `bbcut` | Cuts loops into new phrases in time. Slices and Scramble T08 have most of the parts |
 | **Linear prediction** | Csound `lpc` opcodes | Another kind of talking instrument, rougher than a vocoder |
 
 ## Effects

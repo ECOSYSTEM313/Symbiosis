@@ -56,7 +56,7 @@ pub const Item = union(enum) {
     }
     pub fn from(text: []const u8) ?Item {
         if (std.meta.stringToEnum(voice.Ready, text)) |k| return .{ .ready = k };
-        const k = std.meta.stringToEnum(Module.Kind, text) orelse return null;
+        const k = Module.kindNamed(text) orelse return null;
         return if (Module.oscillates(k)) .{ .voice = k } else null;
     }
 };

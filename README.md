@@ -132,19 +132,19 @@ Requires **Zig 0.17.1** (and Apple Command Line Tools on macOS). On the first ma
 | ![Modular Rack](src/app/assets/rack.png)<br>**The Rack** — Freeform audio, CV & note cable patching | ![CV Cables](src/app/assets/cv-cables.png)<br>**Parameter CV** — Bipolar depth & muted rack cables | ![Wavetable & Granular](src/app/assets/waves.png)<br>**Wavetable & Granular** — Custom sample tables & grain clouds |
 | ![West Coast](src/app/assets/west.png)<br>**West Coast Modules** — Complex oscs, folders & low-pass gates | ![Driftwood](src/app/assets/driftwood.png)<br>**Driftwood** — Modal & physical bar/string resonators | ![Physical Models](src/app/assets/played.png)<br>**Bowed & Blown** — Gossamer, Bulrush, Bullfrog, Comet & Pine Cone |
 | ![Tubes & Folders](src/app/assets/glow.png)<br>**Glowworm & Chameleon** — Tube saturation & wavefolding | ![Clocks & Routers](src/app/assets/works.png)<br>**Clock & Logic** — Orb Weaver, Cicada, Stepping Stones & rivers | ![Modular Wilds](src/app/assets/wilds.png)<br>**Modular Wilds** — Beehive, Dragonfly, Centipede & Crossroads |
-| ![Modular Marsh](src/app/assets/marsh.png)<br>**Modular Marsh** — Sapsucker, Bowerbird, Water Strider & Damselfly | ![Four Winds Vector](src/app/assets/vector.png)<br>**Four Winds** — 2D vector synthesis & voice path mixer | ![Motion](src/app/assets/motion.png)<br>**Motion** — Physics, chaos, gravity sequencers & Mod Matrix |
+| ![Modular Marsh](src/app/assets/marsh.png)<br>**Modular Marsh** — Burst C01, Walker C02, Quad LFO C03 & Tied VCF F05 | ![Four Winds Vector](src/app/assets/vector.png)<br>**Four Winds** — 2D vector synthesis & voice path mixer | ![Motion](src/app/assets/motion.png)<br>**Motion** — Physics, chaos, gravity sequencers & Mod Matrix |
 | ![Macros](src/app/assets/macros.png)<br>**Macros** — Multi-target parameter reins & scaling | ![Plug-in Patch Bay](src/app/assets/patchbay.png)<br>**Plug-in Patch Bay** — Expose AU/CLAP/VST3 params & meters as jacks | ![Guest Plug-in](src/app/assets/guest.png)<br>**Exported Plug-ins** — 185 Symbiosis devices as VST3/CLAP/AU |
 | ![Protein Lab](src/app/assets/lab.png)<br>**Protein Lab** — Live-compiled block & text DSP devices | ![Gemstones](src/app/assets/gems.png)<br>**Gemstones** — Scanned, stochastic, waveset, binaural & spectral devices | ![Filters](src/app/assets/filters.png)<br>**Faceplates** — Odd filters, echoes and contours as tall panels |
-| ![New voices](src/app/assets/new-voices.png)<br>**New voices** — Chaos, choir and early oscillators | ![Scope and helpers](src/app/assets/bench.png)<br>**Osprey & friends** — A scope, a coin gate, a voltage recorder and a clock follower | ![Polysynths](src/app/assets/polys.png)<br>**Eight polysynths** — Patches of rack modules that you can rewire |
+| ![New voices](src/app/assets/new-voices.png)<br>**New voices** — Chaos, choir and early oscillators | ![Scope and helpers](src/app/assets/bench.png)<br>**Scope C04 & friends** — A scope, a coin gate, a voltage recorder and a clock follower | ![Polysynths](src/app/assets/polys.png)<br>**Eight polysynths** — Patches of rack modules that you can rewire |
 | ![Drum modules](src/app/assets/drums.png)<br>**Drum modules** — Circuits in housings, and a step grid | ![Patch editor](src/app/assets/patch-editor.png)<br>**Patch editor** — Pure Data patches, edited in the app | ![Akai MPC](src/app/assets/mpc-page.png)<br>**Akai MPC** — A page of one of the devices built for MPCs |
 
 ### 7. Audio Effects — Reverbs, Delays, Amps, Dynamics & Spectral
 
 | | | |
 | --- | --- | --- |
-| ![Reverbs](src/app/assets/reverbs.png)<br>**Reverbs** — Great Basin, Fossil IR, Frozen Lake, Cistern & Hot Spring | ![Delays & Pitch](src/app/assets/echoes.png)<br>**Echoes** — Echo Canyon multi-head, Cricket & Mockingbird | ![Amps & Pedals](src/app/assets/drive.png)<br>**Drive & Cabs** — Porcupine, Bull Elk & Hollow Log |
-| ![Twin Amps](src/app/assets/twin-amps.png)<br>**Twin Amps** — Twin Buttes stereo stacks & Two Whales bass amps | ![Dynamics & EQ](src/app/assets/badger.png)<br>**Old Badger & Sandstone** — Analog-modeled compression & EQ | ![Multiband & Sidechain](src/app/assets/presses.png)<br>**Presses** — Badlands, Undertow, Wolverine & Tundra |
-| ![Modulation & Glitch](src/app/assets/oxbow.png)<br>**Motion & Glitch** — Caterpillar, Hoarfrost & Oxbow | ![Spectral & Filters](src/app/assets/cube.png)<br>**Spectral** — Geode 3D filter, Rainbow, Termite & Packrat | ![Voices](src/app/assets/voices.png)<br>**Voices** — Talk box, tuning, harmony, vocoder & voice care |
+| ![Reverbs](src/app/assets/reverbs.png)<br>**Reverbs** — Great Basin, Fossil IR, Frozen Lake, Cistern & Hot Spring | ![Delays & Pitch](src/app/assets/echoes.png)<br>**Echoes** — Echo Canyon multi-head, Cricket & Mockingbird | ![Amps & Pedals](src/app/assets/drive.png)<br>**Drive & Cabs** — Pedals X06, Tube Amp X07 & Cabinet X08 |
+| ![Twin Amps](src/app/assets/twin-amps.png)<br>**Twin Amps** — Twin Buttes stereo stacks & Two Whales bass amps | ![Dynamics & EQ](src/app/assets/badger.png)<br>**Vintage D02 & Passive E12** — Analog-modeled compression & EQ | ![Multiband & Sidechain](src/app/assets/presses.png)<br>**Presses** — 5-Band D04, Ducker D07, Dual Comp D03 & Spectral D05 |
+| ![Modulation & Glitch](src/app/assets/oxbow.png)<br>**Motion & Glitch** — Steps M07, Freeze R09 & Bender T09 | ![Spectral & Filters](src/app/assets/cube.png)<br>**Spectral** — Cube E16 3D filter, Bands E17, Bit Logic X11 & Scramble T08 | ![Voices](src/app/assets/voices.png)<br>**Voices** — Talk box, tuning, harmony, vocoder & voice care |
 
 ### 8. Control Surfaces, Sync, CV, Tablets, Linux & Handhelds
 
@@ -1386,18 +1386,18 @@ In the rack, each zone is a jack with notes, so it can also lead to a MIDI effec
 | --- | --- | --- |
 | Eight Peaks | 8-band EQ | Bands of any type, with cuts of 12 or 48 dB per octave. **MODEL** turns its bells and shelves into one of eight [old equalizers](#old-equalizers) |
 | Three Rivers | 3-band EQ | With a switch to cut each band, and the same eight [old equalizers](#old-equalizers) |
-| Sandstone | Passive EQ | [One network for all of its knobs](#compressor-equalizer-and-what-listens-to-the-spectrum), so that lifting and cutting the bass at once does something of its own |
+| Passive E12 | Passive EQ | [One network for all of its knobs](#compressor-equalizer-and-what-listens-to-the-spectrum), so that lifting and cutting the bass at once does something of its own |
 | Causeway | Fixed filters | Twelve narrow bands between a low pass and a high pass, each with a level, after the 914 of Moog's modular system. A **PATTERN** plays the bands one after the other, free or in time with the song |
-| Geode | Filter cube | [Eight filters at the corners of a cube](#cubes-bands-bits-and-memory), and a point that moves between them |
-| Rainbow | Tuned bands | [Sixteen bands that ring](#cubes-bands-bits-and-memory), tuned to a chord, and that can trade their loudness |
+| Cube E16 | Filter cube | [Eight filters at the corners of a cube](#cubes-bands-bits-and-memory), and a point that moves between them |
+| Bands E17 | Tuned bands | [Sixteen bands that ring](#cubes-bands-bits-and-memory), tuned to a chord, and that can trade their loudness |
 | Moon Tide | Moving filter | Moved by the level of the sound and by a slow wave |
 | Compass | Level and width | Level, width, side, mono bass, swapped or inverted channels |
 | Boa | Compressor | [Presses what is loud, or lifts what is quiet](#more-compressors), and the other way round. With a jack for a side chain, and one that sends what it does as CV |
-| Old Badger | Vintage compressor | [Five kinds of compressor](#compressor-equalizer-and-what-listens-to-the-spectrum): transistor, optical, tube, VCA and diodes |
-| Wolverine | Two compressors | [One after the other, or side by side](#more-compressors), each of any of those five kinds |
-| Badlands | 5-band compressor | [A compressor of another kind for each band](#more-compressors) |
-| Tundra | Spectral compressor | [Evens out a thousand narrow bands](#more-compressors), or gives a sound the balance of another |
-| Undertow | Drawn ducking | [Pulls the sound down along a curve that you draw](#more-compressors), with the beat, a kick or a gate |
+| Vintage D02 | Vintage compressor | [Five kinds of compressor](#compressor-equalizer-and-what-listens-to-the-spectrum): transistor, optical, tube, VCA and diodes |
+| Dual Comp D03 | Two compressors | [One after the other, or side by side](#more-compressors), each of any of those five kinds |
+| 5-Band D04 | 5-band compressor | [A compressor of another kind for each band](#more-compressors) |
+| Spectral D05 | Spectral compressor | [Evens out a thousand narrow bands](#more-compressors), or gives a sound the balance of another |
+| Ducker D07 | Drawn ducking | [Pulls the sound down along a curve that you draw](#more-compressors), with the beat, a kick or a gate |
 | X_01 Procyon | Many-curve VCA | [Eight curves and overtones of one kind](#compressors-named-after-stars) |
 | X_02 Sirius | Feedback FET | [Very fast, and hears its own output](#compressors-named-after-stars). With all buttons in |
 | X_03 Polaris | Bus glue VCA | [Holds a bus together](#compressors-named-after-stars), and lets go of hits sooner than of long passages |
@@ -1428,14 +1428,14 @@ In the rack, each zone is a jack with notes, so it can also lead to a MIDI effec
 | Color | Tubes and iron | Tubes, transistors and transformer iron, in eight models |
 | Hearth | Saturation | Eight curves, from a warm one to folds and a hard clip |
 | Rust Dragon | Drive and fuzz | Overdrive, distortion and fuzz with tone controls |
-| Porcupine | Circuit pedals | [Six drive and fuzz pedals](#pedals-amplifier-and-cabinet), each solved as its circuit |
-| Bull Elk | Amplifier | [Six kinds of amplifier](#pedals-amplifier-and-cabinet), with the tone network solved and a supply that sags |
-| Hollow Log | Speaker cabinet | [Six boxes and three microphones](#pedals-amplifier-and-cabinet) that you move |
+| Pedals X06 | Circuit pedals | [Six drive and fuzz pedals](#pedals-amplifier-and-cabinet), each solved as its circuit |
+| Tube Amp X07 | Amplifier | [Six kinds of amplifier](#pedals-amplifier-and-cabinet), with the tone network solved and a supply that sags |
+| Cabinet X08 | Speaker cabinet | [Six boxes and three microphones](#pedals-amplifier-and-cabinet) that you move |
 | Twin Buttes | Two guitar amplifiers | [Two heads side by side](#two-amplifiers-at-once), in mono or with a cabinet on each side, built from the parts of fifteen amplifiers |
 | Two Whales | Two bass amplifiers | [The same for bass](#two-amplifiers-at-once), with lows and highs through different heads if you like |
 | Wildfire | 3-band drive | [Bends bass, middle and treble each for itself](#compressor-equalizer-and-what-listens-to-the-spectrum), and can follow how loud they are |
 | Crusher | Fewer bits | Fewer bits and fewer samples |
-| Termite | Bit logic | [Treats each sample as eight bits](#cubes-bands-bits-and-memory), and turns, swaps and compares them |
+| Bit Logic X11 | Bit logic | [Treats each sample as eight bits](#cubes-bands-bits-and-memory), and turns, swaps and compares them |
 | Garnet | Wave grinder | [Holds, swaps, turns or replaces the single waves of a sound](#five-gemstones) without making it longer |
 | Dust Devil | Noise and grit | Noise or a tone that roughens the sound |
 | Fiddlehead | Wave folder | [Turns the tops of a wave back on themselves](#west-coast-and-undertones), so that a plain tone grows overtones |
@@ -1448,7 +1448,7 @@ In the rack, each zone is a jack with notes, so it can also lead to a MIDI effec
 | Quicksilver | Phaser | Up to twelve notches |
 | Weathervane | Pan and tremolo | Free or in time with the song |
 | Maple Seed | Turning speaker | A horn and a drum that turn before two microphones, each with its own weight. A gate on **Fast** speeds them up |
-| Caterpillar | Drawn steps | [Sixteen steps that you draw](#time-that-is-drawn-stopped-and-held) move the level, a filter, the place or the drive |
+| Steps M07 | Drawn steps | [Sixteen steps that you draw](#time-that-is-drawn-stopped-and-held) move the level, a filter, the place or the drive |
 | Passing Star | Frequency shift | Shifts every overtone by the same number of hertz, or rings |
 | Lost Valley | Echo | In time or free, ping pong, worn tape, and ducked by the sound itself |
 | Twin delay | Delay | A time of its own for each side, as a clean, tape, bucket brigade or sampler delay. **HOLD** keeps what is in it, and it can play backwards |
@@ -1463,15 +1463,15 @@ In the rack, each zone is a jack with notes, so it can also lead to a MIDI effec
 | Cistern | Vintage tank | The tank of early digital reverbs, at the sample rate and word length of its time if you like |
 | Frozen Lake | Metal plate | A sheet of steel, aluminum, brass or gold, with a driver and two pickups that you move |
 | Hot Spring | Spring tank | Four springs that chirp. A pulse on **Kick** hits the tank |
-| Hoarfrost | Spectral freeze | [Holds, blurs and delays a sound frequency by frequency](#time-that-is-drawn-stopped-and-held) |
+| Freeze R09 | Spectral freeze | [Holds, blurs and delays a sound frequency by frequency](#time-that-is-drawn-stopped-and-held) |
 | Fossil | Convolution | Eight built-in spaces, or any sound file as one |
 | Sapphire | Around the head | [Puts a sound anywhere around you](#five-gemstones), for headphones, and lets it circle, swing or fly past |
 | Crystal Caves | Reverb | 14 rooms from [Crystal Caves](https://github.com/deastrobooking/Crystal-Caves), among them halls, plates, a spring and a neural one, with shimmer, freeze, gated and reversed tails, ducking, dynamics and EQ |
 | Wolf 16 echo | Echo and reverb | The 16-bit memory echo and the reverb of [Wolf 16](https://github.com/deastrobooking/Wolf-16-Sampler) |
 | Rattlesnake | Stutter | Repeats slices in time with the song. A gate on **Hold** repeats for as long as it lasts |
 | DICE | Modular stutter | [Throws repeats at places of the song or by cable](#dice), in drawn steps, with five dice that change them |
-| Packrat | Memory scrambler | [Puts pieces of the sound in the wrong places](#cubes-bands-bits-and-memory), by chance but always the same way |
-| Oxbow | Time bender | [Half speed, backwards, tape stop and scratch](#time-that-is-drawn-stopped-and-held), and back in time afterwards |
+| Scramble T08 | Memory scrambler | [Puts pieces of the sound in the wrong places](#cubes-bands-bits-and-memory), by chance but always the same way |
+| Bender T09 | Time bender | [Half speed, backwards, tape stop and scratch](#time-that-is-drawn-stopped-and-held), and back in time afterwards |
 | Wind Harp | Tuned strings | Five strings that the sound makes ring. **Pitch** plays them |
 | Cobweb | Singing strings | Up to sixteen strings on one bridge that sing along with what they hear, as in a sitar or a piano with the pedal down. **BUZZ** lets them rattle on the bridge |
 | Sarcophagus | Resonant body | A string, beam, marimba, membrane, plate or pipe that the sound strikes. **Pitch** plays it |
@@ -1519,13 +1519,13 @@ On one core of an Apple Silicon Mac, Cistern takes about 0.3 %, Great Basin 0.7 
 
 ### Pedals, amplifier and cabinet
 
-![Porcupine with the wave of a clipped tone, Bull Elk with the curve of its tone controls and Hollow Log with the response of its cabinet](src/app/assets/drive.png)
+![Pedals X06 with the wave of a clipped tone, Tube Amp X07 with the curve of its tone controls and Cabinet X08 with the response of its cabinet](src/app/assets/drive.png)
 
 Put them in this order for a guitar or a synthesizer that should sound like one.
 
-- **Porcupine** holds six circuits: **Mid drive** and **Uneven** with diodes around an op-amp, **Clear blend** with germanium diodes beside the untouched sound, **Hard** with diodes to ground behind a great gain, **Wall** with two clipping stages and a tone knob that leaves out the middle, and **Germanium**, a fuzz of two transistors. Where diodes or transistors bend the wave, the circuit is solved at every step, at four times the sample rate. **PICKUP** is the resistance of what plays into the germanium fuzz, which cleans up when less comes in. On one core of an Apple Silicon Mac, a pedal takes 1 to 5 % and Bull Elk about 2 %. The germanium fuzz costs more, since its two transistors are solved together: about 6 % on a mono sound, and up to 27 % on two different sides full of noise.
-- **Bull Elk** runs two to four triode stages into a tone network, two output tubes and a transformer. **BASS**, **MID** and **TREBLE** are one circuit, so each changes what the others do, as the curve shows. **SAG** lets the supply give way under loud notes. **Solid state** has transistors and no transformer.
-- **Hollow Log** is the speaker and the microphone. **EDGE** moves the microphone from the middle of the cone, **DIST CM** moves it away, **PUSH** drives the cone hard and **SPREAD** adds a second one further out on the right.
+- **Pedals X06** holds six circuits: **Mid drive** and **Uneven** with diodes around an op-amp, **Clear blend** with germanium diodes beside the untouched sound, **Hard** with diodes to ground behind a great gain, **Wall** with two clipping stages and a tone knob that leaves out the middle, and **Germanium**, a fuzz of two transistors. Where diodes or transistors bend the wave, the circuit is solved at every step, at four times the sample rate. **PICKUP** is the resistance of what plays into the germanium fuzz, which cleans up when less comes in. On one core of an Apple Silicon Mac, a pedal takes 1 to 5 % and Tube Amp X07 about 2 %. The germanium fuzz costs more, since its two transistors are solved together: about 6 % on a mono sound, and up to 27 % on two different sides full of noise.
+- **Tube Amp X07** runs two to four triode stages into a tone network, two output tubes and a transformer. **BASS**, **MID** and **TREBLE** are one circuit, so each changes what the others do, as the curve shows. **SAG** lets the supply give way under loud notes. **Solid state** has transistors and no transformer.
+- **Cabinet X08** is the speaker and the microphone. **EDGE** moves the microphone from the middle of the cone, **DIST CM** moves it away, **PUSH** drives the cone hard and **SPREAD** adds a second one further out on the right.
 
 ### Two amplifiers at once
 
@@ -1610,26 +1610,26 @@ The speeds and delays of **Poly synth** were measured on such an instrument by [
 
 ### Compressor, equalizer and what listens to the spectrum
 
-![Old Badger with its curve and Sandstone with its response, River Stone and Wildfire](src/app/assets/badger.png)
+![Vintage D02 with its curve and Passive E12 with its response, River Stone and Wildfire](src/app/assets/badger.png)
 
-- **Old Badger** is five compressors by what turns the sound down in them. **Transistor** is fast and listens to its own output, and **ALL IN** presses all of its buttons. **Optical** lets go in two steps, the second one slower the longer it was lit. **Tube** gets steeper the louder it is. **VCA** is clean, and **Diodes** are slow and thick. The picture shows the curve and what **ATTACK** and **RELEASE** mean in milliseconds for that kind. **COLOR** is how far the part bends what goes through it. **KEY CUT** and **KEY TILT** change only what it listens to, **LINK** ties the sides together, and **SIDES** can press the middle and the difference instead.
-- **Sandstone** solves coils, capacitors and pots as one network, after the passive equalizers of the fifties. Turn up **LOW LIFT** and **LOW CUT** together: the bass rises, and a dip appears above it. The curve shows it. **MID DB** is a bell of its own that gets narrower the more it does.
+- **Vintage D02** is five compressors by what turns the sound down in them. **Transistor** is fast and listens to its own output, and **ALL IN** presses all of its buttons. **Optical** lets go in two steps, the second one slower the longer it was lit. **Tube** gets steeper the louder it is. **VCA** is clean, and **Diodes** are slow and thick. The picture shows the curve and what **ATTACK** and **RELEASE** mean in milliseconds for that kind. **COLOR** is how far the part bends what goes through it. **KEY CUT** and **KEY TILT** change only what it listens to, **LINK** ties the sides together, and **SIDES** can press the middle and the difference instead.
+- **Passive E12** solves coils, capacitors and pots as one network, after the passive equalizers of the fifties. Turn up **LOW LIFT** and **LOW CUT** together: the bass rises, and a dip appears above it. The curve shows it. **MID DB** is a bell of its own that gets narrower the more it does.
 - **River Stone** looks at the sound 94 times a second in about a thousand bands. **Resonances** turns down what sticks out from its surroundings by more than **SPARE DB**. **Side ducks** makes room for the sound on **Side**, only where the two meet. **HEAR** plays what it takes away.
 - **Wildfire** has seven curves, two of which add only a second or a third overtone. **FOLLOW** drives a band more, or less, the louder it is, and **SIDES** drives only the middle or only the difference.
 
-River Stone and Hoarfrost need 2048 frames, 43 ms at 48 kHz, to look at a sound. Tracks beside them wait for that. Each of these takes less than 1 % of a processor core.
+River Stone and Freeze R09 need 2048 frames, 43 ms at 48 kHz, to look at a sound. Tracks beside them wait for that. Each of these takes less than 1 % of a processor core.
 
 ### More compressors
 
-![Badlands with its bands, Undertow with its curve, Wolverine and Tundra](src/app/assets/presses.png)
+![5-Band D04 with its bands, Ducker D07 with its curve, Dual Comp D03 and Spectral D05](src/app/assets/presses.png)
 
 - **Boa** has learned to do more. **DOES** says whether it presses what is loud, lifts what is quiet, drops what is quiet, or lifts what is loud. **RANGE DB** is the most that it may do, **HOLD MS** makes it wait before it lets go, and **AUTO** lets go quickly after a peak and slowly in a loud passage. **LISTENS** to **Back** hears its own output, as old ones did.
-- **Wolverine** joins two compressors of any of the kinds of Old Badger. **ROUTE** puts B after A, sets them side by side, or lets one level drive both. **DRY** adds the sound as it was. **HEARS** is how each half measures, and **SIDE TO** says which of them listens to the side chain.
-- **Badlands** splits the sound at four edges and gives each band a **CELL** of its own, slow light for the bass if you like, and fast transistors for the top. The picture shows the threshold of each and how far it is turned down. **AMOUNT** at 0 leaves the bands as they were, and **HEAR** plays one alone.
-- **Tundra** does the work of a compressor in every narrow band by itself. **Line** presses towards a slope that you set with **LINE DB** and **TILT**, **Own balance** holds the sound to what it is on average, and **Side's sound** gives it the balance of the sound on **Side**. **LIFT** raises what is too quiet as well.
-- **Undertow** ducks without listening to how loud something is. A curve starts with the beat, with a hit on **Side**, or with a gate. Draw it with the mouse. **ON** pulls only the bass down, and **AHEAD** is there before the kick is.
+- **Dual Comp D03** joins two compressors of any of the kinds of Vintage D02. **ROUTE** puts B after A, sets them side by side, or lets one level drive both. **DRY** adds the sound as it was. **HEARS** is how each half measures, and **SIDE TO** says which of them listens to the side chain.
+- **5-Band D04** splits the sound at four edges and gives each band a **CELL** of its own, slow light for the bass if you like, and fast transistors for the top. The picture shows the threshold of each and how far it is turned down. **AMOUNT** at 0 leaves the bands as they were, and **HEAR** plays one alone.
+- **Spectral D05** does the work of a compressor in every narrow band by itself. **Line** presses towards a slope that you set with **LINE DB** and **TILT**, **Own balance** holds the sound to what it is on average, and **Side's sound** gives it the balance of the sound on **Side**. **LIFT** raises what is too quiet as well.
+- **Ducker D07** ducks without listening to how loud something is. A curve starts with the beat, with a hit on **Side**, or with a gate. Draw it with the mouse. **ON** pulls only the bass down, and **AHEAD** is there before the kick is.
 
-Tundra needs 2048 frames, as River Stone does, and Undertow as long as **AHEAD** says. Badlands takes about 2 % of a processor core, and each of the others less than 1 %.
+Spectral D05 needs 2048 frames, as River Stone does, and Ducker D07 as long as **AHEAD** says. 5-Band D04 takes about 2 % of a processor core, and each of the others less than 1 %.
 
 ### Compressors named after stars
 
@@ -1662,22 +1662,22 @@ The panel shows the curve, what the attack and release are in milliseconds, and 
 
 ### Time that is drawn, stopped and held
 
-![Caterpillar with its steps, Hoarfrost and Oxbow](src/app/assets/oxbow.png)
+![Steps M07 with its steps, Freeze R09 and Bender T09](src/app/assets/oxbow.png)
 
-- **Caterpillar** moves something in time with the song. Draw its steps with the mouse, in one stroke if you like. Two clicks bring a step back. **MOVES** says what they move, and the jack **Steps** sends them to anything else in the rack.
-- **Oxbow** plays what it heard at another **SPEED**, for as long as **LENGTH**, then catches up. **Backwards** turns each stretch around, **Stop** lets the tape or record run down, and **Scratch** moves the needle by hand or by the clip. With **RUN** on **Jack**, a gate on **Hold** says when. **KEEP HZ** leaves the bass below it alone.
-- **Hoarfrost** freezes the spectrum: **FREEZE** holds the moment and lets it live, **BLUR** and **SMEAR** soften it in time and in pitch. **ECHO** delays each frequency by a time of its own. **CURVE** says which ones come later, and **SPREAD** by how much.
+- **Steps M07** moves something in time with the song. Draw its steps with the mouse, in one stroke if you like. Two clicks bring a step back. **MOVES** says what they move, and the jack **Steps** sends them to anything else in the rack.
+- **Bender T09** plays what it heard at another **SPEED**, for as long as **LENGTH**, then catches up. **Backwards** turns each stretch around, **Stop** lets the tape or record run down, and **Scratch** moves the needle by hand or by the clip. With **RUN** on **Jack**, a gate on **Hold** says when. **KEEP HZ** leaves the bass below it alone.
+- **Freeze R09** freezes the spectrum: **FREEZE** holds the moment and lets it live, **BLUR** and **SMEAR** soften it in time and in pitch. **ECHO** delays each frequency by a time of its own. **CURVE** says which ones come later, and **SPREAD** by how much.
 
 ### Cubes, bands, bits and memory
 
-![Geode with its response and the point in its cube, Rainbow with the levels of its bands, Termite and Packrat](src/app/assets/cube.png)
+![Cube E16 with its response and the point in its cube, Bands E17 with the levels of its bands, Bit Logic X11 and Scramble T08](src/app/assets/cube.png)
 
 These four are after modules of modular systems.
 
-- **Geode** has a filter at each corner of a cube, and **X**, **Y** and **Z** say where between them you are. There are six cubes: vowels, passes, stones, overtones, combs and hollows. **MOVE** walks the point around by itself, free or in time with the song, and **Morph** is a jack for it.
-- **Rainbow** splits a sound into sixteen bands. Draw their levels. **TUNED** puts them on a chord, on the overtones of **ROOT**, or as an ear hears them, and **RING MS** says how long they sing. **SHIFT** and **MOVE** let the row of levels wander over the bands, which the light marks show. **TRADE** gives each band the loudness of another one, and with a cable on **Side**, the loudness of a second sound.
-- **Termite** writes every sample as eight bits. **BIT 1** to **BIT 8** leave them out or turn them over, **TURN** and **ORDER** move them around, and **LOGIC** joins them with the bits of the sound on **Side**, of the sound itself before all that, of a counter or of noise. **CODE** decides what a bit is worth, and that changes everything. **FOLLOW** keeps the loudness of the original, so that silence stays silent.
-- **Packrat** cuts time into stretches of **SYNC** or **LENGTH**. With **CHANCE**, one of them is repeated, turned around, shuffled, skipped or lost, and **DOES** says which of these. The same **SEED** does the same at the same place of a song. None of it makes the sound late.
+- **Cube E16** has a filter at each corner of a cube, and **X**, **Y** and **Z** say where between them you are. There are six cubes: vowels, passes, stones, overtones, combs and hollows. **MOVE** walks the point around by itself, free or in time with the song, and **Morph** is a jack for it.
+- **Bands E17** splits a sound into sixteen bands. Draw their levels. **TUNED** puts them on a chord, on the overtones of **ROOT**, or as an ear hears them, and **RING MS** says how long they sing. **SHIFT** and **MOVE** let the row of levels wander over the bands, which the light marks show. **TRADE** gives each band the loudness of another one, and with a cable on **Side**, the loudness of a second sound.
+- **Bit Logic X11** writes every sample as eight bits. **BIT 1** to **BIT 8** leave them out or turn them over, **TURN** and **ORDER** move them around, and **LOGIC** joins them with the bits of the sound on **Side**, of the sound itself before all that, of a counter or of noise. **CODE** decides what a bit is worth, and that changes everything. **FOLLOW** keeps the loudness of the original, so that silence stays silent.
+- **Scramble T08** cuts time into stretches of **SYNC** or **LENGTH**. With **CHANCE**, one of them is repeated, turned around, shuffled, skipped or lost, and **DOES** says which of these. The same **SEED** does the same at the same place of a song. None of it makes the sound late.
 
 ### The studio
 
@@ -1934,7 +1934,7 @@ Plug-ins use **JACKS** for assigning parameters. Macros keep their own CV inputs
 | Tributary, River Delta, Confluence | A mixer whose levels follow voltages, and the eight voices of a cable taken apart and put together, [described below](#a-mixer-and-single-voices) |
 | Orb Weaver, Cicada, Stepping Stones, Beaver, Estuary, Whirlpool, Braided River | A sequencer, a clock, a quantizer, logic, a voltage mixer, chaos and a matrix, [described below](#clocks-steps-and-decisions) |
 | Dragonfly, Beehive, Centipede, Switchback, Crossroads | A filter with six outputs, a sequencer in three directions, a shift register, an envelope of up to six stretches and a switch, [described below](#a-cube-a-register-and-a-switch) |
-| Sapsucker, Bowerbird, Water Strider, Damselfly | Bursts of hits, a melody that chooses its next note by the one before, one slow wave at four places, and two filters that are tied to each other, [described below](#bursts-wandering-melodies-four-phases-and-tied-filters) |
+| Burst C01, Walker C02, Quad LFO C03, Tied VCF F05 | Bursts of hits, a melody that chooses its next note by the one before, one slow wave at four places, and two filters that are tied to each other, [described below](#bursts-wandering-melodies-four-phases-and-tied-filters) |
 | Chip osc | Nine sound chips: SN76489, AY-3-8910, NES, SID, POKEY, OPL2, Game Boy, SCC and VRC6. **CHORD**, **VOLUME**, **DUTY SEQ** and **BEND** are short sequences that start with the gate and run at **SEQ HZ**. **CLOCK** and **BITS** make it rougher |
 | Arcade FM osc | Nine FM chips with 2, 4 or 6 operators, from the YM2151 to the DX7, in eight arrangements. Each operator has a level, a ratio and a fade of its own |
 | Filter | GLIESE_710's 31 filter models |
@@ -2067,12 +2067,12 @@ Set **SYNC** on Orb Weaver or Cicada to **8/1** for one step every 32 beats. Mot
 
 ### Bursts, wandering melodies, four phases and tied filters
 
-![Sapsucker with a burst, Bowerbird with its notes, Water Strider with its four legs and Damselfly with its response](src/app/assets/marsh.png)
+![Burst C01 with a burst, Walker C02 with its notes, Quad LFO C03 with its four legs and Tied VCF F05 with its response](src/app/assets/marsh.png)
 
-- **Sapsucker** answers a gate with a burst of up to 32 hits, a time in milliseconds or a part of a beat apart. **HURRY** makes them come faster and faster, as a ball that stops bouncing, or slower. **FADE** makes them softer or louder, for whatever you connect to **Level**. **CHANCE** leaves some out and **SCATTER** moves them, but the first one always comes. **MODE** says what a second gate does.
-- **Bowerbird** chooses each note by the one before. Draw the notes it knows. **STAY** repeats the one it has, **HOME** goes back to the first, and otherwise it goes to a neighbour, or further with **LEAP**. **RULE** on **Growth** follows a crowd that grows and starves instead, which is regular with a small **GROWTH** and chaos with a large one. After **PHRASE** steps it begins anew, and **REPEAT** says how often it then sings the first phrase again. The same place of a song always sounds the same.
-- **Water Strider** is one slow wave at four places. **APART** at 25 puts them a quarter of a round from each other. **LEGS** can also make each one slower than the first or faster, by two, three and four times. A round takes up to eight bars, or runs freely up to 1,000 Hz.
-- **Damselfly** is two of the filters in Dragonfly, **APART** half steps from each other around **CUTOFF**. **SHAPE** makes each a low-pass, a band, a high-pass or a notch. They stand in a row or beside each other, or one is taken from the other, and then **BALANCE** says how much of each you hear. **CROSS** leads each back into the other. The yellow lines show where the two are.
+- **Burst C01** answers a gate with a burst of up to 32 hits, a time in milliseconds or a part of a beat apart. **HURRY** makes them come faster and faster, as a ball that stops bouncing, or slower. **FADE** makes them softer or louder, for whatever you connect to **Level**. **CHANCE** leaves some out and **SCATTER** moves them, but the first one always comes. **MODE** says what a second gate does.
+- **Walker C02** chooses each note by the one before. Draw the notes it knows. **STAY** repeats the one it has, **HOME** goes back to the first, and otherwise it goes to a neighbour, or further with **LEAP**. **RULE** on **Growth** follows a crowd that grows and starves instead, which is regular with a small **GROWTH** and chaos with a large one. After **PHRASE** steps it begins anew, and **REPEAT** says how often it then sings the first phrase again. The same place of a song always sounds the same.
+- **Quad LFO C03** is one slow wave at four places. **APART** at 25 puts them a quarter of a round from each other. **LEGS** can also make each one slower than the first or faster, by two, three and four times. A round takes up to eight bars, or runs freely up to 1,000 Hz.
+- **Tied VCF F05** is two of the filters in Dragonfly, **APART** half steps from each other around **CUTOFF**. **SHAPE** makes each a low-pass, a band, a high-pass or a notch. They stand in a row or beside each other, or one is taken from the other, and then **BALANCE** says how much of each you hear. **CROSS** leads each back into the other. The yellow lines show where the two are.
 
 ### Filters and voices of their own
 
@@ -2107,12 +2107,12 @@ Nine filters and effects and three oscillators that are not the usual ones. How 
 
 ### A scope and three helpers
 
-![An oscillator into Osprey, which draws its saw and pulse and reads the pitch, beside Jay, Parrot and Nuthatch](src/app/assets/bench.png)
+![An oscillator into Scope C04, which draws its saw and pulse and reads the pitch, beside Coin Gate C05, Recorder C06 and Multiply C07](src/app/assets/bench.png)
 
-- **Osprey** is a scope with two traces and a trigger. It reads the pitch in hertz and the value as a number, and passes both sounds on.
-- **Jay** takes a gate and sends it out of **Heads** or **Tails**, by chance, by voltage or in turns.
-- **Parrot** records a voltage for up to 32 beats and plays it again, forward, backward or at another speed. What it recorded is saved with the song.
-- **Nuthatch** listens to a clock, multiplies it up to eight times and sends a second one a little later.
+- **Scope C04** is a scope with two traces and a trigger. It reads the pitch in hertz and the value as a number, and passes both sounds on.
+- **Coin Gate C05** takes a gate and sends it out of **Heads** or **Tails**, by chance, by voltage or in turns.
+- **Recorder C06** records a voltage for up to 32 beats and plays it again, forward, backward or at another speed. What it recorded is saved with the song.
+- **Multiply C07** listens to a clock, multiplies it up to eight times and sends a second one a little later.
 
 ### Premade modules
 
@@ -2688,7 +2688,7 @@ If the end came while a song was being opened, one of its plug-ins may be the re
 - Automatic warping looks for tempos from 60 to 200 BPM in groups of four beats. It needs drums or something else with clear attacks. It was tried with made-up songs and with 408 loops whose tempo is in their name: 263 were right, 32 were counted at half or double speed, 22 were wrong, and for 91 it was not sure enough and said so. Whole recordings of bands were not among them.
 - A clip can have up to 48 slices. **ATTACKS** takes the 48 strongest.
 - **Mix** takes about 1 percent of a processor core for each clip that is stretched. Far beyond half or double speed, any stretching can be heard. Songs with such a clip, or with a deck whose song does not keep its tempo, need project format 28.
-- Porcupine and Bull Elk use the part values that are commonly given for such circuits, and the amplifiers are kinds of amplifier and not one certain one. Hollow Log is voiced by ear. None of the three was measured from hardware. For the measured sound of a cabinet, load its response into Fossil.
+- Pedals X06 and Tube Amp X07 use the part values that are commonly given for such circuits, and the amplifiers are kinds of amplifier and not one certain one. Cabinet X08 is voiced by ear. None of the three was measured from hardware. For the measured sound of a cabinet, load its response into Fossil.
 - Twin Buttes and Two Whales follow published circuits where these could be found. Other part values are typical ones, above all in the bass amplifiers. Cabinets and microphones are voiced by ear, and nothing was compared with a real amplifier. The reverb, tremolo and chorus of the originals are missing. A lot of gain on tones above the fretboard folds back some overtones. Songs with one of the two need this version.
 - Mockingbird moves pitch with two reading heads, which shimmers a little and does not keep the voice of a singer.
 - The tracker has no slides, arpeggios or other pattern commands, and it copies one cell at a time. Only samplers hear where a note says to begin and which way to run, and a MIDI effect in front of one drops both.
@@ -2718,16 +2718,16 @@ If the end came while a song was being opened, one of its plug-ins may be the re
 - A drum synth that sounds takes 0.1 to 3 percent of a processor core on an M3 Pro, and an instrument with eight notes 1 to 10 percent. Coral Reef takes under 1 percent for 61 keys.
 - A table of your own is made when the file is loaded. It cannot be drawn or changed harmonic by harmonic. The FM osc has one wave and one envelope for all ten operators.
 - Fiddlehead's **Parallel** model is worked out from published resistor values of the 259's folder. The other models, Moonflower, Foothills and Dandelion are built after how such modules behave, not from their circuits, and nothing here was measured from the hardware.
-- Old Badger, Sandstone and Driftwood are built from the equations of such parts and from published figures, not measured from a compressor, an equalizer or an instrument. The modules for clocks, steps and voltages know nothing smaller than one frame, and a cable that leads back to an earlier module is one frame late.
-- The steps of Caterpillar, Orb Weaver and [DICE](#dice) are drawn with the mouse. Clips, MIDI devices and the keys cannot move them.
+- Vintage D02, Passive E12 and Driftwood are built from the equations of such parts and from published figures, not measured from a compressor, an equalizer or an instrument. The modules for clocks, steps and voltages know nothing smaller than one frame, and a cable that leads back to an earlier module is one frame late.
+- The steps of Steps M07, Orb Weaver and [DICE](#dice) are drawn with the mouse. Clips, MIDI devices and the keys cannot move them.
 - DICE was checked with tests and has not been judged by ear. It cannot be played from a keyboard, its shortest repeat is 1/64, and it keeps a slice of at most four seconds.
 - Bowed strings of Driftwood have twelve tones and one bow, so they sound more like a simple string than a violin. Gossamer comes closer.
 - Gossamer, Bulrush, Bullfrog, Comet and Pine Cone follow published models of such instruments, with values that were chosen and not measured from one. Bulrush has no finger holes: every note is a whole pipe of another length. Blown very hard, some notes on a cone jump an octave up. The lowest bowed strings can do so too. A Gossamer moves in one direction only, and cannot be touched along its length.
 - The [old equalizers](#old-equalizers) run at the rate of the session, so a hard drive on bright sounds folds back some overtones. In the channel, the lowest and highest places of some switches are out of reach of the knobs. Songs with one of them, or with a captured mix, need this version.
 - The [voice effects](#voices) were measured with made-up vowels and a computer voice, and nobody has judged them by ear yet. Nightingale and Dawn Chorus leave chords and very rough voices as they are, where they find no single pitch. The vowels of Howler Monkey are averages of men from a study of 1952. Its horns, tubes and microphones, the banks of Magpie and the machines of Foghorn have values that were chosen and not measured from devices.
 - Opal, Ruby, Garnet, Sapphire and Amethyst follow published methods, with values that were chosen by calculation and tests. Garnet works on both sides together and finds its waves in their sum. Sapphire uses the same ball-shaped head for everybody.
-- Wolverine and Badlands use the same five cells as Old Badger. Undertow starts with a beat, a sound or a gate, and not with a note of a clip by itself. Its curve is drawn with the mouse, and clips cannot move it.
-- Chameleon, Dragonfly, Beehive, Centipede, Switchback, Crossroads, Geode, Rainbow, Termite, Packrat, Scorpion, Sapsucker, Bowerbird, Water Strider and Damselfly follow the ideas of modules in modular systems. None of them is a copy of one, and nothing was measured from hardware. The levels of Rainbow, the cells of Beehive and the notes of Bowerbird are drawn with the mouse, and clips cannot move them.
+- Dual Comp D03 and 5-Band D04 use the same five cells as Vintage D02. Ducker D07 starts with a beat, a sound or a gate, and not with a note of a clip by itself. Its curve is drawn with the mouse, and clips cannot move it.
+- Chameleon, Dragonfly, Beehive, Centipede, Switchback, Crossroads, Cube E16, Bands E17, Bit Logic X11, Scramble T08, Scorpion, Burst C01, Walker C02, Quad LFO C03 and Tied VCF F05 follow the ideas of modules in modular systems. None of them is a copy of one, and nothing was measured from hardware. The levels of Bands E17, the cells of Beehive and the notes of Walker C02 are drawn with the mouse, and clips cannot move them.
 
 ## Licence
 

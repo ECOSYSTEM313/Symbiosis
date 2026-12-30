@@ -11,8 +11,8 @@ This compares what the modules are said to do with what our rack has. The other 
 | Plaits | Many sound engines behind three knobs | Chameleon |
 | Rings, Elements | Struck and bowed resonators | Driftwood, Gossamer, Wind Harp |
 | Clouds | Grains of what comes in | Pollen, Spectral Freeze |
-| Marbles | Random gates and voltages that repeat | Dandelion, Centipede, Melody Walker |
-| Tides, Stages | Slopes and envelopes of several stages | Foothills, Switchback, Quad Phase LFO |
+| Marbles | Random gates and voltages that repeat | Dandelion, Centipede, Walker C02 |
+| Tides, Stages | Slopes and envelopes of several stages | Foothills, Switchback, Quad LFO C03 |
 | Warps | Two sounds that shape each other | Ring mod, Amethyst, Magpie |
 | Clock modules | Swing, divisions, rhythms | Cicada, Euclid Seq |
 | Sequential switches | One of several, step by step | Crossroads |
@@ -26,10 +26,10 @@ The first four were built on 2026-12-30, in [bench.zig](../src/rack/bench.zig). 
 
 | Idea | Module | What is left |
 | --- | --- | --- |
-| A scope with jacks | Dual Scope | |
-| A gate that tosses a coin | Coin Gate | |
-| A recorder for voltages | Volt Recorder | |
-| A clock that listens | Clock Multiplier | |
+| A scope with jacks | Scope C04 | |
+| A gate that tosses a coin | Coin Gate C05 | |
+| A recorder for voltages | Recorder C06 | |
+| A clock that listens | Multiply C07 | |
 
 Still open: **a map of drum patterns.** Two knobs move between rhythms that resemble each other, and three more say how full kick, snare and hat are. The patterns must be our own, and they need to sound good, which is work for ears.
 

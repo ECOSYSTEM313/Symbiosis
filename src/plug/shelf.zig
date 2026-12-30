@@ -130,9 +130,9 @@ const made = blk: {
     for (std.enums.values(Module.Kind)) |k| if (!stays(k)) {
         const d = Module.describe(k);
         if (Module.oscillates(k)) {
-            list[n] = .{ .word = @tagName(k), .name = voice.name(k) ++ "", .what = d.what ++ "", .item = .{ .voice = k }, .sort = .synth };
+            list[n] = .{ .word = Module.word(k), .name = voice.name(k) ++ "", .what = d.what ++ "", .item = .{ .voice = k }, .sort = .synth };
         } else if (Module.instrument(k) or Module.inserts(k)) {
-            list[n] = .{ .word = @tagName(k), .name = d.name ++ "", .what = d.what ++ "", .item = .{ .kind = k }, .sort = sortOf(k) };
+            list[n] = .{ .word = Module.word(k), .name = d.name ++ "", .what = d.what ++ "", .item = .{ .kind = k }, .sort = sortOf(k) };
         } else continue;
         n += 1;
     };

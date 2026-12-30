@@ -382,12 +382,12 @@ Main module families:
 | Family | Modules |
 | --- | --- |
 | Oscillators | Analog, FM, 3D, Wavetable, Terrain, Granular, String (GLIESE_710); Katydid (pulsar); Aspen Grove (64-partial additive); Opal and Ruby (scanned and stochastic); Lyrebird, Taproot (complex and subharmonic); Chip osc (nine sound chips); Arcade FM osc (nine FM chips); Chameleon (eighteen engines); Driftwood; Gossamer and Bulrush (physical) |
-| Filters | GLIESE_710 filter (31 models); Z1 filter (20 more); Dragonfly (six outputs); Twin Tied Filter (two tied filters); Icicle, Resin, Mangrove, Toad, Walrus, Shale, Lamprey, Rainfall, Butte (new in Docs/NEW_VOICES_AND_FILTERS.md) |
+| Filters | GLIESE_710 filter (31 models); Z1 filter (20 more); Dragonfly (six outputs); Tied VCF F05 (two tied filters); Icicle, Resin, Mangrove, Toad, Walrus, Shale, Lamprey, Rainfall, Butte (new in Docs/NEW_VOICES_AND_FILTERS.md) |
 | Vintage circuits | Castor 43, Pollux 44, Mira 45, Hydra 41–42, Lyra 46, Ion 47, Rhea 48, Zorya F51 and others, with the SSM2040, CEM3340, CEM3394, IR3109, Korg35 and Moog 904 analog parts. Documented in [Docs/MODULE_IDEAS.md](Docs/MODULE_IDEAS.md) and the rack file |
 | Envelopes and LFOs | ADSR and LFO (36 shapes); Swoop, Phase and RC envelopes |
-| Sequencers and logic | Orb Weaver, Cicada, Stepping Stones, Beaver, Estuary, Whirlpool, Braided River, Beehive, Centipede, Switchback, Crossroads, Burst Gate, Melody Walker, Quad Phase LFO, Drawn Steps |
+| Sequencers and logic | Orb Weaver, Cicada, Stepping Stones, Beaver, Estuary, Whirlpool, Braided River, Beehive, Centipede, Switchback, Crossroads, Burst C01, Walker C02, Quad LFO C03, Drawn Steps |
 | Mixers and voices | Tributary (four sounds), River Delta (eight voices apart), Confluence (eight voices on one cable), Vector mixer and Vector path (Four Winds) |
-| Scope and helpers | Dual Scope (scope), Coin Gate (gate split), Volt Recorder (voltage recorder, 32 beats), Clock Multiplier (clock multiplier) |
+| Scope and helpers | Scope C04 (scope), Coin Gate C05 (gate split), Recorder C06 (voltage recorder, 32 beats), Multiply C07 (clock multiplier) |
 | I/O | Clips, Voices, Audio in, Audio out (straight to a pair of outputs), CV In, CV Out |
 
 **Faceplates:** **FACEPLATES** above the rack shows every module as a tall panel between rails, with outputs at the foot.
@@ -768,11 +768,11 @@ All sequencers share CLOCK (Off to 8/1), RATE HZ, SEED, SCALE, ROOT, LOW KEY, SP
 | Shale F60 | Early-style filter, ladder or diode with a band-pass blend. | MODEL, MODE, CUTOFF, BAND MIX |
 | Lamprey F61 | Diode-ladder filter with drive and a lean control that tilts the tone. | CUTOFF, RESO, DRIVE, LEAN |
 | Dragonfly F04 | Six-way filter giving low, soft, band, high, notch and main outputs together. | CUTOFF, RESO, BLEND, SPREAD |
-| Twin Tied Filter F05 | Two filters tied together in a row, beside each other, or as a difference. | TIED, APART, CUTOFF, CROSS |
+| Tied VCF F05 | Two filters tied together in a row, beside each other, or as a difference. | TIED, APART, CUTOFF, CROSS |
 | Moon Tide E14 | Moving filter whose cutoff follows an envelope and an LFO, with a side input. | MODE, CUTOFF, ENV AMT, LFO HZ |
 | Causeway E15 | Bank of fourteen fixed-frequency bands that can step through patterns like up, down or rain. | PATTERN, STEP, SHIFT, COILS |
-| Filter Cube E16 | Filter cube with six vowel and resonance characters, morphed by X, Y and Z. | CUBE, X, Y, MOVE |
-| Tuned Bands E17 | Bank of tuned bands set to a scale or chord that can ring, shift and trade places. | TUNED, ROOT, MOVE, TRADE |
+| Cube E16 | Filter cube with six vowel and resonance characters, morphed by X, Y and Z. | CUBE, X, Y, MOVE |
+| Bands E17 | Bank of tuned bands set to a scale or chord that can ring, shift and trade places. | TUNED, ROOT, MOVE, TRADE |
 
 #### Envelopes
 
@@ -834,7 +834,7 @@ Section draft for the Symbiosis README. Devices in this file are cable-routed CV
 | Function Generator | Attack-and-decay envelope shape that loops or fires once on each trigger or clock. | ATTACK, BEND, LOOP, SYNC |
 | Rhythm Shaper | Turns a wave into a rhythm by polymeter: beats against an over-count of steps. | BEATS, OVER, SYNC, DEPTH |
 | Harmonic LFO | Adds up a base wave with up to three extra harmonics for a richer, bent modulation shape. | SECOND, THIRD, FOURTH, WAVE |
-| Quad Phase LFO | Four legs that step around a cycle at different phases, with optional lean and speed differences. | RATE HZ, APART, LEAN, WAVE |
+| Quad LFO C03 | Four legs that step around a cycle at different phases, with optional lean and speed differences. | RATE HZ, APART, LEAN, WAVE |
 
 #### Chaos and life
 
@@ -873,10 +873,10 @@ Section draft for the Symbiosis README. Devices in this file are cable-routed CV
 | Cicada | Clock divider with four Euclidean-style rhythm lanes (A to D) and a ramp output. | SYNC, DIVIDE/HITS/OF per lane, SWING, WIDTH |
 | Beehive | 3D sequencer: X, Y and Z step through a grid of pitches, with per-axis walk direction. | SIZE X/Y/Z, WAY X/Y/Z, SCALE, ROOT |
 | Centipede | Shift register that loops or mutates a bit pattern and reads four outputs as notes or CVs. | RULE, LONG, CHANGE, SCALE |
-| Melody Walker | Wandering melody: a clock-driven random walk through scale notes with phrases and rests. | RULE, LEAP, PHRASE, SCALE |
-| Burst Gate | Fires a burst of evenly spaced hits on each trigger, with fade, hurry and scatter. | HITS, GAP MS, FADE, MODE |
+| Walker C02 | Wandering melody: a clock-driven random walk through scale notes with phrases and rests. | RULE, LEAP, PHRASE, SCALE |
+| Burst C01 | Fires a burst of evenly spaced hits on each trigger, with fade, hurry and scatter. | HITS, GAP MS, FADE, MODE |
 | Switchback | Six-stage envelope where each stage has its own level, time and curve; loops are optional. | STAGES, LEVEL 1-6, MS 1-6, LOOP |
-| Clock Multiplier | Clock follower that doubles, halves or delays incoming clock pulses by a set ratio. | TIMES, LATER %, WIDTH % |
+| Multiply C07 | Clock follower that doubles, halves or delays incoming clock pulses by a set ratio. | TIMES, LATER %, WIDTH % |
 
 #### Logic and processing
 
@@ -893,14 +893,14 @@ Section draft for the Symbiosis README. Devices in this file are cable-routed CV
 | Math Lab | Applies one operation (add, multiply, fold, sine and more) to two CV inputs. | OP, BIAS |
 | Mod Matrix | Four CV routes, each with its own source, depth, curve, steps and mode. | A/B/C/D FROM, DEPTH, CURVE, MODE |
 | Crossroads | Routes four audio inputs to outputs A to D, stepping or placing by clock or CV. | STEP BY, WALK, PLACE, WAYS |
-| Coin Gate | Coin toss: each gate sends to heads or tails by chance, or takes turns. | CHANCE, MODE, OUT |
-| Volt Recorder | Records incoming CV for a set number of beats, then plays it back at any speed. | BEATS, SPEED %, RECORD |
+| Coin Gate C05 | Coin toss: each gate sends to heads or tails by chance, or takes turns. | CHANCE, MODE, OUT |
+| Recorder C06 | Records incoming CV for a set number of beats, then plays it back at any speed. | BEATS, SPEED %, RECORD |
 
 #### Scope and helpers
 
 | Device | What it does | Key controls |
 | --- | --- | --- |
-| Dual Scope | Oscilloscope: shows two audio signals against time, triggered on rising edges or free-running. | TIME MS, LEVEL, RANGE, TRIGGER |
+| Scope C04 | Oscilloscope: shows two audio signals against time, triggered on rising edges or free-running. | TIME MS, LEVEL, RANGE, TRIGGER |
 | Audio Analysis | Reads audio and outputs level, transient, low and high band CVs to drive other devices. | ATTACK MS, FALL MS, THRESH |
 
 #### Control and hardware
@@ -994,7 +994,7 @@ Every drum device in Symbiosis. Most take notes, a gate and velocity, and send a
 | --- | --- | --- |
 | Peaks E08 (8-band EQ) | Eight fully parametric bands, each with its own filter type, frequency, gain and Q. | TYPE 1 to 8, FREQ, GAIN, Q, MODEL |
 | Rivers E03 (3-band EQ) | Simple low, mid and high control with two switchable cut filters and adjustable crossover points. | LOW, MID, HIGH, LOW HZ, HIGH HZ, CUT LOW/MID/HIGH |
-| Passive EQ E12 (passive EQ) | Passive-style EQ with a low lift and cut, a mid bell, and high lift and top cut. | LOW HZ, LOW LIFT, MID HZ, MID DB, HI LIFT, TOP CUT |
+| Passive E12 (passive EQ) | Passive-style EQ with a low lift and cut, a mid bell, and high lift and top cut. | LOW HZ, LOW LIFT, MID HZ, MID DB, HI LIFT, TOP CUT |
 
 Peaks and Rivers both take a **Desk EQ** model in MODEL (Oak 73 to Clay M5, described in the README above), with AMP and DRIVE DB for the colour. The models are not described again here.
 
@@ -1003,12 +1003,12 @@ Peaks and Rivers both take a **Desk EQ** model in MODEL (Oak 73 to Clay M5, desc
 | Device | What it does | Key controls |
 | --- | --- | --- |
 | Boa D01 (compressor) | General-purpose compressor with peak or RMS detection, makeup gain and a choice of what the gain does. | THRESH, RATIO, ATTACK, RELEASE, DETECT, DOES |
-| Badger D02 (vintage compressor) | Vintage-style compressor with five circuit types, a colour control and a key filter. | CELL, THRESH, RATIO, COLOR, MAKEUP |
-| Dual Compressor D03 (two compressors) | Two compressors in one device, chained, side by side or stacked, each with its own circuit and detector. | ROUTE, CELL A/B, THRESH A/B, RATIO A/B, DRY |
-| Five-Band Comp D04 (5-band compressor) | Splits the sound into five bands and compresses each one with its own threshold, ratio and circuit. | EDGE 1 to 4, THRESH 1 to 5, RATIO 1 to 5, HEAR |
-| Spectral Comp D05 (spectral compressor) | Compresses each frequency region to match a target spectral balance, with the option of learning from a side input. | MODE, AMOUNT, TILT, RATIO, LEARN S |
+| Vintage D02 (vintage compressor) | Vintage-style compressor with five circuit types, a colour control and a key filter. | CELL, THRESH, RATIO, COLOR, MAKEUP |
+| Dual Comp D03 (two compressors) | Two compressors in one device, chained, side by side or stacked, each with its own circuit and detector. | ROUTE, CELL A/B, THRESH A/B, RATIO A/B, DRY |
+| 5-Band D04 (5-band compressor) | Splits the sound into five bands and compresses each one with its own threshold, ratio and circuit. | EDGE 1 to 4, THRESH 1 to 5, RATIO 1 to 5, HEAR |
+| Spectral D05 (spectral compressor) | Compresses each frequency region to match a target spectral balance, with the option of learning from a side input. | MODE, AMOUNT, TILT, RATIO, LEARN S |
 | Pebble D06 (peak smoother) | Tames resonant peaks in the spectrum, or ducks the sound where a side input is loud. | MODE, DEPTH, FROM HZ, TO HZ, HEAR |
-| Drawn Ducker D07 (drawn ducking) | Ducks the sound on a rhythm you draw or set, from the beat, side hits or a gate. | START, EVERY, LASTS, DEPTH DB, MIX |
+| Ducker D07 (drawn ducking) | Ducks the sound on a rhythm you draw or set, from the beat, side hits or a gate. | START, EVERY, LASTS, DEPTH DB, MIX |
 | Chimera D12 (3-band compressor) | Three-band compressor with crossover frequencies, downward and upward thresholds for each band, and overall press and lift. | AMOUNT, LOW HZ, HIGH HZ, PRESS, LIFT |
 | Stampede D13 (drum punch) | Adds punch, crunch and low boom to drums, with a drive stage and an optional squeeze. | DRIVE, TYPE, TRANSIENT, BOOM, BOOM HZ |
 | Finch D10 (microdynamics) | Shapes attack and sustain of the sound, adjusting the transients up or down without a threshold. | ATTACK, SUSTAIN, BASS, MID, HIGH |
@@ -1075,9 +1075,9 @@ These fourteen compressors share one set of controls: THRESH, RATIO, ATTACK, REL
 
 | Device | What it does | Key controls |
 | --- | --- | --- |
-| Fuzz Pedals X06 (circuit pedals) | Six pedal circuits, from mid drive and hard clipping to germanium and wall-style distortion. | CIRCUIT, GAIN, TONE, PICKUP |
+| Pedals X06 (circuit pedals) | Six pedal circuits, from mid drive and hard clipping to germanium and wall-style distortion. | CIRCUIT, GAIN, TONE, PICKUP |
 | Tube Amp X07 (amplifier) | One guitar amplifier in six models, with a full tone stack, presence, depth and sag. | MODEL, GAIN, MASTER, SAG |
-| Hollow X08 (Mic Cabinet, speaker cabinet) | Puts a speaker cabinet and microphone in front of any sound, with room and distance. | CAB, MIC, DIST CM, ROOM |
+| Cabinet X08 (Mic Cabinet, speaker cabinet) | Puts a speaker cabinet and microphone in front of any sound, with room and distance. | CAB, MIC, DIST CM, ROOM |
 | Buttes X18 (Twin Buttes, two guitar amps) | Runs two guitar heads side by side, mono, stereo or left and right, split by a crossover. | MODE, SPLIT HZ, AMP A / AMP B, BLEND |
 | Whales X19 (Two Whales, two bass amps) | Runs two bass heads side by side, mono, stereo or left and right, split by a crossover. | MODE, SPLIT HZ, AMP A / AMP B, BLEND |
 
@@ -1140,7 +1140,7 @@ Device names are Symbiosis names. Aliases: Mockingbird is Mimic T06; Rattlesnake
 | Mercury M04 (phaser) | Phaser that can also switch to flanger, with adjustable notch count and feedback. | MODE, NOTCHES, FEEDBACK, RATE HZ |
 | Vane M05 (pan and tremolo) | Moves the sound left and right or pulses its level on a chosen wave, free or synced. | AMOUNT, RATE HZ, SHAPE, PHASE |
 | Maple M06 (turning speaker) | Simulates a rotating Leslie-style speaker with slow and fast speeds, stop, and inertia. | SPEED, INERTIA, DOPPLER, ANGLE |
-| Crawler M07 (drawn steps) | Steps level, filter, pan, drive or only CV through a 16-step pattern on the beat. | MOVES, STEP, STEPS, AMOUNT |
+| Steps M07 (drawn steps) | Steps level, filter, pan, drive or only CV through a 16-step pattern on the beat. | MOVES, STEP, STEPS, AMOUNT |
 | Doppler P01 (frequency shift) | Shifts every frequency up or down by a set amount, or rings the sound against a tone. | MODE, FREQ, FEEDBACK, MIX |
 
 #### Delays and echoes
@@ -1177,7 +1177,7 @@ Device names are Symbiosis names. Aliases: Mockingbird is Mimic T06; Rattlesnake
 
 | Device | What it does | Key controls |
 | --- | --- | --- |
-| Spectral Freeze R09 (spectral freeze) | Freezes the sound's spectrum into a sustained, drifting pad that can keep echoing. | FREEZE, BLUR, DRIFT, FEEDBACK |
+| Freeze R09 (spectral freeze) | Freezes the sound's spectrum into a sustained, drifting pad that can keep echoing. | FREEZE, BLUR, DRIFT, FEEDBACK |
 
 #### Stutters and time bending
 
@@ -1185,8 +1185,8 @@ Device names are Symbiosis names. Aliases: Mockingbird is Mimic T06; Rattlesnake
 | --- | --- | --- |
 | Rattle T07 (stutter) | Repeats a short slice of the sound on a grid while you hold, with pitch and decay. | INTERVAL, GATE, GRID, CHANCE |
 | DICE T11 (modular stutter) | Rolls dice on each step to choose when to repeat, skip, jump or change pitch. | THROW, GRID, CHANCE, KEEP |
-| Memory Scramble T08 (memory scrambler) | Records recent audio and replays it in scrambled ways such as shuffle, reverse or skip. | DOES, LENGTH, CHANCE, PARTS |
-| Time Bender T09 (time bender) | Speeds, reverses, stops or scratches the sound like a turntable or tape deck. | MODE, SPEED, LENGTH, RUN |
+| Scramble T08 (memory scrambler) | Records recent audio and replays it in scrambled ways such as shuffle, reverse or skip. | DOES, LENGTH, CHANCE, PARTS |
+| Bender T09 (time bender) | Speeds, reverses, stops or scratches the sound like a turntable or tape deck. | MODE, SPEED, LENGTH, RUN |
 
 #### Whole chains
 
@@ -1294,7 +1294,7 @@ Every instrument that takes notes from the keyboard, a MIDI controller or a clip
 | Loon 55 | A woodwind with breath and reed, like a clarinet or flute. | An ADSR envelope, two Bulrush blown-pipe models, a mixer and an amplifier. |
 | Trumpeter 56 | A brass section with a fanfare attack. | An ADSR envelope, two Bulrush blown-pipe models, a mixer and an amplifier. |
 | Ant Colony 59 | Keys play a cube: a generative, Cartesian sequence of plucks in a 3D pattern. | A Beehive 3D sequencer, two ADSR envelopes, a Chameleon sound engine, a six-way filter (Dragonfly) and two amplifiers. |
-| Marsh Frogs 60 | Keys wake a chorus of generative bursts and formant arpeggios. | A Melody Walker wandering-melody generator, a Quad Phase LFO four-phase module, a Burst Gate burst generator, two ADSR envelopes, a Lyrebird complex oscillator, a two-tied filter (Twin Tied Filter) and two amplifiers. |
+| Marsh Frogs 60 | Keys wake a chorus of generative bursts and formant arpeggios. | A Walker C02 wandering-melody generator, a Quad LFO C03 four-phase module, a Burst C01 burst generator, two ADSR envelopes, a Lyrebird complex oscillator, a two-tied filter (Tied VCF F05) and two amplifiers. |
 
 #### Celestial patches
 

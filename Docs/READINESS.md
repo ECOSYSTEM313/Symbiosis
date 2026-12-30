@@ -18,11 +18,11 @@ Writing, recording, arranging, mixing and exporting a song have automated covera
 The software of a beta is there: everything under **Ready** below has tests. What a beta still lacks cannot be done by writing code:
 
 - **Nobody has listened to much of the newest work**: the drum modules, the star compressors, DICE, the voice effects, the faceplate filters and voices, and the eight new polysynths.
-- **The newest editing has not been tried by hand**: the gestures of the patch editor, Osprey, Parrot and **THEN**.
+- **The newest editing has not been tried by hand**: the gestures of the patch editor, Scope C04, Recorder C06 and **THEN**.
 - **Hardware**, as listed under **Needs hardware**.
 - **A signed and notarized app**, which needs an Apple developer account.
 
-Added on 30 December: [**THEN** on clips](../README.md#what-comes-after-a-clip), [eight polysynths](../README.md#eight-more-polysynths) and [Osprey, Jay, Parrot and Nuthatch](../README.md#a-scope-and-three-helpers).
+Added on 30 December: [**THEN** on clips](../README.md#what-comes-after-a-clip), [eight polysynths](../README.md#eight-more-polysynths) and [Scope C04, Coin Gate C05, Recorder C06 and Multiply C07](../README.md#a-scope-and-three-helpers).
 
 ## Performance and library checks
 

@@ -135,9 +135,9 @@ Older names are search aliases. Existing project identifiers and plug-in IDs sta
 | --- | --- |
 | Flux F01 | Multimode filter |
 | Flux F02 | Hybrid filter |
-| Protein filter F03 | Build it yourself |
+| Protein F03 | Build it yourself |
 | Dragonfly F04 | Six-way filter |
-| Twin Tied Filter F05 | Two tied filters |
+| Tied VCF F05 | Two tied filters |
 | Hydra F41 | Ladder VCF |
 | Hydra F42 | Dual ladder VCF |
 | Castor F43 | Four-pole VCF |
@@ -192,11 +192,11 @@ Older names are search aliases. Existing project identifiers and plug-in IDs sta
 | --- | --- |
 | Rivers E03 | 3-band EQ |
 | Peaks E08 | 8-band EQ |
-| Passive EQ E12 | Passive EQ |
+| Passive E12 | Passive EQ |
 | Moon Tide E14 | Moving filter |
 | Causeway E15 | Fixed filters |
-| Filter Cube E16 | Filter cube |
-| Tuned Bands E17 | Tuned bands |
+| Cube E16 | Filter cube |
+| Bands E17 | Tuned bands |
 | Bedrock E18 | Bass management |
 | Lumen E19 | Low-pass gate |
 
@@ -205,12 +205,12 @@ Older names are search aliases. Existing project identifiers and plug-in IDs sta
 | Model | Type |
 | --- | --- |
 | Boa D01 | Compressor |
-| Badger D02 | Vintage comp |
-| Dual Compressor D03 | Two compressors |
-| Five-Band Comp D04 | 5-band comp |
-| Spectral Comp D05 | Spectral comp |
+| Vintage D02 | Vintage comp |
+| Dual Comp D03 | Two compressors |
+| 5-Band D04 | 5-band comp |
+| Spectral D05 | Spectral comp |
 | Pebble D06 | Peak smoother |
-| Drawn Ducker D07 | Drawn ducking |
+| Ducker D07 | Drawn ducking |
 | Airlock D08 | Gate |
 | Firmament D09 | Limiter |
 | Finch D10 | Microdynamics |
@@ -252,9 +252,9 @@ They have numbers of their own, written with a line, and are not part of the X s
 | Lodestone X03 | Tape machine |
 | Hearth X04 | Saturation |
 | Dragon X05 | Drive and fuzz |
-| Fuzz Pedals X06 | Circuit pedals |
+| Pedals X06 | Circuit pedals |
 | Tube Amp X07 | Amplifier |
-| Hollow X08 | Speaker cabinet |
+| Cabinet X08 | Speaker cabinet |
 | Wildfire X09 | 3-band drive |
 | Crusher X10 | Fewer bits |
 | Bit Logic X11 | Bit logic |
@@ -263,7 +263,7 @@ They have numbers of their own, written with a line, and are not part of the X s
 | Flux X14 | Chorus to reverb |
 | Fold X15 | Wave folder |
 | Box Elder X16 | Delay, reverb |
-| Protein effect X17 | Build it yourself |
+| Protein X17 | Build it yourself |
 | Buttes X18 | Two guitar amplifiers |
 | Whales X19 | Two bass amplifiers |
 | Garnet X20 | Wave grinder |
@@ -281,7 +281,7 @@ They have numbers of their own, written with a line, and are not part of the X s
 | Mercury M04 | Phaser |
 | Vane M05 | Pan and tremolo |
 | Maple M06 | Turning speaker |
-| Crawler M07 | Drawn steps |
+| Steps M07 | Drawn steps |
 
 ## T · Delay and time effects
 
@@ -294,8 +294,8 @@ They have numbers of their own, written with a line, and are not part of the X s
 | Cricket T05 | Multitap echo |
 | Mimic T06 | Pitch echo |
 | Rattle T07 | Stutter |
-| Memory Scramble T08 | Memory scrambler |
-| Time Bender T09 | Time bender |
+| Scramble T08 | Memory scrambler |
+| Bender T09 | Time bender |
 | Delay T10 | Delay |
 | DICE T11 | Modular stutter |
 | Rainfall T12 | 16-band delay |
@@ -312,7 +312,7 @@ They have numbers of their own, written with a line, and are not part of the X s
 | Spring R06 | Spring tank |
 | Fossil R07 | Convolution |
 | Wolf Echo R08 | Echo and reverb |
-| Spectral Freeze R09 | Spectral freeze |
+| Freeze R09 | Spectral freeze |
 | Sapphire R10 | Around the head |
 
 ## P · Pitch, resonance and tuning

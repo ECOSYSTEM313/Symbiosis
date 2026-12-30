@@ -81,7 +81,7 @@ pub fn list(a: Allocator, text: []const u8) ![]const Track {
 }
 fn kindOf(f: *const File, id: u32) ?Module.Kind {
     return for (f.modules) |*e| {
-        if (e.id == id) break std.meta.stringToEnum(Module.Kind, e.kind);
+        if (e.id == id) break Module.kindNamed(e.kind);
     } else null;
 }
 /// What it is called, or what plays it.
@@ -92,7 +92,7 @@ fn nameOf(f: *const File, t: *const File.Column) []const u8 {
     if (t.made) |made| if (Session.Item.from(made)) |x| if (x == .ready) return voice.about(x.ready).name;
     for (f.modules) |*e| if (e.track == t.module) {
         if (e.plugin) |*u| if (u.sort == .instrument) return u.name;
-        const kind = std.meta.stringToEnum(Module.Kind, e.kind) orelse continue;
+        const kind = Module.kindNamed(e.kind) orelse continue;
         if (kind != .plugin and (Module.oscillates(kind) or Module.instrument(kind))) return Module.describe(kind).name;
     };
     return if (kindOf(f, t.module) == .tape) "Audio" else "MIDI";
@@ -349,7 +349,7 @@ pub fn takeDevice(alloc: Allocator, s: *Session, text: []const u8, i: usize, beh
     defer parsed.deinit();
     if (parsed.value.symbiosis_preset > Project.preset_version) return error.NewerVersion;
     const e = &parsed.value.device;
-    const kind = std.meta.stringToEnum(Module.Kind, e.kind) orelse return error.NewerVersion;
+    const kind = Module.kindNamed(e.kind) orelse return error.NewerVersion;
     // Loading publishes the new chain. Reject a bad assignment before touching its cables.
     if (kind == .courier) {
         const cfg = Project.controllerConfig(e) catch return error.NoPreset;

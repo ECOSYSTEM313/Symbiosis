@@ -369,7 +369,7 @@ test "an effect sounds as it does in the rack" {
         time.flags |= abi.Time.playing;
         var x = mine.x;
         b.run(&x, &.{ 128, 64, 256, 512 });
-        const core = try Core.create(t.allocator, Shelf.byWord(@tagName(kind)).?, rate);
+        const core = try Core.create(t.allocator, Shelf.byWord(Module.word(@field(Module.Kind, @tagName(kind)))).?, rate);
         defer core.destroy();
         var at: usize = 0;
         while (at < in.x[0].len) : (at += 256) {
