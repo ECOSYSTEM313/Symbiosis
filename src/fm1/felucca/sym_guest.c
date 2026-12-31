@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: AGPL-3.0-or-later
+/* SPDX-License-Identifier: MIT
  * Symbiosis host for Felucca's six MIT-licensed synthesizer engines.
  * Edit tools/fm1-community/guest.c, then regenerate via import.py.
  * All mutable state belongs to one instrument. The DSP runs at the FM-1

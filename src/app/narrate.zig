@@ -1,29 +1,16 @@
-//! Makes the speech that the talking devices play: orator says the letters, the digits
-//! and the lyrics ahead of time, on a thread of its own, and the engine gets the result.
-//! orator is by others, under the MIT licence, and runs here as it is.
+//! Makes the speech that the talking devices play: our own voice (src/words/voice.zig)
+//! says the letters, the digits and the lyrics ahead of time, on a thread of its own,
+//! and the engine gets the result.
 const std = @import("std");
-/// Whether this program has orator in it.
-const speaks = @import("options").speech;
 const words = @import("words");
 const Spoken = words.Spoken;
 const Recital = words.Recital;
+const Voice = words.Voice;
 const Session = @import("session.zig");
 
-/// orator's interface for C, which is how it is linked here.
-const orator = struct {
-    const Engine = opaque {};
-    const Params = extern struct { rate: f32 = 1, pitch: f32 = 1, volume: f32 = 1 };
-    extern fn orator_open(out: *?*Engine) c_int;
-    extern fn orator_close(engine: *Engine) void;
-    extern fn orator_synthesize(engine: *Engine, text: [*:0]const u8, params: *const Params, pcm: *?[*]i16, len: *usize) c_int;
-    extern fn orator_free_pcm(pcm: [*]i16) void;
-
-    fn open() !*Engine {
-        var engine: ?*Engine = null;
-        if (orator_open(&engine) != 0) return error.NoVoice;
-        return engine.?;
-    }
-};
+comptime {
+    std.debug.assert(Voice.rate == Spoken.rate);
+}
 
 /// What is said when a song has no lyrics. The talking toy has the same words.
 pub const own_words = "hello music signal tape\necho drum bass light\nspell sound night machine";
@@ -74,12 +61,11 @@ fn keep(bank: *Spoken) void {
 fn work(text: []u8, sum: u64) void {
     defer finished.store(true, .release);
     defer alloc.free(text);
-    // Without memory, or if orator refuses, the devices stay as they were.
+    // Without memory the devices stay as they were.
     keep(make(text, sum) catch return);
 }
 /// Main thread, several times a second. It does not wait.
 pub fn tend(s: *Session) void {
-    if (!speaks) return;
     if (thread) |t| if (finished.load(.acquire)) {
         t.join();
         thread = null;
@@ -95,7 +81,6 @@ pub fn tend(s: *Session) void {
 }
 /// Makes it here and now, for what renders without a window.
 pub fn now(s: *Session) void {
-    if (!speaks) return;
     const sum = wanted(s) orelse return;
     if (hand(s, sum)) return;
     keep(make(textOf(s), sum) catch return);
@@ -112,29 +97,12 @@ pub fn deinit() void {
 }
 
 const Builder = struct {
-    engine: *orator.Engine,
     samples: std.ArrayList(i16) = .empty,
     low: std.ArrayList(i16) = .empty,
 
-    fn say(b: *Builder, text: []const u8) !Spoken.Clip {
-        var room: [1024]u8 = undefined;
-        const n = @min(text.len, room.len - 1);
-        @memcpy(room[0..n], text[0..n]);
-        room[n] = 0;
-        var made: ?[*]i16 = null;
-        var count: usize = 0;
-        if (orator.orator_synthesize(b.engine, room[0..n :0], &.{}, &made, &count) != 0) return error.NotSaid;
-        defer if (made) |x| orator.orator_free_pcm(x);
-        const pcm: []const i16 = if (made) |x| x[0..count] else &.{};
-        // The silence before and after is cut off, so that it speaks on the beat.
-        var first: usize = 0;
-        var last: usize = pcm.len;
-        while (first < last and @abs(@as(i32, pcm[first])) < 300) first += 1;
-        while (last > first and @abs(@as(i32, pcm[last - 1])) < 300) last -= 1;
-        first -|= rate_ms * 2;
-        last = @min(pcm.len, last + rate_ms * 20);
-        const from = b.samples.items.len;
-        try b.samples.appendSlice(alloc, pcm[first..last]);
+    /// Takes what was said from here on as one clip, and makes its smaller copy.
+    fn close(b: *Builder, from: usize) !Spoken.Clip {
+        const long = b.samples.items.len - from;
         try b.samples.appendNTimes(alloc, 0, (3 - b.samples.items.len % 3) % 3);
         // Three samples around each are weighed into one of the smaller copy.
         var i = from;
@@ -146,10 +114,27 @@ const Builder = struct {
             }
             try b.low.append(alloc, @intCast(@divTrunc(sum, 9)));
         }
-        return .{ .from = @intCast(from), .len = @intCast(last - first) };
+        return .{ .from = @intCast(from), .len = @intCast(long) };
+    }
+    fn say(b: *Builder, all: []const Voice.Word) !Spoken.Clip {
+        const from = b.samples.items.len;
+        try Voice.say(alloc, all, &b.samples);
+        return b.close(from);
     }
 };
-const rate_ms = Spoken.rate / 1000;
+/// What the text has between a word and the next one.
+fn breakAfter(text: []const u8, from: usize, to: usize) Voice.Break {
+    var out: Voice.Break = .none;
+    for (text[from..to]) |c| switch (c) {
+        '?' => return .question,
+        '.', '!', ';', ':' => out = .stop,
+        ',' => if (out == .none) {
+            out = .comma;
+        },
+        else => {},
+    };
+    return out;
+}
 
 /// The bank of a text, which the caller holds.
 pub fn make(text: []const u8, sum: u64) !*Spoken {
@@ -157,23 +142,32 @@ pub fn make(text: []const u8, sum: u64) !*Spoken {
     defer alloc.destroy(recital);
     recital.* = .{};
     recital.read(text);
-    var b = Builder{ .engine = try orator.open() };
-    defer orator.orator_close(b.engine);
+    var b = Builder{};
     errdefer b.samples.deinit(alloc);
     errdefer b.low.deinit(alloc);
     var letters: [36]Spoken.Clip = undefined;
-    for (&letters, "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789") |*clip, c| clip.* = try b.say(&.{c});
+    for (&letters, 0..) |*clip, i| {
+        const from = b.samples.items.len;
+        try Voice.letter(alloc, i, &b.samples);
+        clip.* = try b.close(from);
+    }
     const list = recital.list();
     const said = try alloc.alloc(Spoken.Clip, list.len);
     errdefer alloc.free(said);
-    for (said, list) |*clip, w| clip.* = try b.say(text[w.from..w.to]);
+    const marked = try alloc.alloc(Voice.Word, list.len);
+    defer alloc.free(marked);
+    for (said, marked, list, 0..) |*clip, *m, w, i| {
+        const end = if (i + 1 < list.len and list[i + 1].line == w.line) list[i + 1].from else std.mem.findScalarPos(u8, text, w.to, '\n') orelse text.len;
+        m.* = .{ .sounds = recital.soundsOf(w), .after = breakAfter(text, w.to, end) };
+        clip.* = try b.say(&.{.{ .sounds = m.sounds, .after = if (m.after == .question) .question else .stop }});
+    }
     var lines: std.ArrayList(Spoken.Clip) = .empty;
     errdefer lines.deinit(alloc);
     var i: usize = 0;
     while (i < list.len) {
         var k = i;
         while (k + 1 < list.len and list[k + 1].line == list[i].line) k += 1;
-        try lines.append(alloc, try b.say(text[list[i].from..list[k].to]));
+        try lines.append(alloc, try b.say(marked[i .. k + 1]));
         i = k + 1;
     }
     const bank = try alloc.create(Spoken);

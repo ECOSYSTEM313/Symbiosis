@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 //! Offline sample instrument exchange for Tracker+ Community Edition.
 const std = @import("std");
 const pti = @import("pti.zig");

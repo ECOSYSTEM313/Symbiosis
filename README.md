@@ -36,7 +36,7 @@ zig build -Doptimize=ReleaseSafe    # zig-out/Symbiosis.app
 zig build run                       # build and open it
 ```
 
-The first build on macOS needs a network connection. It fetches [Ableton Link 4.1.1](https://github.com/Ableton/link/tree/Link-4.1.1) with Asio, Pure Data, MTS-ESP and the orator speech synthesizer, each at a fixed commit. `-Dlink=false`, `-Dpd=false` and `-Dmts=false` leave one out. A Debug build is too slow to play sound.
+The first build on macOS needs a network connection. It fetches Pure Data and MTS-ESP, each at a fixed commit. `-Dpd=false` and `-Dmts=false` leave one out. A Debug build is too slow to play sound.
 
 | Target | Command | What you get |
 | --- | --- | --- |
@@ -151,8 +151,8 @@ An audio track plays WAV, AIFF, FLAC, MP3, AAC and whatever else macOS reads, up
 - **Pins and Warp edit.** Hold single beats in place with pins. **⇧Q** on a sound opens **Warp edit**, which shows old and new timing before you keep it.
 - **Slices.** **SLICE** cuts a clip into the pads of a new drum rack, with a clip that plays them in order.
 - **Recording.** Choose a source with **FROM**, arm the track and click an empty place in the grid. **● TAKE** records take after take, and you draw which one is heard where.
-- **Watershed** splits a sound into voice, drums, bass and rest, or voice and rest. It needs macOS 15 or later and a network of about 220 MB, fetched once with `tools/watershed.sh`.
-- **Starling** writes down the notes of a sound as melody, chords or drums, or plays a synth with them while you sing.
+- **Watershed** splits a sound into voice, drums, bass and rest, or voice and rest. It then writes down the notes of each part. It needs macOS 15 or later. Run `tools/watershed.sh` once before building, and the app carries its 220 MB network.
+- **Starling** writes down the notes of a sound as melody, bass, chords or drums, or plays a synth with them while you sing.
 - **Freeze** (**⇧⌘F**) turns a track's sound into audio and rests its devices. **⌥⌘F** keeps only the sound.
 
 ![A song played by hand, warped as it came in, with pins on its bars](src/app/assets/warp.png)
@@ -259,7 +259,7 @@ Your own modules, presets (the arrow in a device's head) and whole device chains
 
 - **MIDI.** In the **MIDI** tab, choose what each device may do: play, follow or lead the clock, control knobs, show the state. **Map mode** (**⌘M**) ties any control on screen to a knob or key.
 - **Grids and mixers.** Launchpad, APC, Push, Mackie-style mixers, DJ controllers and more are recognised, and a workshop builds your own surface. These profiles follow the makers' documents and are untried on the devices. [Guide](Docs/CONTROL.md).
-- **Sync.** MIDI clock in and out, and Ableton Link with optional start and stop.
+- **Sync.** MIDI clock in and out, and our own network jam: a shared tempo and beat with no leader, with optional start and stop.
 - **Nearby.** Bluetooth instruments and controllers, and other computers over Ethernet or Wi-Fi. A tablet, a controller or a computer that you follow asks once for the code on its screen. **Nothing on the network is encrypted, so use it on a network of your own.** [Guide](Docs/NEARBY.md).
 - **Tablets and phones.** An instrument of their own that can take over the song on your computer, over Wi-Fi or USB. A first version that you build yourself. [Guide](Docs/TABLETS.md).
 - **Modular hardware.** CV in, eight CV output buses and automatic oscillator tuning, through a DC-coupled interface. **Read the [CV guide](Docs/CV.md) before you connect anything.**
@@ -358,7 +358,9 @@ How it works, in short: cable edits compile a new plan that the audio thread tak
 
 ## Licence
 
-Symbiosis is [AGPL-3.0](LICENSE). Some parts have their own licences:
+Symbiosis is under the [MIT licence](LICENSE).
+
+Some parts have their own licences:
 
 | Part | Licence |
 | --- | --- |
@@ -368,7 +370,6 @@ Symbiosis is [AGPL-3.0](LICENSE). Some parts have their own licences:
 | MTS-ESP, by ODDSound | [A licence that allows any use](https://github.com/ODDSound/MTS-ESP/blob/main/LICENSE). The app contains `libMTS`, published without source |
 | Typeface | [Its licence](src/app/assets/FONT-LICENSE.txt) |
 | Score signs from Bravura | [SIL Open Font License](src/app/assets/SIGNS-LICENSE.txt) |
-| [orator](https://github.com/n0ot/orator), with its Cedar voice | MIT, with data under Apache 2.0 and BSD 2-Clause |
 | Words from the CMU Pronouncing Dictionary and WordNet | [Their licences](src/words/WORDS-LICENSE.txt) |
 
-The Watershed network is not part of Symbiosis. Its authors release it under the [MIT licence](https://github.com/ArchiMickey/SubRoformer/blob/main/docs/checkpoints.md), but some of its training songs are not free for commercial use. See [the report](Docs/STEM_SEPARATION.md).
+The Watershed network is not in this repository; a build takes a copy of it into the app. Its authors release it under the [MIT licence](https://github.com/ArchiMickey/SubRoformer/blob/main/docs/checkpoints.md), but some of its training songs are not free for commercial use. See [the report](Docs/STEM_SEPARATION.md).

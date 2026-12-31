@@ -767,7 +767,7 @@ test {
     _ = @import("rack/ring.zig");
     _ = @import("rack/sync.zig");
     _ = @import("rack/sync_tests.zig");
-    _ = @import("rack/link_tests.zig");
+    _ = @import("rack/jam_tests.zig");
     _ = @import("rack/tests.zig");
     _ = @import("rack/touch_tests.zig");
     _ = @import("rack/plugin_tests.zig");

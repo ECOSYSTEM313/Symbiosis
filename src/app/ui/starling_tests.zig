@@ -369,10 +369,13 @@ test "in a low window the buttons are there without their headings, and nothing 
         var more: usize = 0;
         for (ui.hits[0..ui.count]) |*h| {
             if (h.action != .bird_job) continue;
-            if (h.action.bird_job == .melody or h.action.bird_job == .chords or h.action.bird_job == .hits) ways += 1 else more += 1;
+            switch (h.action.bird_job) {
+                .melody, .bass, .chords, .hits => ways += 1,
+                else => more += 1,
+            }
             try expect(h.at.x >= 0 and h.at.y + h.at.h <= size[1]);
         }
-        try equal(3, ways);
+        try equal(4, ways);
         try expect(more == 0 or more == 3);
         if (tall == 396) try equal(3, more);
     };

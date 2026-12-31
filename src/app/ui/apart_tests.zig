@@ -39,6 +39,8 @@ const Rig = struct {
         t.ui.tab = .clip;
         t.ui.streams.network = Turns.network("");
         t.ui.streams.chosen = network;
+        // What becomes of the streams has tests of its own.
+        t.ui.streams.notes = false;
         try s.history.mark(s);
         Turns.gate.store(false, .monotonic);
         return spot;
@@ -487,4 +489,32 @@ test "a MIDI device takes clips apart, its lamp says so, and the project knows i
     const back = try Project.read(alloc, 48000, text);
     defer back.destroy();
     for ([_]Streams.Want{ .all, .voice }, [_]u7{ 20, 21 }) |want, key| try equal(key, back.remote.find(.{ .apart = want }).?.from.number);
+}
+test "the streams also become notes, on tracks that keep still" {
+    var r = try Rig.init("network");
+    defer r.deinit();
+    const s = r.t.s;
+    const ui = r.t.ui;
+    // The switch is in the heading, which needs a tall lower part.
+    ui.tall.set(.clip, 396);
+    ui.draw(s);
+    try r.t.click(.{ .apart = .notes });
+    try expect(ui.streams.notes);
+    try r.t.click(all);
+    try r.wait();
+    try equal(6, r.tracks());
+    while (ui.birds.job != null or ui.birds.waiting > 0 or ui.birds.written > 0) try r.step();
+    try r.says("The notes are on muted tracks beside their sounds. Unmute one to hear it.");
+    var made: usize = 0;
+    for (s.strips.items) |*x| if (x.sort() == .midi and x.channel.get(2) == 1) {
+        made += 1;
+        const c = x.clips[2].?;
+        try expect(c.body == .notes and c.body.notes.clip.count > 0);
+    };
+    try expect(made >= 1 and r.tracks() == 6 + made);
+    // Each of them is a step of its own, and then the streams go.
+    for (0..made) |_| ui.command(s, .undo);
+    try equal(6, r.tracks());
+    ui.command(s, .undo);
+    try expect(r.tracks() == 2 and !r.quiet());
 }

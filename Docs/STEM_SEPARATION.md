@@ -149,7 +149,7 @@ This section reports what the texts say. It is no legal advice.
 
 **The weights are free, but the songs behind them are not.** SubRoFormer's authors put their weights under the MIT licence and name commercial use, fine-tuning, conversion, installers and sublicensing. They add that users should check the terms of the training songs themselves ([guide](https://github.com/ArchiMickey/SubRoformer/blob/main/docs/checkpoints.md)). Part of these songs is MUSDB18-HQ, which is "for educational purposes only" and not for commercial use without permission ([terms](https://zenodo.org/records/3338373), [page of the collection](https://sigsep.github.io/datasets/musdb.html)); the other 500 are internal and not named. Asked whether the restrictions also apply to commercial use of a finished network, a co-author of the collection answered in October: "yes, they are" ([answer](https://github.com/sigsep/sigsep-mus-db/issues/87#issuecomment-6313958264)). Yet the same group publishes a network trained on it under MIT ([Open-Unmix](https://zenodo.org/records/3370489)). Creative Commons describes the strict reading as the cautious one ([text](https://creativecommons.org/using-cc-licensed-works-for-ai-training-2/)). We found no court decision on such weights.
 
-The question matters because the AGPL allows everyone to use and sell Symbiosis (our reading). So the weights should be neither in the repository nor in the app. If the answer is no, it rules out every network in section 2, because all of them learned from MUSDB18-HQ. The only one we found that says it did not is Spleeter ([paper](https://github.com/deezer/spleeter/blob/master/paper.md)), older and far weaker in published tests (not run here). HTDemucs is in a worse place: its author calls the licence of the weights "not clear" and cannot grant one ([page](https://github.com/adefossez/demucs)).
+The question matters because Symbiosis lets everyone use and sell it: under the AGPL when this was written, and under the MIT licence since 31 December 2026. So the suggestion was that the weights should be neither in the repository nor in the app. If the answer is no, it rules out every network in section 2, because all of them learned from MUSDB18-HQ. The only one we found that says it did not is Spleeter ([paper](https://github.com/deezer/spleeter/blob/master/paper.md)), older and far weaker in published tests (not run here). HTDemucs is in a worse place: its author calls the licence of the weights "not clear" and cannot grant one ([page](https://github.com/adefossez/demucs)).
 
 **Four of the six patents below set no condition about time in the claim we read.** They could matter for finished parts too, not only for parts that are computed while the music plays. Google Patents shows all six as active, but calls that an assumption.
 
@@ -176,6 +176,8 @@ European applications of the same family were still open ([example](https://pate
 | **4. Switches for the parts inside one clip** | One clip instead of four tracks | No clicks; with all parts on, the original file itself plays |
 | **5. Later** | Pieces of the drum kit, guitar and piano, a version tuned to electronic music | Real finished tracks and a blind listening test |
 
+**Since 31 December 2026 the app carries the network**, if it was fetched before the build, against the advice of section 8 to keep the weights out of the app: the owner wants separation to work without a script. The legal questions there are still open. **Steps 2 and 3 exist too**: after taking a clip apart, Starling writes the notes of each stream, with a listening mode for bass lines.
+
 **Step 1 exists since 25 December 2026.** It is called Watershed, and its parts are called *streams* ([how to use it](GUIDE.md#taking-a-sound-apart)). Solo, removing the old track and the export by tracks now follow the cables, so the three problems of section 5 are gone. Very quiet input was a real problem: the network hears little in it. So Watershed first brings every piece to the level of finished music, and the streams back to their own. The rest of section 10 is still open.
 
 The sum of the parts tests the joining and the timing, but not the network: it is exact by design, even if the network fails. Users of Cubase 16 describe parts that sound right together and broken alone ([forum](https://forums.steinberg.net/t/is-the-problem-with-distorted-stems-being-looked-into/1046333)). So each part needs its own check, and a short one can run on every user's Mac before the first job.
@@ -185,6 +187,24 @@ Steps 1 and 2 do not depend on each other. If the legal answers take long, step 
 ## 10. What nobody has tested yet
 
 All results come from one Mac, short synthetic pieces and a speaking voice. Missing are finished recordings, singing and a listening test; also a plain M1 (perhaps 1.5 times real time, a guess), Macs with 8 GB or without a fan, and Intel. Mono, a compressed file at 44.1 kHz, a quarter of a second and pure silence went through the trial without trouble, but nobody measured the quality there. Open are very quiet input, and whether macOS shows every picture of the window in time while the GPU is busy. So are finding the beginnings of notes, and hits from the drum part. Cables into the old track and parts that follow their original were only tried in a copy of the program, calculated without its window and without a sound card. We did not look for patents on finding notes.
+
+## 11. Rejected, not adopted: Stem Fission
+
+**Not adopted. SubRoFormer stays.** Meta's [Stem Fission](https://github.com/facebookresearch/stem-fission) puts code and weights under the MIT licence ([weights](https://huggingface.co/facebook/stem-fission)). Its small model, v1-Small, was tried on 31 December 2026 on the M3 Pro, at its "medium" quality, through PyTorch on the GPU. It was never converted to Core ML. The large model was not tried.
+
+The pieces were new, as those of section 2 are gone: six of 12 seconds (acid, house, techno, synthwave, jungle, dub), made from the demo song of Symbiosis, with a computer voice speaking two phrases. SubRoFormer was the package of section 3, run by Watershed through Core ML, on the same mixes. It reached 7.30 dB here, against 7.49 in section 2, so compare only within this table.
+
+| SDR in dB (measured here) | Drums | Bass | Rest | Voice | Mean |
+| --- | --- | --- | --- | --- | --- |
+| SubRoFormer | 7.1 | **5.4** | 2.6 | 14.1 | 7.30 |
+| Stem Fission v1-Small | **9.6** | 3.6 | 4.0 | 14.3 | 7.86 |
+
+- **The bass is the reason.** On the dub and the house piece it was as good as lost (0.0 and 0.1 dB, against 7.3 and 4.5). The house piece was also worse in drums and in the rest.
+- **The lead is small.** 0.6 dB on average is below what people preferred in listening tests (section 2). The lead on drums, 2.5 dB, is larger and might be heard.
+- **It is heavy.** 1.7 GB of weights against 217 MB. In FP16 one piece took 7 to 8 seconds with 7 GB of GPU memory, about 1.5 to 1.8 times real time. In the usual FP32 it took two to five minutes with 15 GB, apparently short of memory.
+- **What the numbers rest on.** Speed in FP16 was measured on the house piece only, where the scores were the same as in FP32 to the tenth of a decibel. The scores of the table come from the FP32 run of all six.
+
+Nobody listened to the results, and no real song or singing was tried. The weights, pieces and results of this run were deleted afterwards. A new look would make sense with a form for Core ML, or for the drums alone.
 
 ## Conclusion
 

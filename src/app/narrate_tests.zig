@@ -1,4 +1,4 @@
-//! The devices that talk, with speech that orator has made.
+//! The devices that talk, with speech that our own voice has made.
 const std = @import("std");
 const fx = @import("fx");
 const words = @import("words");

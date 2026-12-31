@@ -10,7 +10,7 @@
     <key>CFBundleShortVersionString</key><string>0.1.0</string>
     <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
     <key>NSHighResolutionCapable</key><true/>
-    <key>NSLocalNetworkUsageDescription</key><string>Symbiosis uses your local network for Ableton Link, NETWORK controllers and the WING mixer you connect in Studio Consoles.</string>
+    <key>NSLocalNetworkUsageDescription</key><string>Symbiosis uses your local network for JAM sync, NETWORK controllers and the WING mixer you connect in Studio Consoles.</string>
     <key>NSBonjourServices</key><array><string>_symbiosis._tcp</string></array>
     <key>NSBluetoothAlwaysUsageDescription</key><string>Symbiosis connects MIDI instruments and controllers over Bluetooth, but only when you search for them or have connected one before.</string>
     <key>NSMicrophoneUsageDescription</key><string>Symbiosis records what is connected to your Mac on its audio tracks, but only when you choose an input for a track.</string>

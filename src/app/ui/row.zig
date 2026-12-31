@@ -177,7 +177,7 @@ pub fn draw(ui: *Ui, s: *const Session) void {
     button(ui, x + 188, y, 132, "FOLLOW CHORDS", style.lanes[2], row.follow_chords, .follow);
     ui.small(x + 326, y, 108, 22, "EDIT CHORDS", style.lanes[2], false, .{ .tab = .chords });
     ui.small(right - 126, y, 126, 22, if (ui.players.job != null) "PLAYERS  / MIDI" else "PLAYERS", 0xf2bc7f, ui.players.open, .{ .players = .toggle });
-    const external = s.engine.host != null or s.engine.follow.load(.acquire) or s.engine.link.on();
+    const external = s.engine.host != null or s.engine.follow.load(.acquire) or s.engine.jam.on();
     const hint = if (row.tempo != null and external)
         "External sync controls the tempo. The row BPM is saved."
     else if (row.tempo != null and (s.engine.on_stage.load(.acquire) != 0 or s.engine.queued_section.load(.acquire) != 0))

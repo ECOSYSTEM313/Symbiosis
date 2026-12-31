@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 // Compare the browser's f32 samples, quantized as the device, to its RemoteFM1
 // package. Use only freshly built exports of your own source.
 import assert from 'node:assert/strict';

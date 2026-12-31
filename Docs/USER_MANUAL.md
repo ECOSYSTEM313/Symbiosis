@@ -46,7 +46,7 @@ This version is built from source. You need Zig 0.17.1 and Apple's Command Line 
 zig build -Doptimize=ReleaseSafe
 ```
 
-The app is then at `zig-out/Symbiosis.app`. Move it where you like and open it. The first build needs a network connection, because it fetches Ableton Link, Pure Data and MTS-ESP.
+The app is then at `zig-out/Symbiosis.app`. Move it where you like and open it. The first build needs a network connection, because it fetches Pure Data and MTS-ESP.
 
 Windows and Linux have a player that plays songs, not the whole editor. See [Platforms](PLATFORMS.md).
 
@@ -57,7 +57,7 @@ macOS asks only when you first use the thing that needs it:
 | Permission | When it asks |
 | --- | --- |
 | Microphone | You choose an input for an audio track |
-| Local network | You use Ableton Link, network controllers or a WING mixer |
+| Local network | You use a jam, network controllers or a WING mixer |
 | Bluetooth | You search for Bluetooth instruments |
 
 ## 2. Your first song
@@ -207,11 +207,11 @@ Recordings are saved in `Music/Symbiosis/Recordings`. **MONITOR** lets you hear 
 
 ### Take a recording apart
 
-**Watershed** splits a clip into voice, drums, bass and rest, or into voice and rest, on your Mac. It needs a model of about 220 MB, which does not come with the app. Run `tools/watershed.sh` from the source folder once.
+**Watershed** splits a clip into voice, drums, bass and rest, or into voice and rest, on your Mac. Each part then also gets its notes, on a muted MIDI track beside it; switch **+ NOTES** off if you only want the sounds. The model it uses comes inside the app. If you build the app yourself, run `tools/watershed.sh` once before building.
 
 ### Notes from a sound
 
-**Starling** writes down the notes of a clip: **MELODY**, **CHORDS** or **DRUMS**. As an effect, it can also play a synth while you sing or play.
+**Starling** writes down the notes of a clip: **MELODY**, **BASS**, **CHORDS** or **DRUMS**. As an effect, it can also play a synth while you sing or play.
 
 ### Freeze
 
@@ -433,7 +433,7 @@ Symbiosis records channel and per-key aftertouch, and MPE.
 
 ### Sync and wireless
 
-- **Ableton Link:** switch it on in the MIDI tab.
+- **Jam:** switch **JAM** on in the MIDI tab of each computer. Tempo and beat are shared, with no leader and no code.
 - **EXT:** follow another device's MIDI clock or time code. To send time code, switch on **MTC** for an output.
 - **NEARBY:** Bluetooth instruments, tablets and controllers, and other computers running Symbiosis. A tablet, a controller or a computer that you follow asks for the code on its screen, once. Network traffic is not encrypted, so use it only on a network you trust.
 

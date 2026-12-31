@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """Tk desktop for the local Symbiosis FM-1 source manager."""
 import queue
 import subprocess

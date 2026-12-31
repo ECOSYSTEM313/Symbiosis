@@ -106,6 +106,8 @@ trouble: ?anyerror = null,
 lone: Stream = .rest,
 /// It was here before.
 known: bool = false,
+/// The numbers of the new clips, once they are in the song.
+made: std.EnumArray(Stream, ?u32) = .initFill(null),
 
 /// Main thread. The clip can be in the grid or on the timeline. `start` begins with
 /// the work.
@@ -523,6 +525,7 @@ pub fn insert(j: *Apart, s: *Session) !void {
             .grid => |spot| {
                 if (y.clips[spot.scene]) |before| s.discard(before);
                 y.clips[spot.scene] = c;
+                j.made.set(stream, c.id());
                 if (!plays and y.launched != spot.scene) continue;
                 if (now_on) {
                     to.gently.store(true, .release);
@@ -535,6 +538,7 @@ pub fn insert(j: *Apart, s: *Session) !void {
                 s.discard(c);
                 var b = Timeline.at(s, Timeline.find(s, j.clip).?).*;
                 b.id = Timeline.number(s);
+                j.made.set(stream, b.id);
                 b.leaf = leaves.get(stream).?;
                 leaves.set(stream, null);
                 // As long as the grid has the old one, the new ones are silent.

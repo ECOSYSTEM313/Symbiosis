@@ -136,7 +136,7 @@ Not tested by us. It is the list to try step 1 with.
 
 - Is the first box for the stage (plays finished sets) or for the studio (writes songs)? The first needs no window, the second needs steps 6 and 7.
 - Which boards, interfaces and controllers are already on the desk?
-- Is it sold, or published for people to build? Symbiosis is AGPL-3.0, so anyone who gets the box must be able to get its source. Parts under other licences, such as the VST3 kit and Ableton Link, need a look before selling.
+- Is it sold, or published for people to build? Symbiosis is under the MIT licence, which asks only that its notice goes along. Parts under other licences need a look before selling.
 - Stem separation uses Core ML and stays on the Mac until we give it another runtime.
 
 ## Sources

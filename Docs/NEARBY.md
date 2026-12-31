@@ -8,7 +8,8 @@ Symbiosis reaches instruments, controllers, [tablets](TABLETS.md) and other comp
 | Bluetooth LE, Symbiosis control | Knobs, faders, steps, scenes and transport, with names and values coming back |
 | Ethernet or Wi-Fi, Symbiosis control | The same, and short MIDI messages |
 | USB, Symbiosis control | The same, with a tablet or phone |
-| Ethernet or Wi-Fi, song clock | Tempo, song position, play and stop between computers that run Symbiosis |
+| Ethernet or Wi-Fi, song clock | Tempo, song position, play and stop from a leader to computers that run Symbiosis |
+| Ethernet or Wi-Fi, [jam](#jam) | Tempo, beat, play and stop between computers, with no leader |
 
 This page is for those who build a controller. The [guide](GUIDE.md#nearby) explains the panel. The code is in [src/control](../src/control) and has no dependencies besides libc for the network part.
 
@@ -19,7 +20,7 @@ The messages, the clock and the network ran between two sides on one computer, o
 Still open:
 
 - No Bluetooth instrument or board was connected. The permission prompt of macOS was not seen either.
-- No second computer, switch or Wi-Fi network was used. How tight the clock stays on real Wi-Fi is not measured.
+- No second computer, switch or Wi-Fi network was used, for the clock or for a jam. How tight the clock stays on real Wi-Fi is not measured.
 - Symbiosis hands the MIDI of a device over to macOS and keeps its own connection open for control. Apple's header describes closing that connection at the end of the hand-over. A device with both services is the first thing to try.
 - No tablet hung on a USB cable. The services of Apple and Android were played by stand-ins.
 - The network side of the C kit was run from Zig tests, not from a C program on a board.
@@ -31,7 +32,7 @@ Still open:
 
 A computer that leads shows a code too, and a follower types it once. It takes the clock and the pulses only with the leader's mark, and the leader sends them only to who has marked the question with the same code. Somebody who records packets and sends them again can still take up places among the followers, but moves no clock.
 
-The network is off until someone switches it on, and it opens no way in for orders: Symbiosis calls the controllers that somebody chose in the list, and accepts no connections itself. Controllers do listen, and so does the [tablet app](TABLETS.md#trust).
+The network is off until someone switches it on, and it opens no way in for orders: Symbiosis calls the controllers that somebody chose in the list, and accepts no connections itself. The one exception is a [jam](#jam), which has no code. Controllers do listen, and so does the [tablet app](TABLETS.md#trust).
 
 Bluetooth uses whatever pairing the device asks for. The control service itself does not require any, and no code.
 
@@ -153,7 +154,30 @@ The id must stay the same for the life of a board, or Symbiosis does not know it
 - Pings compare the two clocks, and the quickest answers count. The follower plays each pulse when it is due by its own clock, so an uneven network does not move the beat.
 - **LATER BY** has no effect on this clock.
 
-[Ableton Link](GUIDE.md#ableton-link) is the better choice with other programs, or if nobody should lead. The Symbiosis clock also carries the place in the song.
+This clock has a leader and carries the place in the song. If nobody should lead, use a [jam](#jam).
+
+## Jam
+
+A jam shares tempo, beat and, if switched on, play and stop. Nobody leads, and there is no code: anyone on the network can join and change them. Encryption and a code are both missing on purpose, so that a second computer only needs one button. It is off until someone switches it on. It can never reach the song itself.
+
+Datagrams begin with `SYMJ`, a byte `01`, a kind and the sender's id as u64. Numbers are little-endian. Times are in the sender's own clock.
+
+| Kind | Name | Body after the id |
+| --- | --- | --- |
+| `01` | hello | UDP port u16. Broadcast to port 47814 once a second |
+| `02` | ping | t0 u64, nanoseconds |
+| `03` | pong | t0 u64, t1 u64, t2 u64 |
+| `04` | state | tempo stamp, BPM f64, beat f64, its time i64 in microseconds, play stamp, playing u8, its time i64 |
+| `05` | bye | |
+
+A stamp is a change number u32, the id of who made the change u64 and its age i64 in microseconds. State goes to each of the others ten times a second, and at once after a change.
+
+- The higher change number wins. With the same number the higher id wins. Among those who have changed nothing, the one who has been there longest wins, so a newcomer takes what is there.
+- Who is left alone starts again from change number 0.
+- Crystals drift apart, so everybody who has the same stamps follows the beat of the one with the lowest id. Nobody chooses that one, and if it goes, the next one is it.
+- Each pair measures the difference of its clocks with pings, the same way as above. The estimate also allows for the drift between the two.
+
+The code is [jam.zig](../src/control/jam.zig) for the network and [rack/jam.zig](../src/rack/jam.zig) for the engine. The audio thread only takes and leaves whole snapshots, without a lock.
 
 ## USB
 
@@ -196,6 +220,6 @@ void on_disconnected(void) { symbiosis_control_end(); }
 
 ## Tests
 
-- `zig build test-control`: frames, lost and broken input, clocks, two sides on the loopback interface, and the services for USB as stand-ins.
+- `zig build test-control`: frames, lost and broken input, clocks, two sides on the loopback interface, two jams against each other, and the services for USB as stand-ins.
 - `zig build test-tablet`: a tablet that takes over a real song.
 - `zig build test-app -- earby`: a controller that plays a real song, the Bluetooth part against stand-ins, saved devices and the panel.

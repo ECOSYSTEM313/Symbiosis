@@ -21,10 +21,11 @@ const Ear = @This();
 pub const Way = starling.Way;
 
 /// What the new track is called.
-pub const names = std.EnumArray(Way, []const u8).init(.{ .melody = "Melody", .chords = "Chords", .hits = "Drums" });
+pub const names = std.EnumArray(Way, []const u8).init(.{ .melody = "Melody", .bass = "Bass", .chords = "Chords", .hits = "Drums" });
 fn laneOf(w: Way) u2 {
     return switch (w) {
         .melody => 0,
+        .bass => 1,
         .chords => 2,
         .hits => Track.drum_lane,
     };
@@ -32,7 +33,7 @@ fn laneOf(w: Way) u2 {
 /// Who plays them at first.
 fn player(w: Way) Session.Item {
     return .{ .kind = switch (w) {
-        .melody => .sh101,
+        .melody, .bass => .sh101,
         .chords => .reef,
         .hits => .drums,
     } };
@@ -61,6 +62,9 @@ seal: u64 = 0,
 sense: f32 = usual,
 /// The wheel goes along with the voice.
 bends: bool = false,
+/// The new track keeps still until somebody wants to hear it, as when the sound that
+/// its notes come from is heard anyway.
+muted: bool = false,
 
 /// Main thread. `start` begins with the work.
 pub fn create(s: *Session, clip: ?u32, way: Way) !*Ear {
@@ -151,7 +155,7 @@ fn fill(j: *const Ear, c: *Track.Clip) !void {
     }
     if (c.count == 0) return error.NoNotes;
     c.curves.dropWheels();
-    if (j.bends and j.way == .melody) try j.bend(c, up);
+    if (j.bends and (j.way == .melody or j.way == .bass)) try j.bend(c, up);
     c.version +%= 1;
 }
 /// The wheel follows the voice within each note, and rests between them.
@@ -254,6 +258,7 @@ pub fn trackName(j: *const Ear) []const u8 {
 }
 pub fn equip(j: *const Ear, s: *Session, track: usize) !void {
     _ = try s.load(track, player(j.way), null);
+    if (j.muted) s.strips.items[track].channel.set(2, 1);
 }
 pub fn write(j: *const Ear, c: *Track.Clip) !void {
     c.steps = j.was.steps;

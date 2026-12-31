@@ -83,7 +83,7 @@ What is not kept from it: patches run inside Symbiosis. A mistake in Pd itself, 
 
 ## For those who work on Symbiosis
 
-Pd is a pinned dependency in [build.zig.zon](../build.zig.zon), like Ableton Link: the official release 0.57-1, without a change. `-Dpd=false` leaves it out. Everything of ours is in Zig:
+Pd is a pinned dependency in [build.zig.zon](../build.zig.zon), like MTS-ESP: the official release 0.57-1, without a change. `-Dpd=false` leaves it out. Everything of ours is in Zig:
 
 - [pd.zig](../src/rack/plugin/pd.zig) is the fourth format of plug-ins beside Audio Units, CLAP and VST3. Everything that the rack does with plug-ins works from there.
 - [machine.zig](../src/rack/plugin/pd/machine.zig) is one running patch. Each has an instance of Pd. The wrapper libpd is not used.

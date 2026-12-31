@@ -266,7 +266,7 @@ done:
   app already islands and tests proteins; shared ones must go through the same door,
   and a shared pack must never be able to write outside its working folder (the unpack
   code refuses names that lead out of it).
-- The app is AGPL-3.0. That binds the app's code. A separate server that only stores
+- The app is under the MIT licence. A separate server that only stores
   files is not a derived work of it, but taking app code into the server would bring
   the licence along. Decide this on purpose, with advice if money is involved.
 

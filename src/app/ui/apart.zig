@@ -22,15 +22,19 @@ pub fn nameOf(role: Session.Stem) []const u8 {
 
 /// What somebody asks for: the open clip in one of two ways, the end of that, or
 /// to see the clip that it is about.
-pub const Press = enum { all, voice, stop, show };
+pub const Press = enum { all, voice, stop, show, notes };
 
 /// Under way, or done and waiting for a good moment.
 job: ?*Apart = null,
 /// Another project is open by now, so nobody needs it any more.
 left: bool = false,
+/// Whether Starling writes down the notes of the streams afterwards.
+notes: bool = true,
 /// The folder of the network that somebody has chosen, and the usual one. Both
 /// belong to the window.
 chosen: []const u8 = "",
+/// The one that came with the program, if it did.
+bundled: []const u8 = "",
 usual: []const u8 = "",
 network: Apart.Network = .{ .folder = "" },
 /// The clip that waits until somebody has said where the network is.
@@ -75,6 +79,10 @@ pub fn press(ui: *Ui, s: *Session, what: Press) void {
             ui.status = if (x.left) "The last project is still ending something. Try again in a moment." else style.print(&x.words, "One clip at a time. {s} is still being taken apart.", .{style.fit(x.title.text(), 30)});
         },
         .stop => if (x.job) |j| j.stop(),
+        .notes => {
+            x.notes = !x.notes;
+            ui.status = if (x.notes) "Each stream also gets its notes, on a muted track of their own." else "Only the sounds are taken apart.";
+        },
         .show => if (current(ui)) |j| if (s.clipBy(j.clip) != null) {
             if (ui.navigationBlocked()) return;
             ui.master = false;
@@ -95,7 +103,7 @@ fn begin(ui: *Ui, s: *Session, clip: ?u32, want: Want) !void {
     const io = ui.io orelse return error.NoNetwork;
     // What comes out of it goes into the song, and this is not the song.
     if (s.looking) return error.EarlierVersion;
-    const here = for ([_][]const u8{ x.chosen, x.usual }) |folder| {
+    const here = for ([_][]const u8{ x.chosen, x.bundled, x.usual }) |folder| {
         x.network.folder = folder;
         if (try x.network.here(io, folder)) break true;
     } else false;
@@ -156,9 +164,25 @@ pub fn tick(ui: *Ui, s: *Session) bool {
         return true;
     };
     ui.status = x.tell(s, j);
+    if (x.notes) listen(ui, j);
     reveal(ui, s, j);
     ui.mark(s);
     return true;
+}
+/// Has the notes of each stream written down.
+fn listen(ui: *Ui, j: *const Apart) void {
+    var all: [Apart.order.len]Ui.Birds.Next = undefined;
+    var n: usize = 0;
+    for ([_]Session.Stem{ .drums, .bass, .rest, .voice }) |stream| if (j.made.get(stream)) |clip| {
+        all[n] = .{ .clip = clip, .way = switch (stream) {
+            .voice => .melody,
+            .bass => .bass,
+            .drums => .hits,
+            .rest => .chords,
+        } };
+        n += 1;
+    };
+    Ui.Birds.later(ui, all[0..n]);
 }
 /// The song stays as it is while somebody holds something, gives a name, writes
 /// automation, records into this clip or looks at an earlier version.
@@ -258,7 +282,8 @@ pub fn draw(ui: *Ui, c: *const Tape.Clip, x: i32, y: i32, heading: bool) void {
     const g = &ui.screen;
     const j = current(ui);
     const mine = j != null and j.?.clip == c.id;
-    if (heading) g.text(.small, x, y, style.dim, if (mine) "WATERSHED takes it apart" else "WATERSHED takes it apart into");
+    if (heading) g.text(.small, x, y, style.dim, if (mine) "WATERSHED takes it apart" else "WATERSHED splits it into");
+    if (heading and !mine) ui.small(x + 150, y - 5, 50, 16, "+ NOTES", style.audio, ui.streams.notes, .{ .apart = .notes });
     if (!mine) {
         const color: u32 = if (j == null) style.audio else style.off;
         ui.small(x, y + 14, wide, 20, "VOICE DRUMS BASS REST", color, false, .{ .apart = .all });

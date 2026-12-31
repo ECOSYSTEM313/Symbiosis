@@ -389,7 +389,7 @@ pub const Action = union(enum) {
     /// Something in the lab, where Proteins are made.
     lab: Lab.Press,
     dj: DJ.Press,
-    link_sync: Ports.LinkPress,
+    jam_sync: Ports.JamPress,
 };
 /// One end of the way that a control turns something.
 const Bound = struct { to: Remote.Target, high: bool };
@@ -543,7 +543,7 @@ effects: u32 = 0,
 /// What Delete, Duplicate and Rename are about.
 focus: Focus = .clip,
 /// A clip goes by its number, or by that of its block.
-typing: union(enum) { none, board: Board.Edit, search, dj_search, dj_tags, track: usize, clip: u32, bounce, draft, version, mark: usize, tempo: usize, link_tempo, code, field, surface, chord, verse, sung, bay, preset, skin: Dresser.Field, courier: CourierPanel.Edit, set_entry: Show.Edit, bundle: u32, pair: u64 } = .none,
+typing: union(enum) { none, board: Board.Edit, search, dj_search, dj_tags, track: usize, clip: u32, bounce, draft, version, mark: usize, tempo: usize, jam_tempo, code, field, surface, chord, verse, sung, bay, preset, skin: Dresser.Field, courier: CourierPanel.Edit, set_entry: Show.Edit, bundle: u32, pair: u64 } = .none,
 text: Label = .{},
 /// The browser and the lower part can be put away.
 side: bool = true,
@@ -1292,20 +1292,20 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
             ui.status = "The clock from outside decides about the tempo. EXT ends that.";
         } else {
             const n = Session.Timeline.tempoHere(s);
-            if (twice and s.engine.link.on()) {
+            if (twice and s.engine.jam.on()) {
                 var buf: [16]u8 = undefined;
-                ui.typing = .link_tempo;
+                ui.typing = .jam_tempo;
                 ui.text = .from(tempoName(s.engine.speed(), &buf));
             } else if (twice) ui.typeTempo(s, n) else {
                 // The display moves through a ramp. Start the drag at the
                 // value of the point being edited so it doesn't jump.
-                const bpm = if (s.engine.link.on()) s.engine.speed() else Session.Timeline.tempoOf(s, n);
+                const bpm = if (s.engine.jam.on()) s.engine.speed() else Session.Timeline.tempoOf(s, n);
                 ui.turn(.{ .tempo = n }, @floatCast(std.math.clamp((bpm - slowest) / (fastest - slowest), 0, 1)), x, y, 180);
             }
         },
         .tap => s.tap(@as(f64, @floatFromInt(Midi.now())) / Midi.second()),
         .follow => ui.follow(s),
-        .link_sync => |what| Ports.linkPress(ui, s, what),
+        .jam_sync => |what| Ports.jamPress(ui, s, what),
         .click => ui.turn(.click, loudness(s.time.click.level), x, y, 120),
         .count => ui.nextCount(s),
         .lane => {
@@ -1812,8 +1812,8 @@ fn loudness(level: i8) f32 {
 /// The song follows the clock of another device, or it goes its own way again.
 pub fn follow(ui: *Ui, s: *Session) void {
     const on = !s.engine.follow.load(.monotonic);
-    if (on and s.engine.link.on()) s.engine.enableLink(false) catch {
-        ui.status = "Could not leave Ableton Link.";
+    if (on and s.engine.jam.on()) s.engine.enableJam(false) catch {
+        ui.status = "Could not leave the jam.";
         return;
     };
     if (on) s.engine.cancelSceneTempo();
@@ -2676,7 +2676,7 @@ pub fn tick(ui: *Ui, s: *Session) bool {
     // Not held back by the mouse: what comes next is due at its bar.
     if (s.follow()) changed = true;
     if (Players.tick(ui)) changed = true;
-    if (Ports.linkTick(ui, s)) changed = true;
+    if (Ports.jamTick(ui, s)) changed = true;
     if (Tunings.tick(ui, s)) changed = true;
     if (s.scribe.belated) {
         s.scribe.belated = false;
@@ -3031,13 +3031,13 @@ pub fn finish(ui: *Ui, s: *Session, keep: bool) void {
         .mark => |i| if (i < s.time.marks.items.len) {
             s.time.marks.items[i].name = ui.text;
         },
-        .tempo, .link_tempo => {
+        .tempo, .jam_tempo => {
             var buf = ui.text;
             std.mem.replaceScalar(u8, buf.bytes[0..buf.len], ',', '.');
             const bpm = std.fmt.parseFloat(f64, std.mem.trim(u8, buf.text(), " ")) catch std.math.nan(f64);
             if (bpm >= slowest and bpm <= fastest) {
-                if (was == .link_tempo) {
-                    if (s.engine.link.on()) Session.Timeline.performTempo(s, 0, bpm);
+                if (was == .jam_tempo) {
+                    if (s.engine.jam.on()) Session.Timeline.performTempo(s, 0, bpm);
                 } else Session.Timeline.setTempo(s, was.tempo, bpm);
             } else ui.status = style.print(&ui.timeline.words, "A tempo is a number from {d} to {d}, such as 120 or 98.5.", .{ slowest, fastest });
         },
@@ -3866,8 +3866,8 @@ fn drawTop(ui: *Ui, s: *const Session) void {
     const g = &ui.screen;
     var buf: [96]u8 = undefined;
     const playing = s.engine.playing.load(.monotonic);
-    const linked = s.engine.link.on();
-    const queued = linked and playing and s.engine.link.waiting.load(.acquire);
+    const linked = s.engine.jam.on();
+    const queued = linked and playing and s.engine.jam.waiting.load(.acquire);
     ui.button(8, 9, 60, if (queued) "■ WAIT" else if (playing) "■ STOP" else "▶ PLAY", if (queued) style.cv else style.teal, playing, .play);
     ui.button(72, 9, 50, "● REC", style.red, s.recording(), .record);
     // While it waits for the song, only its frame is red.
@@ -3882,8 +3882,8 @@ fn drawTop(ui: *Ui, s: *const Session) void {
     g.text(if (position.len > 5) .small else .value, 180, 14, if (counted != null) style.red else if (s.engine.where() != null) style.bright else style.dim, position);
     const follows = s.engine.follow.load(.monotonic);
     if (linked) {
-        ui.small(236, 9, 32, 26, "LINK", style.teal, true, .{ .link_sync = .enable });
-        g.rect(236, 36, @divTrunc(@as(i32, s.engine.link.phase.load(.monotonic)) * 32, 1000), 2, style.teal);
+        ui.small(236, 9, 32, 26, "JAM", style.teal, true, .{ .jam_sync = .enable });
+        g.rect(236, 36, @divTrunc(@as(i32, s.engine.jam.phase.load(.monotonic)) * 32, 1000), 2, style.teal);
     } else ui.button(236, 9, 32, "EXT", style.cv, follows, .follow);
     // Ticks come in, whether the song follows them or not.
     if (!linked and ui.ports.clock.left > 0) Ports.dot(g, 264, 14, true, if (follows) style.back else style.cv);
@@ -3893,7 +3893,7 @@ fn drawTop(ui: *Ui, s: *const Session) void {
     var digits: [16]u8 = undefined;
     const here = Session.Timeline.tempoHere(s);
     // Two digits behind the point leave no room for more.
-    if (!follows) g.text(.body, 304, 15, style.bright, if (ui.typing == .link_tempo or (!linked and ui.typing == .tempo and ui.typing.tempo == here)) style.print(&buf, "{s}_", .{style.fit(ui.text.text(), 7)}) else blk: {
+    if (!follows) g.text(.body, 304, 15, style.bright, if (ui.typing == .jam_tempo or (!linked and ui.typing == .tempo and ui.typing.tempo == here)) style.print(&buf, "{s}_", .{style.fit(ui.text.text(), 7)}) else blk: {
         const says = tempoName(tempo, &digits);
         break :blk style.print(&buf, "{s}{s}", .{ says, if (says.len < 5) " BPM" else "" });
     }) else if (measured > 0) g.text(.body, 304, 15, style.cv, style.print(&buf, "{d:.1}", .{tempo})) else g.text(.body, 304, 15, style.dim, "NO CLOCK");
@@ -4167,7 +4167,7 @@ test {
     _ = papers;
     _ = @import("ui/control_tests.zig");
     _ = @import("ui/courier_tests.zig");
-    _ = @import("ui/link_tests.zig");
+    _ = @import("ui/jam_tests.zig");
     _ = @import("gamepad.zig");
     _ = Tools;
     _ = @import("ui/timeline_tests.zig");

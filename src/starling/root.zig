@@ -1,5 +1,5 @@
 //! Starling hears the notes in a sound, as a starling repeats what others sing.
-//! `listen` takes its time and hears a whole sound: one voice, chords or drums.
+//! `listen` takes its time and hears a whole sound: one voice, a bass, chords or drums.
 //! `Live` follows one voice while it sounds, for whoever plays with it.
 const std = @import("std");
 const Melody = @import("melody.zig");
@@ -22,7 +22,7 @@ pub const Watch = struct {
     }
 };
 /// What there is to hear.
-pub const Way = enum { melody, chords, hits };
+pub const Way = enum { melody, bass, chords, hits };
 /// Times are seconds from the first frame.
 pub const Note = struct {
     start: f64,
@@ -58,6 +58,7 @@ pub const open_hat = 46;
 pub fn listen(alloc: std.mem.Allocator, sound: []const Frame, rate: f64, way: Way, watch: *Watch) !Found {
     return switch (way) {
         .melody => Melody.hear(alloc, sound, rate, watch),
+        .bass => Melody.hearBass(alloc, sound, rate, watch),
         .chords => Chords.hear(alloc, sound, rate, watch),
         .hits => Hits.hear(alloc, sound, rate, watch),
     };

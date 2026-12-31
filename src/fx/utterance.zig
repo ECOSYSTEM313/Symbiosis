@@ -8,9 +8,10 @@
 //! The method is linear predictive coding. The table of sounds and the chirp are our own,
 //! and how words are said comes from the dictionary in src/words.
 //!
-//! In the app its own words are recordings first, made ahead of time by orator (see
-//! src/app/narrate.zig), and the chip hears them as it hears a voice, which is how such
-//! toys got their words. Where there are none, it puts them together from its table.
+//! In the app its own words are recordings first, made ahead of time by our own voice
+//! (see src/words/voice.zig), and the chip hears them as it hears a voice, which is how
+//! such toys got their words. Where there are none, it puts them together from its
+//! table.
 const std = @import("std");
 const words = @import("words");
 const Phone = words.phone.Phone;

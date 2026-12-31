@@ -11,7 +11,7 @@ This compares what the [completeness roadmap](DAW_FEATURE_COMPLETENESS.md), the 
 
 ## In short
 
-Writing, recording, arranging, mixing and exporting a song have automated coverage. Third-party plug-ins have been run in real use and worked well (30 December). The next checks need real displays, an MPE keyboard, a grid and a multichannel interface. The [DAWproject exchange](DAWPROJECT.md) tests cover the portable parts of a session. A round trip in another DAW remains to be checked. Link still needs a rehearsal across separate machines.
+Writing, recording, arranging, mixing and exporting a song have automated coverage. Third-party plug-ins have been run in real use and worked well (30 December). The next checks need real displays, an MPE keyboard, a grid and a multichannel interface. The [DAWproject exchange](DAWPROJECT.md) tests cover the portable parts of a session. A round trip in another DAW remains to be checked. The jam still needs a rehearsal across separate machines.
 
 ## Towards a beta
 
@@ -80,7 +80,7 @@ Added on 30 December: [**THEN** on clips](GUIDE.md#what-comes-after-a-clip), [ei
 | --- | --- |
 | Aftertouch | A keyboard with channel and one with polyphonic pressure. The curve of **TOUCH** was chosen without one |
 | MPE | Ten fingers with bends on a real controller, and the bend range of a commercial instrument |
-| [Ableton Link](GUIDE.md#ableton-link) | Join a second machine already playing. Check a four-beat launch against its click, change tempo from each side and try deck cues with the song stopped. Turn on shared Start/Stop on both sides, then stop from the other machine |
+| [Jam](GUIDE.md#jam) | Join a second machine already playing. Check a four-beat launch against its click, change tempo from each side and try deck cues with the song stopped. Turn on shared Start/Stop on both sides, then stop from the other machine |
 | [Nearby](NEARBY.md) | Connect a Bluetooth LE keyboard and play it. Connect a board with both the MIDI and the control service, and check that notes and knobs both arrive. Pull its power and bring it back. Follow a second Mac over a switch and over Wi-Fi, and record both clicks to measure the distance |
 | [Tablets](TABLETS.md) | Build with the real SDKs and start the app on an iPad and an Android tablet. Listen for dropouts with ten voices, and measure the delay from finger to sound. Take over a Mac by cable and over Wi-Fi, then pull the cable while a note is held. Turn the tablet, lock it, and take a call |
 | [Stage controls](STAGE.md) | Rehearse pedal presses, count-ins, loops and switching to a continuous backup through the stage interface. Tests use simulated MIDI ports and rendered audio |
@@ -102,7 +102,7 @@ Added on 30 December: [**THEN** on clips](GUIDE.md#what-comes-after-a-clip), [ei
 | Failure tests | Lost workers, damaged songs, unplugged devices, random gestures with saving and opening | Faults on purpose in memory, disk and audio device, in every place |
 | Notation | Eight signatures on the timeline | A change of meter within one clip or one MusicXML file, printed pages |
 | Watershed | Separation, cancelling, reuse of finished work | Several clips at once, going on after a stop, measured quality with real recordings |
-| Sync | MIDI Clock and MIDI time code in and out, Ableton Link tempo and beat with optional Start/Stop | Machine control; time code was never tried with a tape or video program |
+| Sync | MIDI Clock and MIDI time code in and out, a jam that shares tempo and beat with optional Start/Stop | Machine control; time code was never tried with a tape or video program |
 | Song lanes | Follow the song through empty bars | Editing several lanes at once, and gaps that give control back to the clip |
 | [Cables to controls](GUIDE.md#cv-on-device-controls) | Each of the first 128 controls of a device takes a cable, and a test keeps their order so that saved cables stay where they were | Later controls, as most settings of pads 17 to 32 on DRUM CANYON, only by way of a macro |
 | Own devices in other hosts | Parameters, state and presets | A host that kept automation of **SOUND** or **MODEL** of Wolf 16 from a build before 28 December reads other choices from it now, because both lists have grown |
@@ -117,7 +117,7 @@ The first twelve items have working implementations. The status column distingui
 | 2 | **Freeze and commit** a track. Done since: [Freezing a track](GUIDE.md#freezing-a-track) | High | Done |
 | 3 | **Sample source of Grain**. Done since: drop a sound on it | Medium | Done |
 | 4 | [MIDI Control](GUIDE.md#midi-control) sends CC, NRPN and SysEx from eight automatable knobs. Tested with virtual ports. A physical synth trial remains | High | Done |
-| 5 | [Ableton Link](GUIDE.md#ableton-link) for the song and DJ decks. Two engines tested on isolated loopback. A trial with other apps and machines remains | High | Done |
+| 5 | A [jam](GUIDE.md#jam) for the song and DJ decks, our own in place of Ableton Link. Two engines and two sessions tested on isolated loopback. A trial with other machines remains | High | Done |
 | 6 | **Copying tracks and devices between songs** and out of versions. Done since: [Taking tracks and devices into another song](GUIDE.md#taking-tracks-and-devices-into-another-song) | Medium | Done |
 | 7 | **Pressure for Wolf 16, Grain and drum pads**. Done since. The other drum synths still do not listen to it | Medium | Done |
 | 8 | **Loops inside samples** and samples across the keyboard. Done since | Medium | Done |

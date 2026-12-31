@@ -218,6 +218,7 @@ pub fn run(system: std.Io, alloc: std.mem.Allocator, s: *Session, sockets: *Inte
     } else |_| {}
     ui.board = .{ .put = &putText, .get = &getText };
     ui.streams.usual = try beside(arena.allocator(), support ++ "Watershed");
+    if (call(?Obj, call(Obj, objc_getClass("NSBundle"), "mainBundle", .{}), "resourcePath", .{})) |p| ui.streams.bundled = try std.fmt.allocPrint(arena.allocator(), "{s}/Watershed", .{std.mem.span(call(Text, p, "UTF8String", .{}))});
     ui.versus.folder = try beside(arena.allocator(), support);
     if (call(?Obj, call(Obj, objc_getClass("NSUserDefaults"), "standardUserDefaults", .{}), "stringForKey:", .{string(network_key)})) |p| networkAt(alloc.dupe(u8, std.mem.span(call(Text, p, "UTF8String", .{}))) catch return error.OutOfMemory);
     defer alloc.free(network);
@@ -1365,7 +1366,7 @@ fn networkAt(folder: []u8) void {
 /// The network does not come with the program. Asks where it is, and remembers
 /// that.
 fn chooseNetwork() void {
-    const way = ask("Where is the network for Watershed?", "It tells voice, drums and bass from each other, and it does not come with Symbiosis. The page says how to get it. If you have it already, choose its folder.", &.{ "Choose the Folder…", "Open the Page", "Cancel" });
+    const way = ask("Where is the network for Watershed?", "It tells voice, drums and bass from each other, and this copy of Symbiosis was built without it. The page says how to get it. If you have it already, choose its folder.", &.{ "Choose the Folder…", "Open the Page", "Cancel" });
     if (way == .second) {
         const url = call(Obj, objc_getClass("NSURL"), "URLWithString:", .{string(network_page)});
         _ = call(bool, call(Obj, objc_getClass("NSWorkspace"), "sharedWorkspace", .{}), "openURL:", .{url});

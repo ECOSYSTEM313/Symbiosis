@@ -186,7 +186,7 @@ fn manifest(w: *Writer, d: *const Device) !void {
             try w.writeAll("],\n");
         }
     }
-    try w.print("  \"description\": \"{s}, from the Symbiosis DAW.\",\n  \"url\": \"{s}\",\n  \"license\": \"AGPL-3.0\"\n}}\n", .{ if (d.what.len > 0) d.what else e.name, Shelf.page });
+    try w.print("  \"description\": \"{s}, from the Symbiosis DAW.\",\n  \"url\": \"{s}\",\n  \"license\": \"MIT\"\n}}\n", .{ if (d.what.len > 0) d.what else e.name, Shelf.page });
 }
 
 const back = "ff14181b";

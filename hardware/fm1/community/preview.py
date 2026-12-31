@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """Serve just the static FM-1 previews on an ephemeral loopback port."""
 import argparse
 from functools import partial

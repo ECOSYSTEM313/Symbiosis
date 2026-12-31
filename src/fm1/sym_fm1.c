@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: AGPL-3.0-or-later
+/* SPDX-License-Identifier: MIT
  * Pulsar 8. Same mono/poly engine in the Zig rack and on the FM-1.
  * 32-bit integer arithmetic. Negative right shifts must be arithmetic.
  * No global voice state, libc, division in the render loop or floating point. */

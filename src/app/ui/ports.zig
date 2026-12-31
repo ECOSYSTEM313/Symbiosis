@@ -2,7 +2,7 @@
 const std = @import("std");
 const Ui = @import("../ui.zig");
 const Session = @import("../session.zig");
-const Link = @import("../../rack/link.zig");
+const Jam = @import("../../rack/jam.zig");
 const Midi = @import("../midi.zig");
 const Remote = @import("../remote.zig");
 const Screen = @import("../screen.zig");
@@ -11,7 +11,7 @@ const Area = style.Area;
 const Ports = @This();
 
 const top = 26;
-const link_h = 34;
+const jam_h = 34;
 const head = 26;
 const line = 25;
 /// A device, on the side where it speaks or where it listens.
@@ -20,7 +20,7 @@ pub const Port = struct { side: Midi.Side, index: u8 };
 /// Each lamp is lit for a moment after a message.
 lamps: std.enums.EnumArray(Midi.Side, [Midi.most]Lamp) = .initFill(@splat(.{})),
 clock: Lamp = .{},
-link: LinkView = .{},
+jam: JamView = .{},
 /// How far the list is scrolled.
 under: i32 = 0,
 const Lamp = struct {
@@ -35,30 +35,27 @@ const Lamp = struct {
     }
 };
 
-pub const LinkPress = enum { enable, share, one, two, four, eight };
+pub const JamPress = enum { enable, share, one, two, four, eight };
 
-pub fn linkPress(ui: *Ui, s: *Session, what: LinkPress) void {
-    if (!Link.available) return;
-    const l = &s.engine.link;
+pub fn jamPress(ui: *Ui, s: *Session, what: JamPress) void {
+    if (!Jam.available) return;
+    const l = &s.engine.jam;
     switch (what) {
         .enable => {
             const on = !l.on();
-            s.engine.enableLink(on) catch {
-                ui.status = "Could not change Ableton Link. Check local network access in System Settings.";
+            s.engine.enableJam(on) catch {
+                ui.status = "Could not change the jam. Check local network access in System Settings.";
                 return;
             };
-            ui.status = if (!on) "Left Ableton Link." else if (l.share.load(.acquire))
-                "Link shares tempo, beat and start/stop with other players on this network."
+            ui.status = if (!on) "Left the jam." else if (l.share.load(.acquire))
+                "Jam shares tempo, beat and start/stop with others on this network."
             else
-                "Link shares tempo and beat. Play and stop stay local.";
+                "Jam shares tempo and beat. Play and stop stay local.";
         },
         .share => {
             const on = !l.share.load(.acquire);
-            l.shareTransport(on) catch {
-                ui.status = "Could not change Link start/stop sync.";
-                return;
-            };
-            ui.status = if (on) "With Link on, players can start and stop each other." else "Play and stop stay local.";
+            l.shareTransport(on);
+            ui.status = if (on) "In a jam, players can start and stop each other." else "Play and stop stay local.";
         },
         .one, .two, .four, .eight => {
             l.quantum.store(switch (what) {
@@ -68,12 +65,12 @@ pub fn linkPress(ui: *Ui, s: *Session, what: LinkPress) void {
                 .eight => 8,
                 else => unreachable,
             }, .release);
-            ui.status = "With other Link players, playback lines up with this many beats.";
+            ui.status = "With others in the jam, playback lines up with this many beats.";
         },
     }
 }
 
-const LinkView = struct {
+const JamView = struct {
     on: bool = false,
     share: bool = false,
     beats: u8 = 4,
@@ -82,9 +79,9 @@ const LinkView = struct {
     phase: u16 = 0,
     bpm: u32 = 0,
 
-    fn read(s: *const Session) LinkView {
-        const l = &s.engine.link;
-        var v = LinkView{ .on = l.on(), .share = l.share.load(.acquire), .beats = l.quantum.load(.acquire) };
+    fn read(s: *const Session) JamView {
+        const l = &s.engine.jam;
+        var v = JamView{ .on = l.on(), .share = l.share.load(.acquire), .beats = l.quantum.load(.acquire) };
         if (v.on) {
             v.peers = l.peers.load(.acquire);
             v.waiting = l.waiting.load(.acquire);
@@ -95,35 +92,35 @@ const LinkView = struct {
     }
 };
 
-/// Link keeps time while stopped. Outside the MIDI panel a change matters
+/// A jam keeps time while stopped. Outside the MIDI panel a change matters
 /// only once it moves the 32-point phase strip under the transport button.
-pub fn linkTick(ui: *Ui, s: *const Session) bool {
-    if (!Link.available) return false;
-    var view = LinkView.read(s);
+pub fn jamTick(ui: *Ui, s: *const Session) bool {
+    if (!Jam.available) return false;
+    var view = JamView.read(s);
     if ((if (ui.preferences.current) |page| page != .midi else !ui.low or ui.tab != .midi) or ui.maker.open) view.phase = view.phase * 32 / 1000;
-    if (std.meta.eql(ui.ports.link, view)) return false;
-    ui.ports.link = view;
+    if (std.meta.eql(ui.ports.jam, view)) return false;
+    ui.ports.jam = view;
     return true;
 }
 
-fn drawLink(ui: *Ui, s: *const Session, a: Area) void {
+fn drawJam(ui: *Ui, s: *const Session, a: Area) void {
     ui.within(a);
     defer ui.whole();
     const g = &ui.screen;
     const y = a.y + 6;
     g.rect(a.x, a.y, a.w, a.h, style.panel);
     g.rect(a.x, a.y + a.h - 1, a.w, 1, style.edge);
-    if (!Link.available) {
-        g.text(.small, a.x + 16, y + 5, style.dim, "This build has no Ableton Link support.");
+    if (!Jam.available) {
+        g.text(.small, a.x + 16, y + 5, style.dim, "This build cannot jam.");
         return;
     }
-    const v = LinkView.read(s);
-    ui.small(a.x + 16, y, 106, 22, "ABLETON LINK", style.teal, v.on, .{ .link_sync = .enable });
-    ui.small(a.x + 130, y, 126, 22, "SYNC START/STOP", style.cv, v.share, .{ .link_sync = .share });
+    const v = JamView.read(s);
+    ui.small(a.x + 16, y, 106, 22, "JAM", style.teal, v.on, .{ .jam_sync = .enable });
+    ui.small(a.x + 130, y, 126, 22, "SYNC START/STOP", style.cv, v.share, .{ .jam_sync = .share });
     g.text(.small, a.x + 278, y + 5, style.dim, "CYCLE");
     var buf: [64]u8 = undefined;
-    for ([_]LinkPress{ .one, .two, .four, .eight }, [_]u8{ 1, 2, 4, 8 }, 0..) |what, beats, i| {
-        ui.small(a.x + 322 + @as(i32, @intCast(i)) * 34, y, 30, 22, style.print(&buf, "{d}", .{beats}), style.audio, v.beats == beats, .{ .link_sync = what });
+    for ([_]JamPress{ .one, .two, .four, .eight }, [_]u8{ 1, 2, 4, 8 }, 0..) |what, beats, i| {
+        ui.small(a.x + 322 + @as(i32, @intCast(i)) * 34, y, 30, 22, style.print(&buf, "{d}", .{beats}), style.audio, v.beats == beats, .{ .jam_sync = what });
     }
     g.text(.small, a.x + 463, y + 5, style.dim, "BEATS");
     const left = a.x + 522;
@@ -185,8 +182,8 @@ pub fn draw(ui: *Ui, session: *const Session) void {
     if (ui.nearby.open) return Ui.Nearby.draw(ui);
     const g = &ui.screen;
     const d = ui.setupArea();
-    drawLink(ui, session, .{ .x = d.x, .y = d.y + top, .w = d.w, .h = link_h });
-    const a = Area{ .x = d.x, .y = d.y + top + link_h, .w = d.w, .h = d.h - top - link_h };
+    drawJam(ui, session, .{ .x = d.x, .y = d.y + top, .w = d.w, .h = jam_h });
+    const a = Area{ .x = d.x, .y = d.y + top + jam_h, .w = d.w, .h = d.h - top - jam_h };
     g.rect(a.x, a.y, a.w, a.h, style.deep);
     const m = ui.midi orelse return g.center(.body, a.x + @divTrunc(a.w, 2), a.y + @divTrunc(a.h, 2), style.dim, "macOS gives no access to MIDI devices.", 0);
     const list = Area{ .x = a.x, .y = a.y + head, .w = a.w, .h = a.h - head };

@@ -9,7 +9,6 @@ pub fn build(b: *std.Build) !void {
     // the sound that it makes lasts, so it cannot play.
     const optimize = b.option(std.builtin.Optimize, "optimize", "Debug, ReleaseSafe, ReleaseFast or ReleaseSmall. Without it: ReleaseSafe") orelse .safe;
     const mac = target.result.os.tag == .macos;
-    const link = (b.option(bool, "link", "Enable Ableton Link in the macOS app") orelse true) and mac;
     const pd = (b.option(bool, "pd", "Play Pure Data patches in the app and in the Linux player") orelse true) and (mac or target.result.isGnuLibC());
     const gear = Parts.make(b, target, optimize);
     const mts = (b.option(bool, "mts", "Share the tuning of the song with plug-ins and other programs") orelse true) and mac;
@@ -33,17 +32,13 @@ pub fn build(b: *std.Build) !void {
     for ([_]*std.Build.Module{ app, plug, plug_tests, plist, player, graph_bench, tablet }) |m| {
         // Plug-ins always take their clock from the host.
         const options = b.addOptions();
-        options.addOption(bool, "link", m == app and link);
-        const speaks = m == app or m == player or m == tablet;
-        options.addOption(bool, "speech", speaks);
+        options.addOption(bool, "jam", m == app and mac);
         options.addOption(bool, "pd", (m == app or m == player) and pd);
         // Our own devices in other programs only follow.
         options.addOption(Tunings, "mts", if (!mts) .none else if (m == app) .both else if (m == plug or m == plug_tests) .client else .none);
         m.addOptions("options", options);
         if (m != plug) pocketSources(b, m);
         gear.give(m);
-        // The programs that make speech. Plug-ins do not.
-        if (speaks) m.linkLibrary(gear.orator);
         if (!mac) {
             m.link_libc = true;
             continue;
@@ -76,7 +71,6 @@ pub fn build(b: *std.Build) !void {
 
     const exe = b.addExecutable(.{ .name = "Symbiosis", .root_module = app });
     const install = b.addInstallFile(exe.getEmittedBin(), "Symbiosis.app/Contents/MacOS/Symbiosis");
-    if (link) try ableton(b, app, &install.step);
     if (pd) {
         for ([_]*std.Build.Module{ app, player }) |m| try pureData(b, m);
         install.step.dependOn(&b.addInstallFile((try b.dependencyLazy("pure_data", .{})).path("LICENSE.txt"), "Symbiosis.app/Contents/Resources/PURE-DATA-LICENSE.txt").step);
@@ -99,13 +93,7 @@ pub fn build(b: *std.Build) !void {
         .{ "src/rack/plugin/CLAP-LICENSE.txt", "Resources/CLAP-LICENSE.txt" },
         .{ "src/rack/plugin/VST3-LICENSE.txt", "Resources/VST3-LICENSE.txt" },
     }) |file| install.step.dependOn(&b.addInstallFile(b.path(file[0]), b.fmt("Symbiosis.app/Contents/{s}", .{file[1]})).step);
-    const speech = b.dependency("orator", .{ .target = target, .optimize = .fast });
-    for ([_][2][]const u8{
-        .{ "LICENSE", "ORATOR-LICENSE.txt" },
-        .{ "THIRD_PARTY_NOTICES.md", "ORATOR-NOTICES.md" },
-        .{ "voices/cedar/LICENSE", "CEDAR-LICENSE.txt" },
-        .{ "voices/cedar/NOTICE", "CEDAR-NOTICE.txt" },
-    }) |file| install.step.dependOn(&b.addInstallFile(speech.path(file[0]), b.fmt("Symbiosis.app/Contents/Resources/{s}", .{file[1]})).step);
+    if (mac) network(b, &install.step);
     const sign = b.addSystemCommand(&.{ "/usr/bin/codesign", "--force", "--sign", "-", "--timestamp=none" });
     sign.addDirectoryArg(.{ .relative = .{ .base = .install_prefix, .sub_path = "Symbiosis.app" } });
     sign.step.dependOn(&install.step);
@@ -293,7 +281,6 @@ const Parts = struct {
     starling: *std.Build.Module,
     protein: *std.Build.Module,
     control: *std.Build.Module,
-    orator: *std.Build.Step.Compile,
 
     fn make(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) Parts {
         // Shared 64-bit values, also for 32-bit ARM.
@@ -343,11 +330,7 @@ const Parts = struct {
         // Controllers and other computers, over Bluetooth, Ethernet and Wi-Fi.
         const control = module(b, "src/control/root.zig", target, optimize);
         control.link_libc = true;
-        // Speech by others, for the devices that talk. It is compiled on its own, as the
-        // compiler cannot take it in with the rest, and optimised, as debug builds of it
-        // are too slow.
-        const orator = b.addLibrary(.{ .name = "orator", .linkage = .static, .root_module = b.dependency("orator", .{ .target = target, .optimize = .fast }).module("orator") });
-        return .{ .orator = orator, .wide = wide, .engines = engines, .music = music, .clip = clip, .grain = grain, .synth = synth, .drums = drums, .fx = fx, .analog = analog, .theory = theory, .midi = midi, .words = words, .watershed = watershed, .starling = starling, .protein = protein, .control = control };
+        return .{ .wide = wide, .engines = engines, .music = music, .clip = clip, .grain = grain, .synth = synth, .drums = drums, .fx = fx, .analog = analog, .theory = theory, .midi = midi, .words = words, .watershed = watershed, .starling = starling, .protein = protein, .control = control };
     }
     fn give(p: *const Parts, m: *std.Build.Module) void {
         m.addImport("wide", p.wide);
@@ -366,32 +349,22 @@ const Parts = struct {
         m.addImport("control", p.control);
     }
 };
-/// Only the standalone app and its tests use the Link SDK.
-fn ableton(b: *std.Build, app: *std.Build.Module, install: *std.Build.Step) !void {
-    const sdk = try b.dependencyLazy("link", .{});
-    const asio = try b.dependencyLazy("asio", .{});
-    const arch = switch (app.resolved_target.?.result.cpu.arch) {
-        .aarch64 => "arm64",
-        .x86_64 => "x86_64",
-        else => @panic("Unsupported Mac architecture"),
+/// The network that takes sounds apart goes into the app, so that nobody has to
+/// fetch it. It is not in the repository: tools/watershed.sh gets it once, where
+/// the app is built.
+fn network(b: *std.Build, install: *std.Build.Step) void {
+    const given = b.option([]const u8, "network", "The folder of the network for Watershed that goes into the app, or 'no'");
+    const home = b.graph.environ_map.get("HOME") orelse "";
+    const folder = given orelse b.fmt("{s}/Library/Application Support/Symbiosis/Watershed", .{home});
+    if (std.mem.eql(u8, folder, "no")) return;
+    const files = [_][]const u8{ "dsp.safetensors", "mask.mlmodelc/model.mil", "mask.mlmodelc/coremldata.bin", "mask.mlmodelc/analytics/coremldata.bin", "mask.mlmodelc/weights/weight.bin" };
+    for (files) |name| std.Io.Dir.cwd().access(b.graph.io, b.pathResolve(&.{ folder, name }), .{}) catch {
+        if (given != null) install.dependOn(&b.addFail(b.fmt("-Dnetwork: {s} has no {s}. tools/watershed.sh gets it.", .{ folder, name })).step);
+        return;
     };
-    // A relocatable link resolves local C++ relocations that overflow the
-    // Zig 0.17 Mach-O linker. Use the Mac SDK and the system C++ runtime.
-    const compile = b.addSystemCommand(&.{ "/usr/bin/xcrun", "clang++", "-arch", arch, "-mmacosx-version-min=12.0", "-std=c++17", "-O2", "-Wl,-r", "-nostdlib" });
-    compile.addArgs(&.{ "-DLINK_PLATFORM_UNIX=1", "-DLINK_PLATFORM_MACOSX=1" });
-    compile.addArgs(&.{ "-DASIO_NO_TYPEID=1", "-DASIO_STANDALONE=1", "-DASIO_VERSION_NAMESPACE=link_asio_1_38_2" });
-    compile.addPrefixedDirectoryArg("-I", sdk.path("include"));
-    compile.addPrefixedDirectoryArg("-isystem", asio.path("include"));
-    compile.addFileArg(b.path("src/rack/link.cpp"));
-    compile.addArg("-o");
-    app.addObjectFile(compile.addOutputFileArg("link.o"));
-    app.linkSystemLibrary("c++.1", .{ .use_pkg_config = .no });
-    install.dependOn(&b.addInstallFile(sdk.path("LICENSE.md"), "Symbiosis.app/Contents/Resources/LINK-LICENSE.md").step);
-    install.dependOn(&b.addInstallFile(sdk.path("GNU-GPL-v2.0.md"), "Symbiosis.app/Contents/Resources/LINK-GPL.md").step);
-    install.dependOn(&b.addInstallFile(asio.path("COPYING"), "Symbiosis.app/Contents/Resources/ASIO-COPYING.txt").step);
-    install.dependOn(&b.addInstallFile(asio.path("LICENSE_1_0.txt"), "Symbiosis.app/Contents/Resources/ASIO-LICENSE.txt").step);
+    for (files) |name| install.dependOn(&b.addInstallFile(.{ .cwd_relative = b.pathResolve(&.{ folder, name }) }, b.fmt("Symbiosis.app/Contents/Resources/Watershed/{s}", .{name})).step);
+    install.dependOn(&b.addInstallFile(b.path("src/watershed/SUBROFORMER-LICENSE.txt"), "Symbiosis.app/Contents/Resources/SUBROFORMER-LICENSE.txt").step);
 }
-
 /// Pure Data as its makers have released it. What it would ask the system for, it asks us
 /// instead: src/rack/plugin/pd/machine.zig says what it may do.
 fn pureData(b: *std.Build, m: *std.Build.Module) !void {
@@ -516,8 +489,7 @@ fn mpc(b: *std.Build, native: Parts, target: std.Build.ResolvedTarget, optimize:
             const m = module(owner, path, t, o);
             m.link_libc = true;
             const options = owner.addOptions();
-            options.addOption(bool, "link", false);
-            options.addOption(bool, "speech", false);
+            options.addOption(bool, "jam", false);
             options.addOption(bool, "pd", false);
             options.addOption(Tunings, "mts", .none);
             options.addOption([]const u8, "device", device);

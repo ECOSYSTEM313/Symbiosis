@@ -295,3 +295,40 @@ test "somebody who beats on a table plays drums" {
     };
     try equal(kinds.len, n);
 }
+test "a bass line becomes its notes, and a slide lasts into the next one" {
+    const rate = 48000;
+    const x = try silence(3.0, rate);
+    defer alloc.free(x);
+    // Two notes of their own, then one that slides into another.
+    const keys = [_]struct { at: f64, long: f64, from: f64, to: f64 }{
+        .{ .at = 0.2, .long = 0.3, .from = 28, .to = 28 },
+        .{ .at = 0.7, .long = 0.3, .from = 33, .to = 33 },
+        .{ .at = 1.2, .long = 0.4, .from = 31, .to = 31 },
+        .{ .at = 1.6, .long = 0.4, .from = 31, .to = 38 },
+    };
+    var phase: f64 = 0;
+    var now: f64 = 31;
+    for (keys) |k| {
+        const from: usize = @intFromFloat(k.at * rate);
+        const count: usize = @intFromFloat(k.long * rate);
+        // Only the last one begins where the one before it is.
+        if (k.from == k.to) now = k.from;
+        for (x[from..][0..count], 0..) |*f, i| {
+            const t = @as(f64, @floatFromInt(i)) / rate;
+            now += (k.to - now) * (1 - @exp(-1.0 / (0.025 * @as(f64, rate))));
+            phase += tone.hertzOf(now) / rate;
+            const fade: f64 = if (k.from == k.to) std.math.clamp((k.long - t) / 0.02, 0, 1) * @min(1, t / 0.003) else 1;
+            const tail: f64 = if (k.at == 1.2) 1 else std.math.clamp((k.long - t) / 0.02, 0, 1);
+            f.* = @splat(@floatCast(0.4 * (@sin(2 * std.math.pi * phase) + 0.3 * @sin(4 * std.math.pi * phase)) * (if (k.at == 1.2) @min(1, t / 0.003) else fade * tail)));
+        }
+    }
+    var watch = root.Watch{};
+    var got = try root.listen(alloc, x, rate, .bass, &watch);
+    defer got.deinit(alloc);
+    errdefer for (got.notes) |n| std.debug.print("{d:.3} {d:.3} {d}\n", .{ n.start, n.end, n.pitch });
+    try equal(4, got.notes.len);
+    for (got.notes, [_]u7{ 28, 33, 31, 38 }) |n, key| try equal(key, n.pitch);
+    // The steps end before the next begins, and the slide does not.
+    try expect(got.notes[0].end <= got.notes[1].start and got.notes[1].end <= got.notes[2].start);
+    try expect(got.notes[2].end > got.notes[3].start + 0.02);
+}

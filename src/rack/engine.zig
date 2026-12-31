@@ -8,7 +8,7 @@ const Track = @import("track.zig");
 const Module = @import("module.zig");
 const Ring = @import("ring.zig").Ring;
 const Inlet = @import("inlet.zig");
-const Link = @import("link.zig");
+const Jam = @import("jam.zig");
 const Transport = @import("transport.zig");
 const Follower = @import("sync.zig");
 const Outlet = @import("outlet.zig");
@@ -135,7 +135,7 @@ sending: Atomic(bool) = .init(false),
 /// how much later than the leader.
 pulses: Ring(Follower.Pulse, 1024) = .{},
 follow: Atomic(bool) = .init(false),
-link: Link = .{},
+jam: Jam = .{},
 nudge: Atomic(i32) = .init(0),
 /// Its tempo as float bits, below zero while it is silent, and zero while the
 /// song goes its own way.
@@ -215,7 +215,7 @@ const patience = 10;
 const veil = 256;
 
 pub fn deinit(e: *Engine) void {
-    e.link.deinit();
+    e.jam.deinit();
     for (e.plans.items) |p| p.destroy();
     e.plans.deinit(e.alloc);
     if (e.dj.load(.monotonic)) |p| p.deinit();
@@ -355,11 +355,11 @@ pub fn speed(e: *const Engine) f64 {
 }
 
 /// Main thread: a row of the grid can bring its own tempo. Only the free-running
-/// grid owns BPM: not under a host, a clock that is followed, Link, a show on
+/// grid owns BPM: not under a host, a clock that is followed, a jam, a show on
 /// stage, or a timeline with tempo changes of its own. An export of the rows goes
 /// by the same rule, so that it sounds as the rows do when they are launched.
 pub fn rowsSetTempo(e: *const Engine) bool {
-    return e.host == null and !e.follow.load(.acquire) and !e.link.on() and
+    return e.host == null and !e.follow.load(.acquire) and !e.jam.on() and
         e.on_stage.load(.acquire) == 0 and e.course().steps.len == 0;
 }
 /// Main thread: whether the tempo that counts now is one that a row has brought, and
@@ -399,9 +399,9 @@ pub fn cancelSceneTempo(e: *Engine) void {
 }
 
 /// The clock source belongs to this performance, not to the project.
-pub fn enableLink(e: *Engine, yes: bool) !void {
-    if (yes and e.host != null) return error.LinkUnavailable;
-    try e.link.enable(yes, e.speed());
+pub fn enableJam(e: *Engine, yes: bool) !void {
+    if (yes and e.host != null) return error.JamUnavailable;
+    try e.jam.enable(yes, e.speed());
     if (yes) {
         e.cancelSceneTempo();
         e.follow.store(false, .release);
@@ -432,7 +432,7 @@ pub fn perform(e: *Engine, play_now: bool) void {
         e.click.count.store(0, .release);
         e.releaseSection();
     }
-    if (e.playing.swap(play_now, .acq_rel) != play_now) e.link.announce(play_now);
+    if (e.playing.swap(play_now, .acq_rel) != play_now) e.jam.announce(play_now);
 }
 /// Main thread. Allocate once, after opening the performance view.
 pub fn rememberMix(e: *Engine) !void {

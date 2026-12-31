@@ -4,17 +4,6 @@
     .version = "0.1.0",
     .minimum_zig_version = "0.17.1",
     .dependencies = .{
-        // Ableton Link 4.1.1 and the exact Asio submodule used by that release.
-        .link = .{
-            .url = "git+https://github.com/Ableton/link.git#5ba907ae027a8c2ec8824463e37296dcefc5e9be",
-            .hash = "N-V-__8AAIG9ZACIIk9258g8udeMISP9YwudflQM77PvlfFB",
-            .lazy = true,
-        },
-        .asio = .{
-            .url = "git+https://github.com/chriskohlhoff/asio.git#8806a6803cde7054c3049d3666d3ec36786568c5",
-            .hash = "N-V-__8AAJDq-wD6oU63biQHYWPN4QZ1zr3Jnz-ApkH3kvBN",
-            .lazy = true,
-        },
         // Pure Data 0.57-1, the official release as it is.
         .pure_data = .{
             .url = "git+https://github.com/pure-data/pure-data.git#c02c2df96bf701eb4294fc7625ab73c83fbba168",
@@ -26,10 +15,6 @@
             .url = "git+https://github.com/ODDSound/MTS-ESP.git#f214739b8832e7f297cb9970d0c0efbf783f1462",
             .hash = "N-V-__8AANplIwC0f6l_DKHPT8gjW5jyCeskmqB9P0bkanrS",
             .lazy = true,
-        },
-        .orator = .{
-            .url = "git+https://github.com/n0ot/orator.git#2f1e79ea5e13c82b3e5a57c8ae170291da88d9ae",
-            .hash = "orator-1.0.0-xzyy5NWbRQCP8Jza-T0QY3F24a8rL3J7yH-0nScs4mWY",
         },
     },
     .paths = .{ "build.zig", "build.zig.zon", "src", "tests", "tools/graph_lab.zig", "Docs/Realtime_Scheduling.md", "hardware/linux", "hardware/fm1", "hardware/handheld", "hardware/tracker", "hardware/tracker-instrument", "tools/fm1-community", "Info.plist", "README.md", "LICENSE" },

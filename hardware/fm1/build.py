@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """Stage a Pulsar 8 board project or test/build a Symbiosis FM-1 source export."""
 import argparse
 import json

@@ -9,6 +9,7 @@ pub const meter = @import("meter.zig");
 pub const Sheet = @import("sheet.zig");
 pub const Recital = @import("recital.zig");
 pub const Spoken = @import("spoken.zig");
+pub const Voice = @import("voice.zig");
 pub const fit = @import("fit.zig");
 pub const timed = @import("timed.zig");
 test {
@@ -22,4 +23,5 @@ test {
     _ = phone;
     _ = book;
     _ = say;
+    _ = Voice;
 }

@@ -13,17 +13,25 @@ const Note = root.Note;
 const Point = root.Point;
 const alloc_t = std.mem.Allocator;
 
-/// Seconds between two looks, and the pitches that a voice can have.
+/// Seconds between two looks.
 const hop = 0.005;
-const lowest = 30.0;
-const highest = 2200.0;
-/// At least so many seconds are compared.
-const least = 0.010;
+/// What is listened for.
+const Range = struct {
+    /// The pitches that it can have, in hertz.
+    lowest: f64,
+    highest: f64,
+    /// At least so many seconds are compared.
+    least: f64,
+    /// What it costs to be an octave lower.
+    octave: f32,
+};
+const voice = Range{ .lowest = 30, .highest = 2200, .least = 0.010, .octave = 0.047 };
+/// A bass goes deeper and never high, and its waves are long, so more of it is
+/// compared.
+const deep = Range{ .lowest = 27, .highest = 500, .least = 0.020, .octave = 0.02 };
 const choices = 9;
-/// What it costs to find nothing, to be an octave lower, to jump by one, and to begin
-/// or to end.
+/// What it costs to find nothing, to jump by an octave, and to begin or to end.
 const nothing = 0.56;
-const octave = 0.047;
 const jump = 0.7;
 const change = 0.3;
 
@@ -31,7 +39,7 @@ const Choice = struct {
     pitch: f32 = 0,
     like: f32 = 0,
     /// Two rounds of a wave are as alike as one, so the shorter way has to win.
-    fn worth(c: Choice) f32 {
+    fn worth(c: Choice, octave: f32) f32 {
         return c.like - octave * (100 - c.pitch) / 12;
     }
 };
@@ -39,12 +47,38 @@ const Choice = struct {
 pub const Moment = struct { pitch: f32 = 0, like: f32 = 0, power: f32 = 0 };
 
 pub fn hear(alloc: alloc_t, sound: []const root.Frame, rate: f64, watch: *root.Watch) !root.Found {
+    return listen(alloc, sound, rate, voice, watch);
+}
+/// The same for a bass line. Where one note slides into the next, the first lasts
+/// into it, so that an instrument with one voice slides as well.
+pub fn hearBass(alloc: alloc_t, sound: []const root.Frame, rate: f64, watch: *root.Watch) !root.Found {
+    const found = try listen(alloc, sound, rate, deep, watch);
+    if (found.notes.len > 1) for (found.notes[0 .. found.notes.len - 1], found.notes[1..]) |*a, b| {
+        if (a.pitch != b.pitch and slides(found.line, a.*, b)) a.end = b.start + overlap;
+    };
+    return found;
+}
+/// So long one note of a slide lasts into the next one.
+const overlap = 0.03;
+/// Whether the voice was between the two keys for a while, and did not only step.
+fn slides(line: []const Point, a: Note, b: Note) bool {
+    if (b.start - a.end > 0.012) return false;
+    const low: f32 = @floatFromInt(@min(a.pitch, b.pitch));
+    const high: f32 = @floatFromInt(@max(a.pitch, b.pitch));
+    var between: usize = 0;
+    for (line) |p| {
+        if (p.at < b.start - 0.04 or p.at > b.start + 0.04) continue;
+        between += @intFromBool(p.pitch > low + 0.3 and p.pitch < high - 0.3);
+    }
+    return between >= 4;
+}
+fn listen(alloc: alloc_t, sound: []const root.Frame, rate: f64, range: Range, watch: *root.Watch) !root.Found {
     const factor = tone.factorOf(rate, 11000);
     const x = try tone.single(alloc, sound, factor);
     defer alloc.free(x);
     const slow = rate / @as(f64, @floatFromInt(factor));
     steady(x, slow);
-    const moments = try follow(alloc, x, slow, watch);
+    const moments = try follow(alloc, x, slow, range, watch);
     defer alloc.free(moments);
     return segment(alloc, moments, x, slow);
 }
@@ -59,7 +93,7 @@ fn steady(x: []f32, rate: f64) void {
 }
 
 /// The pitch at every moment.
-fn follow(alloc: alloc_t, x: []const f32, rate: f64, watch: *root.Watch) ![]Moment {
+fn follow(alloc: alloc_t, x: []const f32, rate: f64, range: Range, watch: *root.Watch) ![]Moment {
     const count: usize = @intFromFloat(@as(f64, @floatFromInt(x.len)) / (rate * hop));
     const out = try alloc.alloc(Moment, count);
     errdefer alloc.free(out);
@@ -71,9 +105,9 @@ fn follow(alloc: alloc_t, x: []const f32, rate: f64, watch: *root.Watch) ![]Mome
     for (x, sums[1..], sums[0..x.len]) |v, *s, b| s.* = b + @as(f64, v) * v;
     const found = try alloc.alloc([choices]Choice, count);
     defer alloc.free(found);
-    const base: usize = @intFromFloat(rate * least);
-    const first: usize = @intFromFloat(@floor(rate / highest));
-    const last: usize = @intFromFloat(@ceil(rate / lowest));
+    const base: usize = @intFromFloat(rate * range.least);
+    const first: usize = @intFromFloat(@floor(rate / range.highest));
+    const last: usize = @intFromFloat(@ceil(rate / range.lowest));
     const like = try alloc.alloc(f32, last + 2);
     defer alloc.free(like);
     var loudest: f64 = 0;
@@ -90,7 +124,7 @@ fn follow(alloc: alloc_t, x: []const f32, rate: f64, watch: *root.Watch) ![]Mome
         f.* = @splat(.{});
         if (out[i].power < loudest * 1e-6 or out[i].power < 1e-9) continue;
         look(x, sums, middle(i, rate), first, last, base, like);
-        choose(like, first, last, rate, f);
+        choose(like, first, last, rate, range.octave, f);
     }
     // The best way through all of it.
     const none = choices;
@@ -101,7 +135,7 @@ fn follow(alloc: alloc_t, x: []const f32, rate: f64, watch: *root.Watch) ![]Mome
         var new: [choices + 1]f32 = undefined;
         const quiet: f32 = @floatCast(std.math.clamp((-tone.decibels(m.power / @max(loudest, 1e-14)) - 32) / 12, 0, 1));
         for (&new, 0..) |*n, k| {
-            const own: f32 = if (k == none) nothing + quiet * 0.4 else if (f[k].pitch == 0) -1000 else f[k].worth();
+            const own: f32 = if (k == none) nothing + quiet * 0.4 else if (f[k].pitch == 0) -1000 else f[k].worth(range.octave);
             var best: f32 = -std.math.inf(f32);
             for (score, 0..) |s, j| {
                 const cost: f32 = if (i == 0 or k == none and j == none) 0 else if (k == none or j == none) change else jump * @abs(f[k].pitch - found[i - 1][j].pitch) / 12;
@@ -145,7 +179,7 @@ fn look(x: []const f32, sums: []const f64, c: usize, first: usize, last: usize, 
     }
 }
 /// The tops of that.
-fn choose(like: []const f32, first: usize, last: usize, rate: f64, out: *[choices]Choice) void {
+fn choose(like: []const f32, first: usize, last: usize, rate: f64, octave: f32, out: *[choices]Choice) void {
     var n: usize = 0;
     var best: f32 = 0;
     for (first..last + 1) |k| best = @max(best, like[k]);
@@ -172,10 +206,10 @@ fn choose(like: []const f32, first: usize, last: usize, rate: f64, out: *[choice
             continue;
         }
         var worst: usize = 0;
-        for (out, 0..) |y, i| if (y.worth() < out[worst].worth()) {
+        for (out, 0..) |y, i| if (y.worth(octave) < out[worst].worth(octave)) {
             worst = i;
         };
-        if (c.worth() > out[worst].worth()) out[worst] = c;
+        if (c.worth(octave) > out[worst].worth(octave)) out[worst] = c;
     }
 }
 

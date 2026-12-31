@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: AGPL-3.0-or-later
+/* SPDX-License-Identifier: MIT
  * One state per instrument. All calls owned by a single audio thread.
  * No OS, allocator or floating-point library needed on the board. */
 #ifndef SYM_FM1_H

@@ -1,6 +1,6 @@
 //! Narrator: says the lyrics of the song in a clear voice, a word or a line at each step.
-//! The speech is made ahead of time by orator, see src/app/narrate.zig, and played from
-//! memory here. Its voice joins whatever comes in.
+//! The speech is made ahead of time by our own voice, see src/words/voice.zig and
+//! src/app/narrate.zig, and played from memory here. Its voice joins whatever comes in.
 const std = @import("std");
 const Spoken = @import("words").Spoken;
 const d = @import("dsp.zig");
@@ -18,7 +18,7 @@ const steps = [step_names.len]f64{ 1, 2, 4, 8, 16 };
 pub const info = Info{
     .name = "Narrator",
     .what = "Spoken voice",
-    .words = "tts text to speech talk say spoken word lyrics vocal voice announcer mc orator",
+    .words = "tts text to speech talk say spoken word lyrics vocal voice announcer mc",
     .cv = "Pitch",
     .whole = true,
     .params = &.{

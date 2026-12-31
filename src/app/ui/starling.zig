@@ -14,6 +14,7 @@ const Birds = @This();
 /// What to listen for, more or less of what was heard, the wheel, and the end of it.
 pub const Press = enum {
     melody,
+    bass,
     chords,
     hits,
     fewer,
@@ -23,6 +24,7 @@ pub const Press = enum {
     fn way(p: Press) ?Ear.Way {
         return switch (p) {
             .melody => .melody,
+            .bass => .bass,
             .chords => .chords,
             .hits => .hits,
             else => null,
@@ -37,6 +39,14 @@ left: bool = false,
 title: Label = .{},
 words: [200]u8 = undefined,
 seen: u32 = 0,
+/// Sounds that are still to be heard, one after the other: the streams of a sound
+/// that was taken apart. Their notes go to muted tracks.
+queue: [4]Next = undefined,
+waiting: u8 = 0,
+/// Whether the job under way is one of them, and how many of them have notes.
+queued: bool = false,
+written: u8 = 0,
+pub const Next = struct { clip: u32, way: Ear.Way };
 
 pub fn deinit(x: *Birds) void {
     if (x.job) |j| j.destroy();
@@ -48,6 +58,8 @@ pub fn part(ui: *Ui) void {
     const x = &ui.birds;
     if (x.last) |j| j.destroy();
     x.last = null;
+    x.waiting = 0;
+    x.written = 0;
     const j = x.job orelse return;
     j.watch.enough.store(true, .monotonic);
     x.left = true;
@@ -56,6 +68,7 @@ pub fn press(ui: *Ui, s: *Session, what: Press) void {
     const x = &ui.birds;
     if (what.way()) |way| return ui.say(begin(ui, s, way));
     if (what == .stop) {
+        x.waiting = 0;
         if (x.job) |j| j.watch.enough.store(true, .monotonic);
         return;
     }
@@ -79,14 +92,67 @@ fn begin(ui: *Ui, s: *Session, way: Ear.Way) !void {
     x.title = .from(grid.clipName(s.clipBy(j.clip).?, &buf));
     try j.start();
     x.job = j;
+    x.queued = false;
     x.left = false;
     x.seen = 0;
     ui.status = style.print(&x.words, "STARLING listens to {s}.", .{style.fit(x.title.text(), 40)});
 }
+/// Hears these as soon as it has time, in this order.
+pub fn later(ui: *Ui, all: []const Next) void {
+    const x = &ui.birds;
+    for (all) |n| if (x.waiting < x.queue.len) {
+        x.queue[x.waiting] = n;
+        x.waiting += 1;
+    };
+}
+/// The next one that is still there. One that is gone, was taken back meanwhile.
+fn take(ui: *Ui, s: *Session) bool {
+    const x = &ui.birds;
+    while (x.waiting > 0) {
+        const n = x.queue[0];
+        x.waiting -= 1;
+        std.mem.copyForwards(Next, x.queue[0..x.waiting], x.queue[1..][0..x.waiting]);
+        const j = Ear.create(s, n.clip, n.way) catch |e| {
+            if (e == error.NoSoundToHear or e == error.NothingHeard) continue;
+            x.waiting = 0;
+            ui.say(e);
+            return true;
+        };
+        j.muted = true;
+        var buf: [32]u8 = undefined;
+        x.title = .from(grid.clipName(s.clipBy(j.clip).?, &buf));
+        j.start() catch |e| {
+            j.destroy();
+            x.waiting = 0;
+            ui.say(e);
+            return true;
+        };
+        x.job = j;
+        x.queued = true;
+        x.left = false;
+        x.seen = 0;
+        ui.status = style.print(&x.words, "STARLING writes down the notes of the {s}.", .{said(n.way)});
+        return true;
+    }
+    if (x.written > 0) {
+        ui.status = "The notes are on muted tracks beside their sounds. Unmute one to hear it.";
+        x.written = 0;
+        return true;
+    }
+    return false;
+}
+fn said(way: Ear.Way) []const u8 {
+    return switch (way) {
+        .melody => "voice",
+        .bass => "bass",
+        .chords => "rest",
+        .hits => "drums",
+    };
+}
 /// Called again and again. True if there is something new to see.
 pub fn tick(ui: *Ui, s: *Session) bool {
     const x = &ui.birds;
-    const j = x.job orelse return false;
+    const j = x.job orelse return take(ui, s);
     if (!j.over()) {
         const now = j.share();
         defer x.seen = now;
@@ -98,17 +164,21 @@ pub fn tick(ui: *Ui, s: *Session) bool {
     if (x.left or j.trouble != null) {
         defer j.destroy();
         if (x.left) return false;
+        // A stream without notes is no trouble.
+        if (x.queued and j.trouble.? == error.NoNotes) return true;
         if (j.trouble.? == error.Enough) ui.status = "Nobody listens any more." else ui.say(j.trouble.?);
         return true;
     }
     j.insert(s) catch |e| {
         j.destroy();
+        if (x.queued and e == error.NoNotes) return true;
+        x.waiting = 0;
         ui.say(e);
         return true;
     };
     if (x.last) |old| old.destroy();
     x.last = j;
-    x.tell(ui, s, j);
+    if (x.queued) x.written += 1 else x.tell(ui, s, j);
     ui.mark(s);
     return true;
 }
@@ -120,7 +190,7 @@ fn tell(x: *Birds, ui: *Ui, s: *const Session, j: *const Ear) void {
     ui.status = style.print(&x.words, "{d} {s} of {s} on the track {s}.{s}", .{ n, if (n == 1) "note" else "notes", style.fit(x.title.text(), 30), Ear.names.get(j.way), after });
 }
 
-const wide = 64;
+const wide = 47;
 /// Below what takes a sound apart. Fewer, more and the wheel are beside the heading,
 /// so they need the room for it.
 pub fn draw(ui: *Ui, s: *const Session, c: *const Tape.Clip, x: i32, y: i32, heading: bool) void {
@@ -145,10 +215,10 @@ pub fn draw(ui: *Ui, s: *const Session, c: *const Tape.Clip, x: i32, y: i32, hea
         const color: u32 = if (there) style.teal else style.off;
         ui.small(x + 90, y - 5, 36, 16, "FEWER", color, false, .{ .bird_job = .fewer });
         ui.small(x + 129, y - 5, 32, 16, "MORE", color, false, .{ .bird_job = .more });
-        if (j.way == .melody) ui.small(x + 164, y - 5, 36, 16, "BENDS", color, j.bends, .{ .bird_job = .bends });
+        if (j.way == .melody or j.way == .bass) ui.small(x + 164, y - 5, 36, 16, "BENDS", color, j.bends, .{ .bird_job = .bends });
     } else g.text(.small, x, y, style.dim, "STARLING hears its notes as");
     const color: u32 = if (b.job == null) style.teal else style.off;
-    for ([_][]const u8{ "MELODY", "CHORDS", "DRUMS" }, [_]Press{ .melody, .chords, .hits }, 0..) |label, way, i| {
+    for ([_][]const u8{ "MELODY", "BASS", "CHORDS", "DRUMS" }, [_]Press{ .melody, .bass, .chords, .hits }, 0..) |label, way, i| {
         ui.small(x + @as(i32, @intCast(i)) * (wide + 4), y + 14, wide, 20, label, color, false, .{ .bird_job = way });
     }
 }

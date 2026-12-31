@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 """Import the six reviewed Felucca DSP engines for the Symbiosis FM-1 harness."""
 
 import argparse

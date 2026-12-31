@@ -267,7 +267,7 @@ fn fl(n: anytype) f64 {
 const Head = struct {
     const Launch = struct { at: f64, start: ?f64 };
     const Loop = struct { start: f64, end: f64, roll: bool };
-    const Clock = enum { performance, song, link };
+    const Clock = enum { performance, song, jam };
     const Grid = struct { tick: f64, increment: f64 };
     const beat = 960;
     const epsilon = 0.000001;
@@ -353,11 +353,11 @@ const Head = struct {
     /// Link keeps ticking through a local start, jump or pause. Its beat runs at
     /// the shared tempo even while the song catches up to the other players.
     fn grid(h: *Head, ctx: *const sig.Context, from: usize) Grid {
-        const clock: Clock = if (ctx.link_ticks != null) .link else if (ctx.playing) .song else .performance;
-        const increment = if (clock == .link) ctx.tempo * Tempo.unit / ctx.rate else ctx.increment;
-        const tick = (ctx.link_ticks orelse if (ctx.playing) ctx.position else ctx.performance) + fl(from) * increment;
+        const clock: Clock = if (ctx.jam_ticks != null) .jam else if (ctx.playing) .song else .performance;
+        const increment = if (clock == .jam) ctx.tempo * Tempo.unit / ctx.rate else ctx.increment;
+        const tick = (ctx.jam_ticks orelse if (ctx.playing) ctx.position else ctx.performance) + fl(from) * increment;
         if (h.launch) |*q| {
-            if (clock == .link or h.clock == .link) {
+            if (clock == .jam or h.clock == .jam) {
                 // A different session can put beat zero far in the past or future.
                 // Keep the queued cue on the next beat of the new grid. Allow a
                 // frame of clock rounding as we cross the original boundary.

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 //! Bounded little-endian RIFF parser and offline sample-rate conversion.
 //! A truncated take is an error here. Do not quietly pack a partial recording.
 const std = @import("std");

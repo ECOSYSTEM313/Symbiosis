@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: AGPL-3.0-or-later
+/* SPDX-License-Identifier: MIT
  * fm1-base includes this file after its platform, display and touch helpers.
  * Only app_render touches the core after startup. */
 #include "sym_fm1.h"

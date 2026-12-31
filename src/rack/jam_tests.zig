@@ -21,33 +21,33 @@ fn session() !*Session {
     const s = try Session.create(alloc, rate);
     errdefer s.destroy();
     s.engine.tempo.store(120, .release);
-    try s.engine.enableLink(true);
+    try s.engine.enableJam(true);
     return s;
 }
-test "Ableton Link launches on the audible grid within the buffer and keeps a separate song cursor" {
+test "Jam launches on the audible grid within the buffer and keeps a separate song cursor" {
     const s = try session();
     defer s.destroy();
     const e = &s.engine;
-    e.link.mock.peers = 2;
+    e.jam.mock.peers = 2;
     e.start.store(12345, .release);
     e.ticking.store(true, .release);
     e.perform(true);
     render(e, rate * 10 - 293, 256);
-    try expect(e.link.waiting.load(.acquire) and e.where() == null);
+    try expect(e.jam.waiting.load(.acquire) and e.where() == null);
     render(e, rate * 10 - 37, 256);
-    try expect(!e.link.waiting.load(.acquire));
+    try expect(!e.jam.waiting.load(.acquire));
     try near(@as(f64, 12345 + 219 * 0.04), e.where().?, 0.041);
-    try equal(2, e.link.peers.load(.acquire));
+    try equal(2, e.jam.peers.load(.acquire));
     try expect(e.transport.sent);
     // A change in the other player's absolute beat number is not a seek.
-    e.link.mock.zero += 1000;
+    e.jam.mock.zero += 1000;
     render(e, rate * 10 + 219, 256);
     try near(@as(f64, 12345 + 475 * 0.04), e.where().?, 0.041);
     e.perform(false);
     render(e, rate * 10 + 475, 256);
     try expect(e.where() == null and !e.transport.sent);
 }
-test "Ableton Link launches alone immediately, cancels a queued launch and honors a changed grid" {
+test "Jam launches alone immediately, cancels a queued launch and honors a changed grid" {
     const s = try session();
     defer s.destroy();
     const e = &s.engine;
@@ -55,27 +55,27 @@ test "Ableton Link launches alone immediately, cancels a queued launch and honor
     render(e, 6000, 64);
     try near(@as(f64, 2.56), e.where().?, 0.0001);
     e.perform(false);
-    e.link.mock.zero = 0;
-    e.link.mock.peers = 1;
+    e.jam.mock.zero = 0;
+    e.jam.mock.peers = 1;
     render(e, 8000, 64);
     e.perform(true);
     render(e, 10000, 64);
     try expect(e.where() == null);
     e.perform(false);
     render(e, 12000, 64);
-    try expect(!e.link.waiting.load(.acquire) and e.link.launch == null);
+    try expect(!e.jam.waiting.load(.acquire) and e.jam.launch == null);
     e.perform(true);
     render(e, 17000, 64);
-    e.link.quantum.store(1, .release);
+    e.jam.quantum.store(1, .release);
     render(e, 23990, 64);
     try near(@as(f64, 54 * 0.04), e.where().?, 0.041);
 }
-test "Ableton Link shares new transport gestures only and never echoes a peer or a song replacement" {
+test "Jam shares new transport gestures only and never echoes a peer or a song replacement" {
     const s = try session();
     defer s.destroy();
     const e = &s.engine;
-    const l = &e.link;
-    try l.shareTransport(true);
+    const l = &e.jam;
+    l.shareTransport(true);
     l.mock.peers = 1;
     l.mock.event = .{ .playing = true, .micros = 1 };
     render(e, 12000, 128);
@@ -100,14 +100,14 @@ test "Ableton Link shares new transport gestures only and never echoes a peer or
     try expect(!e.playing.load(.acquire) and l.on());
     try equal(2, l.mock.sends);
     try equal(120, l.mock.bpm);
-    try l.shareTransport(false);
+    l.shareTransport(false);
     l.mock.event = .{ .playing = false, .micros = 2022000 };
     render(e, 97200, 64);
     l.mock.event = .{ .playing = true, .micros = 2033000 };
     render(e, 98000, 64);
     try expect(!e.playing.load(.acquire));
 }
-test "Ableton Link tempo gestures and received tempo leave the arrangement and saved song unchanged" {
+test "Jam tempo gestures and received tempo leave the arrangement and saved song unchanged" {
     const s = try session();
     defer s.destroy();
     const e = &s.engine;
@@ -115,36 +115,36 @@ test "Ableton Link tempo gestures and received tempo leave the arrangement and s
     Timeline.begin(s, 1100);
     const before = try Project.write(alloc, s);
     defer alloc.free(before);
-    e.link.mock.peers = 1;
-    e.link.mock.bpm = 130.5;
+    e.jam.mock.peers = 1;
+    e.jam.mock.bpm = 130.5;
     render(e, 48000, 64);
     try equal(130.5, e.speed());
     Timeline.performTempo(s, 1, 126.25);
     render(e, 48064, 64);
-    try equal(126.25, e.link.mock.bpm);
+    try equal(126.25, e.jam.mock.bpm);
     s.tap(1);
     s.tap(1.5);
     render(e, 48128, 64);
-    try equal(120, e.link.mock.bpm);
+    try equal(120, e.jam.mock.bpm);
     const after = try Project.write(alloc, s);
     defer alloc.free(after);
     try std.testing.expectEqualStrings(before, after);
-    try e.enableLink(false);
+    try e.enableJam(false);
     render(e, 48256, 64);
     try equal(94, e.speed());
     try equal(120, Timeline.tempoOf(s, 0));
 }
-test "Ableton Link leaves offline renders alone and counts in only after the launch boundary" {
+test "Jam leaves offline renders alone and counts in only after the launch boundary" {
     const s = try session();
     defer s.destroy();
     const e = &s.engine;
-    e.link.mock.peers = 1;
-    e.link.mock.bpm = 93;
+    e.jam.mock.peers = 1;
+    e.jam.mock.bpm = 93;
     var audio: [64]sig.Pair = undefined;
     e.render(&audio);
-    try expect(!e.link.live);
+    try expect(!e.jam.live);
     try equal(120, e.speed());
-    e.link.mock.bpm = 120;
+    e.jam.mock.bpm = 120;
     e.click.count.store(1, .release);
     e.perform(true);
     render(e, 95800, 64);
@@ -154,42 +154,42 @@ test "Ableton Link leaves offline renders alone and counts in only after the lau
     try near(@as(f64, 3840 - 54 * 0.04), e.transport.count.?.left, 0.041);
     e.perform(false);
     render(e, 96100, 64);
-    try expect(e.transport.count == null and !e.link.waiting.load(.acquire));
+    try expect(e.transport.count == null and !e.jam.waiting.load(.acquire));
 }
 
-test "Ableton Link catches a start received just after a boundary and never starts on joining" {
+test "Jam catches a start received just after a boundary and never starts on joining" {
     const s = try session();
     defer s.destroy();
     const e = &s.engine;
-    try e.link.shareTransport(true);
-    e.link.mock.peers = 1;
+    e.jam.shareTransport(true);
+    e.jam.mock.peers = 1;
     render(e, 95800, 64);
-    e.link.mock.event = .{ .playing = true, .micros = 1999500 };
+    e.jam.mock.event = .{ .playing = true, .micros = 1999500 };
     render(e, 96048, 64);
     try expect(e.running);
     try near(@as(f64, 2.56), e.where().?, 0.04);
-    e.link.mock.event = .{ .playing = false, .micros = 2010000 };
+    e.jam.mock.event = .{ .playing = false, .micros = 2010000 };
     render(e, 96500, 64);
     try expect(!e.running and !e.playing.load(.acquire));
-    try equal(0, e.link.mock.sends);
+    try equal(0, e.jam.mock.sends);
 }
-test "Ableton Link starts a pending launch locally when the last peer leaves" {
+test "Jam starts a pending launch locally when the last peer leaves" {
     const s = try session();
     defer s.destroy();
     const e = &s.engine;
-    e.link.mock.peers = 1;
+    e.jam.mock.peers = 1;
     e.perform(true);
     render(e, 8500, 64);
-    try expect(e.link.waiting.load(.acquire));
-    e.link.mock.peers = 0;
+    try expect(e.jam.waiting.load(.acquire));
+    e.jam.mock.peers = 0;
     render(e, 8564, 64);
-    try expect(e.running and !e.link.waiting.load(.acquire));
-    try e.enableLink(false);
+    try expect(e.running and !e.jam.waiting.load(.acquire));
+    try e.enableJam(false);
     render(e, 8628, 64);
-    try expect(e.running and !e.link.live);
-    try e.enableLink(true);
-    e.link.mock.peers = 1;
-    e.link.mock.bpm = 133;
+    try expect(e.running and !e.jam.live);
+    try e.enableJam(true);
+    e.jam.mock.peers = 1;
+    e.jam.mock.bpm = 133;
     render(e, 8692, 64);
     try equal(133, e.speed());
 }

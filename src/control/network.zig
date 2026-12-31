@@ -33,14 +33,14 @@ pub fn now() u64 {
 pub const Address = struct {
     ip: [4]u8,
     port: u16,
-    fn raw(a: Address) c.sockaddr.in {
+    pub fn raw(a: Address) c.sockaddr.in {
         return .{ .port = std.mem.nativeToBig(u16, a.port), .addr = @bitCast(a.ip) };
     }
-    fn from(x: *const c.sockaddr.in) Address {
+    pub fn from(x: *const c.sockaddr.in) Address {
         return .{ .ip = @bitCast(x.addr), .port = std.mem.bigToNative(u16, x.port) };
     }
     /// The same computer, whatever the port.
-    fn at(a: Address, ip: [4]u8) bool {
+    pub fn at(a: Address, ip: [4]u8) bool {
         return std.mem.eql(u8, &a.ip, &ip);
     }
 };
@@ -541,10 +541,10 @@ fn tick(n: *Network, at: u64) void {
 }
 fn announce(n: *Network, packet: []const u8) void {
     if (n.extra) |to| n.post(to, packet);
-    if (n.broadcast) shout(n.data, packet);
+    if (n.broadcast) shout(n.data, lan.port, packet);
 }
 /// To everybody on every network of this computer.
-pub fn shout(fd: c.fd_t, packet: []const u8) void {
+pub fn shout(fd: c.fd_t, port: u16, packet: []const u8) void {
     var first: ?*Interface = null;
     if (getifaddrs(&first) != 0) return;
     defer freeifaddrs(first);
@@ -557,7 +557,7 @@ pub fn shout(fd: c.fd_t, packet: []const u8) void {
         if (a.family != c.AF.INET) continue;
         const raw: *align(1) const c.sockaddr.in = @ptrCast(b);
         const in = raw.*;
-        const to = (Address{ .ip = @bitCast(in.addr), .port = lan.port }).raw();
+        const to = (Address{ .ip = @bitCast(in.addr), .port = port }).raw();
         _ = c.sendto(fd, packet.ptr, packet.len, 0, @ptrCast(&to), @sizeOf(c.sockaddr.in));
     }
 }

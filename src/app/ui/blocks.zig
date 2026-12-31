@@ -850,7 +850,7 @@ fn paceBand(g: *Screen, bottom: i32, x: i32, next: i32, a: i32, b: i32, color: u
 /// How fast the song goes: the higher the faster, with the number where it begins.
 fn drawPaces(ui: *Ui, s: *const Session, r: Area) void {
     const g = &ui.screen;
-    const led = s.engine.follow.load(.monotonic) or s.engine.link.on();
+    const led = s.engine.follow.load(.monotonic) or s.engine.jam.on();
     ui.hit(r.x, r.y, r.w, r.h, .{ .timeline = .paces });
     g.rect(r.x, r.y, r.w, r.h, style.deep);
     const all = s.time.tempos.items;

@@ -270,9 +270,9 @@ cannot establish a safe hardware latency.
       management and physical timing checks remain.
 
 15. **Clock and synchronization**
-    - [Ableton Link](GUIDE.md#ableton-link) now shares tempo and beat phase
+    - A [jam](GUIDE.md#jam) now shares tempo and beat phase
       with optional Start/Stop. Song position and tempo maps stay local.
-      Incoming MIDI Clock and Link are mutually exclusive. MIDI Clock output
+      Incoming MIDI Clock and a jam are mutually exclusive. MIDI Clock output
       remains available with either source.
     - Test across machines and add MIDI time code, MIDI Machine Control and
       sample-accurate position chase.
@@ -419,7 +419,7 @@ Exit criteria:
 - Verify DAWproject playback and plug-in recall in other applications
 - Extend cross-project reuse to asset collection on paste
 - ARA integration
-- MIDI time code and multi-machine Link rehearsal
+- MIDI time code and multi-machine jam rehearsal
 - Validate CV input, output and tuning with a DC-coupled interface
 - Stem separation quality suite
 

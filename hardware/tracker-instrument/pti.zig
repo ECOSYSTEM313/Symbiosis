@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 //! Tracker+ CE full-size sample instruments. Explicit little-endian offsets
 //! keep ARM-specific padding and runtime addresses out of host structures.
 const std = @import("std");
