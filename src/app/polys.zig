@@ -12,7 +12,7 @@ pub const hornbill = Voice.About{
     .what = "Cross-mod poly",
     .words = "roland jupiter-8 jp8 cross modulation sync brass pad lead japanese analog poly",
     .patch = build(.{
-        .voices = Part{ .kind = .voices, .set = &.{ .{ "DETUNE", 9 } } },
+        .voices = Part{ .kind = .voices, .set = &.{.{ "DETUNE", 9 }} },
         .lfo = Part{ .kind = .lfo, .set = &.{ .{ "SHAPE", 1 }, .{ "RATE HZ", 480 } } },
         .b = Part{ .kind = .discrete_vco, .set = &.{ .{ "SHAPE", 160 }, .{ "SHAPE AMT", 0 }, .{ "PWM AMT", 0 }, .{ "FINE", 9 }, .{ "LEVEL", 45 }, .{ "AGE", 25 }, .{ "SYNC", 0 } } },
         .a = Part{ .kind = .discrete_vco, .set = &.{ .{ "SHAPE", 100 }, .{ "SHAPE AMT", 0 }, .{ "PWM AMT", 35 }, .{ "LIN AMT", 8 }, .{ "LEVEL", 55 }, .{ "AGE", 25 }, .{ "SYNC", 0 } } },
@@ -50,7 +50,7 @@ pub const stork = Voice.About{
     .what = "Hybrid poly",
     .words = "crumar bit one bit 99 4x dco hybrid italian velocity split pad brass",
     .patch = build(.{
-        .voices = Part{ .kind = .voices, .set = &.{ .{ "DETUNE", 8 } } },
+        .voices = Part{ .kind = .voices, .set = &.{.{ "DETUNE", 8 }} },
         .slow = Part{ .kind = .lfo, .set = &.{ .{ "SHAPE", 1 }, .{ "RATE HZ", 55 } } },
         .b = Part{ .kind = .juno_dco, .set = &.{ .{ "RANGE", 2 }, .{ "FINE", 7 }, .{ "SAW", 0 }, .{ "PULSE", 45 }, .{ "SUB", 0 }, .{ "WIDTH", 30 }, .{ "PWM AMT", 0 } } },
         .a = Part{ .kind = .juno_dco, .set = &.{ .{ "RANGE", 1 }, .{ "SAW", 60 }, .{ "PULSE", 30 }, .{ "SUB", 25 }, .{ "WIDTH", 50 }, .{ "PWM AMT", 40 } } },
@@ -89,7 +89,7 @@ pub const fjord = Voice.About{
         .slow = Part{ .kind = .lfo, .set = &.{ .{ "SHAPE", 1 }, .{ "RATE HZ", 18 } } },
         .b = Part{ .kind = .cem3340, .set = &.{ .{ "OCTAVE", 1 }, .{ "SAW", 0 }, .{ "PULSE", 0 }, .{ "TRIANGLE", 80 }, .{ "AGE", 25 }, .{ "SYNC", 0 } } },
         .a = Part{ .kind = .cem3340, .set = &.{ .{ "SAW", 55 }, .{ "PULSE", 0 }, .{ "AGE", 25 }, .{ "SYNC", 0 } } },
-        .ring = Part{ .kind = .ring_mod, .set = &.{ .{ "LEAK", 8 } } },
+        .ring = Part{ .kind = .ring_mod, .set = &.{.{ "LEAK", 8 }} },
         .sweep = Part{ .kind = .cem3310, .set = &.{ .{ "ATTACK", 3 }, .{ "DECAY", 2200 }, .{ "SUSTAIN", 25 }, .{ "RELEASE", 1200 }, .{ "VELO", 55 } } },
         .swell = Part{ .kind = .cem3310, .set = &.{ .{ "ATTACK", 4 }, .{ "DECAY", 2600 }, .{ "SUSTAIN", 60 }, .{ "RELEASE", 1100 } } },
         .band = Part{ .kind = .sem_vcf, .under = true, .set = &.{ .{ "MORPH", 50 }, .{ "BAND", 100 }, .{ "CUTOFF", 700 }, .{ "RESO", 35 }, .{ "CV AMT", 12 }, .{ "KEY", 60 } } },
@@ -126,11 +126,11 @@ pub const monsoon = Voice.About{
     .what = "Sync poly",
     .words = "elka synthex dco sync ring modulator multimode cem3320 laser jarre italian poly",
     .patch = build(.{
-        .voices = Part{ .kind = .voices, .set = &.{ .{ "DETUNE", 10 } } },
+        .voices = Part{ .kind = .voices, .set = &.{.{ "DETUNE", 10 }} },
         .slow = Part{ .kind = .lfo, .set = &.{ .{ "SHAPE", 1 }, .{ "RATE HZ", 22 } } },
         .b = Part{ .kind = .juno_dco, .set = &.{ .{ "RANGE", 1 }, .{ "SAW", 45 }, .{ "PULSE", 0 }, .{ "SUB", 0 } } },
         .a = Part{ .kind = .juno_dco, .set = &.{ .{ "RANGE", 1 }, .{ "TUNE", 7 }, .{ "SAW", 0 }, .{ "PULSE", 45 }, .{ "SUB", 0 }, .{ "WIDTH", 40 }, .{ "PWM AMT", 30 } } },
-        .ring = Part{ .kind = .ring_mod, .set = &.{ .{ "LEAK", 5 } } },
+        .ring = Part{ .kind = .ring_mod, .set = &.{.{ "LEAK", 5 }} },
         .dive = Part{ .kind = .cem3310, .set = &.{ .{ "ATTACK", 1 }, .{ "DECAY", 900 }, .{ "SUSTAIN", 0 }, .{ "RELEASE", 400 }, .{ "VELO", 20 } } },
         .swell = Part{ .kind = .cem3310, .set = &.{ .{ "ATTACK", 5 }, .{ "DECAY", 2000 }, .{ "SUSTAIN", 75 }, .{ "RELEASE", 600 } } },
         .filter = Part{ .kind = .cem3320, .under = true, .set = &.{ .{ "CUTOFF", 1500 }, .{ "RESO", 48 }, .{ "CV AMT", 35 }, .{ "KEY", 50 }, .{ "DRIVE DB", 3 }, .{ "AGE", 20 } } },
@@ -165,7 +165,7 @@ pub const tidepool = Voice.About{
     .what = "Organ, strings and synth",
     .words = "crumar trilogy stratus string machine organ synth divide down ensemble italian layer",
     .patch = build(.{
-        .voices = Part{ .kind = .voices, .set = &.{ .{ "DETUNE", 7 } } },
+        .voices = Part{ .kind = .voices, .set = &.{.{ "DETUNE", 7 }} },
         .organ = Part{ .kind = .juno_dco, .set = &.{ .{ "RANGE", 2 }, .{ "SAW", 0 }, .{ "PULSE", 45 }, .{ "SUB", 70 }, .{ "WIDTH", 50 }, .{ "PWM AMT", 0 } } },
         .strings = Part{ .kind = .cem3340, .set = &.{ .{ "SAW", 80 }, .{ "PULSE", 20 }, .{ "WIDTH", 25 }, .{ "AGE", 55 }, .{ "SYNC", 0 } } },
         .lead = Part{ .kind = .juno_dco, .set = &.{ .{ "RANGE", 0 }, .{ "SAW", 40 }, .{ "PULSE", 50 }, .{ "SUB", 0 }, .{ "WIDTH", 35 }, .{ "PWM AMT", 0 } } },
@@ -255,7 +255,7 @@ pub const firefly = Voice.About{
     .what = "Digital-analog poly",
     .words = "casio cz phase distortion ensoniq esq transwave wavetable digital hybrid glass bell pad",
     .patch = build(.{
-        .voices = Part{ .kind = .voices, .set = &.{ .{ "DETUNE", 10 } } },
+        .voices = Part{ .kind = .voices, .set = &.{.{ "DETUNE", 10 }} },
         .slow = Part{ .kind = .lfo, .set = &.{ .{ "SHAPE", 1 }, .{ "RATE HZ", 12 } } },
         .a = Part{ .kind = .wavetable, .set = &.{ .{ "TABLE", 2 }, .{ "WARP", 13 }, .{ "POSITION", 0 }, .{ "AMOUNT", 75 }, .{ "MOD AMT", -60 } } },
         .b = Part{ .kind = .wavetable, .set = &.{ .{ "TABLE", 10 }, .{ "WARP", 0 }, .{ "POSITION", 20 }, .{ "FINE", 8 }, .{ "MOD AMT", 70 } } },
@@ -295,7 +295,7 @@ pub const lantern = Voice.About{
     .what = "Additive poly",
     .words = "crumar gds synergy digital additive bell choir glass wendy carlos",
     .patch = build(.{
-        .voices = Part{ .kind = .voices, .set = &.{ .{ "DETUNE", 8 } } },
+        .voices = Part{ .kind = .voices, .set = &.{.{ "DETUNE", 8 }} },
         .a = Part{ .kind = .aspen_grove, .set = &.{ .{ "FROM", 8 }, .{ "INTO", 6 }, .{ "MORPH", 0 }, .{ "PARTIALS", 40 }, .{ "MOD AMT", 100 }, .{ "SPREAD", 50 }, .{ "BLOOM", 30 } } },
         .b = Part{ .kind = .aspen_grove, .set = &.{ .{ "OCTAVE", 1 }, .{ "FINE", 4 }, .{ "FROM", 9 }, .{ "INTO", 3 }, .{ "PARTIALS", 24 }, .{ "MOD AMT", 80 }, .{ "SHIMMER", 25 }, .{ "SPREAD", 60 } } },
         .rise = Part{ .kind = .swoop, .set = &.{ .{ "ATTACK", 1400 }, .{ "DECAY", 2500 }, .{ "RELEASE", 800 }, .{ "DIP", 0 }, .{ "PEAK", 90 } } },

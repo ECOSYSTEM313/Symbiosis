@@ -103,7 +103,12 @@ pub const all = [_]Menu{
         .{ .title = "Take Its Pins Away", .key = "u", .with = shift, .what = .unpin, .also = "warp markers" },
         line,
         .{ .title = "Take Apart into Voice, Drums, Bass and Rest", .key = "a", .with = option, .what = .apart, .also = "stems separation split vocals" },
+        .{ .title = "Duplicate as Linked Clip", .what = .link_clip, .also = "copy shared alias ghost" },
+        .{ .title = "Unlink Clip", .what = .unlink_clip, .also = "linked alias independent" },
+        .{ .title = "Automatic Crossfades", .what = .auto_fade, .also = "fades timeline audio clips edges clicks" },
+        .{ .title = "Mix or Reference (A/B)", .key = "b", .what = .versus, .also = "compare reference track ab switch" },
         .{ .title = "Take Apart into Voice and Rest", .key = "a", .with = control, .what = .apart_voice, .also = "stems separation split vocals karaoke" },
+        .{ .title = "Larger Text", .what = .larger_text, .also = "bigger size zoom accessibility vision 125 150" },
         .{ .title = "Network for Watershed…", .what = .network, .also = "stems separation model" },
     } },
     .{ .title = "View", .items = &.{

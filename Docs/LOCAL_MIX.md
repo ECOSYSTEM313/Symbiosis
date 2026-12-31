@@ -35,6 +35,10 @@ python3 tools/local_mix.py ~/Desktop/Symbiosis-mix.json ~/Models/local-chat.gguf
 
 The helper calculates the gain estimate before asking the model. For example, a measurement of −18 LUFS and −2 dBTP would take about 4 dB of gain to reach −14 LUFS. That would put the estimated peak at +2 dBTP, 3 dB above the example ceiling. A useful comparison is to listen to the loudest passage at matched playback volume before deciding whether any dynamics processing is worthwhile.
 
+## With a reference song
+
+After **COMPARE WITH MY MIX** on the [reference page](GUIDE.md#reference-track), **SLM REPORT** also writes what differs: for each finding its kind, the part, the frequency range and the two measured values. Fixed rules find them. The helper words them from its own list and asks the model only to choose the ones worth trying first and put each as a listening test. The name of the reference and its audio are not in the report.
+
 ## What the model knows
 
 - The report holds the master readings before the live ceiling and monitor controls. Integrated loudness, true peak and loudness range cover the measurement period. Short-term and momentary values cover the last 3 seconds and 400 milliseconds. Correlation and crest factor describe just the last 100 milliseconds.

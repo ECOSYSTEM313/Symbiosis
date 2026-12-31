@@ -9,6 +9,7 @@ const drivers = @import("drivers");
 const Greeting = @import("app/greeting.zig");
 const Project = @import("app/project.zig");
 const Session = @import("app/session.zig");
+const Narrate = @import("app/narrate.zig");
 const Audio = @import("app/audio.zig");
 const sig = @import("rack/signal.zig");
 
@@ -162,6 +163,8 @@ fn play(init: std.process.Init, alloc: std.mem.Allocator, o: Options) !bool {
         // A song that cannot be read now cannot be read in ten seconds either.
         return if (err == error.OutOfMemory) false else error.SongUnreadable;
     };
+    // It has no frame loop that would make the speech later.
+    Narrate.now(s);
     owner = s;
     b.* = .{ .engine = &s.engine, .silent = o.silent, .rate = @floatFromInt(got.rate), .io = init.io };
     b.sides.count = (got.channels + 1) / 2;

@@ -299,7 +299,9 @@ test "the clock of another computer reaches the engine by our own time, and no d
     defer n.close(s);
     try std.testing.expectError(error.NoNetwork, n.lead(true));
     try open(&n);
-    try n.follow(77);
+    try std.testing.expectError(error.NeedsCode, n.follow(77));
+    try std.testing.expectError(error.NotACode, n.followWith(77, "77"));
+    try n.followWith(77, Box.typed);
     // A device ticks as well, but it does not count now.
     m.parse(Midi.own, Midi.now(), &.{0xf8});
     try expect(s.engine.pulses.empty());
@@ -347,6 +349,9 @@ test "devices that were used before are remembered, and a broken file does no ha
         try std.testing.expectError(error.NotThere, n.pair(3, Box.typed));
         // Somebody who is not there yet gets the code all the same.
         try n.pair(0xfedcba9876543210, Box.typed);
+        for (0..20) |i| n.learn(100 + i, Box.code);
+        n.learn(77, Box.code);
+        _ = n.ownCode();
         try n.setNetwork(false);
     }
     {
@@ -357,6 +362,9 @@ test "devices that were used before are remembered, and a broken file does no ha
         try expect(rows.len == 1 and rows[0].state == .away and rows[0].key.network == 0xfedcba9876543210);
         try same("Käse \"Box\"", rows[0].name.text());
         try expect(std.mem.eql(u8, &n.saved[0].code.?, &Box.code));
+        // Its own code stays, and of the leaders the newest ones.
+        try expect(n.code != null and n.leader_count == Nearby.most_leaders);
+        try expect(n.leaderCode(77) != null and n.leaderCode(119) != null and n.leaderCode(100) == null);
         try expect(n.network == null);
     }
     try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "nearby.json", .data = "{\"devices\":[{\"network\":\"zz\"},{\"bluetooth\":\"short\"}]}" });

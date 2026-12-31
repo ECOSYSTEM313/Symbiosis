@@ -25,6 +25,35 @@ comptime {
 const hello = "SYMP\x01";
 const proof = 16;
 
+/// For what travels in datagrams between a computer that leads and those that follow
+/// its clock: the leader shows a code, and each follower types it once.
+pub const Key = [Hmac.mac_length]u8;
+/// New with every start of the leader, for its number is.
+pub fn clockKey(code: Code, leader: u64) Key {
+    var h = Hmac.init(&code);
+    h.update("clock");
+    var id: [8]u8 = undefined;
+    std.mem.writeInt(u64, &id, leader, .little);
+    h.update(&id);
+    var out: Key = undefined;
+    h.final(&out);
+    return out;
+}
+/// Puts a mark behind the first `len` bytes of `buf`, which has room for it.
+pub fn sign(key: *const Key, buf: []u8, len: usize) []const u8 {
+    var out: [Hmac.mac_length]u8 = undefined;
+    Hmac.create(&out, buf[0..len], key);
+    buf[len..][0..mark].* = out[0..mark].*;
+    return buf[0 .. len + mark];
+}
+/// Whether the bytes end in the mark of this key.
+pub fn signed(key: *const Key, bytes: []const u8) bool {
+    if (bytes.len <= mark) return false;
+    const said = bytes[0 .. bytes.len - mark];
+    var out: [Hmac.mac_length]u8 = undefined;
+    Hmac.create(&out, said, key);
+    return same(bytes[said.len..][0..mark].*, out[0..mark].*);
+}
 /// The computer calls, and the controller answers.
 pub const Side = enum { computer, controller };
 
@@ -217,6 +246,15 @@ test "two who know the code talk, and nothing can be changed, repeated or left o
     // What one side said does not count as said by the other.
     x = computer;
     try t.expect(x.hear(x.put("echo", &line), &junk) == .stranger);
+}
+test "a mark on a datagram holds for its key and its bytes" {
+    const key = clockKey(make(@splat(3)), 7);
+    var buf: [32]u8 = undefined;
+    buf[0..4].* = "tick".*;
+    const said = sign(&key, &buf, 4);
+    try t.expect(signed(&key, said));
+    try t.expect(!signed(&clockKey(make(@splat(4)), 7), said) and !signed(&clockKey(make(@splat(3)), 8), said));
+    try t.expect(!signed(&key, "tick") and !signed(&key, said[1..]) and !signed(&key, said[0 .. said.len - 1]));
 }
 test "who does not know the code gets nowhere, and hears no proof of it" {
     var computer, var controller = pair(make(@splat(3)), make(@splat(4)));

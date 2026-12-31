@@ -174,6 +174,8 @@ test "parameter CV depth moves live without rebuilding or copying modulation int
 /// how many each kind of device had when it was last looked at, and a sum over their names
 /// in order. New settings go to the end, and a new kind of device gets a line of its own.
 const places = [_]struct { Module.Kind, usize, u32 }{
+    .{ .utterance, 12, 0xd9e420f2 },
+    .{ .narrator, 4, 0x6d07454c },
     .{ .tape, 1, 0xecb48549 },
     .{ .arpeggiator, 8, 0x1717cf92 },
     .{ .chord, 9, 0x8ae70081 },

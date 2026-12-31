@@ -11,7 +11,7 @@ This compares what the [completeness roadmap](DAW_FEATURE_COMPLETENESS.md), the 
 
 ## In short
 
-Writing, recording, arranging, mixing and exporting a song have automated coverage. The next checks need real displays, an MPE keyboard, a grid, a multichannel interface and commercial plug-ins. The [DAWproject exchange](DAWPROJECT.md) tests cover the portable parts of a session. A round trip in another DAW remains to be checked. Link still needs a rehearsal across separate machines.
+Writing, recording, arranging, mixing and exporting a song have automated coverage. Third-party plug-ins have been run in real use and worked well (30 December). The next checks need real displays, an MPE keyboard, a grid and a multichannel interface. The [DAWproject exchange](DAWPROJECT.md) tests cover the portable parts of a session. A round trip in another DAW remains to be checked. Link still needs a rehearsal across separate machines.
 
 ## Towards a beta
 
@@ -38,13 +38,13 @@ Added on 30 December: [**THEN** on clips](GUIDE.md#what-comes-after-a-clip), [ei
 - A review on 29 December went through the graph scheduler, cables to controls, the performance surface, rows with their own tempo, chords and roles, and the Linux player. What it found and what changed is in the commit of that day. Left as they are: a cable that is dropped where it cannot go is deleted (Undo brings it back), and the dots of cables to controls that are off screen lie on top of each other.
 - What each of the 108 effects costs was measured on 30 December on an M3 Pro, in the release build, with first settings, noise bursts, 48 kHz and blocks of 64 frames, in percent of one core. All but five stay under 2.2 %. On average Buttes X18 takes 16.2 %, Whales X19 11.6 %, Fossil R07 5.9 % (up to 17 % in a single block), Pedals X06 3.7 % and Lodestone X03 2.3 %. [Freeze the track](GUIDE.md#freezing-a-track) if several double amplifiers play at once.
 - A review on 30 December went through every system: engine, instruments, effects, saving, packs, the window, network and plug-ins. The commit of that day has the fixes. Among them were a crash of Nimbus with its first settings, a crash when an unknown object was typed after a Pd patch had been closed, chords that were too loud in five physical models, clips with **THEN** that counted wrong in another meter, a reverb that grew louder by itself (Vesper R12), a delay that detuned by octaves (Horizon T14), and MIDI on Macs with an Intel processor, which was read wrongly. Defaults of Chamber R11 and Cabinet X08 sound a little different now. Left open on purpose:
-  - Nothing on the network is encrypted, and the clock that one computer gives to another carries no code, as [Nearby](NEARBY.md#trust) says.
+  - Nothing on the network is encrypted, as [Nearby](NEARBY.md#trust) says.
   - Spectral effects work with windows of 2048 frames at every sample rate, so they hear coarser at 96 kHz and above.
   - Coral Reef does not point out tunings that do not repeat with the octave. Its twelve top oscillators can only follow those that do.
   - The tape of Recorder C06 is not saved in sketches of premade modules.
   - Our devices as plug-ins tell every host the same time that they may ring on, not how long each of them needs.
   - The buttons of **THEN** need a window 1100 wide, and typing with an input method for Chinese or Japanese has not been built.
-- Controllers and tablets on the network have to know a code since 30 December. It was tried between two sides on one computer, not with a tablet in the hand. The C kit for boards speaks over Bluetooth only, and cannot do the handshake that the network asks for.
+- Controllers, tablets and computers that follow a clock have to know a code since 30 December. It was tried between sides on one computer, not with a tablet or a second computer, and the C kit's network side not from a board.
 - Isolated editor tests cover queued opens, device removal, undo, redo and project changes. The native worker test uses Apple's AULowpass. Commercial editors still need a rehearsal.
 
 ## Ready
@@ -57,7 +57,7 @@ Added on 30 December: [**THEN** on clips](GUIDE.md#what-comes-after-a-clip), [ei
 | Time | Mixed meter, stepped tempo changes and ramps |
 | [Set lists and stage view](STAGE.md) | Sections, cues, keys, count-ins, endings, lyric display, lock, MIDI pedal assignments and a backup mix |
 | Automation | Clip lanes and song lanes, with Read, Touch, Latch and Write |
-| Mixer | Groups, four sends, VCAs, mix scenes, cue mixes, control room, reference |
+| Mixer | Groups, four sends, VCAs, mix scenes, cue mixes, control room, a [reference song](GUIDE.md#reference-track) to hear and compare |
 | Expression | Bend, modulation, pedal, channel and polyphonic aftertouch: recorded, drawn, played, mapped and exchanged as MIDI files |
 | Recall | Keeps notes after they were played, with timing that can be adjusted, and the last minute of sound of armed audio tracks and the master |
 | Rack | Instruments, effects, circuits, macros, zones, presets, chains, Motion, Proteins |
@@ -92,7 +92,6 @@ Added on 30 December: [**THEN** on clips](GUIDE.md#what-comes-after-a-clip), [ei
 | [Windows and Linux](PLATFORMS.md) | The player on a real computer of each kind: **devices**, the song that greets you, the smallest steady **--frames**, **--alone** on Windows, and an interface that is unplugged |
 | Audio interfaces | More than two channels, unplugging while recording, the smallest stable buffer |
 | Xbox controller | Any |
-| Plug-ins | Large commercial instruments, inside and apart. Only Apple's units, test plug-ins and our own were run |
 
 ## Partial
 
@@ -103,7 +102,7 @@ Added on 30 December: [**THEN** on clips](GUIDE.md#what-comes-after-a-clip), [ei
 | Failure tests | Lost workers, damaged songs, unplugged devices, random gestures with saving and opening | Faults on purpose in memory, disk and audio device, in every place |
 | Notation | Eight signatures on the timeline | A change of meter within one clip or one MusicXML file, printed pages |
 | Watershed | Separation, cancelling, reuse of finished work | Several clips at once, going on after a stop, measured quality with real recordings |
-| Sync | MIDI Clock in and out, Ableton Link tempo and beat with optional Start/Stop | MIDI time code, machine control |
+| Sync | MIDI Clock and MIDI time code in and out, Ableton Link tempo and beat with optional Start/Stop | Machine control; time code was never tried with a tape or video program |
 | Song lanes | Follow the song through empty bars | Editing several lanes at once, and gaps that give control back to the clip |
 | [Cables to controls](GUIDE.md#cv-on-device-controls) | Each of the first 128 controls of a device takes a cable, and a test keeps their order so that saved cables stay where they were | Later controls, as most settings of pads 17 to 32 on DRUM CANYON, only by way of a macro |
 | Own devices in other hosts | Parameters, state and presets | A host that kept automation of **SOUND** or **MODEL** of Wolf 16 from a build before 28 December reads other choices from it now, because both lists have grown |
@@ -126,11 +125,11 @@ The first twelve items have working implementations. The status column distingui
 | 10 | [DAWproject 1.0](DAWPROJECT.md) import and export with a [test song](Exchange%20Check.dawproject). See Partial for remaining work | Medium | Core done |
 | 11 | [Set lists and stage view](STAGE.md) for a whole show on one timeline. [Practice set](Stage%20Practice.symbiosis) | Medium | Core done |
 | 12 | [CV input, output and oscillator tuning](CV.md) with [input](CV%20In%20Practice.symbiosis) and [output](CV%20Practice.symbiosis) practice racks. Hardware checks remain | Medium for modular systems | Core done |
-| 13 | **Accessibility**: spoken values and larger text. High contrast is done, with the [skins](GUIDE.md#skins) Clear Dark and Clear Light | High for those who need it | Large |
+| 13 | **Accessibility**: walking through the controls with VoiceOver and the keyboard. High contrast, [larger text and spoken values](GUIDE.md#larger-text-and-voiceover) are done, the last not yet tried by somebody who relies on it | High for those who need it | Large |
 | 14 | [Linux and Windows](PLATFORMS.md). The rack plays songs there through WASAPI, ALSA and JACK, without a window, with their WAV, AIFF and FLAC sounds. On Linux it also takes audio input, records it, has a MIDI port each way, a hardware panel and a touch screen. Input and MIDI on Windows, the editor window and plug-ins are open | High | Started. The rest is very large |
-| 15 | **ARA**, MIDI time code, collaboration, nested groups | Lower for now | Large |
+| 15 | **ARA**, collaboration, nested groups | Lower for now | Large |
 
-Ideas from other DAWs that are still open stand in the [review of open-source DAWs](OPEN_SOURCE_DAWS.md), in the order to build them. Audio that is kept before anybody pressed record was the first and is built. Clips that decide what plays next are built too, without a choice of launch timing. Next are clips that stay the same in several places when one is changed. The song has a key, but the piano roll and the scale effect do not follow it yet.
+Ideas from other DAWs that are still open stand in the [review of open-source DAWs](OPEN_SOURCE_DAWS.md), in the order to build them. Audio that is kept before anybody pressed record was the first and is built. Clips that decide what plays next are built too, with a choice of launch timing, linked clips in the grid, a piano roll and a Scale effect that follow the key of the song, editing across the clips of a row, and first effects for single audio clips. Linked blocks on the Timeline and device chains for one clip are open.
 
 What we took from Csound and other libraries, and what is still to be built from them, stands in [Features to build in Zig](NATIVE_FEATURES.md).
 
@@ -139,7 +138,7 @@ Sound ideas from the other documents that are still open: a looper, a drawbar or
 ## Before anybody calls it 1.0
 
 1. Rehearse with a real interface and keyboard, as described under [checking the performance tools](DAW_FEATURE_COMPLETENESS.md#checking-the-performance-tools).
-2. Run the plug-ins that you use every day for an hour, inside and apart.
+2. Run plug-ins apart for an hour as well. Inside, they have been run in real use.
 3. Decide whether plug-ins run apart by default. That trades delay for safety.
 4. Replace the local ad hoc signature with a distribution signature and notarize the app.
 5. Settle the licence questions about the Watershed network in [STEM_SEPARATION.md](STEM_SEPARATION.md).

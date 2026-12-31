@@ -4,6 +4,7 @@ const Ui = @import("ui.zig");
 const Fm1 = @import("../fm1/exchange.zig");
 const Screen = @import("screen.zig");
 const Displays = @import("displays.zig");
+const Speech = @import("speech.zig");
 const Layers = @import("layers.zig");
 const Windows = @import("windows.zig");
 const Session = @import("session.zig");
@@ -28,6 +29,7 @@ const cocoa = @import("cocoa.zig");
 const Gamepad = @import("gamepad.zig");
 const Module = @import("../rack/module.zig");
 const Watershed = @import("watershed");
+const Narrate = @import("narrate.zig");
 const Obj = cocoa.Obj;
 const Text = cocoa.Text;
 const Point = cocoa.Point;
@@ -74,6 +76,10 @@ var marker: Marker = .{};
 var awake: u32 = 1;
 /// Last position in the project canvas. Layout can change under a still mouse.
 var pointer: ?[2]i32 = null;
+var speech: Speech = .{};
+extern fn NSAccessibilityPostNotificationWithUserInfo(element: Obj, notification: Obj, info: Obj) void;
+extern const NSAccessibilityAnnouncementRequestedNotification: Obj;
+extern const NSAccessibilityAnnouncementKey: Obj;
 var resize_cursor = false;
 var split_cursor = false;
 var layers: Layers = .{};
@@ -103,6 +109,7 @@ const folders_key = "SoundFolders";
 const songs_key = "SongFolders";
 const most_songs = 12;
 const exports_key = "ExportFolder";
+const size_key = "TextSize";
 const network_key = "WatershedFolder";
 var exports: []u8 = &.{};
 /// Patches for Pd that somebody edits, if they have no other place.
@@ -174,6 +181,7 @@ pub fn run(system: std.Io, alloc: std.mem.Allocator, s: *Session, sockets: *Inte
     _ = call(bool, window, "setFrameUsingName:", .{string("Symbiosis")});
     _ = call(bool, window, "setFrameAutosaveName:", .{string("Symbiosis")});
     Displays.recoverPane(window, false);
+    Displays.larger = Displays.sizes[textSize()];
     if (!call(bool, call(Obj, objc_getClass("NSUserDefaults"), "standardUserDefaults", .{}), "boolForKey:", .{string(plain_key)})) Layers.glass = Layers.Glass.init() catch null;
     ui.screen.write(Layers.glass != null);
     defer layers.deinit();
@@ -210,6 +218,7 @@ pub fn run(system: std.Io, alloc: std.mem.Allocator, s: *Session, sockets: *Inte
     } else |_| {}
     ui.board = .{ .put = &putText, .get = &getText };
     ui.streams.usual = try beside(arena.allocator(), support ++ "Watershed");
+    ui.versus.folder = try beside(arena.allocator(), support);
     if (call(?Obj, call(Obj, objc_getClass("NSUserDefaults"), "standardUserDefaults", .{}), "stringForKey:", .{string(network_key)})) |p| networkAt(alloc.dupe(u8, std.mem.span(call(Text, p, "UTF8String", .{}))) catch return error.OutOfMemory);
     defer alloc.free(network);
     // Only the program itself knows how to look into plug-ins.
@@ -678,6 +687,7 @@ fn replaceSession(fresh: *Session) !void {
     // clip that is taken apart.
     Ui.Exports.part(ui);
     Ui.Streams.part(ui, session);
+    Ui.Versus.newSong(ui, session);
     Ui.Birds.part(ui);
     Ui.Ice.part(ui);
     Ui.WarpEdit.close(ui, session);
@@ -1034,13 +1044,21 @@ fn savePlayerMidi() void {
     ui.say(Ui.Players.start(ui, session, to));
 }
 
+fn chooseReference() void {
+    var kinds: [Files.kinds.len]Text = undefined;
+    inline for (Files.kinds, &kinds) |k, *to| to.* = (k ++ "\x00")[0..k.len :0];
+    const panel = call(Obj, objc_getClass("NSOpenPanel"), "openPanel", .{});
+    const chosen = choose(panel, &kinds) orelse return;
+    defer gpa.free(chosen);
+    Ui.Versus.take(ui, session, chosen);
+}
 fn saveMixReport() void {
     const reading = ui.mix.reading;
     const panel = call(Obj, objc_getClass("NSSavePanel"), "savePanel", .{});
     call(void, panel, "setNameFieldStringValue:", .{string("Symbiosis-mix.json")});
     const to = choose(panel, &.{"json"}) orelse return;
     defer gpa.free(to);
-    @import("mix_report.zig").write(io, gpa, to, session, reading) catch |e| {
+    @import("mix_report.zig").write(io, gpa, to, session, reading, ui.versus.findings()) catch |e| {
         Windows.reportStatus(if (e == error.NoMeasurement) "Play the mix to measure it first." else "Could not save the mix report.");
         return;
     };
@@ -1133,6 +1151,25 @@ fn resized(_: Obj, _: Obj, _: ?Obj) callconv(.c) void {
     fit();
     if (pointer != null) pointer = place(call(Point, window, "mouseLocationOutsideOfEventStream", .{}));
     show();
+}
+/// Draws everything in the next size, or in the one that was chosen last.
+fn sizeText(step: usize) void {
+    Displays.larger = Displays.sizes[step % Displays.sizes.len];
+    call(void, call(Obj, objc_getClass("NSUserDefaults"), "standardUserDefaults", .{}), "setInteger:forKey:", .{ @as(isize, @intCast(step % Displays.sizes.len)), string(size_key) });
+}
+fn textSize() usize {
+    const at = call(isize, call(Obj, objc_getClass("NSUserDefaults"), "standardUserDefaults", .{}), "integerForKey:", .{string(size_key)});
+    return @intCast(std.math.clamp(at, 0, @as(isize, Displays.sizes.len - 1)));
+}
+/// Tells VoiceOver what is new, while it is on.
+fn speak() void {
+    if (!call(bool, call(Obj, objc_getClass("NSWorkspace"), "sharedWorkspace", .{}), "isVoiceOverEnabled", .{})) return;
+    var room: [192]u8 = undefined;
+    const text = speech.next(ui.status, ui.described(session, pointer, &room)) orelse return;
+    const content = call(?Obj, call(Obj, objc_getClass("NSString"), "alloc", .{}), "initWithBytes:length:encoding:", .{ text.ptr, text.len, @as(usize, 4) }) orelse return;
+    defer call(void, content, "release", .{});
+    const info = call(Obj, objc_getClass("NSDictionary"), "dictionaryWithObject:forKey:", .{ content, NSAccessibilityAnnouncementKey });
+    NSAccessibilityPostNotificationWithUserInfo(window, NSAccessibilityAnnouncementRequestedNotification, info);
 }
 fn resigned(_: Obj, _: Obj, _: ?Obj) callconv(.c) void {
     ui.letGo(session);
@@ -1462,11 +1499,13 @@ fn hearPad(_: Obj, _: Obj, _: ?Obj) callconv(.c) void {
 var worn: u32 = 0;
 fn refresh(_: Obj, _: Obj, _: ?Obj) callconv(.c) void {
     session.engine.collect();
+    Narrate.tend(session);
     if (audio) |a| {
         const now = @as(f32, @floatFromInt(a.load.swap(0, .monotonic))) / 1000;
         ui.load = @max(now, ui.load * 0.97);
     }
     if (ui.tick(session)) awake = 3;
+    speak();
     looked +%= 1;
     if (pads == null and looked % 30 == 0 and Gamepad.read(0).id != 0) {
         pads_at = Midi.now();
@@ -1506,6 +1545,7 @@ fn refresh(_: Obj, _: Obj, _: ?Obj) callconv(.c) void {
             },
             .players => savePlayerMidi(),
             .mix_report => saveMixReport(),
+            .reference_file => chooseReference(),
             .folder => chooseFolder(),
             .folders => |request| searchFolders(request),
             .exports => chooseExports(),
@@ -1517,6 +1557,12 @@ fn refresh(_: Obj, _: Obj, _: ?Obj) callconv(.c) void {
             .versions => revealVersion(),
             .trash => trashVersion(),
             .network => chooseNetwork(),
+            .larger_text => {
+                const step = (textSize() + 1) % Displays.sizes.len;
+                sizeText(step);
+                fit();
+                ui.status = ([_][]const u8{ "Text and controls at their usual size.", "Text and controls a quarter larger.", "Text and controls half as large again." })[step];
+            },
             .pace => pace(),
             .lost => |n| findSounds(n),
             .wake => |id| wakePlugins(id),

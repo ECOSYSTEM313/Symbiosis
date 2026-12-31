@@ -179,6 +179,12 @@ On any folder page, use **+ ADD FOLDERS** or drop folders from Finder. Each list
 
 Changes apply immediately. Symbiosis stores these lists in `~/Library/Application Support/Symbiosis/folders.json` alongside `audio.json` and `midi.json`. The lists are shared across songs on this Mac. A project cannot add a plug-in search folder.
 
+### Larger text and VoiceOver
+
+**Larger Text**, in the menu or found with **⌘P**, draws everything a quarter larger, then half as large again, then as usual, as far as the window has room for the pages. The choice is kept.
+
+With **VoiceOver** on, Symbiosis says what appears in the status line, and the track or device, name and value of the control under the pointer or being turned. The window is one picture to the system, so VoiceOver cannot walk through the controls by itself.
+
 ### Skins
 
 A skin sets the colors of everything, and which knobs, faders and meters go with them. Open **Settings > LOOK**, press **⌥⌘K**, or type the name of a skin into [**⌘P**](#finding-a-command).
@@ -273,6 +279,14 @@ Open **Window** in the macOS menu bar. The project windows share playback, recor
 - The arrows walk through the grid. Double-click the head of a track to see its modules in the rack.
 - In the mixer, the number switches a track off, **S** plays it alone, **A** to **D** send it to the returns, and the dot of an effect switches the effect off. Double-click a knob or a fader for its initial value. **Shift** makes them ten times finer. **READ** is about [automation](#automation).
 - There are up to 256 tracks, groups and returns included, with 16 clips each.
+
+### When a clip starts
+
+A launched clip waits for its turn. **LAUNCH** at the bottom of the window says for how long, for all clips: at once (**OFF**), at the next **1/16**, **1/8**, **1/4**, **1/2**, bar (the usual choice), or group of **2**, **4** or **8** bars. Click it to step through them. A clip can have its own time: the button beside **THEN** above the open clip says **LAUNCH** while it follows the song, and **AT** and the time once it has one. A recording and a row that brings its own tempo always begin with a bar.
+
+### Linked clips
+
+**Duplicate as Linked Clip**, in the Edit menu or found with **⌘P**, copies a clip of the grid into the place below so that the two stay the same: what you change in one, its notes or its sound and its name, changes in the others. Each keeps its own launch time and what comes after it. A **=** in the grid marks them. **Unlink Clip** sets one free. Blocks on the Timeline are not linked.
 
 ### What comes after a clip
 
@@ -415,6 +429,8 @@ Crop removes material from the arrangement. Source files and the other copies of
 Drag the small squares just below the title of an audio block. Hold **Shift** for single-tick adjustment, or **Option** while dragging the incoming handle to make a crossfade. The title ends still trim the block. Zoom in or make the track taller if there is no room for the handles.
 
 For a crossfade, place two audio blocks edge to edge and open the second. The first needs sound beyond the cut and no separate fade-out there. Press **8** or click **XFADE**. The outgoing sound continues under the incoming one with equal-power gains. Drag the incoming handle to change the length. Moving the blocks apart leaves the incoming fade in place. The buttons cycle through 120, 240, 480 and 960 ticks and back to zero when space permits.
+
+**AUTO FADE**, in the Edit menu as **Automatic Crossfades**, does this for you: where audio blocks touch they get a short crossfade, and elsewhere a very short fade at each end, so that cuts do not click. The clips are not changed, fades that you set stay as they are, and it is saved with the song. It is off at first.
 
 Fades belong to each timeline block. They follow whole-block copies, combine with the clip's own envelope and are included in exports. Saving a project with block fades requires project format 14.
 
@@ -585,6 +601,20 @@ Choose a track in the grid or on the timeline and open **MIX** in the lower part
 
 ![The MIX tab with the selected channel, send taps, VCA masters, scene memories and master analysis](../src/app/assets/mix.png)
 
+### Reference track
+
+**REFERENCE** on the MIX tab puts the reference page in place of the desk. **DESK** goes back.
+
+- **LOAD…** or a dropped file reads a finished song, up to the length of a recording, and measures it. It is not part of the project and is not saved with it.
+- **B** plays it at the main outputs in place of the mix, after the master and before the control room's level, mono and dim. Cue mixes, recordings and exports keep your mix. **⌘B** (**Mix or Reference**) switches from any view, and **B: REFERENCE** stands in the status line while it is on. It loops, and the bar under **A** and **B** seeks.
+- Its level follows the loudness of your mix: from the last comparison, or else from the master meter. If it would have to be turned up beyond its own peaks, it stays where they just fit, and the page says so.
+- **COMPARE WITH MY MIX** renders the timeline, or else what plays, through the exporter into a folder that is removed afterwards. The export settings of the song stay as they are.
+- **By instrument** needs [Watershed](#taking-a-sound-apart), which takes the reference apart. That takes a while and is an estimate. Your own side needs no separation: tracks are sorted by **ROLE**, and a track without one by its instrument (drum devices) and its name (drum, kick, snare, hat, bass, sub, 808, vocal, vox…). Set the role where the guess is wrong.
+- The numbers are those of whole songs. A part's level is how loud it is against its own song, so that different master levels do not count. **TONE** is the level of each third of an octave against the whole.
+- **WHAT DIFFERS** comes from fixed rules with fixed limits. **SLM REPORT** saves the same findings for a [small model on your computer](LOCAL_MIX.md) to put in order and word. Play the mix first, so that the report has its levels.
+
+Nothing here changes the song. To try an idea, use **PREVIEW** on the desk, then **KEEP** or **CANCEL**.
+
 ### Mixer Window
 
 Click **MIXER** in the top bar (**MIX** at narrow widths), choose **OPEN MIXER** in the MIX tab, or press **⌥⌘5**. Leave the window beside the arrangement or drag it to another screen. Scroll across the channels or use **PREV** and **NEXT**. The master fader and the inspector stay put. Clicking a track name selects it in the mixer without moving the clip editor.
@@ -719,6 +749,8 @@ A clip has four lanes: melody, bass, chords and drums. The sequencer writes the 
 - **Resize a note.** Hover over it to reveal the grip at the right edge. When the pointer changes to a horizontal arrow, drag left or right. The footer shows the length in beats and ticks. Hold **Shift** while dragging the edge to ignore the grid. Mark a chord to resize its notes together. If an end is offscreen, pull it back from the right edge of the roll.
 - Use **LEN−** and **LEN+** or press **−** and **=** to shorten or lengthen selected notes by one grid step. Hold **Shift** for 15 ticks. Lengthening stops at the next attack of the same voice or the clip boundary.
 - To repeat a chord, select its notes and click a **STABS** pattern or press **1** for quarter notes, **2** for offbeats, **3** for **3+3+2** or **4** for clave. The original attack stays in place. Each repeat keeps the strum, dynamics and per-note expression. The notes must start less than an eighth note apart. If a repeat would cover another note of the same voice or fall outside the clip, the edit leaves everything as it was.
+- **The key of the song.** **KEY**, above the keys of the roll, dims the notes outside the key that the song or the row is in, tints its root, and makes new, moved and nudged notes land inside it. The drum lane is left alone. The **Scale** effect can follow the same key: set its **FROM** to **Song**.
+- **Several clips at once.** **ROW**, beside **KEY**, shows the clips of the other tracks in the same row as outlines. Click one of those notes to edit its clip. **Shift**-click adds to the marked notes across clips, and moving with the mouse or the arrows, and Delete, then take all of them. Resizing and velocity stay with the open clip.
 - **GRID** sets the length of new notes and the spacing for edits. After **1/4** come **1/2**, **1/1**, **2/1**, **4/1** and **8/1**. A whole note is four quarter-note beats. **8/1** lasts 32 beats, or eight bars in 4/4. Changing the grid leaves the loop length alone. Drag the ruler end to make the loop longer.
 
 **← →** beside the velocities turns to the wheels: pitch bend, modulation, pressure, the pedal and the usual controllers. If the marked notes are all on one key, the pressure of that key alone is among them. Drag to draw in steps of the grid, with **Shift** as finely as you like, or with **Option** in one straight line. Double-click to set a corner or to take one away, and drag a corner to move it. **×** removes the whole curve. **AUTOMATE** shows the same curves with more room and more tools.
@@ -921,6 +953,16 @@ An audio track plays WAV, AIFF, FLAC, MP3, AAC and whatever else macOS reads, up
 | Mix | Taken apart into its frequencies, for whole songs. The notes of a chord stay even and drums keep their attack |
 
 **Pins** hold single beats of a sound where they belong in the song. **TO GRID** sets one wherever something begins to sound and pulls it to the nearest sixteenth. A double click on the wave sets one by hand. Drag it, with **Shift** off the grid, or move it with the arrows. Delete or a double click takes it away, and **NO PINS** all of them. What lies between two pins is stretched evenly. The file itself never changes.
+
+### Effects of one clip
+
+**FX** above an audio clip opens three effects that belong to that clip and move with it, before the devices of the track. Drag one up or down.
+
+- **CHOP** cuts the sound into steps of a 1/4 down to a 1/32, each heard for its first half.
+- **STOP** slows the end of the clip like a tape machine that is switched off, over an eighth up to a bar.
+- **FILTER** takes away the highs below zero and the lows above it.
+
+Reverse, transpose, gain and fades are the clip's own too. They are all computed while it plays and are in every export.
 
 ### In time by itself
 
@@ -1484,6 +1526,8 @@ In the rack, each zone is a jack with notes, so it can also lead to a MIDI effec
 | Larynx P05 | Vocoder | Up to 40 bands. **Voice** speaks through **In**, through noise or through its own saws |
 | Magpie P09 | Vintage vocoder | [Four banks of bands and carriers of its own](#voices), with an ensemble behind them. It can play the chords of the song |
 | Howler P10 | Modular talk box | [A driver, a tube, a mouth and a microphone](#voices). A voice moves the mouth, or a phrase in time with the song |
+| Utterance P14 | Talking toy | [Says a voice again as an old speech chip would](#voices), or says and spells the song's lyrics in time |
+| Narrator P15 | Spoken voice | [Says the song's lyrics in a clear voice](#voices), a word or a line at each step |
 | Philomel P11 | Voice tuning | [Sings a voice in tune](#voices), hard or unnoticed, by a scale, the chords of the song or a cable, and changes the size of the throat |
 | Chorale P12 | Harmony singers | [Up to four more singers](#voices) for one voice, each in the key and with a throat of its own |
 | Kelpie P13 | Voice disguise | [Robot, growl, whisper or talking chip](#voices), with the words left as they are |
@@ -1985,13 +2029,17 @@ On one core of an M3 Pro, eight voices of Opal take 1.6 % and of Ruby 0.8 %, and
 
 ### Voices
 
-![Howler P10, Philomel P11, Chorale P12, Kelpie, Magpie, Still D17 and Foghorn](../src/app/assets/voices.png)
+![Howler P10, Philomel P11, Chorale P12, Kelpie, Magpie, Still D17, Foghorn, Utterance P14 and Narrator P15](../src/app/assets/voices.png)
 
 Seven effects for singing and speech. They stand under **Voice** in the browser.
 
+- **Utterance P14** is a talking toy, in the way of the speech chips of the late 1970s. With **SOURCE** at **Voice** it takes what comes in apart into frames of 25 ms, keeps only loudness, pitch and ten rough numbers for the shape of the mouth, and says it again at 8 kHz. The other sources need nothing at the input and say one thing at every **STEP** of the song: **Alphabet**, **Numbers** and **Random** letters, **Words** says your [lyrics](#lyrics) one word at a time, and **Spell** says each word's letters and then the word. Headings, notes and `~` lines of the lyrics are left out, the first 256 words are used, and a song without lyrics gets a few words of the toy's own. A word that is longer than its step is said faster, and not cut off. In the app these words are first spoken by [orator](https://github.com/n0ot/orator), the voice of Narrator, and the toy's chip takes each recording apart as it does a voice, which is how toys of its time got their words. A song has the speech a moment after its lyrics change. In other programs, where orator does not run, the toy puts its words together from a table of speech sounds of its own, which is much harder to understand.
+
+  **PITCH** at **Flat** holds a voice on **NOTE**; the toy's own words are always built on it, and **LILT** sets how much they rise on a stress and fall towards their end. **SHIFT** and the **Pitch** jack (one volt for an octave) move the pitch. **SPEED %** stretches the words, **CLOCK %** runs the chip faster or slower, which makes its mouth smaller or larger without moving the pitch, **BEND** is a wire soldered where it should not be, and **SPEAKER** puts it all into a small plastic case. A synthesizer connected to **Buzz** takes the place of the voice's own cords. Lyrics are only there in the app itself, not where the device runs as a plug-in.
 - **Howler P10** is a talk box. Put it behind a synthesizer or a guitar. It speaks a **PHRASE** in time with the song at once. Connect a voice to **Voice**, and the instrument says what the voice says. **MODEL** chooses a whole rig, and **DRIVER**, **TUBE** and **MIC** exchange single parts of it. **MOTION** decides who moves the mouth: the voice, the **MORPH** knob, a wave, how hard you play, or the phrase. **VOWEL A** and **VOWEL B** are the two ends of that way. **LIPS** closes the mouth between words, **CRISP** adds the consonants of the voice.
 - **Philomel P11** tunes a voice. With **GLIDE MS** at 0 it jumps from note to note, and slowly it stays unnoticed. **HUMAN** keeps the vibrato of held notes. **FOLLOW** takes the notes from a scale, from the key or the chords of the song, or from the **Note** jack. **THROAT** makes the singer larger or smaller without changing the note, and **SHIFT** moves the note without changing the singer. The jack **Pitch** sends what is sung to a synthesizer.
 - **Chorale P12** adds up to four singers. **STEP** counts notes of the scale, so 2 is a third that fits, and with **Song chords** it counts notes of the chord. A step of 0 doubles the voice. **HUMAN** lets them come in late and a little off, **VARIETY** gives each another throat, and **BREATH** keeps five people from saying the same S.
+- **Narrator P15** says the song's [lyrics](#lyrics) in a clear spoken voice. **SAY** takes a word or a line at every **STEP**, which is a bar to begin with, and a line that is longer than its step is finished first. **SHIFT** and the **Pitch** jack play it faster and higher or slower and lower, like tape. A song without lyrics gets a few words of its own. Its voice joins whatever comes into it, and it is not among the plug-ins, as another program has no lyrics for it. Cable it into Utterance P14 to hear it through the toy's chip.
 - **Kelpie** keeps the words and exchanges the voice. **CORDS** are clean, a buzz, a growl, none for a whisper, or a chip as in the first talking toys. **TUNE** sings as it was sung, in a scale, or everything on one **NOTE**. **SIZE** makes a giant or a mouse, and **LAZY** slurs the words.
 - **Magpie** is a vocoder with four banks, from ten broad bands to twenty narrow ones. It needs no second track: strings, saws, pulses and breath are inside, and **CHORD** at **Song** plays the chords of the song. Connect a synthesizer to **Carrier** and set **CARRIER** to **External** to use that. **PATCH** connects the bands of the voice to other bands, and **HOLD** keeps a vowel.
 - **Still D17** makes a voice easy to mix. **RIDE** brings it to **GOAL DB** as a hand on the fader would, **ESSES** holds back only the highs of a sharp S, **BREATHS** and **POPS** turn down what their names say. **HEAR** at **Taken away** lets you listen to what it removes.
@@ -2291,6 +2339,12 @@ Plug in a keyboard and play: it plays the open track, with its wheels and pedals
 - **LATER BY** makes up for devices that sound too early or too late. It delays what a device gets by up to 300 ms, or the song behind the clock of a device. Negative values make it earlier, by up to 50 ms.
 - The first MIDI track sends melody, bass and chords on channels 1 to 3, the next one on 4 to 6, and so on. After five tracks the channels start over. All drums go out on channel 10. To play one device from one track, on a channel you choose, use a [Homing Pigeon](#instruments-outside-the-computer).
 
+### MIDI time code
+
+A tape machine, a video program or another DAW can run Symbiosis by **MIDI time code**. It needs no switch of its own: whatever has **SYNC** on in the **MIDI** tab may send a MIDI clock or time code, and a device that does both is followed by its clock. Symbiosis turns the time into bars at the tempo of the song, so set that first. The hour is not looked at, since tapes usually begin at one o'clock: 01:00:00:00 is the start of the song. All frame rates are understood; running backwards is not followed, and a song longer than about half an hour at 120 BPM is past the end of what can be told.
+
+To send it, turn on **MTC** for an output. It gets 30 frames a second, from zero at the start of the song.
+
 ### Ableton Link
 
 ![MIDI panel with a four-beat Link cycle, one connected peer and a shared tempo of 137 BPM](../src/app/assets/ableton-link.png)
@@ -2312,10 +2366,10 @@ Link and shared Start/Stop are off when the app opens. Changing songs keeps the 
 
 - **SEARCH** looks for Bluetooth instruments and controllers. macOS asks for permission the first time. **CONNECT** keeps a device, and it comes back by itself. An instrument then appears among the MIDI devices, with the same switches as one on a cable.
 - **NETWORK** does the same over Ethernet or Wi-Fi. A switch between two computers is enough.
-- **LEAD** gives the clock of this song to others. On another computer, **FOLLOW** beside its name takes over its tempo and position, and starts and stops with it. Following uses **EXT**, so it takes the place of a MIDI clock.
+- **LEAD** gives the clock of this song to others, and shows a code. On another computer, **FOLLOW** beside its name asks for that code once and then takes over its tempo and position, and starts and stops with it. Following uses **EXT**, so it takes the place of a MIDI clock.
 - Controllers that speak the language of Symbiosis see the names and values of the [control surface](CONTROL.md), the mixer, the scenes and the steps. What you turn there can be undone like everything else.
 
-A controller or tablet on the network shows a code of twelve letters and figures. **CONNECT** asks for it once: type it and press **Return**. From then on the two recognise each other, and nobody without the code can play your song or pretend to be your controller. **WRONG CODE** in the list means that the two do not match; **CODE** lets you type it again. **DISCONNECT** forgets it. Nothing on the network is encrypted, and the clock between computers carries no code, so use both only where you trust everyone. The network is off until you turn it on. Up to eight controllers work at a time, four of them over the network. [Nearby](NEARBY.md) describes the messages and the C kit for building a controller.
+A controller or tablet on the network shows a code of twelve letters and figures. **CONNECT** asks for it once: type it and press **Return**. From then on the two recognise each other, and nobody without the code can play your song or pretend to be your controller. **WRONG CODE** in the list means that the two do not match; **CODE** lets you type it again. **DISCONNECT** forgets it. Nothing on the network is encrypted, so use it only where you trust everyone. The network is off until you turn it on. Up to eight controllers work at a time, four of them over the network. [Nearby](NEARBY.md) describes the messages and the C kit for building a controller.
 
 ### Tablets and phones
 
@@ -2709,7 +2763,7 @@ If the end came while a song was being opened, one of its plug-ins may be the re
 - By default, a plug-in crash during playback or editing can still close Symbiosis. [Isolated playback](#isolated-playback-and-editor-windows-experimental) is available as an experiment. Plug-in cables move a setting for all voices at once. Audio Units that only mix, pan or convert are not listed. VST2 is not supported, and neither are Audio Units that can only load in the background.
 - [Tunings](#tuning) reach plug-ins on macOS only. The connection was tested with a program that listens as a plug-in does, and not yet with a plug-in of another maker. Plug-ins that macOS runs in a process of its own find the library only where it is installed. Songs with a tuning need project format 31, and songs with a stereo sample format 30.
 - [Pure Data](#pure-data) patches cannot load externals. The patch editor cannot draw into arrays, or change colors and fonts. They run inside Symbiosis and not in a process of their own. The app for Mac and the player for Linux have Pd, while the tablet, Windows and the plug-ins do not. A song keeps its patches there, but they do not play. Songs with a patch need project format 29. DAWproject files leave patches out.
-- The song follows MIDI Clock, [Ableton Link](#ableton-link) or [another Symbiosis](#nearby). MIDI time code and machine control are still missing.
+- The song follows MIDI Clock, [Ableton Link](#ableton-link) or [another Symbiosis](#nearby). [MIDI time code](#midi-time-code) goes both ways; machine control is still missing.
 - Audio interfaces were tried with the outputs built into a Mac and with ones made by software, not yet with a large one. Symbiosis does not reach the preamps, the phantom power or the mixer inside an interface. [CV input, output and automatic oscillator tuning](CV.md) have been tested with a simulated interface and oscillator. Physical levels, channel routing and tuning still need a hardware trial.
 - An export does not hear audio inputs or instruments outside of the computer. Only **Live** records inputs, and a track that you add while it records is only heard in the master.
 - Watershed was measured with electronic pieces that were made with Symbiosis, and not yet with recordings of singers and bands. A long, deep kick partly ends up in the bass. [The report](STEM_SEPARATION.md) has the numbers. It takes one clip apart at a time.
@@ -2730,7 +2784,7 @@ If the end came while a song was being opened, one of its plug-ins may be the re
 - Bowed strings of Driftwood have twelve tones and one bow, so they sound more like a simple string than a violin. Gossamer comes closer.
 - Gossamer, Bulrush, Bullfrog, Comet and Pine Cone follow published models of such instruments, with values that were chosen and not measured from one. Bulrush has no finger holes: every note is a whole pipe of another length. Blown very hard, some notes on a cone jump an octave up. The lowest bowed strings can do so too. A Gossamer moves in one direction only, and cannot be touched along its length.
 - The [old equalizers](#old-equalizers) run at the rate of the session, so a hard drive on bright sounds folds back some overtones. In the channel, the lowest and highest places of some switches are out of reach of the knobs. Songs with one of them, or with a captured mix, need this version.
-- The [voice effects](#voices) were measured with made-up vowels and a computer voice, and nobody has judged them by ear yet. Philomel P11 and Chorale P12 leave chords and very rough voices as they are, where they find no single pitch. The vowels of Howler P10 are averages of men from a study of 1952. Its horns, tubes and microphones, the banks of Magpie and the machines of Foghorn have values that were chosen and not measured from devices.
+- The [voice effects](#voices) were measured with made-up vowels and a computer voice, and nobody has judged them by ear yet. Philomel P11 and Chorale P12 leave chords and very rough voices as they are, where they find no single pitch. Utterance P14 rounds its numbers by tables of our own, and its table of speech sounds is made from vowel figures and guesses, not from any toy. The vowels of Howler P10 are averages of men from a study of 1952. Its horns, tubes and microphones, the banks of Magpie and the machines of Foghorn have values that were chosen and not measured from devices.
 - Opal, Ruby, Garnet, Sapphire and Amethyst follow published methods, with values that were chosen by calculation and tests. Garnet works on both sides together and finds its waves in their sum. Sapphire uses the same ball-shaped head for everybody.
 - Dual Comp D03 and 5-Band D04 use the same five cells as Vintage D02. Ducker D07 starts with a beat, a sound or a gate, and not with a note of a clip by itself. Its curve is drawn with the mouse, and clips cannot move it.
 - Chameleon, Dragonfly, Beehive, Centipede, Switchback, Crossroads, Cube E16, Bands E17, Bit Logic X11, Scramble T08, Scorpion, Burst C01, Walker C02, Quad LFO C03 and Tied VCF F05 follow the ideas of modules in modular systems. None of them is a copy of one, and nothing was measured from hardware. The levels of Bands E17, the cells of Beehive and the notes of Walker C02 are drawn with the mouse, and clips cannot move them.
@@ -3337,6 +3391,8 @@ Device names are Symbiosis names. Aliases: Mockingbird is Mimic T06; Rattlesnake
 | Larynx P05 | Classic vocoder that imposes the voice's syllables onto a carrier of input, noise or saw tones. | CARRIER, BANDS (4–40), FORMANT, Voice and Pitch jacks |
 | Magpie P09 | Vintage vocoder with four named machine models, chords and colour choices for the carrier. | MODEL, CARRIER, CHORD, COLOR |
 | Howler P10 | Modular talk box that shapes a sound with a mouth, tube and mic, with vowels and phrases. | MODEL, VOWEL A/B, MOTION, PHRASE |
+| Utterance P14 | Talking toy: speech-chip resynthesis of a voice, or letters, numbers and lyrics in time. | SOURCE, STEP, CLOCK, LILT, BEND |
+| Narrator P15 | Spoken lyrics in a clear voice, a word or a line at each step. | SAY, STEP, SHIFT |
 | Philomel P11 | Corrects a sung voice in pitch toward a scale, key or song chords, with a note jack to follow. | FOLLOW, KEY, SCALE, AMOUNT |
 | Chorale P12 | Adds four harmony singers at set intervals and pans them around the lead voice. | FOLLOW, SCALE, SINGERS, STEP 1–4 |
 | Kelpie P13 | Disguises a voice by changing its pitch, vocal cords and throat, or sets it to one note. | CORDS, TUNE (As sung / In scale / One note), SHIFT, SIZE |
@@ -3502,7 +3558,7 @@ The circuits are reduced models made from published figures. None has been check
 
 ## Vocoders and voice effects
 
-A vocoder splits a voice into bands of frequency, follows how loud each band is over time, and uses those levels to shape a second sound, the carrier. The result keeps the words of the voice while the carrier supplies the tone. Symbiosis has two vocoders. **Larynx P05** is a channel vocoder with a choice of carriers, a bank of 4 to 40 bands and a noise hiss for consonants. **Magpie P09** is a vintage-style vocoder with four filter banks, a chorus ensemble and a choice of chords for the carrier. For talking boxes, pitch-following and other voice tools, see the voice family below: Howler P10, Philomel, Chorale, Kelpie, Still D17 and Foghorn.
+A vocoder splits a voice into bands of frequency, follows how loud each band is over time, and uses those levels to shape a second sound, the carrier. The result keeps the words of the voice while the carrier supplies the tone. Symbiosis has two vocoders. **Larynx P05** is a channel vocoder with a choice of carriers, a bank of 4 to 40 bands and a noise hiss for consonants. **Magpie P09** is a vintage-style vocoder with four filter banks, a chorus ensemble and a choice of chords for the carrier. For talking boxes, pitch-following and other voice tools, see the voice family below: Howler P10, Philomel, Chorale, Kelpie, Still D17, Foghorn and Utterance P14.
 
 ### Larynx P05
 
@@ -3573,4 +3629,4 @@ Nobody has listened to the vocoders or voice effects yet. Their numbers are chos
 
 ## Licence
 
-Symbiosis is [AGPL-3.0](../LICENSE). Grain's sources are [Apache-2.0](../src/grain/LICENSE). The definitions of the [CLAP](../src/rack/plugin/CLAP-LICENSE.txt) and [VST3](../src/rack/plugin/VST3-LICENSE.txt) interfaces are under the MIT licence. Pure Data is by Miller Puckette and others, under [its own BSD licence](https://github.com/pure-data/pure-data/blob/0.57-1/LICENSE.txt), which is also in the app. MTS-ESP is by ODDSound, under [a licence that allows any use](https://github.com/ODDSound/MTS-ESP/blob/main/LICENSE). The app contains its library `libMTS`, which its maker publishes without the source. The typeface has [its own licence](../src/app/assets/FONT-LICENSE.txt). The signs of the score come from Bravura and are under the [SIL Open Font License](../src/app/assets/SIGNS-LICENSE.txt). The words come from the CMU Pronouncing Dictionary and from WordNet, which have [their own licences](../src/words/WORDS-LICENSE.txt). The network for Watershed is not a part of Symbiosis. Its authors put it [under the MIT licence](https://github.com/ArchiMickey/SubRoformer/blob/main/docs/checkpoints.md), but some of the songs that it has learned from are not free for commercial use. [The report](STEM_SEPARATION.md) says more about that.
+Symbiosis is [AGPL-3.0](../LICENSE). Grain's sources are [Apache-2.0](../src/grain/LICENSE). The definitions of the [CLAP](../src/rack/plugin/CLAP-LICENSE.txt) and [VST3](../src/rack/plugin/VST3-LICENSE.txt) interfaces are under the MIT licence. Pure Data is by Miller Puckette and others, under [its own BSD licence](https://github.com/pure-data/pure-data/blob/0.57-1/LICENSE.txt), which is also in the app. MTS-ESP is by ODDSound, under [a licence that allows any use](https://github.com/ODDSound/MTS-ESP/blob/main/LICENSE). The app contains its library `libMTS`, which its maker publishes without the source. The typeface has [its own licence](../src/app/assets/FONT-LICENSE.txt). The signs of the score come from Bravura and are under the [SIL Open Font License](../src/app/assets/SIGNS-LICENSE.txt). The words come from the CMU Pronouncing Dictionary and from WordNet, which have [their own licences](../src/words/WORDS-LICENSE.txt). The network for Watershed is not a part of Symbiosis. Its authors put it [under the MIT licence](https://github.com/ArchiMickey/SubRoformer/blob/main/docs/checkpoints.md), but some of the songs that it has learned from are not free for commercial use. [The report](STEM_SEPARATION.md) says more about that. The clear speech of Narrator and Utterance comes from [orator](https://github.com/n0ot/orator), under the MIT licence, with its Cedar voice and dictionary data under Apache and BSD licences; its notices are in the app.

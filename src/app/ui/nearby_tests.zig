@@ -100,7 +100,11 @@ test "FOLLOW and LEAD take the song along and let it go again" {
     // Another computer is nothing to connect.
     try t.gone(.{ .nearby = .{ .connect = .{ .network = 5 } } });
     const follow = &t.s.engine.follow;
+    // The first time, its code is asked for.
     try click(t, .{ .follow = 5 });
+    try expect(t.ui.typing == .pair and n.follows == null and !follow.load(.monotonic));
+    for (near_tests.Box.typed) |letter| _ = t.ui.key(t.s, letter, .{ .text = &.{letter} });
+    _ = t.ui.key(t.s, '\r', .{});
     try expect(follow.load(.monotonic) and n.follows == 5 and d.m.outside_leads.load(.monotonic));
     try click(t, .lead);
     try expect(!follow.load(.monotonic) and n.follows == null and n.leads and !d.m.outside_leads.load(.monotonic));

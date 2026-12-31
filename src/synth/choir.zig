@@ -89,8 +89,8 @@ pub fn at(p: *const Params, seconds: f32) struct { from: f32, to: f32, part: f32
     const next = stageOf(p.path, n + 1);
     const t = m.clamp((into - hold) / glide, 0, 1);
     return .{
-        .from = m.fl(@intFromEnum(p.stages[here])),
-        .to = m.fl(@intFromEnum(p.stages[next])),
+        .from = m.fl(@backingInt(p.stages[here])),
+        .to = m.fl(@backingInt(p.stages[next])),
         .part = t * t * (3 - 2 * t),
     };
 }

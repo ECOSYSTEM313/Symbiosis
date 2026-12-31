@@ -713,3 +713,31 @@ test "MPE parser keeps the release velocity of an explicit note off" {
     try equal(45, release.velocity);
     try equal(9, release.channel);
 }
+
+test "time code from a device starts the song, and its silence stops it" {
+    const desk = try Desk.init();
+    defer desk.deinit();
+    const m = desk.m;
+    const engine = desk.engine;
+    engine.tempo.store(120, .release);
+    const second = Midi.second();
+    var at: u64 = @intFromFloat(second);
+    // Two sets of eight, which say that one second has passed since the hour.
+    for (0..16) |k| {
+        const piece: u8 = @intCast(k % 8);
+        const value: u8 = switch (piece) {
+            0 => @intCast(k / 8 * 2),
+            2 => 1,
+            7 => 3 << 1,
+            else => 0,
+        };
+        m.parse(Desk.keys, at, &.{ 0xf1, piece << 4 | value });
+        at += @intFromFloat(second / 120);
+    }
+    try std.testing.expectEqual(Desk.keys, m.lead.load(.monotonic));
+    try std.testing.expectEqual(.place, engine.pulses.pop().?.what);
+    try std.testing.expectEqual(.go_on, engine.pulses.pop().?.what);
+    while (engine.pulses.pop()) |_| {}
+    m.watch(at + @as(u64, @intFromFloat(second / 2)));
+    try std.testing.expectEqual(.halt, engine.pulses.pop().?.what);
+}

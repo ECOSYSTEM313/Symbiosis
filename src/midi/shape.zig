@@ -102,6 +102,7 @@ pub const Scale = struct {
         choice("SCALE", &.{ "Major", "Minor", "Dorian", "Phrygian", "Lydian", "Mixolydian", "Locrian", "Harm minor", "Mel minor", "Maj penta", "Min penta", "Blues", "Whole tone", "Diminished", "Phryg dom", "Byzantine", "Hirajoshi", "In sen" }, 1),
         choice("OTHERS", &.{ "Nearest", "Down", "Up", "Silent" }, 0),
         knob("TRANSPOSE", -36, 36, 0),
+        choice("FROM", &.{ "Knobs", "Song" }, 0),
     };
     held: Held = .{},
     pub fn clear(d: *Scale) void {
@@ -119,13 +120,15 @@ pub const Scale = struct {
         }
         return null;
     }
-    pub fn note(d: *Scale, f: *Flow, v: anytype, _: *const Clock, key: Key, on: bool, velocity: u7) void {
+    pub fn note(d: *Scale, f: *Flow, v: anytype, clock: *const Clock, key: Key, on: bool, velocity: u7) void {
         if (key.drum) return through(f, key, on, velocity);
         if (!on) return d.held.end(f, key);
-        Held.add(d.held.begin(f, key), f, key, map(v, key.pitch), velocity, 0);
+        Held.add(d.held.begin(f, key), f, key, map(v, key.pitch, clock), velocity, 0);
     }
-    pub fn map(v: anytype, pitch: u7) ?u7 {
-        const to = fit(pitch, v.get("KEY"), masks[@intCast(v.get("SCALE"))], v.get("OTHERS")) orelse return null;
+    pub fn map(v: anytype, pitch: u7, clock: *const Clock) ?u7 {
+        // The key of the song, which knows its own tonic.
+        const song = if (v.get("FROM") != 0) clock.chords else null;
+        const to = fit(pitch, if (song != null) 0 else v.get("KEY"), if (song) |h| h.home.mask() else masks[@intCast(v.get("SCALE"))], v.get("OTHERS")) orelse return null;
         return std.math.cast(u7, to + v.get("TRANSPOSE"));
     }
 };
@@ -144,12 +147,12 @@ pub const Pitch = struct {
     pub fn clear(d: *Pitch) void {
         d.held = .{};
     }
-    pub fn note(d: *Pitch, f: *Flow, v: anytype, _: *const Clock, key: Key, on: bool, velocity: u7) void {
+    pub fn note(d: *Pitch, f: *Flow, v: anytype, clock: *const Clock, key: Key, on: bool, velocity: u7) void {
         if (key.drum) return through(f, key, on, velocity);
         if (!on) return d.held.end(f, key);
-        Held.add(d.held.begin(f, key), f, key, map(v, key.pitch), velocity, 0);
+        Held.add(d.held.begin(f, key), f, key, map(v, key.pitch, clock), velocity, 0);
     }
-    pub fn map(v: anytype, pitch: u7) ?u7 {
+    pub fn map(v: anytype, pitch: u7, _: *const Clock) ?u7 {
         const low = v.get("LOWEST");
         const high = v.get("HIGHEST");
         var p = @as(i32, pitch) + v.get("SHIFT");

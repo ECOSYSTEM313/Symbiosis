@@ -5,7 +5,12 @@ const wire = @import("wire.zig");
 const Device = @import("device.zig");
 const ble = @import("midi.zig");
 const lan = @import("lan.zig");
+const Seal = @import("seal.zig");
 var board = Device{ .phase = .waiting };
+/// Over the network only: the line to the computer, and what waits to go over it.
+var line: ?Seal = null;
+var reply: [Seal.most_body]u8 = undefined;
+var reply_len: usize = 0;
 var midi_in = ble.Reader{};
 
 const Slot = extern struct { value: u16, kind: u8 };
@@ -21,6 +26,8 @@ export fn symbiosis_control_name(name: ?[*:0]const u8) void {
 }
 export fn symbiosis_control_end() void {
     board = .{ .phase = .waiting, .name = board.name };
+    line = null;
+    reply_len = 0;
     midi_in = .{};
 }
 export fn symbiosis_control_ready() bool {
@@ -145,6 +152,58 @@ export fn symbiosis_ble_midi_unpack(data: ?[*]const u8, len: usize, each: *const
         each(context, e.ms, bytes.ptr, bytes.len);
     }
 }
+/// A code for the board, from twelve bytes that nobody can guess. It is made once,
+/// kept, and shown to whoever sits at the computer.
+export fn symbiosis_lan_code(random: ?*const [12]u8, to: ?*[15]u8) void {
+    const from = random orelse return;
+    const out = to orelse return;
+    out[0..14].* = Seal.show(Seal.make(from.*));
+    out[14] = 0;
+}
+/// A computer has connected by TCP. `random` is new for every call. False if the code
+/// is none.
+export fn symbiosis_lan_begin(code: ?[*:0]const u8, random: ?*const [16]u8, wants: u8) bool {
+    symbiosis_control_end();
+    const known = Seal.read(std.mem.span(code orelse return false)) orelse return false;
+    line = .init(.controller, known, (random orelse return false).*);
+    board.begin(@bitCast(wants));
+    reply_len = line.?.greet(&reply).len;
+    return true;
+}
+/// What came behind one byte of length. False: hang up.
+export fn symbiosis_lan_receive(body: ?[*]const u8, len: usize) bool {
+    const s = if (line) |*s| s else return false;
+    const from = body orelse return false;
+    var out: [Seal.most_body]u8 = undefined;
+    switch (s.hear(from[0..len], &out)) {
+        .frame => |frame| board.receive(frame),
+        .answer => |a| {
+            if (reply_len != 0) return false;
+            @memcpy(reply[0..a.len], a);
+            reply_len = a.len;
+        },
+        .done => {},
+        .stranger => {
+            symbiosis_control_end();
+            return false;
+        },
+    }
+    return true;
+}
+/// The next that has to go out, with one byte of length in front of it, or 0.
+export fn symbiosis_lan_next(to: ?[*]u8, room: usize) usize {
+    const s = if (line) |*s| s else return 0;
+    const out = to orelse return 0;
+    if (room < Seal.most_body) return 0;
+    if (reply_len != 0) {
+        defer reply_len = 0;
+        @memcpy(out[0..reply_len], reply[0..reply_len]);
+        return reply_len;
+    }
+    if (!s.sealed()) return 0;
+    var frame: [wire.most_frame]u8 = undefined;
+    return s.put(board.next(&frame) orelse return 0, out[0..Seal.most_body]).len;
+}
 /// The datagram with which a controller on the network says where it can be called.
 export fn symbiosis_lan_announce(to: ?[*]u8, room: usize, id: u64, data_port: u16, control_port: u16, name: ?[*:0]const u8) usize {
     if (to == null or room < lan.most or data_port == 0) return 0;
@@ -152,6 +211,41 @@ export fn symbiosis_lan_announce(to: ?[*]u8, room: usize, id: u64, data_port: u1
     return lan.write(to.?[0..lan.most], .{ .announce = .{ .id = id, .leads = false, .data = data_port, .control = control_port, .name = all[0..@min(all.len, lan.longest_name)] } }).len;
 }
 
+test "a board on the network lets in who knows its code, and nobody else" {
+    const Host = @import("host.zig");
+    const t = std.testing;
+    defer symbiosis_control_end();
+    var shown: [15]u8 = undefined;
+    symbiosis_lan_code(&@splat(5), &shown);
+    const code = shown[0..14 :0];
+    for ([_]Seal.Code{ Seal.read("0000-0000-0000").?, Seal.read(code).? }, [_]bool{ false, true }) |typed, known| {
+        try t.expect(symbiosis_lan_begin(code, &@splat(9), 0x1f));
+        var computer = Seal.init(.computer, typed, @splat(1));
+        var body: [Seal.most_body]u8 = undefined;
+        var out: [Seal.most_body]u8 = undefined;
+        var n = symbiosis_lan_next(&body, body.len);
+        const answer = computer.hear(body[0..n], &out).answer;
+        try t.expectEqual(known, symbiosis_lan_receive(answer.ptr, answer.len));
+        if (!known) {
+            try t.expectEqual(0, symbiosis_lan_next(&body, body.len));
+            continue;
+        }
+        n = symbiosis_lan_next(&body, body.len);
+        try t.expect(computer.hear(body[0..n], &out) == .done);
+        var h = Host{};
+        n = symbiosis_lan_next(&body, body.len);
+        var it = h.receive(computer.hear(body[0..n], &out).frame, 0);
+        try t.expectEqual(null, it.next());
+        var s = wire.State{ .song = .{ .channel = 5 } };
+        var frame: [wire.most_frame]u8 = undefined;
+        while (h.next(&s, 0, &frame)) |f| {
+            const sealed = computer.put(f, &out);
+            try t.expect(symbiosis_lan_receive(sealed.ptr, sealed.len));
+        }
+        try t.expect(symbiosis_control_ready());
+    }
+    try t.expect(!symbiosis_lan_begin("no code", &@splat(9), 0x1f));
+}
 test "a board in C greets, shows a knob and turns it" {
     const Host = @import("host.zig");
     const t = std.testing;

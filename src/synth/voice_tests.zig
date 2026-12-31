@@ -60,7 +60,7 @@ test "Lark sings its vowels, walks its path and stays within bounds" {
     try expect(bright[1] > 2 * bright[0]);
     const p = Choir.Params{ .path = .to_and_fro, .hold = 0.1, .glide = 0.1, .stages = .{ .ooh, .ah, .ee, .oh } };
     for ([_]f32{ 0.05, 0.25, 0.45, 0.65, 0.85, 1.05, 1.25 }, [_]Choir.Vowel{ .ooh, .ah, .ee, .oh, .ee, .ah, .ooh }) |time, vowel| {
-        try expect(Choir.at(&p, time).from == @as(f32, @floatFromInt(@intFromEnum(vowel))));
+        try expect(Choir.at(&p, time).from == @as(f32, @floatFromInt(@backingInt(vowel))));
     }
     var v = Choir{};
     const loud = Choir.Params{ .path = .round, .sharp = 1, .breath = 1, .halo = 1, .vibrato = 1, .size = 0.5, .hold = 0.02, .glide = 0.02 };

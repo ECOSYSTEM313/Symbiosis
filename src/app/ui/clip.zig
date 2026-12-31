@@ -23,6 +23,7 @@ const Tools = @import("tools.zig");
 const Segments = @import("segments.zig");
 const Control = @import("control.zig");
 const Tape = Module.Tape;
+const ClipFx = @import("../../rack/clip_fx.zig");
 const Area = style.Area;
 
 const top = 28;
@@ -32,7 +33,7 @@ pub const side = 224;
 
 /// What can be turned on an audio clip. The tempo is that of the chosen take, and
 /// the last one is how long two takes sound together where one takes over.
-pub const Handle = enum { tempo, gain, transpose, cents, fade, fade_in, fade_out };
+pub const Handle = enum { tempo, gain, transpose, cents, fade, fade_in, fade_out, chop, stop, filter };
 pub const handles = std.enums.EnumArray(Handle, Module.Param).init(.{
     .tempo = .{ .name = "BPM", .min = 2000, .max = 40000, .initial = 12000, .log = true, .digits = 2 },
     .gain = .{ .name = "GAIN DB", .min = -70, .max = 24, .initial = 0 },
@@ -41,6 +42,9 @@ pub const handles = std.enums.EnumArray(Handle, Module.Param).init(.{
     .fade_in = .{ .name = "IN %", .max = 1000, .initial = 0, .digits = 1 },
     .fade_out = .{ .name = "OUT %", .max = 1000, .initial = 0, .digits = 1 },
     .fade = .{ .name = "FADE MS", .min = 1, .max = Tape.Comp.longest, .initial = 10, .log = true },
+    .chop = .{ .name = "CHOP", .max = ClipFx.chops.len - 1, .initial = 0 },
+    .stop = .{ .name = "STOP", .max = ClipFx.stops.len - 1, .initial = 0 },
+    .filter = .{ .name = "FILTER", .min = -100, .max = 100, .initial = 0 },
 });
 pub fn valueOf(c: *const Tape.Clip, h: Handle) i32 {
     return switch (h) {
@@ -60,7 +64,10 @@ pub fn set(s: *Session, h: Handle, v: i32) void {
         inline else => |k| @field(c, @tagName(k)) = x,
     }
     // Everything else makes playback look at the sound anew.
-    if (h != .gain and h != .fade and h != .fade_in and h != .fade_out) c.version +%= 1;
+    switch (h) {
+        .gain, .fade, .fade_in, .fade_out, .chop, .stop, .filter => {},
+        .tempo, .transpose, .cents => c.version +%= 1,
+    }
     s.commit();
 }
 const warps = [_][]const u8{ "Off", "Re-pitch", "Beats", "Tones", "Texture", "Mix" };
@@ -136,6 +143,7 @@ pub fn equip(t: *Tools, ui: *const Ui, s: *const Session, entry: *const Session.
     // In the clip as it first shows. The editors need their room for their own.
     const plain = !ui.auto.on and !ui.tracker.on and !ui.score.on and (entry.body == .sound or !ui.roll.on);
     if (plain and !s.time.front and s.time.open == null and ui.screen.w >= 1100) {
+        t.add(.{ .group = .clip, .least = if (entry.at == .song) 56 else 68, .label = if (entry.at == .song) "LAUNCH" else t.print("AT {s}", .{entry.at.words()}), .color = if (entry.at == .song) style.dim else style.teal, .lit = entry.at != .song, .action = .at });
         const then = entry.then;
         t.add(.{ .group = .clip, .least = if (then.on()) 56 else 44, .label = if (then.on()) t.print("AFTER {d}×", .{then.after}) else "THEN", .color = if (then.on()) style.teal else style.dim, .lit = then.on(), .action = .{ .then = .after } });
         if (then.on()) {
@@ -221,6 +229,13 @@ pub fn equip(t: *Tools, ui: *const Ui, s: *const Session, entry: *const Session.
                 }
                 return t.add(.{ .group = .tools, .least = 60, .label = "CANCEL", .action = .{ .slice = null }, .apart = true });
             }
+            if (ui.effects == c.id) {
+                t.add(.{ .group = .tools, .least = 60, .label = "EFFECTS", .color = style.bright, .sort = .words });
+                t.add(.{ .group = .tools, .least = 90, .label = t.print("CHOP {s}", .{ClipFx.chops[@intCast(c.chop)]}), .color = style.cv, .lit = c.chop != 0, .action = .{ .clip_knob = .chop } });
+                t.add(.{ .group = .tools, .least = 90, .label = t.print("STOP {s}", .{ClipFx.stops[@intCast(c.stop)]}), .color = style.cv, .lit = c.stop != 0, .action = .{ .clip_knob = .stop } });
+                t.add(.{ .group = .tools, .least = 90, .label = t.print("FILTER {d}", .{c.filter}), .color = style.cv, .lit = c.filter != 0, .action = .{ .clip_knob = .filter } });
+                return t.add(.{ .group = .tools, .least = 60, .label = "DONE", .action = .clip_effects, .apart = true });
+            }
             t.add(.{ .group = .tools, .least = 44, .label = "LOOP", .color = style.teal, .lit = c.loop, .action = .{ .turn_clip = .loop } });
             t.add(.{ .group = .tools, .least = 64, .label = "REVERSE", .color = style.teal, .lit = c.reverse, .action = .{ .turn_clip = .reverse } });
             t.add(.{ .group = .tools, .least = 56, .label = "INVERT", .color = style.audio, .lit = c.inverted, .action = .{ .turn_clip = .inverted } });
@@ -237,6 +252,7 @@ pub fn equip(t: *Tools, ui: *const Ui, s: *const Session, entry: *const Session.
             t.add(.{ .group = .tools, .least = 76, .label = "AUTO WARP", .color = style.cv, .action = .{ .pins = .auto }, .apart = true });
             t.add(.{ .group = .tools, .least = 76, .label = "WARP EDIT", .action = .{ .warp_edit = .open } });
             t.add(.{ .group = .tools, .least = 48, .label = "SLICE", .color = style.teal, .action = .{ .slice = null } });
+            t.add(.{ .group = .tools, .least = 32, .label = "FX", .color = style.cv, .lit = c.effects().any(), .action = .clip_effects });
             if (takes.shows(ui, s)) {
                 for ([_][]const u8{ "SPLIT", "JOIN", "TIDY", "FLATTEN" }, [_]Session.Takes.Deed{ .split, .join, .tidy, .flatten }, 0..) |label, deed, i| t.add(.{ .group = .tools, .least = if (deed == .flatten) 64 else 48, .label = label, .action = .{ .takes = deed }, .apart = i == 0 });
                 return;
@@ -566,6 +582,8 @@ fn drawKnobs(ui: *Ui, c: *const Tape.Clip, x: i32, y: i32, several: bool) void {
     for (std.enums.values(Handle)) |h| {
         // With a single take there is nothing to fade.
         if (h == .fade_in or h == .fade_out or h == .fade and !several) continue;
+        // These have their places among the tools.
+        if (h == .chop or h == .stop or h == .filter) continue;
         const spec = handles.getPtrConst(h);
         const v = valueOf(c, h);
         const left, const line = switch (h) {
@@ -579,7 +597,7 @@ fn drawKnobs(ui: *Ui, c: *const Tape.Clip, x: i32, y: i32, several: bool) void {
         const used = switch (h) {
             .tempo => c.warp != .off,
             .transpose, .cents => c.warp != .repitch,
-            .gain, .fade, .fade_in, .fade_out => true,
+            .gain, .fade, .fade_in, .fade_out, .chop, .stop, .filter => true,
         };
         panel.knob(ui, left + panel.unit / 2, line, says, if (turning) style.bright else style.dim, if (spec.min < 0 and h != .gain) style.share(spec, 0) else 0, style.share(spec, v), if (used) style.audio else style.edge);
         ui.hit(left, line, panel.unit, 50, .{ .clip_knob = h });

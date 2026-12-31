@@ -51,6 +51,8 @@ pub const Place = struct {
     bars: ?u32 = null,
     /// Only one track, as it comes to its own fader.
     only: ?Only = null,
+    /// By roles, a track that nobody has given a role counts as what it seems to be.
+    guess: bool = false,
 };
 /// A track by itself: which one, the scene of its clip or a part of the timeline, and
 /// the tempo for a clip.
@@ -282,7 +284,7 @@ pub fn create(io: std.Io, alloc: std.mem.Allocator, s: *Session, place: Place) !
         j.room[0] = x.part;
         break :blk j.room[0..1];
     } else try plan(s, &j.room, place.bars);
-    j.place = .{ .folder = try a.dupe(u8, place.folder), .name = try clean(a, place.name, 160), .end = try a.dupe(u8, place.end), .over = place.over, .only = place.only };
+    j.place = .{ .folder = try a.dupe(u8, place.folder), .name = try clean(a, place.name, 160), .end = try a.dupe(u8, place.end), .over = place.over, .only = place.only, .guess = place.guess };
     const what = j.how.what();
     if (what != .live) {
         j.copy = try Project.fork(alloc, s, @floatFromInt(j.how.rate()));
@@ -404,9 +406,9 @@ fn apart(j: *Bounce, s: *const Session, from: *const Session) ![]Stem {
             var files = std.EnumArray(Session.Stem, std.ArrayList(Source)).initFill(.empty);
             var done: Chain.Bits = 0;
             for (0..many) |i| if (from.strips.items[i].under == 0 and !from.within(i) and !from.stifled(i)) {
-                const role = from.strips.items[i].stem;
+                const role = if (j.place.guess) together(from, i) else from.strips.items[i].stem;
                 // As a whole, unless only its tracks say what they are.
-                if (role != null or for (0..many) |k| {
+                if (role != null or !j.place.guess and for (0..many) |k| {
                     if (k != i and from.strips.items[k].stem != null and from.path(k) & Session.bit(i) != 0) break false;
                 } else true) {
                     try files.getPtr(role orelse .rest).append(a, .{ .module = from.strips.items[i].channel });
@@ -414,7 +416,7 @@ fn apart(j: *Bounce, s: *const Session, from: *const Session) ![]Stem {
                 }
                 for (0..many) |k| if (from.path(k) & Session.bit(i) != 0 and done & Session.bit(k) == 0) {
                     done |= Session.bit(k);
-                    try single(a, from, k, files.getPtr(from.strips.items[k].stem orelse .rest));
+                    try single(a, from, k, files.getPtr(from.strips.items[k].stem orelse if (j.place.guess) guess(from, k) else .rest));
                 };
             };
             for (Apart.order) |role| if (files.get(role).items.len > 0) {
@@ -424,6 +426,46 @@ fn apart(j: *Bounce, s: *const Session, from: *const Session) ![]Stem {
         },
     }
     return all.items;
+}
+/// The role that a track and all that goes through it have in common, or null.
+fn together(s: *const Session, i: usize) ?Session.Stem {
+    if (s.strips.items[i].stem) |x| return x;
+    var all: ?Session.Stem = null;
+    var members = false;
+    for (0..s.strips.items.len) |k| {
+        if (k == i or s.path(k) & Session.bit(i) == 0) continue;
+        members = true;
+        const x = s.strips.items[k].stem orelse guess(s, k);
+        if (all != null and all != x) return null;
+        all = x;
+    }
+    return if (members) all else guess(s, i);
+}
+/// What a track seems to be, by what plays it and what it is called.
+pub fn guess(s: *const Session, i: usize) Session.Stem {
+    var devices: [Session.longest]u32 = undefined;
+    for (s.instrument(i, &devices)) |id| {
+        const m = s.patch.find(id) orelse continue;
+        if (m.kind == .drums or m.kind == .wolf16 or Module.synthOf(m.kind) != null) return .drums;
+    }
+    var buf: [Label.room + 8]u8 = undefined;
+    var lower: [Label.room + 8]u8 = undefined;
+    const name = std.ascii.lowerString(&lower, s.called(i, &buf));
+    // "808" is a bass as often as a drum machine, and a bass drum is a drum.
+    for ([_]struct { Session.Stem, []const []const u8 }{
+        .{ .drums, &.{ "drum", "kick", "snare", "hat", "perc", "clap", "tom", "cymbal", "beat" } },
+        .{ .bass, &.{ "bass", "sub", "808" } },
+        .{ .voice, &.{ "vocal", "voice", "vox", "choir", "sing" } },
+    }) |x| for (x[1]) |word| if (starts(name, word)) return x[0];
+    return .rest;
+}
+/// Whether a word of the text begins with this one, so that "atom" is no tom.
+fn starts(text: []const u8, word: []const u8) bool {
+    var at: usize = 0;
+    while (std.mem.findPos(u8, text, at, word)) |k| : (at = k + 1) {
+        if (k == 0 or !std.ascii.isAlphabetic(text[k - 1])) return true;
+    }
+    return false;
 }
 /// What a track has besides others that go through it: all of its sound, or what
 /// comes in there from its own clips.
@@ -486,6 +528,8 @@ pub fn clean(a: std.mem.Allocator, text: []const u8, most: usize) ![]const u8 {
 /// Some plug-ins start again as soon as they have been asked for a sound, or say
 /// only then how late they are. That should be over before the song begins.
 fn warm(j: *Bounce, c: *Session) !void {
+    // What talks has its words before the first sample is written.
+    @import("narrate.zig").now(c);
     const any = for (c.patch.modules.items) |m| {
         if (m.kind == .plugin and (m.state.plugin.core != null or m.state.plugin.worker != null)) break true;
     } else false;

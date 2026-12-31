@@ -58,7 +58,9 @@ pub const Row = struct {
 pub const most_rows = Bluetooth.most + Network.most_peers + most_saved;
 const most_saved = 32;
 const most_controllers = 8;
+pub const most_leaders = 16;
 const Saved = struct { key: Key, name: Label = .{}, code: ?Seal.Code = null, wrong: bool = false };
+const Follows = struct { id: u64, code: Seal.Code };
 const Controller = struct {
     key: Key,
     native: Native,
@@ -78,6 +80,11 @@ finder: std.atomic.Value(?*control.Finder) = .init(null),
 /// What other computers see.
 name: []const u8 = "Symbiosis",
 leads: bool = false,
+/// What a computer has to type before it follows our clock. Made when first needed.
+code: ?Seal.Code = null,
+/// The codes of those that we have followed.
+leaders: [most_leaders]Follows = undefined,
+leader_count: usize = 0,
 follows: ?u64 = null,
 follows_name: Label = .{},
 outside: Midi.Outside = undefined,
@@ -111,7 +118,9 @@ pub fn close(n: *Nearby, s: *Session) void {
 const File = struct {
     symbiosis: u32 = 1,
     network: bool = false,
+    code: []const u8 = "",
     devices: []const Entry = &.{},
+    leaders: []const Entry = &.{},
     const Entry = struct { name: []const u8 = "", bluetooth: []const u8 = "", network: []const u8 = "", code: []const u8 = "" };
 };
 /// Devices that were used before come back by themselves. Who has none is not asked
@@ -130,6 +139,8 @@ pub fn remember(n: *Nearby, io: std.Io, file: []const u8) void {
         n.saved[n.saved_count] = .{ .key = key, .name = .from(e.name), .code = Seal.read(e.code) };
         n.saved_count += 1;
     }
+    n.code = Seal.read(parsed.value.code);
+    for (parsed.value.leaders) |*e| n.learn(std.fmt.parseInt(u64, e.network, 16) catch continue, Seal.read(e.code) orelse continue);
     if (parsed.value.network) n.setNetwork(true) catch {};
     for (n.saved[0..n.saved_count]) |*x| if (x.key == .bluetooth) {
         n.bluetooth.start();
@@ -149,13 +160,43 @@ fn write(n: *Nearby) !void {
         .bluetooth => |*id| .{ .name = x.name.text(), .bluetooth = id },
         .network => |id| .{ .name = x.name.text(), .network = try std.fmt.allocPrint(a, "{x}", .{id}), .code = if (x.code) |code| try a.dupe(u8, &Seal.show(code)) else "" },
     };
-    const said = try std.json.Stringify.valueAlloc(a, File{ .network = n.network != null, .devices = all }, .{ .whitespace = .indent_1 });
+    const leaders = try a.alloc(File.Entry, n.leader_count);
+    for (leaders, n.leaders[0..n.leader_count]) |*e, *x| e.* = .{ .network = try std.fmt.allocPrint(a, "{x}", .{x.id}), .code = try a.dupe(u8, &Seal.show(x.code)) };
+    const own = if (n.code) |code| try a.dupe(u8, &Seal.show(code)) else "";
+    const said = try std.json.Stringify.valueAlloc(a, File{ .network = n.network != null, .code = own, .devices = all, .leaders = leaders }, .{ .whitespace = .indent_1 });
     if (std.fs.path.dirname(n.file)) |folder| try std.Io.Dir.cwd().createDirPath(io, folder);
     try Project.save(io, a, n.file, said);
 }
 fn savedAt(n: *const Nearby, key: *const Key) ?usize {
     for (n.saved[0..n.saved_count], 0..) |*x, i| if (x.key.is(key)) return i;
     return null;
+}
+
+pub fn leaderCode(n: *const Nearby, id: u64) ?Seal.Code {
+    for (n.leaders[0..n.leader_count]) |*x| if (x.id == id) return x.code;
+    return null;
+}
+/// The newest is kept at the end, and the oldest makes room.
+pub fn learn(n: *Nearby, id: u64, code: Seal.Code) void {
+    var at = for (n.leaders[0..n.leader_count], 0..) |*x, i| {
+        if (x.id == id) break i;
+    } else n.leader_count;
+    if (at == most_leaders) at = 0;
+    if (at < n.leader_count) {
+        std.mem.copyForwards(Follows, n.leaders[at .. n.leader_count - 1], n.leaders[at + 1 .. n.leader_count]);
+        n.leader_count -= 1;
+    }
+    n.leaders[n.leader_count] = .{ .id = id, .code = code };
+    n.leader_count += 1;
+}
+/// The one that this computer shows when it leads.
+pub fn ownCode(n: *Nearby) Seal.Code {
+    if (n.code) |code| return code;
+    var random: [12]u8 = undefined;
+    Network.random(&random);
+    n.code = Seal.make(random);
+    n.save();
+    return n.code.?;
 }
 
 // ---- What somebody chooses.
@@ -184,7 +225,7 @@ fn leaveNetwork(n: *Nearby) void {
         k.leaves = true;
     };
 }
-const Missing = error{ NoMidi, NoNetwork };
+const Missing = error{ NoMidi, NoNetwork, NeedsCode };
 /// The clock of this song for everybody who wants it. Nobody leads and follows at once.
 pub fn lead(n: *Nearby, on: bool) Missing!void {
     if (on == n.leads) return;
@@ -194,18 +235,27 @@ pub fn lead(n: *Nearby, on: bool) Missing!void {
     n.leads = on;
     n.outside = .{ .context = x, .send = give };
     // What sends has to be ready before, and gone after.
-    if (on) x.lead(true);
+    if (on) x.lead(n.ownCode());
     m.share(if (on) &n.outside else null);
-    if (!on) x.lead(false);
+    if (!on) x.lead(null);
 }
 pub fn follow(n: *Nearby, id: ?u64) Missing!void {
     if (id == n.follows) return;
     const m = n.midi orelse return error.NoMidi;
     const x = n.network orelse return error.NoNetwork;
+    const who: ?Network.Leader = if (id) |it| .{ .id = it, .code = n.leaderCode(it) orelse return error.NeedsCode } else null;
     if (id != null) try n.lead(false);
     n.follows = id;
-    x.follow(id);
+    x.follow(who);
     m.yieldTo(id != null);
+}
+/// The code that the leader shows, as somebody has typed it.
+pub fn followWith(n: *Nearby, id: u64, typed: []const u8) !void {
+    n.learn(id, Seal.read(typed) orelse return error.NotACode);
+    n.save();
+    // Also with another code for the one that is followed already.
+    if (n.follows == id) n.follows = null;
+    try n.follow(id);
 }
 pub fn connect(n: *Nearby, key: *const Key, name: *const Label) !void {
     if (n.savedAt(key) == null) {
@@ -287,6 +337,7 @@ pub fn rows(n: *Nearby, to: *[most_rows]Row) []const Row {
             .ip = p.data.ip,
             .cable = p.cable,
             .state = if (n.controller(&key) != null) (if (n.refused(&key)) .newer else .connected) else .found,
+            .wrong = n.follows == p.id and x.status().leader == .wrong,
         };
         if (n.controller(&key) == null) if (n.savedAt(&key)) |i| {
             const it = &n.saved[i];

@@ -2,6 +2,7 @@
 //! names, so that it survives new modules and new knobs. Files can come from
 //! anywhere, so nothing in them is trusted.
 const std = @import("std");
+const Timing = @import("../rack/meter.zig").Timing;
 const synth = @import("synth");
 const midi = @import("midi");
 const Skin = @import("ui/theme/skin.zig");
@@ -15,6 +16,7 @@ const Track = @import("../rack/track.zig");
 const ChronoPattern = @import("chrono_pattern.zig");
 const Curves = Track.Curves;
 const Tape = Module.Tape;
+const ClipFx = @import("../rack/clip_fx.zig");
 const Pins = Tape.Pins;
 const Plugin = Module.Plugin;
 const Sound = @import("sound.zig");
@@ -98,6 +100,8 @@ pub const File = struct {
     tuning: ?Pitches = null,
     /// The words of the song.
     lyrics: []const u8 = "",
+    /// When launched clips take over, if not with the bar.
+    launch: ?Timing = null,
     /// What the macros lead.
     macros: []const Rein = &.{},
     surface: ?Surface = null,
@@ -385,12 +389,13 @@ pub const File = struct {
         meters: []const Timeline.Meter.Point = &.{},
         tempos: []const Turn = &.{},
         set_list: ?Set = null,
+        auto_fade: bool = false,
 
         // Ordinary songs keep the same bytes, including their version hashes.
         pub fn jsonStringify(t: Road, w: *std.json.Stringify) std.json.Stringify.Error!void {
             try w.beginObject();
             inline for (comptime std.meta.fieldNames(Road)) |name| {
-                if (!std.mem.eql(u8, name, "set_list") or t.set_list != null) {
+                if ((!std.mem.eql(u8, name, "set_list") or t.set_list != null) and (!std.mem.eql(u8, name, "auto_fade") or t.auto_fade)) {
                     try w.objectField(name);
                     try w.write(@field(t, name));
                 }
@@ -459,6 +464,10 @@ pub const File = struct {
         steps: u16,
         /// What comes after it in the grid.
         then: ?Session.Follow.Then = null,
+        /// When a launch of it takes over.
+        launch: ?Timing = null,
+        /// Those with the same number stay the same.
+        link: ?u32 = null,
         /// On a MIDI track.
         style: []const u8 = "techno",
         seed: u16 = 0,
@@ -508,6 +517,10 @@ pub const File = struct {
                     x.favorites != null
                 else if (comptime std.mem.eql(u8, name, "then"))
                     x.then != null
+                else if (comptime std.mem.eql(u8, name, "launch"))
+                    x.launch != null
+                else if (comptime std.mem.eql(u8, name, "link"))
+                    x.link != null
                 else if (comptime std.mem.eql(u8, name, "arranged"))
                     x.arranged != null
                 else
@@ -603,6 +616,9 @@ pub const File = struct {
         fade_in: i32 = 0,
         fade_out: i32 = 0,
         shape: Tape.Fade = .linear,
+        chop: i32 = 0,
+        stop: i32 = 0,
+        filter: i32 = 0,
         loop: bool = true,
         fade: u32 = 10,
         /// The highest number that one ever had.
@@ -2105,7 +2121,7 @@ pub fn gather(a: std.mem.Allocator, s: *const Session, here: i64, of: ?Session.B
         if (newer.vintage) break;
         if (clip.body == .sound) {
             const c = &clip.body.sound;
-            if (c.inverted or c.fade_in != 0 or c.fade_out != 0 or c.shape != .linear) extended = true;
+            if (c.inverted or c.fade_in != 0 or c.fade_out != 0 or c.shape != .linear or c.effects().any()) extended = true;
         }
         const lanes = clip.lanes();
         var i = lanes.firstKnob();
@@ -2177,10 +2193,11 @@ pub fn gather(a: std.mem.Allocator, s: *const Session, here: i64, of: ?Session.B
         .scene_settings = rows,
         .@"export" = choices,
         .export_name = s.bounce.name.text(),
-        .timeline = .{ .start = s.time.start, .loop = .{ s.time.loop.from, s.time.loop.to }, .looping = s.time.loop.on, .punch = s.time.punch, .marks = marks, .click = s.time.click.on, .count = s.time.click.bars, .click_level = s.time.click.level, .automation = try lanesOf(a, s, &s.time.lanes), .meters = try a.dupe(Timeline.Meter.Point, s.time.meters.items()), .tempos = tempos, .set_list = set_list },
+        .timeline = .{ .start = s.time.start, .loop = .{ s.time.loop.from, s.time.loop.to }, .looping = s.time.loop.on, .punch = s.time.punch, .auto_fade = s.time.auto_fade, .marks = marks, .click = s.time.click.on, .count = s.time.click.bars, .click_level = s.time.click.level, .automation = try lanesOf(a, s, &s.time.lanes), .meters = try a.dupe(Timeline.Meter.Point, s.time.meters.items()), .tempos = tempos, .set_list = set_list },
         .harmony = if (has_harmony) try harmonyOf(a, &s.chords) else null,
         .tuning = if (tunes) try pitchesOf(a, &s.tuning) else null,
         .lyrics = try a.dupe(u8, s.lyrics.text.items),
+        .launch = if (s.quantize != .bar) s.quantize else null,
         .skins = try skinsOf(a, s),
     };
 }
@@ -2267,8 +2284,19 @@ fn bent(c: *const File.Clip) bool {
     } else false else false;
 }
 /// A clip as it is written.
+/// Another number whenever anything changes that linked clips share.
+pub fn fingerprint(alloc: std.mem.Allocator, s: *const Session, slot: *const Session.Slot) !u64 {
+    var arena = std.heap.ArenaAllocator.init(alloc);
+    defer arena.deinit();
+    var e = try clipOf(arena.allocator(), s, slot);
+    e.then = null;
+    e.launch = null;
+    const text = try std.json.Stringify.valueAlloc(arena.allocator(), e, .{});
+    // Zero means that nobody has looked yet.
+    return std.hash.Wyhash.hash(1, text) | 1;
+}
 fn clipOf(a: std.mem.Allocator, s: *const Session, slot: *const Session.Slot) !File.Clip {
-    var e = File.Clip{ .name = try a.dupe(u8, slot.name.text()), .then = if (slot.then.on()) slot.then else null, .steps = @intCast(slot.steps()), .knobs = try lanesOf(a, s, slot.lanes()) };
+    var e = File.Clip{ .name = try a.dupe(u8, slot.name.text()), .then = if (slot.then.on()) slot.then else null, .launch = if (slot.at != .song) slot.at else null, .link = if (slot.link != 0) slot.link else null, .steps = @intCast(slot.steps()), .knobs = try lanesOf(a, s, slot.lanes()) };
     switch (slot.body) {
         .notes => |*own| {
             const c = &own.clip;
@@ -2324,7 +2352,7 @@ fn clipOf(a: std.mem.Allocator, s: *const Session, slot: *const Session.Slot) !F
             }
             const parts = try a.alloc([2]u32, comp.cuts);
             for (parts, comp.parts[0..comp.cuts]) |*y, p| y.* = .{ p.at, if (p.take < comp.count) comp.takes[p.take].number else 0 };
-            e.sound = .{ .warp = @tagName(c.warp), .gain = c.gain, .inverted = c.inverted, .fade_in = c.fade_in, .fade_out = c.fade_out, .shape = c.shape, .transpose = c.transpose, .cents = c.cents, .reverse = c.reverse, .loop = c.loop, .fade = comp.fade, .last = comp.last, .takes = all, .parts = parts };
+            e.sound = .{ .warp = @tagName(c.warp), .gain = c.gain, .inverted = c.inverted, .fade_in = c.fade_in, .fade_out = c.fade_out, .shape = c.shape, .chop = c.chop, .stop = c.stop, .filter = c.filter, .transpose = c.transpose, .cents = c.cents, .reverse = c.reverse, .loop = c.loop, .fade = comp.fade, .last = comp.last, .takes = all, .parts = parts };
         },
     }
     return e;
@@ -2587,11 +2615,16 @@ pub fn clipFrom(s: *Session, i: usize, c: *const File.Clip, ids: *const std.Auto
         y.fade_in = std.math.clamp(w.fade_in, 0, 1000);
         y.fade_out = std.math.clamp(w.fade_out, 0, 1000);
         y.shape = w.shape;
+        y.chop = std.math.clamp(w.chop, 0, @as(i32, ClipFx.chops.len - 1));
+        y.stop = std.math.clamp(w.stop, 0, @as(i32, ClipFx.stops.len - 1));
+        y.filter = std.math.clamp(w.filter, -100, 100);
         y.loop = w.loop;
         y.steps = std.math.clamp(c.steps, 1, Tape.Clip.max_steps);
         if (!takeLanes(s, ids, &y.curves, c.knobs)) return error.NotAProject;
         x.name = .from(c.name);
         if (c.then) |t| x.then = t;
+        if (c.launch) |t| x.at = t;
+        x.link = c.link orelse 0;
         return x;
     }
     if (sort != .midi) return error.NotAProject;
@@ -2600,6 +2633,8 @@ pub fn clipFrom(s: *Session, i: usize, c: *const File.Clip, ids: *const std.Auto
     errdefer s.discard(x);
     x.name = .from(c.name);
     if (c.then) |t| x.then = t;
+    if (c.launch) |t| x.at = t;
+    x.link = c.link orelse 0;
     const slot = &x.body.notes;
     slot.style = style;
     slot.seed = c.seed;
@@ -2899,12 +2934,14 @@ fn make(alloc: std.mem.Allocator, rate: f64, f: *const File, source: Source) !*S
             s.strips.items[i].clips[c.scene] = slot;
         }
         if (t.line) |*l| try takeLine(s, i, l, &ids, &shelf, &source, &left);
+        s.quantize = if (f.launch) |when| if (when == .song) .bar else when else .bar;
         const launched = if (t.launched) |l| l < Session.scenes and s.at(.{ .strip = i, .scene = l }) != null else false;
         if (launched) s.launch(.{ .strip = i, .scene = t.launched.? }) else if (t.away) s.stop(i) else s.back(i);
         // It stays with the grid even where the timeline has nothing yet.
         if (t.away) s.strips.items[i].away = true;
     }
     if (f.symbiosis >= scene_version or f.scene_settings.len > 0) s.syncScenes();
+    @import("linked.zig").settle(s);
     s.lyrics.set(alloc, f.lyrics) catch |e| return if (e == error.OutOfMemory) e else error.NotAProject;
     if (f.tuning) |*t| s.tuning = try takePitches(t);
     if (f.harmony) |*h| {
@@ -2916,6 +2953,7 @@ fn make(alloc: std.mem.Allocator, rate: f64, f: *const File, source: Source) !*S
         s.time.start = std.math.clamp(t.start, 0, Timeline.longest - Timeline.bar);
         s.time.loop.on = t.looping;
         s.time.punch = t.punch;
+        s.time.auto_fade = t.auto_fade;
         s.time.click = .{ .on = t.click, .bars = @min(t.count, Timeline.Click.most), .level = std.math.clamp(t.click_level, Timeline.Click.levels[0], Timeline.Click.levels[1]) };
         Timeline.repeat(s, t.loop[0], t.loop[1]);
         if (!takeLanes(s, &ids, &s.time.lanes, t.automation)) return error.NotAProject;
@@ -3055,6 +3093,12 @@ test {
     _ = @import("project_tests.zig");
     _ = @import("lifeline_tests.zig");
     _ = @import("parcel.zig");
+    _ = @import("reference_tests.zig");
+    _ = @import("profile.zig");
+    _ = @import("advice.zig");
+    _ = @import("../rack/room.zig");
+    _ = @import("../rack/clip_fx.zig");
+    _ = @import("speech.zig");
     _ = @import("steps_tests.zig");
     _ = @import("marker.zig");
 }

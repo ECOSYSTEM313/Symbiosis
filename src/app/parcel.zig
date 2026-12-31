@@ -964,6 +964,6 @@ test "old working folders go only when their file has all that is in them" {
     }
     const now = std.Io.Clock.real.now(io).toSeconds();
     try testing.expectEqual(0, try tidy(io, a, b.packs, now, ""));
-    try testing.expectEqual(1, try tidy(io, a, b.packs, now + idle + 60, folders[@intFromEnum(Kind.open)]));
+    try testing.expectEqual(1, try tidy(io, a, b.packs, now + idle + 60, folders[@backingInt(Kind.open)]));
     for (std.enums.values(Kind), folders) |kind, folder| try testing.expectEqual(kind != .plain, exists(io, folder));
 }

@@ -6,6 +6,7 @@
 const std = @import("std");
 const sig = @import("signal.zig");
 const Track = @import("track.zig");
+const Timing = @import("meter.zig").Timing;
 const Score = @import("score.zig");
 const Diary = @import("diary.zig");
 const Stretch = @import("stretch.zig");
@@ -16,6 +17,7 @@ pub const Comp = @import("comp.zig");
 const Take = Comp.Take;
 pub const Pins = Comp.Pins;
 const Pair = sig.Pair;
+const Effects = @import("clip_fx.zig");
 const both = sig.both;
 const Atomic = @import("wide").Value;
 const Tape = @This();
@@ -59,6 +61,14 @@ pub const Clip = struct {
     into: ?*Sound = null,
     /// The knobs of the rack that move with it.
     curves: Curves = .{},
+    /// Its own effects: steps of volume, a tape that stops, and a filter.
+    chop: i32 = 0,
+    stop: i32 = 0,
+    filter: i32 = 0,
+
+    pub fn effects(c: *const Clip) Effects.Set {
+        return .{ .chop = c.chop, .stop = c.stop, .filter = c.filter };
+    }
 
     pub fn envelope(c: *const Clip, fraction: f64) f32 {
         const sign: f32 = if (c.inverted) -1 else 1;
@@ -77,7 +87,7 @@ pub const Clip = struct {
     }
     /// Everything but its number, its version and the knobs that move with it.
     pub fn alike(a: *const Clip, b: *const Clip) bool {
-        inline for (.{ "steps", "loop", "warp", "gain", "inverted", "fade_in", "fade_out", "shape", "transpose", "cents", "reverse", "record", "into" }) |f| if (@field(a, f) != @field(b, f)) return false;
+        inline for (.{ "steps", "loop", "warp", "gain", "inverted", "fade_in", "fade_out", "shape", "transpose", "cents", "reverse", "record", "into", "chop", "stop", "filter" }) |f| if (@field(a, f) != @field(b, f)) return false;
         return a.comp.alike(&b.comp);
     }
     /// Frames of a take that belong to a tick of the song, if it is even.
@@ -154,6 +164,7 @@ diary: Diary = .{},
 number: Atomic(u32) = .init(0),
 /// Set by the main thread: the clip that `exchange` holds, and its version.
 queued: Atomic(u32) = .init(0),
+due: Atomic(u8) = .init(@backingInt(Timing.bar)),
 edited: Atomic(u32) = .init(0),
 /// Set by the main thread, before it gives the same clip once more: that begins
 /// again with the next bar.
@@ -231,6 +242,8 @@ rise: usize = 0,
 soft: bool = false,
 gain: Module.Glide = .{},
 envelope_level: f32 = 1,
+effects: Effects.State = .{},
+memory: ?std.mem.Allocator = null,
 random: u32 = 0x2545f491,
 /// The end of what was cut off.
 tail: [fade]Pair = @splat(both(0)),
@@ -557,9 +570,12 @@ pub fn sourceOf(t: *const Tape) ?*Sound {
 /// Main thread, before anybody plays it.
 pub fn furnish(t: *Tape, alloc: std.mem.Allocator) !void {
     t.stretches = try .create(alloc);
+    t.effects = try .init(alloc);
+    t.memory = alloc;
 }
 pub fn deinit(t: *Tape) void {
     if (t.stretches) |p| p.destroy();
+    if (t.memory) |alloc| t.effects.deinit(alloc);
     if (t.offline) |s| s.release();
     t.deck.deinit();
     if (t.lent) |s| s.release();
@@ -608,6 +624,8 @@ pub fn process(t: *Tape, in: *const Module.Inputs, monitor: Monitor, out: []sig.
         t.blended = if (blends) std.math.clamp((song - fl(part.?.at)) / fl(part.?.blend), 0, 1) else 1;
         y.* = t.next(c);
         if (blends) y.* += t.overhang(ctx, song, i == from) * both(ramp(1 - t.blended));
+        const own = c.effects();
+        if (own.any()) y.* = t.effects.run(own, y.*, if (t.active) @mod(local, length) else -1, length, ctx.increment, t.rate);
         if (in.count[0] > 0) {
             const heard_now = switch (monitor) {
                 .off => false,
@@ -836,8 +854,8 @@ fn arrive(t: *Tape, ctx: *const sig.Context, turned: bool) void {
             }
             t.receive();
             if (!before) t.follow(ctx);
-        } else if (id == t.exchange.current().id and !t.again.load(.acquire)) t.edit(ctx) else t.wait(ctx);
-    } else if (t.enough() and !t.clip.rounds()) t.wait(ctx);
+        } else if (id == t.exchange.current().id and !t.again.load(.acquire)) t.edit(ctx) else t.wait(ctx, @fromBackingInt(t.due.load(.monotonic)));
+    } else if (t.enough() and !t.clip.rounds()) t.wait(ctx, .bar);
     // What has a length already need not wait for the bar.
     if (t.enough() and t.clip.rounds()) t.close(ctx, 0);
     if (!t.clip.record and t.sole != t.listening()) {
@@ -906,8 +924,8 @@ fn enough(t: *const Tape) bool {
     return if (t.clip.target()) |s| s.live.enough.load(.acquire) else false;
 }
 /// Something changes at the next bar, if that begins in this block.
-fn wait(t: *Tape, ctx: *const sig.Context) void {
-    const x = Track.downbeat(ctx) orelse return;
+fn wait(t: *Tape, ctx: *const sig.Context, timing: Timing) void {
+    const x = Track.boundary(ctx, timing) orelse return;
     t.launch = x.frame;
     t.goal = x.tick;
 }

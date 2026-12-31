@@ -15,6 +15,22 @@ CONTROLS = {
     "fader_pct": (0, 125), "pan_pct": (-100, 100), "width_pct": (0, 200),
     "trim_db": (-36, 24), "offset_db": (-60, 12),
 }
+REGIONS = ["below 60 Hz", "from 60 to 200 Hz", "from 200 to 500 Hz", "from 500 Hz to 2 kHz",
+           "from 2 to 6 kHz", "above 6 kHz"]
+WIDTHS = ["low end", "middle", "top"]
+PARTS = {"whole": "whole mix", "voice": "voice", "drums": "drums", "bass": "bass",
+         "rest": "other instruments"}
+# What a difference from a reference song says: its wording, and its bands if it has any.
+KINDS = {
+    "loudness": ("integrated LUFS", None), "peaks": ("true peak dBTP", None),
+    "punch": ("crest factor dB", None), "movement": ("loudness range LU", None),
+    "tone": ("level {band} against the whole, dB", REGIONS),
+    "width": ("share of the sides in the {band}, 0 to 1", WIDTHS),
+    "phase": ("correlation of the two sides", None),
+    "missing_part": ("is in the reference and on no track here", None),
+    "part_level": ("level against its own song, LU", None),
+    "part_tone": ("level {band} against itself, dB", REGIONS),
+}
 
 
 def require(condition, message="Expected a Symbiosis mix report, version 1."):
@@ -40,7 +56,8 @@ def read_report(path):
         data = f.read(LIMIT + 1)
     require(len(data) <= LIMIT, "Report is too large.")
     report = json.loads(data, object_pairs_hook=unique)
-    require(type(report) is dict and report.keys() == {"symbiosis_mix", "master", "channels"})
+    require(type(report) is dict
+            and report.keys() - {"reference"} == {"symbiosis_mix", "master", "channels"})
     require(type(report["symbiosis_mix"]) is int and report["symbiosis_mix"] == 1)
     master = report["master"]
     require(type(master) is dict and master.keys() == MASTER)
@@ -61,7 +78,31 @@ def read_report(path):
         require(type(row["mute"]) is bool and type(row["solo"]) is bool)
         for key, bounds in CONTROLS.items():
             number(row[key], *bounds)
-    return master, channels
+    found = report.get("reference", [])
+    require(type(found) is list and len(found) <= 12)
+    for row in found:
+        require(type(row) is dict and row.keys() == {"kind", "part", "band", "mine", "theirs"})
+        require(type(row["kind"]) is str and row["kind"] in KINDS)
+        require(type(row["part"]) is str and row["part"] in PARTS)
+        bands = KINDS[row["kind"]][1]
+        require(type(row["band"]) is int and 0 <= row["band"] < len(bands or [0]))
+        number(row["mine"])
+        number(row["theirs"])
+    return master, channels, found
+
+
+def differences(found):
+    """Words the findings from this file's own list, so no text of the report is used."""
+    lines = []
+    for index, row in enumerate(found, 1):
+        words, bands = KINDS[row["kind"]]
+        if bands:
+            words = words.format(band=bands[row["band"]])
+        line = f"{index}. {PARTS[row['part']]}: {words}"
+        if row["kind"] != "missing_part":
+            line += f": mine {row['mine']:.2f}, reference {row['theirs']:.2f}"
+        lines.append(line + ".")
+    return "\n".join(lines)
 
 
 def evidence(master, channels, target, ceiling):
@@ -95,7 +136,7 @@ def evidence(master, channels, target, ceiling):
     return "\n".join(facts)
 
 
-def review(model, facts, channels):
+def review(model, facts, channels, found=()):
     require(model.suffix.lower() == ".gguf" and model.is_file(), "Choose an existing local .gguf file.")
     with model.open("rb") as f:
         require(f.read(4) == b"GGUF", "The model lacks a GGUF header.")
@@ -124,6 +165,16 @@ def review(model, facts, channels):
         "the whole song. Avoid commands, preset recipes or claims of changing settings. "
         "Use fewer than 130 words.\n\n" + facts + "\n\n" + "\n".join(table)
     )
+    if found:
+        prompt = (
+            "The numbered differences below compare my mix with a reference song. Fixed rules "
+            "measured them, and they are the only facts about the reference. Choose the three "
+            "worth trying first and put each as one listening test in plain words, with its "
+            "number and its measured values. Differences can be intended, so ask rather than "
+            "tell. Add no other findings. Do not claim to have heard anything or to change "
+            "settings. Use fewer than 170 words.\n\n" + differences(found)
+            + "\n\n" + facts + "\n\n" + "\n".join(table)
+        )
     try:
         llm = Llama(model_path=str(model.resolve()), n_ctx=4096, verbose=False)
         result = llm.create_chat_completion(messages=[{"role": "user", "content": prompt}],
@@ -146,11 +197,13 @@ def main(argv=None):
     if args.measurements_only == (args.model is not None):
         parser.error("Supply a local GGUF path or use --measurements-only.")
     try:
-        master, channels = read_report(args.report)
+        master, channels, found = read_report(args.report)
         facts = evidence(master, channels, args.target_lufs, args.ceiling_dbtp)
         print(facts)
+        if found:
+            print("\nAgainst the reference song\n" + differences(found))
         if args.model is not None:
-            answer = review(args.model, facts, channels)
+            answer = review(args.model, facts, channels, found)
             print("\nLocal model suggestions to check by ear\n" + answer)
     except (OSError, ValueError, RecursionError) as exc:
         parser.error(str(exc))

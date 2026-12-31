@@ -96,7 +96,7 @@ pub fn Device(comptime kind: Kind) type {
                         var event = n;
                         event.lane = @min(event.lane, lanes - 1);
                         if (on and !off and !n.drum) switch (kind) {
-                            .pitch, .scale => event.pitch = T.map(v, n.pitch) orelse continue,
+                            .pitch, .scale => event.pitch = T.map(v, n.pitch, clock) orelse continue,
                             .velocity => event.velocity = T.shaped(v, n.velocity, @as(f64, @floatFromInt(d.state.random.below(2001))) / 1000 - 1),
                             else => {},
                         };

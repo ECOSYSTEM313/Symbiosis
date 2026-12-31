@@ -23,14 +23,18 @@ extern "C" {
 #define SYMBIOSIS_BLE_MIDI_IO "7772E5DB-3868-4112-A1A9-F2669D106BF3"
 
 /* Ethernet and Wi-Fi. Broadcast an announcement to this UDP port every second
-   and listen for one TCP connection. Every frame has its length in front, in
-   one byte. */
+   and listen for one TCP connection. Everything on it has its length in front,
+   in one byte. Use the symbiosis_lan_ functions there, not
+   symbiosis_control_begin, _receive and _next: the computer has to know the
+   code of the board, and every frame carries a mark. */
 #define SYMBIOSIS_LAN_PORT 47813
 #define SYMBIOSIS_LAN_ANNOUNCE_ROOM 248
 
 /* Room for one frame: at least 20 bytes, more than 244 are not used. */
 #define SYMBIOSIS_CONTROL_LEAST 20
 #define SYMBIOSIS_CONTROL_MOST 244
+/* Room that symbiosis_lan_next needs: a frame and its mark. */
+#define SYMBIOSIS_LAN_ROOM 254
 
 /* What the board can show. Fewer parts take less of the radio. */
 enum {
@@ -121,6 +125,17 @@ size_t symbiosis_ble_midi_pack(uint8_t *packet, size_t room, uint32_t ms,
 void symbiosis_ble_midi_unpack(const uint8_t *packet, size_t length,
                                void (*each)(void *context, uint16_t ms, const uint8_t *bytes, size_t length),
                                void *context);
+/* A code from 12 bytes that nobody can guess. Make it once, keep it, and show
+   it to the person at the computer. The result is 14 letters and a zero. */
+void symbiosis_lan_code(const uint8_t random[12], char code[15]);
+/* A computer has connected. The 16 bytes are new for every connection. Then,
+   and after every input, send what symbiosis_lan_next returns until it is 0.
+   symbiosis_control_end when the connection is gone. */
+bool symbiosis_lan_begin(const char *code, const uint8_t random[16], uint8_t wants);
+/* The bytes behind one length byte. False: close the connection. */
+bool symbiosis_lan_receive(const uint8_t *body, size_t length);
+/* What to send, without its length byte. */
+size_t symbiosis_lan_next(uint8_t *body, size_t room);
 /* The id stays the same for the life of the board, for example from its MAC. */
 size_t symbiosis_lan_announce(uint8_t *packet, size_t room, uint64_t id,
                               uint16_t udp_port, uint16_t tcp_port, const char *name);

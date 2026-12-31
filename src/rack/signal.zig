@@ -209,6 +209,10 @@ pub const Context = struct {
     past: ?*const Tempo.Past = null,
     /// The chords of the song, if it has some.
     harmony: ?*const @import("theory").Harmony = null,
+    /// The words of the song, if it has lyrics.
+    recital: ?*const @import("words").Recital = null,
+    /// Speech made ahead of time, if something in the song talks.
+    spoken: ?*const @import("words").Spoken = null,
     /// How far each key is from its usual pitch, and which ones do not sound. Instruments
     /// go by it, and drums do not.
     tuning: *const Table = &.usual,

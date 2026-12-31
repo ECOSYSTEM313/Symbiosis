@@ -61,6 +61,64 @@ pub fn grid(m: *const Map, tick: i64, step: i64) [2]i64 {
     const line = tick - @mod(tick - base, stride);
     return .{ line, if (n < m.len) @min(m.points[n].at, line + stride) else line + stride };
 }
+/// When a launched clip takes over: at once, at the next note value or bar, or
+/// every so many bars. `song` means as the song says.
+pub const Timing = enum(u8) {
+    song,
+    off,
+    sixteenth,
+    eighth,
+    quarter,
+    half,
+    bar,
+    two,
+    four,
+    eight,
+
+    pub fn words(t: Timing) []const u8 {
+        return switch (t) {
+            .song => "SONG",
+            .off => "OFF",
+            .sixteenth => "1/16",
+            .eighth => "1/8",
+            .quarter => "1/4",
+            .half => "1/2",
+            .bar => "1 BAR",
+            .two => "2 BARS",
+            .four => "4 BARS",
+            .eight => "8 BARS",
+        };
+    }
+};
+/// The first tick from this one on at which such a launch happens. Note values
+/// count from the start of their bar, and several bars from the start of the song.
+pub fn launchAt(m: *const Map, tick: i64, timing: Timing) i64 {
+    const quarter = 960;
+    const note: i64 = switch (timing) {
+        .off => return tick,
+        .sixteenth => quarter / 4,
+        .eighth => quarter / 2,
+        .quarter => quarter,
+        .half => 2 * quarter,
+        .song, .bar, .two, .four, .eight => {
+            const every: i64 = switch (timing) {
+                .two => 2,
+                .four => 4,
+                .eight => 8,
+                else => 1,
+            };
+            var start = m.ceil(tick);
+            for (1..@intCast(every)) |_| {
+                if (@mod(m.at(start).number, every) == 0) break;
+                start = m.at(start).end;
+            }
+            return start;
+        },
+    };
+    const b = m.at(tick);
+    const past = tick - b.start;
+    return @min(b.start + @divFloor(past + note - 1, note) * note, b.end);
+}
 pub fn ceil(m: *const Map, tick: i64) i64 {
     const b = m.at(tick);
     return if (b.start == tick) tick else b.end;
@@ -137,4 +195,18 @@ test "mixed meter keeps time changes anchored, handles pickups and limits the ma
     try std.testing.expectError(error.TooManyMeters, m.set(999 * 240, 2));
     try m.set(240, 2);
     try equal(2, m.at(240).meter);
+}
+
+test "a launch waits for its note value or its bars" {
+    const m = Map{};
+    const t = std.testing;
+    try t.expectEqual(100, launchAt(&m, 100, .off));
+    try t.expectEqual(240, launchAt(&m, 100, .sixteenth));
+    try t.expectEqual(960, launchAt(&m, 960, .quarter));
+    try t.expectEqual(3840, launchAt(&m, 100, .bar));
+    try t.expectEqual(2 * 3840, launchAt(&m, 100, .two));
+    try t.expectEqual(4 * 3840, launchAt(&m, 3 * 3840 + 1, .four));
+    try t.expectEqual(0, launchAt(&m, 0, .eight));
+    // Before the beginning, too.
+    try t.expectEqual(-960, launchAt(&m, -1000, .quarter));
 }

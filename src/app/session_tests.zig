@@ -1075,3 +1075,165 @@ test "what a voltage recorder has on its tape is saved with the song" {
     defer again.destroy();
     try std.testing.expectEqualSlices(f32, tape, again.patch.find(id).?.state.bench.tape().?);
 }
+
+test "a launched clip takes over at its timing, and the song and the clip keep theirs" {
+    const s = try Session.create(alloc, 48000);
+    defer s.destroy();
+    s.stop(0);
+    s.engine.tempo.store(120, .monotonic);
+    const one = Session.Spot{ .strip = 0, .scene = 1 };
+    const other = Session.Spot{ .strip = 0, .scene = 2 };
+    try s.newClip(one);
+    try s.newClip(other);
+    s.stopAll();
+    var out: [480]@import("../rack/signal.zig").Pair = undefined;
+    const run = struct {
+        fn go(x: *Session, buffer: []@import("../rack/signal.zig").Pair, blocks: usize) void {
+            for (0..blocks) |_| x.engine.render(buffer);
+        }
+    }.go;
+    s.launch(one);
+    run(s, &out, 10);
+    try std.testing.expect(!s.waits(0));
+    // At 120 beats a minute a quarter is 24000 frames, and 4800 of them have gone.
+    s.quantize = .quarter;
+    s.launch(other);
+    run(s, &out, 39);
+    try std.testing.expect(s.waits(0));
+    run(s, &out, 2);
+    try std.testing.expect(!s.waits(0));
+    // What a clip says itself goes before what the song says.
+    s.at(one).?.at = .off;
+    s.launch(one);
+    run(s, &out, 1);
+    try std.testing.expect(!s.waits(0));
+    // A stop goes by the song.
+    s.stop(0);
+    run(s, &out, 1);
+    try std.testing.expect(s.waits(0));
+    run(s, &out, 60);
+    try std.testing.expect(!s.waits(0));
+
+    const text = try Project.write(alloc, s);
+    defer alloc.free(text);
+    const back = try Project.read(alloc, 48000, text);
+    defer back.destroy();
+    try std.testing.expectEqual(.quarter, back.quantize);
+    try std.testing.expectEqual(.off, back.at(one).?.at);
+    try std.testing.expectEqual(.song, back.at(other).?.at);
+}
+
+test "the piano roll can be held to the key of the song" {
+    const Ui = @import("ui.zig");
+    const s = try Session.create(alloc, 48000);
+    defer s.destroy();
+    const ui = try alloc.create(Ui);
+    defer alloc.destroy(ui);
+    ui.* = .{ .io = std.testing.io };
+    defer ui.deinit(s);
+    ui.draw(s);
+    s.chords.key = .{ .tonic = 0, .scale = 0 };
+    s.chords.home = .{ .tonic = 0, .scale = 0 };
+    const spot = Session.Spot{ .strip = 0, .scene = 1 };
+    try s.newClip(spot);
+    s.open = spot;
+    const c = &s.slot().?.clip;
+    c.sequencer = false;
+    ui.roll.on = true;
+    ui.roll.keyed = true;
+    try std.testing.expect(c.add(.{ .start = 0, .length = 240, .lane = @intCast(s.lane()), .pitch = 60, .velocity = 100, .marked = true }));
+    // In C major one step up from C is D, and from E it is F.
+    for ([_]u7{ 62, 64, 65 }) |want| {
+        Ui.notes.nudge(ui, s, 0, 1);
+        try std.testing.expectEqual(want, c.notes()[0].pitch);
+    }
+    // An octave stays an octave.
+    Ui.notes.nudge(ui, s, 0, 12);
+    try std.testing.expectEqual(77, c.notes()[0].pitch);
+}
+
+test "marked notes of the other clips in a row move and go along" {
+    const Ui = @import("ui.zig");
+    const s = try Session.create(alloc, 48000);
+    defer s.destroy();
+    const ui = try alloc.create(Ui);
+    defer alloc.destroy(ui);
+    ui.* = .{ .io = std.testing.io };
+    defer ui.deinit(s);
+    ui.draw(s);
+    const strips = [2]usize{ 0, try s.addTrack(.midi) };
+    for (strips, [_]u7{ 48, 60 }) |strip, pitch| {
+        const spot = Session.Spot{ .strip = strip, .scene = 5 };
+        try s.newClip(spot);
+        s.open = spot;
+        const c = &s.slot().?.clip;
+        c.sequencer = false;
+        c.count = 0;
+        try std.testing.expect(c.add(.{ .start = 240, .length = 240, .lane = @intCast(s.lane()), .pitch = pitch, .velocity = 100, .marked = true }));
+    }
+    const other = &s.at(.{ .strip = strips[0], .scene = 5 }).?.body.notes.clip;
+    ui.roll.on = true;
+    // Out of sight they stay where they are.
+    Ui.notes.nudge(ui, s, 0, 1);
+    try std.testing.expectEqual(48, other.notes()[0].pitch);
+    ui.roll.others = true;
+    Ui.notes.nudge(ui, s, 0, 2);
+    try std.testing.expectEqual(50, other.notes()[0].pitch);
+    try std.testing.expectEqual(63, s.slot().?.clip.notes()[0].pitch);
+    ui.draw(s);
+    // A click on the outline of a note opens its clip, with both notes still marked.
+    ui.fine = true;
+    s.open.strip = strips[1];
+    other.played[0].marked = false;
+    Ui.notes.visit(ui, s, strips[0], 0, 100, 100);
+    try std.testing.expectEqual(strips[0], s.open.strip);
+    try std.testing.expect(other.notes()[0].marked);
+    try std.testing.expect(s.at(.{ .strip = strips[1], .scene = 5 }).?.body.notes.clip.notes()[0].marked);
+    ui.drag = .none;
+    ui.fine = false;
+    Ui.notes.eraseAll(ui, s);
+    try std.testing.expectEqual(0, other.count);
+    try std.testing.expectEqual(0, s.slot().?.clip.count);
+    try std.testing.expectEqual(0, s.at(.{ .strip = strips[1], .scene = 5 }).?.body.notes.clip.count);
+}
+
+test "linked clips change together, keep their own launch, and stay linked in the file" {
+    const Linked = @import("linked.zig");
+    const s = try Session.create(alloc, 48000);
+    defer s.destroy();
+    const spot = Session.Spot{ .strip = 0, .scene = 1 };
+    try s.newClip(spot);
+    s.open = spot;
+    try Linked.duplicate(s, std.testing.io);
+    const one = s.at(spot).?;
+    const two = s.at(.{ .strip = 0, .scene = 2 }).?;
+    try std.testing.expect(one.link != 0 and two.link == one.link);
+    try std.testing.expectEqual(2, Linked.count(s, one.link));
+    try std.testing.expect(one.body.notes.clip.id != two.body.notes.clip.id);
+    two.at = .quarter;
+    try std.testing.expect(one.body.notes.clip.add(.{ .start = 0, .length = 240, .lane = 0, .pitch = 67, .velocity = 90 }));
+    Linked.sync(s);
+    try std.testing.expectEqual(one.body.notes.clip.count, two.body.notes.clip.count);
+    try std.testing.expectEqual(67, two.body.notes.clip.notes()[two.body.notes.clip.count - 1].pitch);
+    try std.testing.expectEqual(.quarter, two.at);
+    // A change of the other one comes back, although the first one is open.
+    two.name = .from("Hook");
+    Linked.sync(s);
+    try std.testing.expectEqualStrings("Hook", one.name.text());
+
+    const text = try Project.write(alloc, s);
+    defer alloc.free(text);
+    const back = try Project.read(alloc, 48000, text);
+    defer back.destroy();
+    const a = back.at(spot).?;
+    const b = back.at(.{ .strip = 0, .scene = 2 }).?;
+    try std.testing.expectEqual(one.link, a.link);
+    b.name = .from("Verse");
+    Linked.sync(back);
+    try std.testing.expectEqualStrings("Verse", a.name.text());
+    back.open = spot;
+    Linked.unlink(back);
+    a.name = .from("Alone");
+    Linked.sync(back);
+    try std.testing.expectEqualStrings("Verse", b.name.text());
+}

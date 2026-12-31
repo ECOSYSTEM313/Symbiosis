@@ -3,6 +3,7 @@
 //! tracks share.
 pub const Follow = @import("follow.zig");
 const std = @import("std");
+const Timing = @import("../rack/meter.zig").Timing;
 const chrono = @import("clip");
 const library = @import("grain");
 const synth = @import("synth");
@@ -81,6 +82,12 @@ pub const Slot = struct {
     name: Label = .{},
     /// What comes after it in the grid.
     then: Follow.Then = .{},
+    /// When a launch of it takes over, if not as the song says.
+    at: Timing = .song,
+    /// Clips of the grid with the same number stay the same. 0: on its own.
+    link: u32 = 0,
+    /// What it held when that was last seen to.
+    synced: u64 = 0,
     body: union(enum) { notes: Notes, sound: Tape.Clip },
     pub fn id(x: *const Slot) u32 {
         return switch (x.body) {
@@ -194,6 +201,10 @@ headroom: @import("headroom.zig") = .{},
 patch: Patch,
 surface: @import("../performance/layout.zig") = .{},
 places: std.ArrayList(Place) = .empty,
+/// When a launched clip takes over. Never `song`.
+quantize: Timing = .bar,
+/// Set while something is launched that has to keep a certain timing.
+forced: ?Timing = null,
 strips: std.ArrayList(Strip) = .empty,
 /// What the clip editor shows, unless a block of the timeline is open. The keys
 /// play this track.
@@ -1101,13 +1112,18 @@ pub fn changed(s: *Session, id: u32) void {
 }
 /// Gives a clip to playback, or none.
 pub fn hand(s: *Session, i: usize, x: ?*const Slot) void {
+    // Whatever is recorded begins and ends with a bar.
+    const taping = if (x) |y| y.recording() or Recorder.runOf(s, y.id()) != null else false;
+    const due: Timing = s.forced orelse if (taping) .bar else if (x) |y| if (y.at == .song) s.quantize else y.at else s.quantize;
     switch (s.strips.items[i].module.state) {
         .track => |t| {
             const c = if (x) |y| &y.body.notes.clip else &Track.nothing;
+            t.turns.store(@backingInt(due), .monotonic);
             t.queued.store(c.id, .release);
             t.exchange.publish(c);
         },
         .tape => |t| {
+            t.due.store(@backingInt(due), .monotonic);
             const y = x orelse return t.give(&.{});
             const run = Recorder.runOf(s, y.id()) orelse return t.give(&y.body.sound);
             if (run.module != s.strips.items[i].module) return t.give(&y.body.sound);
@@ -1760,7 +1776,11 @@ pub fn duplicateScene(s: *Session, scene: usize) !usize {
 
 /// The whole row. A track without a clip there falls silent.
 pub fn launchScene(s: *Session, scene: usize) void {
-    s.engine.sceneTempo(s.scene_settings[scene].tempo);
+    const tempo = s.scene_settings[scene].tempo;
+    s.engine.sceneTempo(tempo);
+    // A tempo comes with a bar, and the clips of its row with it.
+    if (tempo != null) s.forced = .bar;
+    defer s.forced = null;
     for (s.strips.items, 0..) |*x, i| if (x.under == 0) s.launch(.{ .strip = i, .scene = scene });
 }
 /// The timeline has the track again, at once.

@@ -37,7 +37,7 @@ Bespoke's [looper recorder](https://www.bespokesynth.com/docs/) always listens, 
 In [Ardour](https://manual.ardour.org/cue/setting-up-cues/clip-follow-actions/), a clip that has played a set number of times can stop, play again, go to the clip above or below, or jump to a scene. Two choices with a probability between them add variation. [Tracktion Engine](https://github.com/Tracktion/tracktion_engine) adds first, last, any, any other and round robin, each with a weight.
 
 - **Built:** [**THEN** on a clip](GUIDE.md#what-comes-after-a-clip), with a number of repeats, two choices and their odds. Exporting a clip or a row plays that clip only, so there is no chance in an export.
-- **Still open: launch timing.** Clips now start at the next bar. A choice of at once, a beat, one bar or several, and a clip that plays only while a pad is held, would matter most to players with a grid.
+- **Launch timing is built:** at once, a fraction of a bar, a bar or up to eight, for the song and for a single clip. A clip that plays only while a pad is held is still open.
 - **WRITE** puts what follows on the timeline, as it does for a launch by hand. No test covers that for **THEN** yet.
 
 ### 3. Linked clips
@@ -76,6 +76,8 @@ The measurement uses a cable or a microphone, so it runs only after a click on *
 [Ardour 9.0](https://ardour.org/news/9.0.html) draws the live spectra of several tracks over each other, which shows where two of them fight for the same range. A window with the chosen tracks in their own colors would also close the open point *a spectrum analyzer while mixing*. Since the windows are [painted by the graphics processor](GPU.md), a large moving picture costs little.
 
 ### 8. Effects on a single clip
+
+**The first step is built:** an audio clip has a chopper, a tape stop and a filter besides reverse, transpose and fades. See [Effects of one clip](GUIDE.md#effects-of-one-clip). Device chains for one clip are still open.
 
 Ardour's region effects belong to one piece of audio, move along with it, and are computed ahead so that they cost nothing while playing. Tracktion Engine has a fixed set for clips: volume steps, pitch, filter, reverse, tape start and stop, and others.
 

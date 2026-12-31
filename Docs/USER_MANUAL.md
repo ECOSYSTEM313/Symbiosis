@@ -109,6 +109,14 @@ Press **⌘,** for settings: audio, MIDI, DJ music, plug-in folders, drum sample
 - In the mixer, the number switches a track off, **S** plays it alone, and **A** to **D** send it to the returns.
 - Double-click a knob or fader for its starting value. Hold **Shift** to turn finely.
 
+### When a clip starts
+
+**LAUNCH** at the bottom of the window says how long a clicked clip waits: not at all, a fraction of a bar, a bar (usual) or up to eight bars. A clip can have its own time with the button beside **THEN**.
+
+### Linked clips
+
+**Edit > Duplicate as Linked Clip** makes a copy that stays the same as its original. A **=** marks them. **Unlink Clip** sets one free.
+
 ### What comes after a clip
 
 **THEN**, above the open clip of the grid (not in the piano roll or the other editors), makes it hand over by itself: after how many times round, to which clip (the next, the previous, the first, any, silence), and how often a second choice is taken instead. An arrow in the grid marks such clips.
@@ -136,6 +144,8 @@ A MIDI clip has four lanes: melody, bass, chords and drums. The built-in sequenc
 ### Piano roll
 
 Double-click to write or delete a note. Drag its body to move it, its right edge to make it longer, and its line at the bottom to change how hard it is hit. **Shift** marks several. Below the notes, draw pitch bend, modulation, pressure and pedal. **⇧Q** corrects the timing of the marked notes, with a preview.
+
+**KEY** above the keys holds notes to the key of the song. **ROW** shows the other clips of the row, so that you can mark, move and delete notes in several at once.
 
 **PADS** keeps eight chords that you can play with one key each.
 
@@ -175,6 +185,10 @@ Drop a song on an audio track and it plays in time with yours. If Symbiosis gues
 | Mix | Whole songs |
 
 **Pins** hold single beats where they belong. Double-click the wave to set one and drag it. **Shift+Q** opens **Warp edit**, which shows the old and the new timing before you keep it.
+
+### Effects of one clip
+
+**FX** above an audio clip has a chopper, a tape stop and a filter that belong to that clip.
 
 ### Slices
 
@@ -308,7 +322,7 @@ Drag an effect onto a track, a return, a group or the master. Order matters: the
 | Delay and reverb | Valley T01 (echo), Binary T02, Canyon T04, Temple R01, Basin R03, Glacier R05 (plate), Spring R06, Fossil R07 (convolution) |
 | Time and stutter | Rattle T07, DICE T11, Scramble T08, Bender T09, Freeze R09 |
 | Pitch and resonance | Doppler P01, Wind Harp P02, Cobweb P03, Shell P04, North P07 (tuner), Starling P06 |
-| Voice | Larynx P05 and Magpie P09 (vocoders), Howler P10 (talk box), Philomel P11 (tuning), Chorale P12 (harmonies), Kelpie P13, Still D17 |
+| Voice | Larynx P05 and Magpie P09 (vocoders), Howler P10 (talk box), Philomel P11 (tuning), Chorale P12 (harmonies), Kelpie P13, Still D17, Utterance P14 (talking toy), Narrator P15 (spoken lyrics) |
 
 ### Compressors named after stars
 
@@ -363,9 +377,15 @@ Open the **MIX** tab or the mixer window (**⌥⌘5**).
 - Every channel has a preamp, a four-band EQ with high and low pass, sends, width, pan and four **VCA** groups.
 - **Desk EQ** swaps the EQ for a model of an old console or mastering equalizer.
 - **STORE A** and **STORE B** keep two mixes to compare. **PREVIEW** lets you try changes, then **KEEP** or **CANCEL**.
-- **MASTER** shows loudness in LUFS and true peak. You can compare with a reference.
+- **MASTER** shows loudness in LUFS and true peak.
 - **CONTROL ROOM** sets two headphone mixes, talkback, mono and dim.
 - **Emerald** (**⌥⌘Y**) shows the spectra of up to eight tracks and marks where two of them compete.
+
+### Compare with a reference song
+
+Press **REFERENCE** on the mix tab, then **LOAD…** or drop a finished song there. **A** is your mix and **B** the reference, turned to the loudness of your mix. **⌘B** switches from anywhere. B is only heard: it is never in an export, and the master effects do not touch it.
+
+**COMPARE WITH MY MIX** renders your song into a temporary folder and measures both: loudness, peaks, range, punch, width and tone. The list on the right says what differs, the largest first. With [Watershed](GUIDE.md#taking-a-sound-apart) it also compares voice, drums, bass and the rest. A track counts as the part that its **ROLE** says; without one, its instrument and name decide. Nothing in your song changes. A difference is not a fault: listen, then decide.
 
 ## 13. The rack and the lab
 
@@ -414,8 +434,8 @@ Symbiosis records channel and per-key aftertouch, and MPE.
 ### Sync and wireless
 
 - **Ableton Link:** switch it on in the MIDI tab.
-- **EXT:** follow another device's MIDI clock.
-- **NEARBY:** Bluetooth instruments, tablets and controllers, and other computers running Symbiosis. A tablet or controller on the network asks for the code on its screen, once. Network traffic is not encrypted, so use it only on a network you trust.
+- **EXT:** follow another device's MIDI clock or time code. To send time code, switch on **MTC** for an output.
+- **NEARBY:** Bluetooth instruments, tablets and controllers, and other computers running Symbiosis. A tablet, a controller or a computer that you follow asks for the code on its screen, once. Network traffic is not encrypted, so use it only on a network you trust.
 
 ### Audio interfaces
 
@@ -424,6 +444,10 @@ In **Settings > Audio**, choose input and output, sample rate and buffer. A smal
 ### Modular hardware (CV)
 
 **CV In** and **CV Out** connect to modular synthesizers through a DC-coupled interface. **Read [the CV guide](CV.md) before connecting anything.** Outputs stay disarmed until you arm them, and **CV ALL OFF** disarms them all.
+
+### Larger text and VoiceOver
+
+**Larger Text** (**⌘P**, then type it) makes everything a quarter or half as large again. With **VoiceOver** on, Symbiosis says its messages and the control under the pointer.
 
 ## 16. Playing live
 
@@ -509,4 +533,5 @@ The menus and **⌘P** show the rest.
 - Several features have been checked with tests and simulated devices but not with the real hardware: control surfaces, Bluetooth instruments, a second computer, large audio interfaces, CV, the game controller, the tablet app and Akai MPC builds. [Feature readiness](READINESS.md) has the current list.
 - Lyrics analysis knows American English. Other languages are guesses.
 - Models of hardware are built from published circuits and figures, not measured from real units.
-- No MIDI time code or machine control yet. No VST2.
+- No MIDI machine control yet. No VST2.
+- VoiceOver hears what changes and what is under the pointer, but cannot walk through the controls.

@@ -22,13 +22,14 @@ Still open:
 - No second computer, switch or Wi-Fi network was used. How tight the clock stays on real Wi-Fi is not measured.
 - Symbiosis hands the MIDI of a device over to macOS and keeps its own connection open for control. Apple's header describes closing that connection at the end of the hand-over. A device with both services is the first thing to try.
 - No tablet hung on a USB cable. The services of Apple and Android were played by stand-ins.
+- The network side of the C kit was run from Zig tests, not from a C program on a board.
 - The Linux and Windows players do not use any of this yet.
 
 ## Trust
 
-**On the network a controller and Symbiosis have to show each other that they know the same code. Nothing is encrypted.** The controller makes the code once and shows it. Somebody types it into **NEARBY** on the computer. It never travels. So a stranger on the network can neither pretend to be your controller nor give orders to it, nor slip words into a connection, but can read what is said. A stranger can also get in the way: hold a controller's number while it is switched off, or cut a connection. Symbiosis makes that harder: a controller or leader that it knows only counts from the address where it was found, and one address can take at most four places in the list. So a device whose address changes is found again only after about six seconds.
+**On the network, whoever gives orders or gives the clock has to show that they know a code. Nothing is encrypted.** The controller makes the code once and shows it. Somebody types it into **NEARBY** on the computer. It never travels. So a stranger on the network can neither pretend to be your controller nor give orders to it, nor slip words into a connection, but can read what is said. A stranger can also get in the way: hold a controller's number while it is switched off, or cut a connection. Symbiosis makes that harder: a controller or leader that it knows only counts from the address where it was found, and one address can take at most four places in the list. So a device whose address changes is found again only after about six seconds.
 
-**The clock between computers carries no code.** Somebody who forges addresses can send false pulses to a computer that follows. Use **FOLLOW** in a network of your own, or [Ableton Link](GUIDE.md#ableton-link).
+A computer that leads shows a code too, and a follower types it once. It takes the clock and the pulses only with the leader's mark, and the leader sends them only to who has marked the question with the same code. Somebody who records packets and sends them again can still take up places among the followers, but moves no clock.
 
 The network is off until someone switches it on, and it opens no way in for orders: Symbiosis calls the controllers that somebody chose in the list, and accepts no connections itself. Controllers do listen, and so does the [tablet app](TABLETS.md#trust).
 
@@ -138,6 +139,8 @@ IPv4 only. All devices have to be in the same network, on one switch or one Wi-F
 | `04` | pulses | id u64, number of the first u32, then 12 bytes for each pulse |
 | `05` | bye | id u64 |
 
+A ping that asks to follow, and the pong and pulses of a leader, have 10 more bytes behind the frame: HMAC-SHA-256 over all the bytes before them, `SYM1` included, cut off. The key is HMAC-SHA-256 with the code over `clock` and the id of the leader as u64. Without a mark that fits, a ping adds no follower, and a pong or pulses are not taken. A follower also takes a pong only for a question that it has asked and not heard answered.
+
 The id must stay the same for the life of a board, or Symbiosis does not know it again.
 
 **Bonjour.** iPadOS does not let apps send broadcasts without a permission from Apple. Controllers can register `_symbiosis._tcp` instead. The TXT record holds `id=` and the id in 16 hexadecimal digits. This only works with a Mac on the other side.
@@ -162,7 +165,7 @@ There is no protocol of its own for the cable. While **NETWORK** is on, Symbiosi
 zig build control-kit -Dtarget=thumb-freestanding-eabihf -Dcpu=cortex_m4 -Doptimize=ReleaseSmall
 ```
 
-This writes `zig-out/lib/symbiosis-control.o`. Link it with your firmware and include [symbiosis_control.h](../src/control/symbiosis_control.h). `symbiosis_control_name` says what the list shall call it. The kit allocates nothing, makes no system calls and expects to be called from one task. The radio or the network stack stays yours. The kit is for Bluetooth: on the network a board also has to do the [handshake](#the-handshake), which the C header does not offer yet.
+This writes `zig-out/lib/symbiosis-control.o`. Link it with your firmware and include [symbiosis_control.h](../src/control/symbiosis_control.h). `symbiosis_control_name` says what the list shall call it. The kit allocates nothing, makes no system calls and expects to be called from one task. The radio or the network stack stays yours. Over Bluetooth use `symbiosis_control_begin`, `_receive` and `_next`. Over the network use `symbiosis_lan_begin`, `_receive` and `_next` instead, which do the [handshake](#the-handshake) and the marks. `symbiosis_lan_code` makes the code that the board shows. The board needs random bytes for the code and for every connection, from the generator of its chip.
 
 ```c
 #include "symbiosis_control.h"

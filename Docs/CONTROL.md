@@ -97,7 +97,7 @@ Effort is an estimate for this code: small, medium or large.
 | 8 | [Oscillator tuning](CV.md#tune-an-oscillator) by listening | Implemented | Pitch correction verified against a separate note |
 | 9 | A librarian that asks for the sounds of a synthesizer and keeps them in the project | Medium | A song opens with its hardware as it was |
 | 10 | Identity request on plugging in | Small | Devices are known even under another name |
-| 11 | MIDI time code and machine control | Medium | Old recorders and video |
+| 11 | Machine control. [MIDI time code](GUIDE.md#midi-time-code) is built | Medium | Old recorders and video |
 | 12 | [MPE input and output](GUIDE.md#mpe-and-per-note-expression) | Implemented with manual zones | Verify member channels and bend ranges on physical devices |
 
 The [practice rack](CV%20Practice.symbiosis) demonstrates steps 5 and 6 without storing permission to use an output.

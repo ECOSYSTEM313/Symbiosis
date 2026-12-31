@@ -10,6 +10,7 @@ const Label = @import("../rack/label.zig");
 const Ring = @import("../rack/ring.zig").Ring;
 const Stream = @import("../rack/ring.zig").Stream;
 const Follower = @import("../rack/sync.zig");
+const Mtc = @import("mtc.zig");
 const Remote = @import("remote.zig");
 const Project = @import("project.zig");
 const Midi = @This();
@@ -28,6 +29,7 @@ extern fn dispatch_semaphore_create(isize) ?*anyopaque;
 extern fn dispatch_semaphore_signal(*anyopaque) isize;
 extern fn dispatch_semaphore_wait(*anyopaque, u64) isize;
 extern fn dispatch_release(*anyopaque) void;
+extern fn dispatch_time(u64, i64) u64;
 extern fn CFStringCreateWithCString(?*anyopaque, [*:0]const u8, u32) Text;
 extern fn CFStringGetCString(Text, [*]u8, isize, u32) u8;
 extern fn CFRelease(*anyopaque) void;
@@ -64,9 +66,12 @@ pub const Use = packed struct(u8) {
     sync: bool = false,
     /// Its knobs turn what is on the screen. Its lights show it.
     remote: bool = false,
-    _: u5 = 0,
+    /// It gets the time of the song as MIDI time code. What comes in is heard
+    /// from any device that the song may follow.
+    code: bool = false,
+    _: u4 = 0,
 };
-pub const What = enum { notes, sync, remote };
+pub const What = enum { notes, sync, remote, code };
 /// A device keeps its place, and with it its switches, while it is unplugged.
 pub const Slot = struct {
     name: Label = .{},
@@ -183,6 +188,13 @@ hands: [most][16]Hand = @splat(@splat(.{})),
 began: [most][16][128]Pad = @splat(@splat(@splat(.{}))),
 /// Long data that has begun and not ended.
 tale: [most]struct { bytes: [longest]u8 = undefined, count: usize = 0, on: bool = false } = @splat(.{}),
+/// Time code that comes in, from which device, and when each one ticked a clock
+/// of its own, which counts for more.
+reader: Mtc.Reader = .{},
+reads: u8 = nobody,
+clocked: [most]u64 = @splat(0),
+/// Whether the thread that writes has to watch for the end of it.
+reading: Atomic(bool) = .init(false),
 /// When the leader was heard last, and whether it plays.
 led: u64 = 0,
 rolls: bool = false,
@@ -361,14 +373,15 @@ pub fn tell(m: *Midi) void {
     for (std.enums.values(Side)) |side| for (m.slots.getPtr(side).slice(), m.ports.getPtr(side)[0..m.slots.getPtr(side).count], 0..) |*s, *p, i| {
         const was: Use = @bitCast(p.use.load(.monotonic));
         const use = m.useNow(side, i);
-        const began = side == .out and s.endpoint != 0 and s.use.sync and (!was.sync or p.endpoint.load(.monotonic) != s.endpoint);
+        const moved = p.endpoint.load(.monotonic) != s.endpoint;
+        const began = side == .out and s.endpoint != 0 and (s.use.sync and (!was.sync or moved) or s.use.code and (!was.code or moved));
         p.endpoint.store(s.endpoint, .release);
         p.offset.store(s.offset, .monotonic);
         p.use.store(@bitCast(use), .release);
         if (began) m.engine.recall.store(true, .release);
         if (side == .in or s.endpoint == 0) continue;
         notes = notes or use.notes;
-        sync = sync or use.sync;
+        sync = sync or use.sync or use.code;
     };
     m.engine.sending.store(notes, .release);
     m.engine.ticking.store(sync, .release);
@@ -495,7 +508,7 @@ const File = struct {
     takeover: []const u8 = "jump",
     inputs: []const Entry = &.{},
     outputs: []const Entry = &.{},
-    const Entry = struct { name: []const u8, notes: bool = false, sync: bool = false, map: bool = false, offset: i32 = 0, surface: []const u8 = "", met: bool = false };
+    const Entry = struct { name: []const u8, notes: bool = false, sync: bool = false, map: bool = false, offset: i32 = 0, surface: []const u8 = "", met: bool = false, code: bool = false };
 };
 /// Main thread: remembers the switches here from now on, and takes over those of
 /// the last time.
@@ -513,7 +526,7 @@ pub fn remember(m: *Midi, io: std.Io, alloc: std.mem.Allocator, file: []const u8
         const i = for (all.slice(), 0..) |*s, i| {
             if (std.mem.eql(u8, s.name.text(), name.text())) break i;
         } else if (all.count < most) m.make(side, name, &.empty).? else continue;
-        all.items[i].use = .{ .notes = e.notes, .sync = e.sync, .remote = e.map };
+        all.items[i].use = .{ .notes = e.notes, .sync = e.sync, .remote = e.map, .code = e.code };
         all.items[i].offset = std.math.clamp(e.offset, offsets[0], offsets[1]);
         all.items[i].surface = .from(e.surface);
         all.items[i].met = e.met;
@@ -529,7 +542,7 @@ fn write(m: *Midi, io: std.Io) !void {
     var fixed = std.heap.FixedBufferAllocator.init(&room);
     var lists: [2][most]File.Entry = undefined;
     for (std.enums.values(Side), &lists) |side, *list| for (m.slots.getPtr(side).slice(), list[0..m.slots.getPtr(side).count]) |*s, *e| {
-        e.* = .{ .name = s.name.text(), .notes = s.use.notes, .sync = s.use.sync, .map = s.use.remote, .offset = s.offset, .surface = s.surface.text(), .met = s.met };
+        e.* = .{ .name = s.name.text(), .notes = s.use.notes, .sync = s.use.sync, .map = s.use.remote, .code = s.use.code, .offset = s.offset, .surface = s.surface.text(), .met = s.met };
     };
     const said = try std.json.Stringify.valueAlloc(fixed.allocator(), File{ .takeover = @tagName(m.takeover), .inputs = lists[0][0..m.slots.getPtr(.in).count], .outputs = lists[1][0..m.slots.getPtr(.out).count] }, .{ .whitespace = .indent_1 });
     if (std.fs.path.dirname(m.file)) |folder| try std.Io.Dir.cwd().createDirPath(io, folder);
@@ -622,6 +635,12 @@ fn finish(m: *Midi, port: u8, time: u64) void {
         @memcpy(event.bytes[0..x.count], x.bytes[0..x.count]);
         _ = m.observations.push(event);
     }
+    const all = x.bytes[0..@min(x.count, x.bytes.len)];
+    if (x.count == 10 and all[1] == 0x7f and all[3] == 1 and all[4] == 1 and m.heeds(port, time)) {
+        m.reads = port;
+        for (m.reader.whole(all, time, m.engine.tempo.load(.monotonic)).slice()) |p| m.follow(port, p);
+        m.reading.store(false, .release);
+    }
     if (x.count > longest or m.heard.free() == 0 or !m.tales.push(x.bytes[0..x.count])) return;
     _ = m.heard.push(.{ .port = port, .time = time, .long = @intCast(x.count) });
 }
@@ -632,6 +651,7 @@ fn useOf(m: *const Midi, side: Side, port: u8) Use {
 /// another one starts while it stands still.
 fn beat(m: *Midi, port: u8, time: u64, x: [3]u8) void {
     const what: @FieldType(Follower.Pulse, "what") = switch (x[0]) {
+        0xf1 => return m.timecode(port, time, @intCast(x[1])),
         0xf2 => .place,
         0xf8 => .tick,
         0xfa => .start,
@@ -639,6 +659,12 @@ fn beat(m: *Midi, port: u8, time: u64, x: [3]u8) void {
         0xfc => .halt,
         else => return,
     };
+    if (what == .tick) m.clocked[port] = time;
+    m.follow(port, .{ .time = time, .what = what, .place = @intCast(@as(u16, x[2]) << 7 | x[1]) });
+}
+fn follow(m: *Midi, port: u8, p: Follower.Pulse) void {
+    const what = p.what;
+    const time = p.time;
     if (!m.useOf(.in, port).sync or m.outside_leads.load(.monotonic)) return;
     if (m.lead.load(.monotonic) != port) {
         const begins = (what == .start or what == .go_on) and !m.rolls;
@@ -651,7 +677,30 @@ fn beat(m: *Midi, port: u8, time: u64, x: [3]u8) void {
     if (what == .tick) _ = m.ticks.fetchAdd(1, .monotonic);
     if (what == .start or what == .go_on) m.rolls = true;
     if (what == .halt) m.rolls = false;
-    _ = m.engine.pulses.push(.{ .time = time, .what = what, .place = @intCast(@as(u16, x[2]) << 7 | x[1]) });
+    _ = m.engine.pulses.push(p);
+}
+/// Whether time code of this device counts: not beside its own clock, and not
+/// while another one's rolls.
+fn heeds(m: *const Midi, port: u8, time: u64) bool {
+    if (!m.useOf(.in, port).sync or m.outside_leads.load(.monotonic)) return false;
+    if (m.clocked[port] != 0 and @as(f64, @floatFromInt(time -| m.clocked[port])) < second()) return false;
+    return m.reads == port or !m.reader.rolling;
+}
+fn timecode(m: *Midi, port: u8, time: u64, byte: u7) void {
+    if (!m.heeds(port, time)) return;
+    m.reads = port;
+    const was = m.reader.rolling;
+    for (m.reader.quarter(byte, time, m.engine.tempo.load(.monotonic), second()).slice()) |p| m.follow(port, p);
+    m.reading.store(m.reader.rolling, .release);
+    if (m.reader.rolling and !was) m.wake();
+}
+/// Any thread: stops the song once the time code has stopped coming.
+pub fn watch(m: *Midi, at: u64) void {
+    std.c.os_unfair_lock_lock(&m.lock);
+    defer std.c.os_unfair_lock_unlock(&m.lock);
+    if (m.reads == nobody) return;
+    for (m.reader.quiet(at, second()).slice()) |p| m.follow(m.reads, p);
+    m.reading.store(m.reader.rolling, .release);
 }
 /// Main thread: who gets the clock of the song over the network, if anybody does.
 pub fn share(m: *Midi, x: ?*const Outside) void {
@@ -669,6 +718,8 @@ pub fn yieldTo(m: *Midi, on: bool) void {
     m.outside_leads.store(on, .monotonic);
     m.lead.store(nobody, .monotonic);
     m.rolls = false;
+    m.reader = .{};
+    m.reading.store(false, .release);
     m.engine.nudge.store(0, .monotonic);
 }
 /// Any thread: the clock of somebody on the network, by our own time.
@@ -848,8 +899,12 @@ fn deliver(m: *Midi) void {
     var mouths: [most]Mouth = @splat(.{});
     var last: u64 = 0;
     var room: [1 << 17]u8 = undefined;
+    var writer = Mtc.Writer{};
     while (true) {
-        _ = dispatch_semaphore_wait(m.semaphore.?, std.math.maxInt(u64));
+        // While time code comes in, somebody has to notice that it has stopped.
+        const until = if (m.reading.load(.acquire)) dispatch_time(0, 50 * std.time.ns_per_ms) else std.math.maxInt(u64);
+        _ = dispatch_semaphore_wait(m.semaphore.?, until);
+        m.watch(now());
         const quits = m.quit.load(.acquire);
         const lost = m.engine.lost.swap(false, .acq_rel);
         // Whoever has a greeting for the end still gets it.
@@ -878,7 +933,19 @@ fn deliver(m: *Midi) void {
                 _ = m.ports.getPtr(.out)[s.to].seen.fetchAdd(1, .monotonic);
                 continue;
             }
-            if (s.message[0] >= 0xf0) m.give(&s);
+            if (s.message[0] >= 0xf0) {
+                m.give(&s);
+                // Those who have just come are told the place again. It goes on as it was.
+                if (!s.late or writer.next == null) {
+                    var quarters: [16]Mtc.Writer.Quarter = undefined;
+                    for (writer.clock(s.message, time, m.engine.tempo.load(.monotonic), second(), &quarters)) |q| {
+                        for (&mouths, m.ports.getPtr(.out)) |*x, *p| if (x.endpoint != 0 and x.use.code) {
+                            const by: i64 = @intFromFloat(@as(f64, @floatFromInt(p.offset.load(.monotonic))) / 1000 * second());
+                            m.put(x.endpoint, @intCast(@max(1, @as(i64, @intCast(q.time)) + by)), .{ 0xf1, q.byte, 0 });
+                        };
+                    }
+                }
+            }
             // A release must never overtake its attack.
             if (s.message[0] < 0xf0) last = @max(last, time);
             for (&mouths, m.ports.getPtr(.out)) |*x, *p| if (x.endpoint != 0) {
@@ -1025,6 +1092,7 @@ fn put(m: *Midi, end: u32, time: u64, message: [3]u8) void {
 }
 test {
     _ = @import("midi_tests.zig");
+    _ = @import("mtc.zig");
     _ = @import("midi_library.zig");
     _ = @import("midi_observe.zig");
     _ = @import("midi_profiles.zig");

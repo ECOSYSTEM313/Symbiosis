@@ -4,6 +4,7 @@ const std = @import("std");
 const Session = @import("session.zig");
 const Strip = @import("../rack/strip.zig");
 const Reading = @import("../rack/analysis.zig").Reading;
+const Advice = @import("advice.zig");
 
 const Master = struct {
     integrated_lufs: f32,
@@ -25,10 +26,13 @@ const Channel = struct {
     mute: bool,
     solo: bool,
 };
-const Report = struct { symbiosis_mix: u8 = 1, master: Master, channels: []const Channel };
+/// One thing that differs from a reference song: numbers and fixed words only.
+const Difference = struct { kind: Advice.Kind, part: enum { whole, voice, drums, bass, rest }, band: u8, mine: f32, theirs: f32 };
+const Report = struct { symbiosis_mix: u8 = 1, master: Master, channels: []const Channel, reference: ?[]const Difference = null };
 
 /// Called by the editor, using the last complete reading it already holds.
-pub fn write(io: std.Io, alloc: std.mem.Allocator, path: []const u8, s: *const Session, reading: Reading) !void {
+/// `compared` is what the last comparison with a reference found, if there is one.
+pub fn write(io: std.Io, alloc: std.mem.Allocator, path: []const u8, s: *const Session, reading: Reading, compared: ?*const Advice.Findings) !void {
     if (reading.integrated <= -70) return error.NoMeasurement;
     for ([_]f32{ reading.integrated, reading.short, reading.momentary, reading.peak, reading.range, reading.correlation, reading.crest } ++ reading.bands) |v| {
         if (!std.math.isFinite(v)) return error.NoMeasurement;
@@ -52,7 +56,15 @@ pub fn write(io: std.Io, alloc: std.mem.Allocator, path: []const u8, s: *const S
         };
         count += 1;
     }
+    var differences: [Advice.most]Difference = undefined;
+    if (compared) |found| for (found.slice(), differences[0..found.count]) |*f, *to| {
+        const x = f.about;
+        to.* = .{ .kind = x.kind, .part = if (x.part) |p| switch (p) {
+            inline else => |t| @field(@FieldType(Difference, "part"), @tagName(t)),
+        } else .whole, .band = x.band, .mine = x.mine, .theirs = x.theirs };
+    };
     const report = Report{
+        .reference = if (compared) |found| differences[0..found.count] else null,
         .master = .{
             .integrated_lufs = reading.integrated,
             .short_lufs = reading.short,
@@ -65,7 +77,7 @@ pub fn write(io: std.Io, alloc: std.mem.Allocator, path: []const u8, s: *const S
         },
         .channels = channels[0..count],
     };
-    const data = try std.json.Stringify.valueAlloc(alloc, report, .{});
+    const data = try std.json.Stringify.valueAlloc(alloc, report, .{ .emit_null_optional_fields = false });
     defer alloc.free(data);
     var tmp = try std.Io.Dir.cwd().createFileAtomic(io, path, .{ .replace = true });
     defer tmp.deinit(io);
@@ -94,7 +106,7 @@ test "mix report writes only measurements and anonymous mixer controls in displa
     s.strips.items[1].under = s.strips.items[0].module.id;
     s.strips.items[2].channel.set(2, 1);
     try tmp.dir.writeFile(io, .{ .sub_path = "private-title.json", .data = "old" });
-    try write(io, alloc, path, s, .{ .integrated = -17.3, .peak = -1.5, .bands = .{ -22, -30, -39 } });
+    try write(io, alloc, path, s, .{ .integrated = -17.3, .peak = -1.5, .bands = .{ -22, -30, -39 } }, null);
     const bytes = try tmp.dir.readFileAlloc(io, "private-title.json", alloc, .limited(65536));
     defer alloc.free(bytes);
     try testing.expect(std.mem.find(u8, bytes, "private-title") == null);
@@ -124,9 +136,30 @@ test "mix report refuses empty and invalid readings before replacing an earlier 
     defer s.destroy();
     try tmp.dir.writeFile(io, .{ .sub_path = "mix.json", .data = "keep" });
     for ([_]Reading{ .{}, .{ .integrated = -70 }, .{ .integrated = std.math.nan(f32) }, .{ .integrated = -18, .peak = std.math.inf(f32) } }) |bad| {
-        try testing.expectError(error.NoMeasurement, write(io, alloc, path, s, bad));
+        try testing.expectError(error.NoMeasurement, write(io, alloc, path, s, bad, null));
     }
     const bytes = try tmp.dir.readFileAlloc(io, "mix.json", alloc, .limited(32));
     defer alloc.free(bytes);
     try testing.expectEqualStrings("keep", bytes);
+}
+
+test "mix report carries what differs from a reference as words from a list and numbers" {
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const alloc = testing.allocator;
+    const io = testing.io;
+    const path = try std.fmt.allocPrint(alloc, ".zig-cache/tmp/{s}/mix.json", .{tmp.sub_path});
+    defer alloc.free(path);
+    const s = try Session.create(alloc, 48000);
+    defer s.destroy();
+    var found = Advice.Findings{ .count = 1 };
+    found.all[0] = .{ .about = .{ .kind = .part_level, .part = .bass, .mine = -6, .theirs = -10 } };
+    try write(io, alloc, path, s, .{ .integrated = -14, .peak = -1 }, &found);
+    const bytes = try tmp.dir.readFileAlloc(io, "mix.json", alloc, .limited(65536));
+    defer alloc.free(bytes);
+    const parsed = try std.json.parseFromSlice(Report, alloc, bytes, .{});
+    defer parsed.deinit();
+    const x = parsed.value.reference.?;
+    try testing.expectEqual(1, x.len);
+    try testing.expect(x[0].kind == .part_level and x[0].part == .bass and x[0].mine == -6);
 }

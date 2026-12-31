@@ -127,7 +127,7 @@ const made = blk: {
         list[n] = .{ .word = @tagName(k), .name = a.name ++ "", .what = a.what ++ "", .item = .{ .ready = k }, .sort = .synth };
         n += 1;
     }
-    for (std.enums.values(Module.Kind)) |k| if (!stays(k)) {
+    for (std.enums.values(Module.Kind)) |k| if (!stays(k) and k != .narrator) {
         const d = Module.describe(k);
         if (Module.oscillates(k)) {
             list[n] = .{ .word = Module.word(k), .name = voice.name(k) ++ "", .what = d.what ++ "", .item = .{ .voice = k }, .sort = .synth };

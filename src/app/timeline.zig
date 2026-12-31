@@ -151,7 +151,7 @@ pub const Click = struct {
 /// What a MIDI device can do here: what is repeated, whether only that is written, and
 /// whether anything is, all tracks back from the grid, the marks around, and a new one.
 /// Also the metronome, how many bars it counts, and another tempo from here on.
-pub const Deed = enum { loop, punch, write, back, before, after, mark, click, count, tempo, meter, clear_meter, select_track, trim, crop, ripple, insert, fade_in, fade_out, xfade, listen, accept, discard };
+pub const Deed = enum { auto_fade, loop, punch, write, back, before, after, mark, click, count, tempo, meter, clear_meter, select_track, trim, crop, ripple, insert, fade_in, fade_out, xfade, listen, accept, discard };
 /// A copy of what is in a block, for whoever changes it.
 const Bench = struct { id: u32, slot: *Slot };
 
@@ -162,6 +162,9 @@ loop: Loop = .{},
 /// Only what is played inside of the loop is recorded and written, also while the song
 /// does not go round there.
 punch: bool = false,
+/// Audio blocks get short fades where they would click, and neighbours run into
+/// each other. It is heard only, and changes no block.
+auto_fade: bool = false,
 /// In the order of their places.
 marks: std.ArrayList(Mark) = .empty,
 /// The order the player chose, including repeated sections.
@@ -509,11 +512,29 @@ fn publishBlocks(s: *Session, i: usize, blocks: []const Block) !void {
                 }
                 p.joined = !a.edges.any() and !b.edges.any() and a.end() == b.at and a.origin() == b.origin() and (a.leaf == b.leaf or alikeSound(a, b));
             }
+            if (!midi and s.time.auto_fade) autoFade(parts, blocks);
             const new = try S.create(alloc, parts, Leaf.drop);
             for (blocks) |*b| _ = b.leaf.hold();
             t.score.relay.give(new);
         },
         else => {},
+    }
+}
+/// Long enough not to click, in ticks: at 120 beats a minute about 8 and 16 ms.
+const edge_fade = 15;
+const edge_blend = 30;
+/// Whatever somebody has faded by hand stays as it is.
+fn autoFade(parts: anytype, blocks: []const Block) void {
+    for (parts, blocks, 0..) |*p, *b, k| {
+        if (p.joined or b.edges.up != 0 or b.edges.blend != 0) continue;
+        const room_for = b.long - b.edges.down;
+        const n = if (k > 0 and blocks[k - 1].end() == b.at and blocks[k - 1].edges.down == 0) overlap(&blocks[k - 1], @min(edge_blend, room_for)) else 0;
+        if (n > 0) p.blend = n else p.fade_in = @min(edge_fade, room_for);
+    }
+    // An end that the next one runs over or goes on from needs no fade.
+    for (parts, blocks, 0..) |*p, *b, k| {
+        if (b.edges.down != 0 or k + 1 < parts.len and (parts[k + 1].joined or parts[k + 1].blend > 0)) continue;
+        p.fade_out = @min(edge_fade, b.long - @max(p.fade_in, p.blend));
     }
 }
 /// Two clips play the same sound in the same way, whatever they are called.
@@ -563,6 +584,7 @@ pub fn tell(s: *Session) void {
     }
     s.engine.chart(t.tempos.items) catch {};
     s.engine.harmonize(&s.chords);
+    s.engine.recite(s.lyrics.text.items);
     s.engine.tune(&Mts.pitches(&s.tuning));
     for (s.scene_settings, 0..) |row, i| if (row.follow_chords) s.syncScene(i);
     s.engine.start.store(t.start, .release);

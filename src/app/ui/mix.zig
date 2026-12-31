@@ -431,6 +431,7 @@ pub fn meters(c: Column) void {
     c.button(c.w - 65, 161, 65, "RESET", style.dim, false, .reset);
 }
 pub fn draw(ui: *Ui, s: *const Session) void {
+    if (ui.versus.open) return Ui.Versus.draw(ui, s);
     const d = ui.areas().detail;
     const stride = @divTrunc(d.w - 12, 4);
     const y = d.y + 36;
@@ -446,9 +447,10 @@ pub fn draw(ui: *Ui, s: *const Session) void {
             1 => sends(c, s),
             2 => memories(c, s),
             else => {
-                const half = @divTrunc(c.w - 6, 2);
-                c.button(0, 0, half, "MASTER", style.teal, ui.mix.meter, .{ .meter = true });
-                c.button(half + 6, 0, half, "CONTROL ROOM", style.audio, !ui.mix.meter, .{ .meter = false });
+                const third = @divTrunc(c.w - 12, 3);
+                c.button(0, 0, third, "MASTER", style.teal, ui.mix.meter, .{ .meter = true });
+                c.button(third + 6, 0, third, "ROOM", style.audio, !ui.mix.meter, .{ .meter = false });
+                ui.small(c.x + 2 * (third + 6), c.y, c.w - 2 * (third + 6), 21, "REFERENCE", style.audio, Ui.Versus.other(s), .{ .versus = .show });
                 if (ui.mix.meter) meters(c) else control(c, s);
             },
         }

@@ -325,7 +325,7 @@ fn throat(ui: *Ui, m: *const Module, x: i32, y: i32, w: i32, h: i32) void {
         var q = p;
         if (p.path != .still) {
             q.path = .still;
-            q.vowel = @as(f32, @floatFromInt(@intFromEnum(p.stages[i]))) / 4;
+            q.vowel = @as(f32, @floatFromInt(@backingInt(p.stages[i]))) / 4;
         }
         var values: [200]f32 = undefined;
         for (values[0..wide], 0..) |*value, k| {

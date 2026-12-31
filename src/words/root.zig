@@ -7,12 +7,15 @@ pub const cut = @import("cut.zig");
 pub const rhyme = @import("rhyme.zig");
 pub const meter = @import("meter.zig");
 pub const Sheet = @import("sheet.zig");
+pub const Recital = @import("recital.zig");
+pub const Spoken = @import("spoken.zig");
 pub const fit = @import("fit.zig");
 pub const timed = @import("timed.zig");
 test {
     _ = fit;
     _ = timed;
     _ = Sheet;
+    _ = Recital;
     _ = rhyme;
     _ = meter;
     _ = cut;

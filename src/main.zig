@@ -30,7 +30,7 @@ const usage = Fm1.help ++
     \\                                   file. Without bars or options these are 8 bars, 2
     \\                                   seconds more, and 16 bits. "saved" takes the
     \\                                   options that the project was exported with.
-    \\Symbiosis picture FILE.bmp [BEAT] [grid|timeline|rack|patch-bay|cables|lab|studio|clip-view|session|dj|controls|controls-mixer|controls-steps|set-list|preflight|mixer-window|stage-display|fm1-panel|wing-setup|wing-remote|wing-patch|model24] [locked] [clip|notes|chord-pads|chrono|chrono-tracks|players|canyon|canyon-pads|tracker|score|automation|chords|chord-sheet|tuning|tuning=NAME|lyrics|devices|mix|hardware-stack|midi|audio|cv|cv-in|cv-tune|settings-audio|settings-midi|settings-dj|settings-plugins|settings-drums|settings-look|skin=NAME|export|versions] [WIDTHxHEIGHT] [PROJECT.symbiosis]
+    \\Symbiosis picture FILE.bmp [BEAT] [grid|timeline|rack|patch-bay|cables|lab|studio|clip-view|session|dj|controls|controls-mixer|controls-steps|set-list|preflight|reference=SONG|mixer-window|stage-display|fm1-panel|wing-setup|wing-remote|wing-patch|model24] [locked] [clip|notes|chord-pads|chrono|chrono-tracks|players|canyon|canyon-pads|tracker|score|automation|chords|chord-sheet|tuning|tuning=NAME|lyrics|devices|mix|hardware-stack|midi|audio|cv|cv-in|cv-tune|settings-audio|settings-midi|settings-dj|settings-plugins|settings-drums|settings-look|skin=NAME|export|versions] [WIDTHxHEIGHT] [PROJECT.symbiosis]
     \\                                   draw the window without opening it
     \\Symbiosis save PROJECT.symbiosis   write the song that the window opens with
     \\Symbiosis modules                  list all modules with their jacks and settings
@@ -290,6 +290,15 @@ fn render(init: std.process.Init, alloc: std.mem.Allocator, path: []const u8, wo
     }
     try file.interface.flush();
 }
+fn referenceReady(io: std.Io, ui: *Ui) !void {
+    const r = &(ui.versus.it orelse return error.NoReference);
+    while (true) {
+        _ = r.tick();
+        if (r.stage() == .ready or r.stage() == .empty) break;
+        try io.sleep(.fromMilliseconds(5), .awake);
+    }
+    if (r.trouble) |e| return e;
+}
 fn picture(init: std.process.Init, alloc: std.mem.Allocator, path: []const u8, how: []const []const u8) !void {
     const project = for (how) |x| {
         if (isProject(x)) break x;
@@ -402,6 +411,19 @@ fn picture(init: std.process.Init, alloc: std.mem.Allocator, path: []const u8, h
             if (x[0] == 's') ui.look.wear(skin) else if (x[0] == 't') s.goal(s.open.strip).skin = skin.name else for (s.instrument(s.open.strip, &room)) |id| {
                 s.patch.find(id).?.skin = skin.name;
             }
+            continue;
+        }
+        // The mix compared with a reference song, as after COMPARE.
+        if (std.mem.startsWith(u8, x, "reference=")) {
+            ui.versus.open = true;
+            ui.tab = .mix;
+            ui.low = true;
+            ui.versus.folder = init.environ_map.get("TMPDIR") orelse "/tmp";
+            Ui.Versus.take(ui, s, x["reference=".len..]);
+            try referenceReady(init.io, ui);
+            Ui.Versus.press(ui, s, .compare, 0);
+            try referenceReady(init.io, ui);
+            ui.status = "";
             continue;
         }
         if (std.mem.eql(u8, x, "mixer-window")) {

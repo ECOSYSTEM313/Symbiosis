@@ -42,7 +42,7 @@ const gallery = [_]Recipe{
     .{ .name = "driftwood", .rows = &.{&.{.driftwood}} },
     .{ .name = "reef", .rows = &.{&.{.reef}} },
     .{ .name = "gems", .rows = &.{ &.{ .opal, .ruby }, &.{ .garnet, .sapphire }, &.{.amethyst} } },
-    .{ .name = "voices", .rows = &.{ &.{ .howler, .nightingale }, &.{ .dawn, .kelpie }, &.{ .vox330, .still_water }, &.{.foghorn} } },
+    .{ .name = "voices", .rows = &.{ &.{ .howler, .nightingale }, &.{ .dawn, .kelpie }, &.{ .vox330, .still_water }, &.{ .foghorn, .utterance, .narrator } } },
     .{ .name = "sway", .rows = &.{ &.{.tall_grass}, &.{.jet_stream} } },
     .{ .name = "filters", .rows = &.{ &.{ .icicle, .resin, .mangrove }, &.{ .toad, .walrus, .shale }, &.{ .lamprey, .rainfall } } },
     .{ .name = "new-voices", .rows = &.{ &.{ .tumbleweed, .lark, .ammonite } } },

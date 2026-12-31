@@ -2,8 +2,8 @@
 //! millisecond that one lies around makes the clocks disagree. It finds others by
 //! broadcasts, which pass every switch. A controller is always called from here, and
 //! only after somebody has chosen it: nobody can come in from outside. A controller
-//! has to know the same code as we do, see seal.zig. There is no encryption, and the
-//! clock between computers is not sealed, so this belongs on networks that one trusts.
+//! and a computer whose clock we follow have to know the same code as we do, see
+//! seal.zig. There is no encryption, so this belongs on networks that one trusts.
 const std = @import("std");
 const builtin = @import("builtin");
 const wire = @import("wire.zig");
@@ -120,10 +120,12 @@ const Link = struct {
     broken: bool = false,
 };
 const Follower = struct { id: u64, to: Address, seen: u64 };
+pub const Leader = struct { id: u64, code: Seal.Code };
 pub const Status = struct {
     /// How many follow us, and whether our leader is there.
     followers: usize = 0,
-    leader: enum { none, seeking, locked } = .none,
+    /// `wrong`: what comes from there does not fit the code that we have.
+    leader: enum { none, seeking, locked, wrong } = .none,
     /// The quickest way to the leader and back, in microseconds.
     trip: u32 = 0,
 };
@@ -152,6 +154,8 @@ arrived_count: usize = 0,
 announced: u64 = 0,
 // Leading.
 leads: bool = false,
+/// Marks what we say as the leader.
+mine: Seal.Key = undefined,
 followers: [most_followers]Follower = undefined,
 follower_count: usize = 0,
 past: [lan.repeat]lan.Pulse = undefined,
@@ -160,6 +164,13 @@ past_count: usize = 0,
 number: u32 = 0,
 // Following.
 leader: ?u64 = null,
+/// What the leader and we mark our packets with.
+theirs: Seal.Key = undefined,
+/// When we asked last, and which question was answered last. An old answer that
+/// somebody says again is not taken.
+asked: u64 = 0,
+answered: u64 = 0,
+wrong: bool = false,
 clock: Clock = .{},
 pinged: u64 = 0,
 heard: u64 = 0,
@@ -299,21 +310,24 @@ pub fn status(n: *Network) Status {
     defer n.release();
     return .{
         .followers = n.follower_count,
-        .leader = if (n.leader == null) .none else if (n.clock.ready() and now() -| n.heard < 2 * second) .locked else .seeking,
+        .leader = if (n.leader == null) .none else if (n.wrong) .wrong else if (n.clock.ready() and now() -| n.heard < 2 * second) .locked else .seeking,
         .trip = @intCast(@min(n.clock.trip / 1000, std.math.maxInt(u32))),
     };
 }
-pub fn lead(n: *Network, on: bool) void {
+/// With a code, the clock of our song goes to whoever knows it. Null ends it.
+pub fn lead(n: *Network, code: ?Seal.Code) void {
     n.hold();
-    n.leads = on;
+    n.leads = code != null;
+    if (code) |x| n.mine = Seal.clockKey(x, n.id);
     n.announced = 0;
-    if (!on) n.follower_count = 0;
+    if (code == null) n.follower_count = 0;
     n.release();
     n.wake();
 }
-pub fn follow(n: *Network, id: ?u64) void {
+pub fn follow(n: *Network, who: ?Leader) void {
     n.hold();
-    n.leader = id;
+    n.leader = if (who) |x| x.id else null;
+    if (who) |x| n.theirs = Seal.clockKey(x.code, x.id);
     n.forget();
     n.release();
     n.wake();
@@ -321,6 +335,9 @@ pub fn follow(n: *Network, id: ?u64) void {
 fn forget(n: *Network) void {
     n.clock = .{};
     n.pinged = 0;
+    n.asked = 0;
+    n.answered = 0;
+    n.wrong = false;
     n.heard = 0;
     n.expects = null;
     n.lost = false;
@@ -441,8 +458,9 @@ pub fn tell(n: *Network, p: lan.Pulse) void {
     n.number +%= 1;
     var bytes: [lan.repeat * lan.Pulse.size]u8 = undefined;
     for (n.past[0..n.past_count], 0..) |*x, i| x.write(bytes[i * lan.Pulse.size ..][0..lan.Pulse.size]);
-    var buf: [lan.most]u8 = undefined;
-    const packet = lan.write(&buf, .{ .pulses = .{ .id = n.id, .first = n.number -% @as(u32, @intCast(n.past_count)), .bytes = bytes[0 .. n.past_count * lan.Pulse.size] } });
+    var buf: [lan.most + Seal.mark]u8 = undefined;
+    const said = lan.write(buf[0..lan.most], .{ .pulses = .{ .id = n.id, .first = n.number -% @as(u32, @intCast(n.past_count)), .bytes = bytes[0 .. n.past_count * lan.Pulse.size] } });
+    const packet = Seal.sign(&n.mine, &buf, said.len);
     for (n.followers[0..n.follower_count]) |*f| n.post(f.to, packet);
 }
 
@@ -513,7 +531,10 @@ fn tick(n: *Network, at: u64) void {
     if (n.leader) |id| if (n.peer(id)) |p| if (at -| n.pinged >= n.rate()) {
         n.pinged = at;
         // Our own time comes last, right before it leaves.
-        n.post(p.data, lan.write(&buf, .{ .ping = .{ .id = n.id, .follow = true, .lost = n.lost, .t0 = now() } }));
+        var signed: [lan.most + Seal.mark]u8 = undefined;
+        n.asked = now();
+        const said = lan.write(signed[0..lan.most], .{ .ping = .{ .id = n.id, .follow = true, .lost = n.lost, .t0 = n.asked } });
+        n.post(p.data, Seal.sign(&n.theirs, &signed, said.len));
         n.lost = false;
     };
     n.play(now());
@@ -581,9 +602,35 @@ fn hear(n: *Network, fd: c.fd_t) void {
         var len: c.socklen_t = @sizeOf(c.sockaddr.in);
         const k = c.recvfrom(fd, &buf, buf.len, 0, @ptrCast(&a), &len);
         if (k < 0) return;
-        const p = lan.read(buf[0..@intCast(k)]) orelse continue;
-        n.handle(&p, .from(&a), now());
+        const bytes = buf[0..@intCast(k)];
+        const p = lan.read(bytes) orelse continue;
+        const from = Address.from(&a);
+        n.handle(&(n.admit(p, bytes, from) orelse continue), from, now());
     }
+}
+/// What of a packet may count, by its mark. The clock of a leader and its pulses
+/// only with the code, and somebody follows us only with ours.
+fn admit(n: *Network, x: lan.Packet, bytes: []const u8, from: Address) ?lan.Packet {
+    var p = x;
+    switch (p) {
+        .ping => |*a| if (!n.leads or !Seal.signed(&n.mine, bytes)) {
+            a.follow = false;
+        },
+        .pong => |a| {
+            if (!n.fromLeader(a.id, from)) return null;
+            if (!Seal.signed(&n.theirs, bytes)) {
+                // Whoever does not lead has nothing to mark it with.
+                if (a.leads) n.wrong = true;
+                return null;
+            }
+            if (a.t0 <= n.answered or a.t0 > n.asked) return null;
+            n.answered = a.t0;
+            n.wrong = false;
+        },
+        .pulses => |a| if (!n.fromLeader(a.id, from) or !Seal.signed(&n.theirs, bytes)) return null,
+        .announce, .bye => {},
+    }
+    return p;
 }
 pub fn handle(n: *Network, x: *const lan.Packet, from: Address, at: u64) void {
     switch (x.*) {
@@ -596,8 +643,9 @@ pub fn handle(n: *Network, x: *const lan.Packet, from: Address, at: u64) void {
         },
         .ping => |a| {
             if (a.id == n.id) return;
-            var buf: [lan.most]u8 = undefined;
-            n.post(from, lan.write(&buf, .{ .pong = .{ .id = n.id, .leads = n.leads, .t0 = a.t0, .t1 = at, .t2 = now() } }));
+            var buf: [lan.most + Seal.mark]u8 = undefined;
+            const said = lan.write(buf[0..lan.most], .{ .pong = .{ .id = n.id, .leads = n.leads, .t0 = a.t0, .t1 = at, .t2 = now() } });
+            n.post(from, if (n.leads) Seal.sign(&n.mine, &buf, said.len) else said);
             if (!a.follow or !n.leads) return;
             // A follower is its number at its address. So a stranger who takes the number
             // gets pulses of its own, and not those of somebody else.

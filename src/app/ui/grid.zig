@@ -345,7 +345,10 @@ fn drawCell(ui: *Ui, s: *const Session, spot: Session.Spot, x: i32, y: i32, colo
     // Something comes after it by itself.
     const then = entry.then.on() and share == null;
     if (then) g.text(.small, x + wide - 11, y + 4, if (plays) 0xffffff else style.dim, "→");
-    g.text(.small, x + 26, y + 4, if (quiet) style.dim else if (plays) 0xffffff else style.bright, fit(name, style.small(wide - if (share != null) @as(i32, 46) else if (then) @as(i32, 40) else 30)));
+    // Others stay the same as this one.
+    const linked = share == null and @import("../linked.zig").count(s, entry.link) > 1;
+    if (linked) g.text(.small, x + wide - @as(i32, if (then) 21 else 11), y + 4, if (plays) 0xffffff else style.teal, "=");
+    g.text(.small, x + 26, y + 4, if (quiet) style.dim else if (plays) 0xffffff else style.bright, fit(name, style.small(wide - if (share != null) @as(i32, 46) else @as(i32, 30) + @as(i32, if (then) 10 else 0) + @as(i32, if (linked) 10 else 0))));
 }
 /// A sound that is coming in: how long it is by now, or which take it is.
 fn drawTake(ui: *Ui, s: *const Session, spot: Session.Spot, live: *const Module.Tape.Sound.Live, x: i32, y: i32, number: ?u32) void {

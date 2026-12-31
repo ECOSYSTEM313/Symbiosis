@@ -685,7 +685,7 @@ comptime {
     std.debug.assert(modes.len == std.enums.values(Session.Hands.Mode).len);
 }
 /// A share of the way, in the words of the target.
-fn valueOf(s: *const Session, to: Target, share: f32, buf: *[16]u8) []const u8 {
+pub fn valueOf(s: *const Session, to: Target, share: f32, buf: *[16]u8) []const u8 {
     switch (to) {
         .setting => |x| {
             const m = s.patch.find(x.id) orelse return "";

@@ -27,6 +27,10 @@
             .hash = "N-V-__8AANplIwC0f6l_DKHPT8gjW5jyCeskmqB9P0bkanrS",
             .lazy = true,
         },
+        .orator = .{
+            .url = "git+https://github.com/n0ot/orator.git#2f1e79ea5e13c82b3e5a57c8ae170291da88d9ae",
+            .hash = "orator-1.0.0-xzyy5NWbRQCP8Jza-T0QY3F24a8rL3J7yH-0nScs4mWY",
+        },
     },
     .paths = .{ "build.zig", "build.zig.zon", "src", "tests", "tools/graph_lab.zig", "Docs/Realtime_Scheduling.md", "hardware/linux", "hardware/fm1", "hardware/handheld", "hardware/tracker", "hardware/tracker-instrument", "tools/fm1-community", "Info.plist", "README.md", "LICENSE" },
 }

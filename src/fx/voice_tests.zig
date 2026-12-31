@@ -542,3 +542,84 @@ test "Kelpie says the same vowels as loud as before, at another pitch, or withou
     try play(.kelpie, &.{}, s.x, s.y, .{});
     try expect(t.power(s.y) < 1e-6);
 }
+
+fn strength(x: []const Pair) f32 {
+    var sum: f32 = 0;
+    for (x) |a| sum += a[0] * a[0];
+    return @sqrt(sum / @as(f32, @floatFromInt(x.len)));
+}
+
+test "the talking toy says a voice back at its pitch or at another, and is still without one" {
+    const x = try alloc.alloc(Pair, rate);
+    defer alloc.free(x);
+    const y = try alloc.alloc(Pair, rate);
+    defer alloc.free(y);
+    @memset(x, both(0));
+    try play(.utterance, &.{}, x, y, .{});
+    try expect(strength(y) < 1e-3);
+    var singer = Singer{};
+    singer.sing(x, rate, note(48), 0, ah, 0.2);
+    try play(.utterance, &.{}, x, y, .{});
+    const half = y[rate / 2 ..];
+    try expect(strength(half) > 0.02 and strength(half) < 1);
+    try near(48, pitchOf(y, rate), 1);
+    try play(.utterance, &.{.{ "SHIFT", 7 }}, x, y, .{});
+    try near(55, pitchOf(y, rate), 1);
+    try play(.utterance, &.{ .{ "PITCH", 1 }, .{ "NOTE", 40 } }, x, y, .{});
+    try near(40, pitchOf(y, rate), 1);
+}
+
+test "the talking toy spells by itself in time, at every rate, and survives being bent" {
+    for ([_]f32{ 22050, 48000, 192000 }) |at| {
+        const n: usize = @intFromFloat(at * 2);
+        const x = try alloc.alloc(Pair, n);
+        defer alloc.free(x);
+        const y = try alloc.alloc(Pair, n);
+        defer alloc.free(y);
+        @memset(x, both(0));
+        for ([_]i32{ 1, 2, 3 }) |source| {
+            var r = try rigAt(.utterance, at, &.{ .{ "SOURCE", source }, .{ "BEND", if (source == 3) 100 else 0 } });
+            defer r.deinit();
+            r.run(x, y, .{});
+            try expect(strength(y) > 0.01 and strength(y) < 2);
+            for (y) |v| try expect(d.loudest(v) < 8);
+        }
+    }
+}
+
+test "the talking toy says the words of the song, and its clock and its jack do as they say" {
+    const x = try alloc.alloc(Pair, 2 * rate);
+    defer alloc.free(x);
+    const y = try alloc.alloc(Pair, 2 * rate);
+    defer alloc.free(y);
+    const z = try alloc.alloc(Pair, 2 * rate);
+    defer alloc.free(z);
+    @memset(x, both(0));
+    var lyrics: @import("words").Recital = .{};
+    lyrics.read("shine on\nsilver river");
+    for ([_]i32{ 4, 5 }) |source| {
+        var r = try rigAt(.utterance, rate, &.{.{ "SOURCE", source }});
+        defer r.deinit();
+        r.run(x, y, .{});
+        try expect(strength(y) > 0.01 and strength(y) < 2);
+        var sung = try rigAt(.utterance, rate, &.{.{ "SOURCE", source }});
+        defer sung.deinit();
+        sung.clock.recital = &lyrics;
+        sung.run(x, z, .{});
+        try expect(strength(z) > 0.01 and strength(z) < 2);
+        var apart: f32 = 0;
+        for (y, z) |a, b| apart = @max(apart, @abs(a[0] - b[0]));
+        try expect(apart > 0.05);
+    }
+    // Another size of mouth, the same pitch.
+    var singer = Singer{};
+    singer.sing(x, rate, note(48), 0, ah, 0.2);
+    for ([_]i32{ 70, 140 }) |clock| {
+        try play(.utterance, &.{.{ "CLOCK %", clock }}, x, y, .{});
+        errdefer std.debug.print("clock {d}: {d}\n", .{ clock, pitchOf(y, rate) });
+        try near(48, pitchOf(y, rate), 1);
+    }
+    // One volt is an octave.
+    try play(.utterance, &.{}, x, y, .{ .cv = 1 });
+    try near(60, pitchOf(y, rate), 1);
+}

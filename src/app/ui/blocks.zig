@@ -126,25 +126,26 @@ pub fn draw(ui: *Ui, s: *const Session) void {
     ui.whole();
     drawRuler(ui, s, p.ruler);
     drawCorner(ui, s, p.corner);
-    drawEdits(ui, m);
+    drawEdits(ui, s, m);
     drawSight(ui, s, p.field);
     ui.timeline.sketches.tidy(s.engine.alloc);
 }
 /// Preview buttons are always available in mapping mode.
-fn drawEdits(ui: *Ui, m: Area) void {
+fn drawEdits(ui: *Ui, s: *const Session, m: Area) void {
     const g = &ui.screen;
     const pending = ui.timeline.pending;
     g.rect(m.x, m.y, m.w, View.toolbar, style.panel);
     const all = ui.map.on;
-    const n: i32 = if (all) 11 else if (pending != null) 3 else 9;
+    const n: i32 = if (all) 12 else if (pending != null) 3 else 10;
     const w = @min(90, @divFloor(m.w - 6, n));
     var x = m.x + 3;
     var buf: [72]u8 = undefined;
     for (View.tools, View.labels, 0..) |action, label, i| {
-        if (!all and (i >= 8) != (pending != null)) continue;
-        const on = if (pending) |p| action == .listen and p.listening else false;
+        // The three after the eight edits are for a preview. The last is a switch.
+        if (!all and (i >= 8 and i < 11) != (pending != null)) continue;
+        const on = if (action == .auto_fade) s.time.auto_fade else if (pending) |p| action == .listen and p.listening else false;
         const color: u32 = if (i == 2 or i == 3 or action == .discard) style.red else if (i >= 5) style.teal else style.bright;
-        const text = if (on) "BACK" else label;
+        const text = if (on and action == .listen) "BACK" else label;
         ui.small(x, m.y + 2, w - 3, 19, style.fit(text, style.small(w - 7)), color, on or action == .accept, .{ .timeline = .{ .edit = action } });
         x += w;
     }

@@ -36,7 +36,7 @@ zig build -Doptimize=ReleaseSafe    # zig-out/Symbiosis.app
 zig build run                       # build and open it
 ```
 
-The first build on macOS needs a network connection. It fetches [Ableton Link 4.1.1](https://github.com/Ableton/link/tree/Link-4.1.1) with Asio, Pure Data and MTS-ESP, each at a fixed commit. `-Dlink=false`, `-Dpd=false` and `-Dmts=false` leave one out. A Debug build is too slow to play sound.
+The first build on macOS needs a network connection. It fetches [Ableton Link 4.1.1](https://github.com/Ableton/link/tree/Link-4.1.1) with Asio, Pure Data, MTS-ESP and the orator speech synthesizer, each at a fixed commit. `-Dlink=false`, `-Dpd=false` and `-Dmts=false` leave one out. A Debug build is too slow to play sound.
 
 | Target | Command | What you get |
 | --- | --- | --- |
@@ -89,9 +89,9 @@ The lists are shared by all songs on the same Mac. A project cannot add a plug-i
 
 The grid is for trying ideas and the timeline for the finished song. Both show the same tracks, and **Tab** or **⌘1** changes between them while the music plays.
 
-**Grid.** A clip starts on the next bar. A row (scene) starts several at once and can have its own key, scale and tempo. **THEN** lets a clip hand over by itself after a number of rounds, also by chance. There are up to 256 tracks, groups and returns included, with 16 clips each.
+**Grid.** A clip starts on the next bar, or at another time that you choose, from at once to eight bars. A row (scene) starts several at once and can have its own key, scale and tempo. **THEN** lets a clip hand over by itself after a number of rounds, also by chance. **Linked clips** stay the same as each other. There are up to 256 tracks, groups and returns included, with 16 clips each.
 
-**Timeline.** Drag clips there, send a row with **⌘J**, or click **WRITE** and launch clips while everything is written down. Edits across tracks (trim, crop, ripple, insert, fades, crossfades) can be heard before you keep them. There are markers, loops, punch recording, tempo steps and ramps, and meter changes.
+**Timeline.** Drag clips there, send a row with **⌘J**, or click **WRITE** and launch clips while everything is written down. Edits across tracks (trim, crop, ripple, insert, fades, crossfades) can be heard before you keep them. There are markers, loops, punch recording, tempo steps and ramps, and meter changes. It can also crossfade neighbouring audio blocks by itself.
 
 | Way to the timeline | How |
 | --- | --- |
@@ -141,6 +141,8 @@ Expression is recorded and played: channel and per-key aftertouch, and MPE with 
 
 ![The score of a minuet on two staves with the chords above](src/app/assets/score.png)
 
+In the piano roll, **KEY** holds notes to the key of the song, and **ROW** lets you mark, move and delete notes in all clips of a row.
+
 ## Audio clips
 
 An audio track plays WAV, AIFF, FLAC, MP3, AAC and whatever else macOS reads, up to twelve minutes per file.
@@ -154,6 +156,8 @@ An audio track plays WAV, AIFF, FLAC, MP3, AAC and whatever else macOS reads, up
 - **Freeze** (**⇧⌘F**) turns a track's sound into audio and rests its devices. **⌥⌘F** keeps only the sound.
 
 ![A song played by hand, warped as it came in, with pins on its bars](src/app/assets/warp.png)
+
+**FX** above a clip gives it its own chopper, tape stop and filter.
 
 ## Instruments and drums
 
@@ -196,7 +200,7 @@ Drag an effect onto a track, a return, a group or the master. The sound passes f
 | Delay and reverb | Valley T01, Binary T02, Canyon T04, Temple R01, Basin R03, Glacier R05 (plate), Spring R06, Fossil R07 (convolution) |
 | Time and stutter | Freeze R09, Rattle T07, DICE T11, Scramble T08, Bender T09 |
 | Pitch and resonance | Doppler P01, Wind Harp P02, North P07 (tuner), Starling P06 |
-| Voice | Larynx P05 and Magpie P09 (vocoders), Howler P10 (talk box), Philomel P11 (tuning), Chorale P12 (harmonies) |
+| Voice | Larynx P05 and Magpie P09 (vocoders), Howler P10 (talk box), Philomel P11 (tuning), Chorale P12 (harmonies), Utterance P14 (talking toy), Narrator P15 (spoken lyrics) |
 
 The [device reference](Docs/DEVICE_REFERENCE.md) lists every device with its jacks and settings, and the [guide's catalog](Docs/GUIDE.md#device-catalog) says in one line what each does.
 
@@ -208,7 +212,8 @@ Open the **MIX** tab, or the mixer window with **⌥⌘5**.
 - **Desk EQ** swaps the channel EQ for a model of an old console or mastering equalizer.
 - Two stored mixes to compare, three mix scenes, and a preview that you keep or drop.
 - A control room with two headphone mixes, talkback, mono and dim.
-- LUFS, true peak, loudness range and correlation on the master, and a reference to compare with.
+- LUFS, true peak, loudness range and correlation on the master.
+- A **reference song**: switch between it and your mix at the same loudness (**⌘B**), and see what differs, also by voice, drums and bass.
 - **Emerald** (**⌥⌘Y**) shows the spectra of up to eight tracks and marks where two of them compete.
 
 ![The mix tab with a channel and the master meters](src/app/assets/mix.png)
@@ -255,9 +260,11 @@ Your own modules, presets (the arrow in a device's head) and whole device chains
 - **MIDI.** In the **MIDI** tab, choose what each device may do: play, follow or lead the clock, control knobs, show the state. **Map mode** (**⌘M**) ties any control on screen to a knob or key.
 - **Grids and mixers.** Launchpad, APC, Push, Mackie-style mixers, DJ controllers and more are recognised, and a workshop builds your own surface. These profiles follow the makers' documents and are untried on the devices. [Guide](Docs/CONTROL.md).
 - **Sync.** MIDI clock in and out, and Ableton Link with optional start and stop.
-- **Nearby.** Bluetooth instruments and controllers, and other computers over Ethernet or Wi-Fi. A tablet or controller on the network asks once for the code on its screen. **Nothing on the network is encrypted, and the clock between computers carries no code, so use it on a network of your own.** [Guide](Docs/NEARBY.md).
+- **Nearby.** Bluetooth instruments and controllers, and other computers over Ethernet or Wi-Fi. A tablet, a controller or a computer that you follow asks once for the code on its screen. **Nothing on the network is encrypted, so use it on a network of your own.** [Guide](Docs/NEARBY.md).
 - **Tablets and phones.** An instrument of their own that can take over the song on your computer, over Wi-Fi or USB. A first version that you build yourself. [Guide](Docs/TABLETS.md).
 - **Modular hardware.** CV in, eight CV output buses and automatic oscillator tuning, through a DC-coupled interface. **Read the [CV guide](Docs/CV.md) before you connect anything.**
+- **MIDI time code** in and out.
+- **Larger text**, and with VoiceOver spoken messages and values. VoiceOver cannot yet walk through the controls.
 
 ## Saving, sharing and export
 
@@ -361,6 +368,7 @@ Symbiosis is [AGPL-3.0](LICENSE). Some parts have their own licences:
 | MTS-ESP, by ODDSound | [A licence that allows any use](https://github.com/ODDSound/MTS-ESP/blob/main/LICENSE). The app contains `libMTS`, published without source |
 | Typeface | [Its licence](src/app/assets/FONT-LICENSE.txt) |
 | Score signs from Bravura | [SIL Open Font License](src/app/assets/SIGNS-LICENSE.txt) |
+| [orator](https://github.com/n0ot/orator), with its Cedar voice | MIT, with data under Apache 2.0 and BSD 2-Clause |
 | Words from the CMU Pronouncing Dictionary and WordNet | [Their licences](src/words/WORDS-LICENSE.txt) |
 
 The Watershed network is not part of Symbiosis. Its authors release it under the [MIT licence](https://github.com/ArchiMickey/SubRoformer/blob/main/docs/checkpoints.md), but some of its training songs are not free for commercial use. See [the report](Docs/STEM_SEPARATION.md).

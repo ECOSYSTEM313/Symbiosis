@@ -911,3 +911,17 @@ test "long sync keeps the original MIDI note values and schedules all eight whol
         }
     }
 }
+test "a scale can go by the key of the song in place of its knobs" {
+    var b = try Bench.init(.scale);
+    defer b.deinit();
+    b.set("KEY", 0);
+    b.set("SCALE", 0);
+    b.set("FROM", 1);
+    // E major, whose tonic is four keys above C.
+    const in_e = theory.Harmony{ .home = .{ .tonic = 4, .scale = 0 } };
+    b.chords = &in_e;
+    const events = [_]Event{ .{ .at = 0, .on = true, .pitch = 60 }, .{ .at = 100, .on = false, .pitch = 60 } };
+    try b.run(&events, 200);
+    // C is not in it, and the key below is B.
+    try std.testing.expectEqualSlices(Event, &.{ .{ .at = 0, .on = true, .pitch = 59 }, .{ .at = 100, .on = false, .pitch = 59, .velocity = 0 } }, b.heard.items);
+}

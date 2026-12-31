@@ -6,6 +6,7 @@
 //! timeline.
 //! The audio thread owns everything here except where a comment says otherwise.
 const std = @import("std");
+const Meter = @import("meter.zig");
 const chrono = @import("clip");
 const midi = @import("midi");
 pub const Mpe = midi.Mpe;
@@ -287,6 +288,8 @@ number: Atomic(u32) = .init(0),
 /// each device the track hears, one bit each, the lane that they play, the one
 /// for channel 10, where devices have their drums, and whether it is recorded.
 queued: Atomic(u32) = .init(nothing.id),
+/// When the queued one takes over.
+turns: Atomic(u8) = .init(@backingInt(Timing.bar)),
 hears: [sig.ports]Atomic(u16) = @splat(.init(0xffff)),
 /// Set by the main thread: so many frames what a cable brings has been on its way
 /// before it got to the rack.
@@ -640,7 +643,7 @@ fn go(t: *Track, out: []sig.Signal, ctx: *const sig.Context) void {
             t.silence(out, 0);
             t.enter(out, ctx);
             t.settle(out, 0, true);
-        } else turn = downbeat(ctx);
+        } else turn = boundary(ctx, @fromBackingInt(t.turns.load(.monotonic)));
     }
     t.diary.look(ctx, if (t.follows()) null else t.id, t.origin);
     // Whoever is only a little too early means the beginning.
@@ -655,7 +658,7 @@ fn go(t: *Track, out: []sig.Signal, ctx: *const sig.Context) void {
     };
     var from: usize = 0;
     if (turn) |x| {
-        // Another clip takes over at the next bar.
+        // Another clip takes over.
         from = x.frame;
         t.play(out, ctx, 0, from);
         t.finish(ctx.position + fl(from) * ctx.increment);
@@ -667,14 +670,21 @@ fn go(t: *Track, out: []sig.Signal, ctx: *const sig.Context) void {
     }
     t.play(out, ctx, from, ctx.frames);
 }
+const Timing = Meter.Timing;
 pub const Bar = struct { frame: usize, tick: i64 };
 /// The frame of this block where the next bar begins, and its tick in the song.
 /// Where the timeline goes on elsewhere, that is as good as a bar.
 pub fn downbeat(ctx: *const sig.Context) ?Bar {
+    return boundary(ctx, .bar);
+}
+/// The same for a launch that goes by another timing than the bar.
+pub fn boundary(ctx: *const sig.Context, timing: Timing) ?Bar {
     if (ctx.leap) return .{ .frame = 0, .tick = @intFromFloat(@floor(ctx.position + epsilon)) };
     // A tempo boundary can end a block a fraction of a frame past the
     // downbeat. The first sample in the next block still owns that tick.
-    const start = fl(ctx.meters.ceil(@intFromFloat(@ceil(ctx.tick() - fl(ctx.shift) - epsilon)))) + fl(ctx.shift);
+    const here = ctx.tick() - fl(ctx.shift);
+    const from: i64 = @intFromFloat(if (timing == .off) @floor(here + epsilon) else @ceil(here - epsilon));
+    const start = fl(Meter.launchAt(ctx.meters, from, timing)) + fl(ctx.shift);
     const frame = @max(0, @ceil(ctx.frameOf(start) - epsilon));
     return if (frame < fl(ctx.frames)) .{ .frame = @intFromFloat(frame), .tick = @intFromFloat(start) } else null;
 }

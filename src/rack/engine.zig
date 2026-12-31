@@ -16,6 +16,8 @@ const Tempo = @import("tempo.zig");
 const Retro = @import("retro.zig");
 const Relay = @import("score.zig").Relay;
 const Harmony = @import("theory").Harmony;
+const Recital = @import("words").Recital;
+const Spoken = @import("words").Spoken;
 const Table = @import("theory").Tuning.Table;
 const Calm = @import("calm.zig");
 pub const Host = @import("host.zig");
@@ -80,6 +82,11 @@ lateness: u64 = 0,
 map: ?*const Tempo.Map = null,
 /// What `harmony` was given last.
 chords: Harmony = .{},
+/// What `recite` was given last, and a sum over its text.
+said: Recital = .{},
+said_sum: u64 = 0,
+/// The sum of the speech that `voice` was given last.
+voiced: u64 = 0,
 /// What `tuning` was given last.
 tuned: Table = .usual,
 tuning_busy: Atomic(bool) = .init(false),
@@ -92,12 +99,14 @@ playing: Atomic(bool) = .init(false),
 tempo: Tempo.Clock = .{},
 /// The places from which on it does.
 steps: Relay(Tempo.Map) = .{},
+voice: Relay(Spoken.Handle) = .{},
 /// Last signature map sent to the audio thread.
 lanes: @import("exchange.zig").Exchange(@import("curves.zig")) = .{ .slots = @splat(.{}) },
 sent_meters: Meter = .{},
 meters: @import("exchange.zig").Exchange(Meter) = .{ .slots = @splat(.{}) },
 tuning: @import("exchange.zig").Exchange(Table) = .{ .slots = @splat(.usual) },
 harmony: @import("exchange.zig").Exchange(Harmony) = .{ .slots = @splat(.{}) },
+recital: @import("exchange.zig").Exchange(Recital) = .{ .slots = @splat(.{}) },
 /// Song position in ticks, as float bits, and -1 while stopped.
 clock: Atomic(u64) = .init(@bitCast(@as(f64, -1))),
 frames: Atomic(u64) = .init(0),
@@ -213,6 +222,7 @@ pub fn deinit(e: *Engine) void {
     if (e.kept) |r| r.deinit();
     e.preview.deinit();
     e.steps.deinit();
+    e.voice.deinit();
 }
 /// Main thread: the audio thread changes over at its next block.
 pub fn publish(e: *Engine, patch: *const Patch) !void {
@@ -255,6 +265,7 @@ pub fn pace(e: *Engine, rate: f64) void {
 }
 /// Main thread: free the plans that playback has left behind.
 pub fn collect(e: *Engine) void {
+    e.voice.collect();
     const seen = e.seen.load(.acquire);
     while (e.plans.items.len > 0 and e.plans.items[0].serial < seen) e.plans.orderedRemove(0).destroy();
 }
@@ -322,6 +333,15 @@ pub fn harmonize(e: *Engine, chords: *const Harmony) void {
     e.chords = chords.*;
     e.chords.serial = serial;
     e.harmony.publish(&e.chords);
+}
+/// Main thread: the song has these lyrics from now on.
+pub fn recite(e: *Engine, text: []const u8) void {
+    // Without any text the sum stays at where it starts.
+    const sum = if (text.len == 0) 0 else std.hash.Wyhash.hash(1, text);
+    if (sum == e.said_sum) return;
+    e.said_sum = sum;
+    e.said.read(text);
+    e.recital.publish(&e.said);
 }
 /// Main thread: the tempo of the timeline.
 pub fn course(e: *const Engine) Tempo.Course {

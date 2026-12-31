@@ -1376,3 +1376,41 @@ test "tempo ramp editing keeps the same elapsed time for the timeline and its of
     try std.testing.expectEqualSlices(Heard, b.heard.items, other.heard.items);
     for (b.sound.items, other.sound.items) |x, y| try equal(x, y);
 }
+
+test "automatic fades are heard and change no block" {
+    const s = try Session.create(std.testing.allocator, 48000);
+    defer s.destroy();
+    s.recorder.io = std.testing.io;
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    var folder: [128]u8 = undefined;
+    s.recorder.folder = try std.fmt.bufPrint(&folder, ".zig-cache/tmp/{s}", .{tmp.sub_path});
+    s.stop(0);
+    s.engine.tempo.store(120, .monotonic);
+    const frames = try std.testing.allocator.alloc(@import("../rack/signal.zig").Pair, 96000);
+    @memset(frames, @splat(0.5));
+    const sound = try s.recorder.store(std.testing.allocator, "Song", "level", 48000, frames);
+    const i = try s.addTrack(.audio);
+    try s.addSound(.{ .strip = i, .scene = 0 }, sound);
+    // A quarter after the start, so that playback runs into it.
+    _ = try Timeline.add(s, i, 960, s.at(.{ .strip = i, .scene = 0 }).?, null);
+    const block = s.strips.items[i].line.items[0];
+    // At 120 beats a minute a quarter is 24000 frames.
+    var out: [512]@import("../rack/signal.zig").Pair = undefined;
+    for ([_]bool{ false, true }) |faded| {
+        s.time.auto_fade = faded;
+        Timeline.settleAll(s);
+        s.engine.perform(true);
+        for (0..46) |_| s.engine.render(&out);
+        // Frames 23552 to 24064, with the block from 24000 on.
+        s.engine.render(&out);
+        try std.testing.expectEqual(0, out[440][0]);
+        const first = out[452][0];
+        s.engine.render(&out);
+        try std.testing.expect(if (faded) first < 0.05 else first > 0.3);
+        try std.testing.expect(out[511][0] > 0.3);
+        s.engine.perform(false);
+        for (0..8) |_| s.engine.render(&out);
+    }
+    try std.testing.expectEqualDeep(block.edges, s.strips.items[i].line.items[0].edges);
+}

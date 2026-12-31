@@ -40,6 +40,8 @@ pub fn build(b: *std.Build) !void {
         m.addOptions("options", options);
         if (m != plug) pocketSources(b, m);
         gear.give(m);
+        // The programs that make speech. Plug-ins do not.
+        if (m == app or m == player or m == tablet) m.linkLibrary(gear.orator);
         if (!mac) {
             m.link_libc = true;
             continue;
@@ -95,6 +97,13 @@ pub fn build(b: *std.Build) !void {
         .{ "src/rack/plugin/CLAP-LICENSE.txt", "Resources/CLAP-LICENSE.txt" },
         .{ "src/rack/plugin/VST3-LICENSE.txt", "Resources/VST3-LICENSE.txt" },
     }) |file| install.step.dependOn(&b.addInstallFile(b.path(file[0]), b.fmt("Symbiosis.app/Contents/{s}", .{file[1]})).step);
+    const speech = b.dependency("orator", .{ .target = target, .optimize = .fast });
+    for ([_][2][]const u8{
+        .{ "LICENSE", "ORATOR-LICENSE.txt" },
+        .{ "THIRD_PARTY_NOTICES.md", "ORATOR-NOTICES.md" },
+        .{ "voices/cedar/LICENSE", "CEDAR-LICENSE.txt" },
+        .{ "voices/cedar/NOTICE", "CEDAR-NOTICE.txt" },
+    }) |file| install.step.dependOn(&b.addInstallFile(speech.path(file[0]), b.fmt("Symbiosis.app/Contents/Resources/{s}", .{file[1]})).step);
     const sign = b.addSystemCommand(&.{ "/usr/bin/codesign", "--force", "--sign", "-", "--timestamp=none" });
     sign.addDirectoryArg(.{ .relative = .{ .base = .install_prefix, .sub_path = "Symbiosis.app" } });
     sign.step.dependOn(&install.step);
@@ -148,6 +157,8 @@ pub fn build(b: *std.Build) !void {
     fm1.dependOn(&b.addInstallFile(b.path("LICENSE"), "fm1-core/LICENSE").step);
     // Narrow entry points for devices that cannot host the whole rack.
     const tone = module(b, "src/fx/tone.zig", target, optimize);
+    // Its devices share their frame with the ones that say the lyrics.
+    tone.addImport("words", words);
     const pedal = module(b, "src/pedal/root.zig", target, optimize);
     pedal.addImport("tone", tone);
     const unit = b.addObject(.{ .name = "symbiosis-pedal", .root_module = pedal });
@@ -280,6 +291,7 @@ const Parts = struct {
     starling: *std.Build.Module,
     protein: *std.Build.Module,
     control: *std.Build.Module,
+    orator: *std.Build.Step.Compile,
 
     fn make(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) Parts {
         // Shared 64-bit values, also for 32-bit ARM.
@@ -315,6 +327,8 @@ const Parts = struct {
         midi.addImport("theory", theory);
         const words = module(b, "src/words/root.zig", target, optimize);
         words.addImport("theory", theory);
+        // The talking toy says the lyrics.
+        fx.addImport("words", words);
         const watershed = module(b, "src/watershed/root.zig", target, optimize);
         if (target.result.os.tag == .macos) {
             for ([_][]const u8{ "Accelerate", "CoreML", "Foundation" }) |name| watershed.linkFramework(name, .{});
@@ -327,7 +341,11 @@ const Parts = struct {
         // Controllers and other computers, over Bluetooth, Ethernet and Wi-Fi.
         const control = module(b, "src/control/root.zig", target, optimize);
         control.link_libc = true;
-        return .{ .wide = wide, .engines = engines, .music = music, .clip = clip, .grain = grain, .synth = synth, .drums = drums, .fx = fx, .analog = analog, .theory = theory, .midi = midi, .words = words, .watershed = watershed, .starling = starling, .protein = protein, .control = control };
+        // Speech by others, for the devices that talk. It is compiled on its own, as the
+        // compiler cannot take it in with the rest, and optimised, as debug builds of it
+        // are too slow.
+        const orator = b.addLibrary(.{ .name = "orator", .linkage = .static, .root_module = b.dependency("orator", .{ .target = target, .optimize = .fast }).module("orator") });
+        return .{ .orator = orator, .wide = wide, .engines = engines, .music = music, .clip = clip, .grain = grain, .synth = synth, .drums = drums, .fx = fx, .analog = analog, .theory = theory, .midi = midi, .words = words, .watershed = watershed, .starling = starling, .protein = protein, .control = control };
     }
     fn give(p: *const Parts, m: *std.Build.Module) void {
         m.addImport("wide", p.wide);

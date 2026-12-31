@@ -95,6 +95,9 @@ pub fn tend(s: *Session) bool {
             continue;
         };
         if (to == scene) continue;
+        // It was handed over half a bar early, for the bar.
+        s.forced = .bar;
+        defer s.forced = null;
         s.launch(.{ .strip = i, .scene = to });
         any = true;
     }

@@ -77,6 +77,10 @@ pub const Clock = struct {
     frames: usize = 1,
     /// The key and the chord that the song is in, if it has chords.
     song: ?Song = null,
+    /// The words of the song, if it has lyrics.
+    recital: ?*const @import("words").Recital = null,
+    /// Speech made ahead of time, if something in the song talks.
+    spoken: ?*const @import("words").Spoken = null,
     /// How far each key is from its usual pitch, in half steps.
     tuning: ?*const [128]f32 = null,
 };

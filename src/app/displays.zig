@@ -100,6 +100,9 @@ test "display recovery uses visible title bars on monitors above and left of the
 const Screen = @import("screen.zig");
 /// Keep type legible on large audience displays. Where possible, scale both
 /// axes together. At extreme aspect ratios each axis has its own hard limit.
+/// How much larger than usual everything is drawn.
+pub var larger: f64 = 1;
+pub const sizes = [_]f64{ 1, 1.25, 1.5 };
 pub fn resize(canvas: *Screen, size: Size, role: enum { project, mixer, stage }) void {
     const max_w: f64, const max_h: f64 = switch (role) {
         .project => .{ Screen.most.w, Screen.most.h },
@@ -107,7 +110,9 @@ pub fn resize(canvas: *Screen, size: Size, role: enum { project, mixer, stage })
         .stage => .{ 1600, 1000 },
     };
     if (!(size.w > 0 and size.h > 0) or !std.math.isFinite(size.w) or !std.math.isFinite(size.h)) return;
-    const k = @min(max_w / size.w, max_h / size.h, @max(1.0, Screen.least.w / size.w, Screen.least.h / size.h));
+    // A larger text means fewer points on the canvas, but never fewer than the
+    // pages need.
+    const k = @min(max_w / size.w, max_h / size.h, @max(1.0 / larger, Screen.least.w / size.w, Screen.least.h / size.h));
     canvas.resize(@intFromFloat(@round(size.w * k)), @intFromFloat(@round(size.h * k)));
 }
 
@@ -122,4 +127,17 @@ test "display canvas scales down for narrow panels and bounds independent displa
     resize(&canvas, .{ .w = 3840, .h = 2160 }, .stage);
     try std.testing.expectEqual(1600, canvas.w);
     try std.testing.expectEqual(900, canvas.h);
+}
+
+test "a larger text draws on fewer points, down to what the pages need" {
+    var canvas: Screen = .{};
+    defer larger = 1;
+    larger = 1.25;
+    resize(&canvas, .{ .w = 1600, .h = 1000 }, .project);
+    try std.testing.expectEqual(1280, canvas.w);
+    try std.testing.expectEqual(800, canvas.h);
+    larger = 1.5;
+    resize(&canvas, .{ .w = 1200, .h = 768 }, .project);
+    try std.testing.expectEqual(1000, canvas.w);
+    try std.testing.expectEqual(640, canvas.h);
 }

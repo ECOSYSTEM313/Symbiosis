@@ -302,7 +302,7 @@ pub fn draw(ui: *Ui, s: *const Session) void {
     g.rect(0, g.h - 40, w, 40, style.panel);
     const hint = switch (page) {
         .audio => if (ui.wires.cv_panel) Ui.Wires.hint(ui) else "Choose devices below. OUT routes tracks to output pairs. IN sets recording channels. CV opens voltage setup.",
-        .midi => if (ui.discovery.open) Ui.Discovery.hint else if (ui.maker.open) Ui.Maker.hint(ui) else if (ui.nearby.open) Ui.Nearby.hint else "NOTES plays instruments. SYNC follows or sends clock. MAP enables control messages. Drag LATER BY to adjust timing.",
+        .midi => if (ui.discovery.open) Ui.Discovery.hint else if (ui.maker.open) Ui.Maker.hint(ui) else if (ui.nearby.open) Ui.Nearby.hint else "NOTES plays instruments. SYNC follows clock or time code, CLOCK and MTC send them. MAP enables control messages. Drag LATER BY to adjust timing.",
         .dj => "Removing a folder stops future scans. Songs, cue points and crates stay in the DJ library.",
         .plugins => "Only add folders you trust. Removing a location leaves its files on disk. Running plug-ins stay loaded.",
         .look => Ui.Dresser.hint,

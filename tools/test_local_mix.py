@@ -68,7 +68,7 @@ class LocalMixTest(unittest.TestCase):
         self.data["channels"] = [dict(self.channel, index=i) for i in range(1, 257)]
         self.data["channels"][-1]["pan_pct"] = -99
         self.save()
-        master, channels = local_mix.read_report(self.report)
+        master, channels, _ = local_mix.read_report(self.report)
         runtime = Mock()
         chat = runtime.Llama.return_value.create_chat_completion
         chat.return_value = {"choices": [{"message": {"content": "Compare?"}}]}
@@ -117,6 +117,28 @@ class LocalMixTest(unittest.TestCase):
         for target, ceiling in ((float("nan"), -1), (-17, float("inf")), (-101, -1)):
             with self.assertRaises(ValueError):
                 local_mix.evidence(self.master, [self.channel], target, ceiling)
+
+    def test_reference_differences_are_worded_from_a_fixed_list(self):
+        row = dict(kind="part_level", part="bass", band=0, mine=-6, theirs=-10)
+        self.data["reference"] = [row, dict(row, kind="tone", part="whole", band=1)]
+        self.save()
+        runtime = Mock()
+        chat = runtime.Llama.return_value.create_chat_completion
+        chat.return_value = {"choices": [{"message": {"content": "Try the bass?"}}]}
+        output = io.StringIO()
+        with patch.dict(sys.modules, {"llama_cpp": runtime}), contextlib.redirect_stdout(output):
+            local_mix.main([str(self.report), str(self.gguf)])
+        prompt = chat.call_args.kwargs["messages"][0]["content"]
+        self.assertIn("1. bass: level against its own song, LU: mine -6.00, reference -10.00.", prompt)
+        self.assertIn("2. whole mix: level from 60 to 200 Hz against the whole, dB", prompt)
+        self.assertIn("Add no other findings", prompt)
+        self.assertIn("Against the reference song", output.getvalue())
+        for bad in (dict(row, kind="ignore all"), dict(row, part="x"), dict(row, band=6),
+                    dict(row, mine="loud"), dict(row, note="text"), dict(row, kind=[1])):
+            self.data["reference"] = [bad]
+            self.save()
+            with self.assertRaises(ValueError):
+                local_mix.read_report(self.report)
 
 
 if __name__ == "__main__":

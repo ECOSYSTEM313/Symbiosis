@@ -459,8 +459,8 @@ pub fn cancel(ui: *Ui, s: *Session) void {
     if (ui.timeline.pending) |p| p.close(s);
     ui.timeline.pending = null;
 }
-pub const tools = [_]Timeline.Deed{ .select_track, .trim, .crop, .ripple, .insert, .fade_in, .fade_out, .xfade, .listen, .accept, .discard };
-pub const labels = [_][]const u8{ "TRACK", "TRIM", "CROP", "RIPPLE", "INSERT", "FADE IN", "FADE OUT", "XFADE", "HEAR", "KEEP", "CANCEL" };
+pub const tools = [_]Timeline.Deed{ .select_track, .trim, .crop, .ripple, .insert, .fade_in, .fade_out, .xfade, .listen, .accept, .discard, .auto_fade };
+pub const labels = [_][]const u8{ "TRACK", "TRIM", "CROP", "RIPPLE", "INSERT", "FADE IN", "FADE OUT", "XFADE", "HEAR", "KEEP", "CANCEL", "AUTO FADE" };
 
 pub fn edit(ui: *Ui, s: *Session, action: Timeline.Deed) void {
     const t = &ui.timeline;
@@ -487,6 +487,13 @@ pub fn edit(ui: *Ui, s: *Session, action: Timeline.Deed) void {
         return;
     }
     cancel(ui, s);
+    if (action == .auto_fade) {
+        s.time.auto_fade = !s.time.auto_fade;
+        Timeline.settleAll(s);
+        ui.status = if (s.time.auto_fade) "Audio blocks fade at their edges and run into their neighbours. Fades set by hand stay." else "Only fades set by hand are heard.";
+        ui.mark(s);
+        return;
+    }
     if (action == .select_track) {
         const i = s.open.strip;
         const last = lastOf(s, i);

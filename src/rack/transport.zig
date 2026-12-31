@@ -49,6 +49,8 @@ previous: Tempo.Span = .{ .bpm = 0 },
 pub fn begin(x: *Transport, e: *Engine) bool {
     if (e.steps.waiting()) e.steps.release(e.steps.take());
     _ = e.harmony.take();
+    _ = e.recital.take();
+    if (e.voice.waiting()) e.voice.release(e.voice.take());
     _ = e.tuning.take();
     _ = e.meters.take();
     _ = e.lanes.take();
@@ -131,6 +133,8 @@ pub fn block(x: *Transport, e: *Engine, ctx: *sig.Context, done: usize, requeste
     const clock = e.tempo.state.load(.acquire);
     ctx.course = .{ .base = Tempo.clean(clock.current), .steps = if (e.steps.now) |m| m.steps else &.{} };
     ctx.harmony = if (e.harmony.current().on()) e.harmony.current() else null;
+    ctx.recital = if (e.recital.current().count > 0) e.recital.current() else null;
+    ctx.spoken = if (e.voice.now) |v| v.bank else null;
     ctx.tuning = e.tuning.current();
     x.pace(e, ctx, if (e.running) e.position - fl(e.shift) else x.startAt(e));
     if (e.link.live) {
@@ -192,6 +196,8 @@ fn hosted(h: *const Engine.Host, e: *Engine, ctx: *sig.Context, done: usize, pla
     ctx.increment = ctx.tempo * Tempo.unit / e.rate;
     ctx.course = .{ .base = ctx.tempo, .steps = &.{} };
     ctx.harmony = if (e.harmony.current().on()) e.harmony.current() else null;
+    ctx.recital = if (e.recital.current().count > 0) e.recital.current() else null;
+    ctx.spoken = if (e.voice.now) |v| v.bank else null;
     ctx.tuning = e.tuning.current();
     ctx.jump = false;
     if (playing) {

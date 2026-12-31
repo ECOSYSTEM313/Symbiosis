@@ -10,6 +10,7 @@ const c = std.c;
 const t = std.testing;
 const ms = std.time.ns_per_ms;
 const home = [4]u8{ 127, 0, 0, 1 };
+const code: Seal.Code = "PADTESTC0DE1".*;
 /// Somebody else, whose address still never leaves this computer.
 const stranger = [4]u8{ 127, 0, 0, 2 };
 
@@ -76,14 +77,14 @@ test "a computer follows the song of another one over the network" {
     defer a.close(t.allocator);
     const b = try start(&ears[1], "Follower");
     defer b.close(t.allocator);
-    a.lead(true);
+    a.lead(code);
     try meet(a, b);
     var room: [Network.most_peers]Network.Peer = undefined;
     const peer = b.list(&room)[0];
     try t.expect(peer.leads and peer.id == a.id);
     try t.expectEqualStrings("Leader", peer.text());
 
-    b.follow(a.id);
+    b.follow(.{ .id = a.id, .code = code });
     try until(b, struct {
         fn f(x: *Network) bool {
             return x.status().leader == .locked;
@@ -126,11 +127,41 @@ test "a computer follows the song of another one over the network" {
     }.f);
     try t.expect(e.pulses[10].status == 0xfc and e.pulses[11].status == 0xfb);
     // Who has stopped leading is no leader any more.
-    a.lead(false);
+    a.lead(null);
     a.tell(.{ .time = Network.now() });
     try t.expectEqual(0, a.status().followers);
     nap(20);
     try t.expectEqual(12, e.count.load(.acquire));
+}
+
+test "without the code of the leader its clock is not followed, and nobody follows us" {
+    var ears: [2]Ear = .{ .{}, .{} };
+    const a = try start(&ears[0], "Leader");
+    defer a.close(t.allocator);
+    const b = try start(&ears[1], "Follower");
+    defer b.close(t.allocator);
+    a.lead(code);
+    try meet(a, b);
+    b.follow(.{ .id = a.id, .code = "PADTESTC0DE2".* });
+    try until(b, struct {
+        fn f(x: *Network) bool {
+            return x.status().leader == .wrong;
+        }
+    }.f);
+    nap(100);
+    try t.expectEqual(0, a.status().followers);
+    a.tell(.{ .time = Network.now() });
+    nap(30);
+    try t.expectEqual(0, ears[1].count.load(.acquire));
+    try t.expect(b.status().leader == .wrong);
+    // The right one, typed anew.
+    b.follow(.{ .id = a.id, .code = code });
+    try until(b, struct {
+        fn f(x: *Network) bool {
+            return x.status().leader == .locked;
+        }
+    }.f);
+    try t.expectEqual(1, a.status().followers);
 }
 
 test "pulses that are lost for good are noticed, and those that come twice are not played twice" {
@@ -177,11 +208,11 @@ test "a controller on the network is called, shows the song and gives orders, an
     defer _ = c.close(door);
     var a = c.sockaddr.in{ .port = 0, .addr = @bitCast(home) };
     try t.expect(c.bind(door, @ptrCast(&a), @sizeOf(c.sockaddr.in)) == 0 and c.listen(door, 1) == 0);
-    try t.expectError(error.NotThere, n.call(99, "PADTESTC0DE1".*));
+    try t.expectError(error.NotThere, n.call(99, code));
     _ = c.pthread_mutex_lock(&n.mutex);
     n.handle(&.{ .announce = .{ .id = 99, .leads = false, .data = 5, .control = try Network.portOf(door), .name = "Box" } }, .{ .ip = home, .port = 5 }, Network.now());
     _ = c.pthread_mutex_unlock(&n.mutex);
-    try n.call(99, "PADTESTC0DE1".*);
+    try n.call(99, code);
     const fd = c.accept(door, null, null);
     try t.expect(fd >= 0);
     var open = true;
@@ -247,7 +278,7 @@ test "a controller on the network is called, shows the song and gives orders, an
 
 /// The controller's part of getting to know each other. The network answers by itself.
 fn shake(fd: c.fd_t) !Seal {
-    var s = Seal.init(.controller, "PADTESTC0DE1".*, @splat(7));
+    var s = Seal.init(.controller, code, @splat(7));
     var out: [Seal.most_body]u8 = undefined;
     var in: [Seal.most_body]u8 = undefined;
     try hand(fd, s.greet(&out));
@@ -279,7 +310,7 @@ test "a stranger who takes the number of a controller neither moves it nor ends 
     try t.expect(c.bind(door, @ptrCast(&a), @sizeOf(c.sockaddr.in)) == 0 and c.listen(door, 1) == 0);
     const port = try Network.portOf(door);
     say(n, .{ .announce = .{ .id = 99, .leads = false, .data = 5, .control = port, .name = "Box" } }, home);
-    try n.call(99, "PADTESTC0DE1".*);
+    try n.call(99, code);
     const fd = c.accept(door, null, null);
     try t.expect(fd >= 0);
     defer _ = c.close(fd);
@@ -304,14 +335,14 @@ test "a stranger who takes the number of a controller neither moves it nor ends 
     try t.expectEqualStrings("Box", box.text());
     try t.expectEqual(1 + Network.most_from_one, seen(n));
     // The thread looks around, and the link is as it was.
-    n.lead(false);
+    n.lead(null);
     nap(30);
     try t.expect(n.take() == null and n.ready(99));
     // The box itself may say both.
     say(n, .{ .announce = .{ .id = 99, .leads = false, .data = 5, .control = port, .name = "Box 2" } }, home);
     for (n.list(&room)) |*p| if (p.id == 99) try t.expectEqualStrings("Box 2", p.text());
     say(n, .{ .bye = 99 }, home);
-    n.lead(false);
+    n.lead(null);
     try until(n, struct {
         fn f(x: *Network) bool {
             return !x.ready(99);
@@ -348,7 +379,7 @@ test "one address cannot take every place, in the list or among those who follow
     var e = Ear{};
     const n = try start(&e, "Leader");
     defer n.close(t.allocator);
-    n.lead(true);
+    n.lead(code);
     _ = c.pthread_mutex_lock(&n.mutex);
     defer _ = c.pthread_mutex_unlock(&n.mutex);
     const at = Network.now();

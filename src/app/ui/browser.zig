@@ -111,7 +111,7 @@ pub fn shelfOf(kind: Module.Kind) ?Shelf {
         .chorus, .bbd_chorus, .tall_grass, .flanger, .jet_stream, .phaser, .auto_pan, .maple_seed, .drawn_steps => .motion,
         .echo, .twin_delay, .pollen, .echo_canyon, .oil_can, .horizon80, .cricket, .mockingbird, .reverb, .crystal_caves, .great_basin, .cistern, .frozen_lake, .hot_spring, .chamber, .vesper80, .fossil, .sapphire, .wolf_space, .spectral_freeze, .beat_repeat, .dice, .memory_scramble, .time_bender, .rainfall => .space,
         .shifter, .resonators, .cobweb, .body, .starling, .tuner => .pitch,
-        .vocoder, .vox330, .howler, .nightingale, .dawn, .kelpie, .still_water, .foghorn, .amethyst => .voice,
+        .vocoder, .vox330, .howler, .nightingale, .dawn, .kelpie, .still_water, .foghorn, .utterance, .narrator, .amethyst => .voice,
         .elder_bus, .z1_chain => .strips,
         .analog, .fm, .space, .wavetable, .terrain, .granular, .string, .chip, .arcade, .katydid, .aspen_grove, .opal, .ruby, .tumbleweed, .lark, .ammonite, .lyrebird, .taproot, .driftwood, .gossamer, .bulrush, .chameleon => .sources,
         .protein_osc, .protein_filter, .protein_effect, .protein_control => .proteins,

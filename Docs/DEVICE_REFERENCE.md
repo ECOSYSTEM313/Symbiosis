@@ -2117,6 +2117,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | SCALE | Major, Minor*, Dorian, Phrygian, Lydian, Mixolydian, Locrian, Harm minor, Mel minor, Maj penta, Min penta, Blues, Whole tone, Diminished, Phryg dom, Byzantine, Hirajoshi, In sen |
 | OTHERS | Nearest*, Down, Up, Silent |
 | TRANSPOSE | -36 to 36, 0 |
+| FROM | Knobs*, Song |
 
 ### Updraft N04, Transpose
 
@@ -4905,6 +4906,38 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | OUT DB | -24 to 24, 0 |
 | CV AMT | -100 to 100, 50 |
 | MIX | 0 to 100, 100 |
+
+### Utterance P14, Talking toy
+
+**In:** In (audio), Buzz (audio), Pitch (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| SOURCE | Voice*, Alphabet, Numbers, Random, Words, Spell |
+| STEP | 1/8, 1/4*, 1/2, 1/1 |
+| PITCH | Voice*, Flat |
+| NOTE | 28 to 76, 48 |
+| SHIFT | -24 to 24, 0 |
+| SPEED % | 50 to 200, 100 |
+| CLOCK % | 60 to 160, 100 |
+| LILT | 0 to 100, 50 |
+| BEND | 0 to 100, 0 |
+| SPEAKER | 0 to 100, 60 |
+| OUT DB | -24 to 24, 0 |
+| MIX | 0 to 100, 100 |
+
+### Narrator P15, Spoken voice
+
+**In:** In (audio), Pitch (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| SAY | Words, Lines* |
+| STEP | 1/4, 1/2, 1/1*, 2/1, 4/1 |
+| SHIFT | -12 to 12, 0 |
+| OUT DB | -24 to 24, 0 |
 
 ### Amethyst P08, Spectral cross
 

@@ -177,6 +177,7 @@ fn word(side: Midi.Side, what: Midi.What) []const u8 {
         .notes => "NOTES",
         .sync => if (side == .in) "SYNC" else "CLOCK",
         .remote => if (side == .in) "MAP" else "LIGHTS",
+        .code => "MTC",
     };
 }
 pub fn draw(ui: *Ui, session: *const Session) void {
@@ -227,7 +228,8 @@ fn row(ui: *Ui, m: *const Midi, p: Port, x: i32, y: i32, w: i32) void {
     g.rect(at, y + 2, 56, line - 7, style.deep);
     g.center(.small, at + 28, y + 11, if (held) 0xffffff else if (s.offset == 0) style.dim else style.bright, style.print(&buf, "{d} ms", .{s.offset}), 0);
     ui.hit(at, y, 58, line - 3, .{ .offset = p });
-    var i: usize = 3;
+    // Time code is sent by a switch of its own, and heard by the one for the clock.
+    var i: usize = if (p.side == .out) 4 else 3;
     while (i > 0) {
         i -= 1;
         const what: Midi.What = @fromBackingInt(@intCast(i));
@@ -235,6 +237,7 @@ fn row(ui: *Ui, m: *const Midi, p: Port, x: i32, y: i32, w: i32) void {
             .notes => .{ s.use.notes, style.teal },
             .sync => .{ s.use.sync, style.cv },
             .remote => .{ s.use.remote, style.audio },
+            .code => .{ s.use.code, style.cv },
         };
         // The one who leads says so.
         const leads = what == .sync and p.side == .in and leader(ui) == p.index;
