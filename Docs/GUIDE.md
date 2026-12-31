@@ -313,6 +313,18 @@ Click **ROW** beside the launch arrow in the Master column. When a row has a tem
 
 [**Chrono’s track overview**](../src/app/assets/chrono-tracks.png) opens from **ROW**. It fits one step strip per visible MIDI track and leaves out audio, groups and returns. Use the wheel or **PREV** and **NEXT** to reach more tracks. Click a track name to assign its part. Click **+ NEW CLIP** to fill an empty slot.
 
+#### The whole row stacked
+
+On the **ROW** page, **ROLL** and **NOTES** show every MIDI clip of the row at once, on one time axis. **STEPS** brings the step strips back.
+
+- **ROLL** gives each track a lane of its own, in the colour of the track.
+- **NOTES** puts each track on its staff, or two staves. A beat stands at the same place on all of them.
+- A clip that is shorter than the longest one goes round, as it does when the row plays. In **ROLL** and **NOTES** the repeats are dim.
+- Scroll with the wheel. While the row plays, the picture follows it.
+- Click a track to open its clip in the piano roll or the **SCORE** tab. **ROW / CHRONO** brings you back.
+
+The view only shows. To change notes across several clips without leaving, use **ROW** in the [piano roll](#midi-clips).
+
 - With **SONG** selected, choose **MELODY**, **BASS**, **CHORDS** or **DRUMS** to set the track’s part across the song. This changes what the sequencer plays. Your recorded notes stay in place.
 - For a change in one scene, choose **ROW** and a different part. **USE SONG** clears that override. For example, a track can play bass throughout the song and switch to melody in the bridge.
 - **AUTO** uses the clip’s own lanes and mutes. The overview picks one lane to show from the clip and the instrument wiring, including drum tracks. Other active lanes keep playing.
@@ -2679,7 +2691,7 @@ If the end came while a song was being opened, one of its plug-ins may be the re
 | `Symbiosis dawproject export song.symbiosis copy.dawproject` | Writes an exchange copy. Omit the destination to preview it |
 | `Symbiosis render out.wav 8 song.symbiosis` | Writes eight bars to a file. Its name decides between WAV, AIFF, FLAC and M4A. With a style and a seed in place of a project, such as `house 42`, it plays the sequencer |
 | `Symbiosis render out.flac song.symbiosis what=timeline files=both` | Exports with the choices of the window. `Symbiosis help` lists them. `saved` takes those that the project keeps |
-| `Symbiosis picture out.bmp 6 rack devices 1360x820` | Draws the window on beat 6 without opening it, with the `rack`, the `lab`, the `grid`, the `timeline` or the `set-list` stage. Instead of the devices it can show the `clip`, its `notes`, the `canyon` drum editor, its `tracker`, its `score` or its `automation`, the `chords`, the `lyrics`, the `mix`, the `midi` devices, the simulated `cv`, `cv-in` and `cv-tune` panels, the `export` or the `versions`. `settings-look` shows the skins, and `skin="Polar Night"`, `track-skin=` and `device-skin=` put one on |
+| `Symbiosis picture out.bmp 6 rack devices 1360x820` | Draws the window on beat 6 without opening it, with the `rack`, the `lab`, the `grid`, the `timeline` or the `set-list` stage. `row-roll` and `row-notes` show the first row stacked. Instead of the devices it can show the `clip`, its `notes`, the `canyon` drum editor, its `tracker`, its `score` or its `automation`, the `chords`, the `lyrics`, the `mix`, the `midi` devices, the simulated `cv`, `cv-in` and `cv-tune` panels, the `export` or the `versions`. `settings-look` shows the skins, and `skin="Polar Night"`, `track-skin=` and `device-skin=` put one on |
 | `Symbiosis save song.symbiosis` | Writes the song that the window opens with |
 | `Symbiosis modules` | Lists all modules with their jacks and settings |
 | `Symbiosis scan PLUG-IN` | Says what is in a CLAP or VST3 bundle |
@@ -2758,7 +2770,7 @@ If the end came while a song was being opened, one of its plug-ins may be the re
 - Buttes X18 and Whales X19 follow published circuits where these could be found. Other part values are typical ones, above all in the bass amplifiers. Cabinets and microphones are voiced by ear, and nothing was compared with a real amplifier. The reverb, tremolo and chorus of the originals are missing. A lot of gain on tones above the fretboard folds back some overtones. Songs with one of the two need this version.
 - Mimic T06 moves pitch with two reading heads, which shimmers a little and does not keep the voice of a singer.
 - The tracker has no slides, arpeggios or other pattern commands, and it copies one cell at a time. Only samplers hear where a note says to begin and which way to run, and a MIDI effect in front of one drops both.
-- New MIDI clips inherit their starting meter. The score still uses one meter per clip, and MusicXML export uses one meter per file. Chord and step-pattern editors retain their own grids. The score is one long line: it has no pages, no printing and no tablature, and triplets of quarters are written with ties. A compressed score (.mxl) has to be unpacked first.
+- New MIDI clips inherit their starting meter. The score still uses one meter per clip, and MusicXML export uses one meter per file. Chord and step-pattern editors retain their own grids. The score of a clip and the stacked row are long lines: there are no pages, no printing and no tablature, and triplets of quarters are written with ties. A compressed score (.mxl) has to be unpacked first.
 - The chords go round for the whole song, so a verse and a chorus cannot have rounds of their own. What is proposed follows common rules of harmony and does not know the style of your song.
 - The lyrics know how English is spoken, in its American way. In other languages the syllables, stresses and rhymes are guesses, and letters outside of the Latin alphabet cannot be shown. Nothing sings the words, and they cannot be matched to a recorded voice by themselves. From MusicXML only the first verse is read. The stage is in the main window and not on a second screen.
 - Automation belongs to clips, on the timeline too, so nothing moves without one. A clip moves up to 64 knobs, with 4096 corners in all. **SOLO**, the switches of the devices, the knobs of an audio clip itself and what changes how late a sound is cannot be automated.

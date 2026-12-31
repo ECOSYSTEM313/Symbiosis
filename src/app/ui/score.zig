@@ -300,19 +300,8 @@ fn lay(from: write.Score, own: ?*const Track.Clip, f: Area, zoom: f32, typing: b
     errdefer score.deinit();
     const a = score.arena.allocator();
     const bar = score.meter.bar();
-    // How far the notes go over and under each staff, in spaces.
-    var over: [2]i32 = @splat(3);
-    var below: [2]i32 = @splat(3);
-    for (score.items) |*x| for (x.slice()) |n| {
-        const low = score.bottom(x.staff);
-        const stem: i32 = if (x.value.size > 0) 7 else 0;
-        const up = @divFloor(n.place + (if (x.up) stem else 2) - low - 8 + 1, 2) + 1;
-        const down = @divFloor(low - n.place + (if (x.up) 2 else stem) + 1, 2) + 1;
-        over[x.staff] = @min(12, @max(over[x.staff], up));
-        below[x.staff] = @min(12, @max(below[x.staff], down));
-    };
+    const over, const below, const between = reach(score);
     const two = score.staves > 1;
-    const between = if (two) @max(5, @max(below[0] + 1, over[1] + 1, @divTrunc(3 * (below[0] + over[1]), 4))) else 0;
     const spaces = over[0] + 4 + if (two) between + 4 + below[1] else below[0];
     // Words have a row of their own below the first staff.
     const sings = typing or for (score.items) |*x| {
@@ -334,6 +323,37 @@ fn lay(from: write.Score, own: ?*const Track.Clip, f: Area, zoom: f32, typing: b
     for (score.items) |x| if (x.voice == 1) {
         parted[x.at / bar][x.staff] = true;
     };
+    const view: f32 = @floatFromInt(f.w * 2 - left - sp);
+    const columns, const lines = try spread(a, score.items, score.bars, bar, sp, labels, own, score.key, view, zoom);
+
+    var p = Page{ .score = undefined, .seed = 0, .size = size, .space = sp, .columns = columns, .bars = lines, .parted = parted, .spots = &.{}, .left = left, .width = lines[score.bars], .tops = .{ top, top + (4 + between) * sp + row }, .height = names_h + spaces * sp + row, .words = if (sings) top + (4 + if (two) @min(below[0], between - over[1]) else below[0]) * sp else null };
+    p.score = score;
+    var spots: std.ArrayList(Spot) = .empty;
+    for (score.items) |*y| for (y.slice()) |n| if (!n.held) try spots.append(a, .{ .note = n.note, .x = p.x(fl(y.at)), .y = p.y(y.staff, n.place) });
+    p.spots = spots.items;
+    // The arena has grown since.
+    p.score.arena = score.arena;
+    return p;
+}
+/// How far the notes go over and under each staff, in spaces, and the room between two
+/// staves.
+fn reach(score: write.Score) struct { [2]i32, [2]i32, i32 } {
+    var over: [2]i32 = @splat(3);
+    var below: [2]i32 = @splat(3);
+    for (score.items) |*x| for (x.slice()) |n| {
+        const low = score.bottom(x.staff);
+        const stem: i32 = if (x.value.size > 0) 7 else 0;
+        const up = @divFloor(n.place + (if (x.up) stem else 2) - low - 8 + 1, 2) + 1;
+        const down = @divFloor(low - n.place + (if (x.up) 2 else stem) + 1, 2) + 1;
+        over[x.staff] = @min(12, @max(over[x.staff], up));
+        below[x.staff] = @min(12, @max(below[x.staff], down));
+    };
+    const between = if (score.staves > 1) @max(5, @max(below[0] + 1, over[1] + 1, @divTrunc(3 * (below[0] + over[1]), 4))) else 0;
+    return .{ over, below, between };
+}
+/// Gives each moment of these values its place, and says where the bars begin. The items
+/// are in the order of time, and may be those of several parts.
+fn spread(a: std.mem.Allocator, items: []const write.Item, bars: u32, bar: u32, sp: i32, labels: []const write.At, own: ?*const Track.Clip, sung_key: Key, view: f32, zoom: f32) !struct { []Column, []i32 } {
     // For each column what it needs before it, and what the value takes that can be
     // stretched.
     const Cell = struct { tick: u32, fixed: f32, soft: f32, opens: bool };
@@ -343,30 +363,30 @@ fn lay(from: write.Score, own: ?*const Track.Clip, f: Area, zoom: f32, typing: b
     const unit: f32 = @floatFromInt(sp);
     var fixed: f32 = 0;
     var soft: f32 = 0;
-    for (0..score.bars) |b| {
+    for (0..bars) |b| {
         const start: u32 = @intCast(b * bar);
         var last: ?usize = null;
         // What the words of a column need, and those of the one before it.
         var least: f32 = 0;
         var held: f32 = 0;
         try cells.append(a, .{ .tick = start, .fixed = 1.3 * unit, .soft = 0, .opens = true });
-        while (i < score.items.len and score.items[i].at < start + bar) {
-            const at = score.items[i].at;
+        while (i < items.len and items[i].at < start + bar) {
+            const at = items[i].at;
             var marks: i32 = 0;
             var wide: f32 = 0;
             var says: f32 = 0;
-            while (i < score.items.len and score.items[i].at == at) : (i += 1) {
+            while (i < items.len and items[i].at == at) : (i += 1) {
                 var n: i32 = 0;
-                for (score.items[i].slice()) |y| n += @intFromBool(y.shown);
+                for (items[i].slice()) |y| n += @intFromBool(y.shown);
                 marks = @max(marks, @min(n, 3));
-                if (score.items[i].value.dotted) wide = 0.5 * unit;
-                if (wordsOf(own, &score.items[i])) |q| says = @floatFromInt((Screen.measure(.small, q.text(), 0) + 10) * 2);
+                if (items[i].value.dotted) wide = 0.5 * unit;
+                if (wordsOf(own, &items[i])) |q| says = @floatFromInt((Screen.measure(.small, q.text(), 0) + 10) * 2);
             }
             // Keep room for every extended chord name, even on a 32nd grid.
             while (label < labels.len and labels[label].at < at) label += 1;
             if (label < labels.len and labels[label].at == at) {
                 var buf: [theory.Chord.longest]u8 = undefined;
-                const name = labels[label].chord.text(score.key, &buf);
+                const name = labels[label].chord.text(sung_key, &buf);
                 says = @floatFromInt((Screen.measure(.body, name, 0) + 10) * 2);
             }
             const need = @as(f32, @floatFromInt(marks)) * 1.05 * unit;
@@ -386,10 +406,9 @@ fn lay(from: write.Score, own: ?*const Track.Clip, f: Area, zoom: f32, typing: b
         fixed += c.fixed;
         soft += c.soft;
     }
-    const view: f32 = @floatFromInt(f.w * 2 - left - sp);
     const k = zoom * std.math.clamp((view - fixed) / soft, 1, 2.4);
     const columns = try a.alloc(Column, cells.items.len + 1);
-    const lines = try a.alloc(i32, score.bars + 1);
+    const lines = try a.alloc(i32, bars + 1);
     var x: f32 = 0;
     var b: usize = 0;
     for (cells.items, columns[0..cells.items.len]) |c, *to| {
@@ -402,17 +421,97 @@ fn lay(from: write.Score, own: ?*const Track.Clip, f: Area, zoom: f32, typing: b
         x += c.soft * k;
     }
     lines[b] = @intFromFloat(@round(x));
-    columns[cells.items.len] = .{ .tick = score.bars * bar, .x = lines[b] };
-
-    var p = Page{ .score = undefined, .seed = 0, .size = size, .space = sp, .columns = columns, .bars = lines, .parted = parted, .spots = &.{}, .left = left, .width = lines[b], .tops = .{ top, top + (4 + between) * sp + row }, .height = names_h + spaces * sp + row, .words = if (sings) top + (4 + if (two) @min(below[0], between - over[1]) else below[0]) * sp else null };
-    p.score = score;
-    var spots: std.ArrayList(Spot) = .empty;
-    for (score.items) |*y| for (y.slice()) |n| if (!n.held) try spots.append(a, .{ .note = n.note, .x = p.x(fl(y.at)), .y = p.y(y.staff, n.place) });
-    p.spots = spots.items;
-    // The arena has grown since.
-    p.score.arena = score.arena;
-    return p;
+    columns[cells.items.len] = .{ .tick = bars * bar, .x = lines[b] };
+    return .{ columns, lines };
 }
+
+// Several parts under one another, with one width for each moment, so that what sounds
+// together stands together. All measures are device pixels.
+
+/// The room for the name of a part above its staff.
+const title = 34;
+pub const Stacked = struct {
+    parts: []Part = &.{},
+    /// Room for the clefs, the music behind it, and all of them from top to bottom.
+    left: i32 = 0,
+    width: i32 = 0,
+    height: i32 = 0,
+    pub const Part = struct { page: Page, top: i32, tall: i32 };
+};
+/// Engraves the parts for a picture that is `wide`. Everything lives in `a`, which has
+/// to be an arena. `hows` must agree on the meter and the length.
+pub fn stack(a: std.mem.Allocator, lists: []const []const write.Note, hows: []const write.Options, wide: i32) !Stacked {
+    var out = Stacked{};
+    if (lists.len == 0) return out;
+    const size: usize = 0;
+    const sp = signs.spaces[size];
+    const parts = try a.alloc(Stacked.Part, lists.len);
+    var every: std.ArrayList(write.Item) = .empty;
+    var signature: i32 = 0;
+    for (parts, lists, hows) |*part, list, how| {
+        const score = try write.write(a, list, how);
+        for (score.items) |*x| for (x.heads[0..x.count]) |*y| {
+            y.note = list[y.note].index;
+        };
+        try every.appendSlice(a, score.items);
+        signature = @max(signature, @as(i32, @intCast(@abs(score.signature))));
+        const over, const below, const between = reach(score);
+        const two = score.staves > 1;
+        const top = title + over[0] * sp;
+        const tall = title + (over[0] + 4 + if (two) between + 4 + below[1] else below[0]) * sp;
+        part.* = .{ .page = .{ .score = score, .seed = 0, .size = size, .space = sp, .columns = &.{}, .bars = &.{}, .parted = &.{}, .spots = &.{}, .left = 0, .width = 0, .tops = .{ top, top + (4 + between) * sp }, .height = tall, .words = null }, .top = out.height, .tall = tall };
+        out.height += tall;
+    }
+    std.mem.sort(write.Item, every.items, {}, struct {
+        fn before(_: void, x: write.Item, y: write.Item) bool {
+            return x.at < y.at;
+        }
+    }.before);
+    const first = parts[0].page.score;
+    const meter = first.meter;
+    const bar = meter.bar();
+    out.left = @divTrunc(sp * 9, 2) + signature * sp + sp * 2 + @as(i32, if (meter.beats > 9) sp else 0) + @divTrunc(sp, 2);
+    const columns, const lines = try spread(a, every.items, first.bars, bar, sp, &.{}, null, first.key, @floatFromInt(wide - out.left - sp), 1);
+    out.width = lines[first.bars];
+    for (parts) |*part| {
+        const p = &part.page;
+        const parted = try a.alloc([2]bool, first.bars);
+        @memset(parted, .{ false, false });
+        for (p.score.items) |x| if (x.voice == 1) {
+            parted[x.at / bar][x.staff] = true;
+        };
+        p.columns = columns;
+        p.bars = lines;
+        p.parted = parted;
+        p.left = out.left;
+        p.width = out.width;
+    }
+    out.parts = parts;
+    return out;
+}
+/// Where a tick stands, from the beginning of the music.
+pub fn stackedX(st: *const Stacked, tick: f64) i32 {
+    return if (st.parts.len == 0) 0 else xIn(st.parts[0].page.columns, tick);
+}
+/// Draws into `f`, which the caller has made the only place that may be painted. Notes
+/// with a number of `repeated` or more are dim.
+pub fn drawStacked(ui: *Ui, st: *const Stacked, f: Area, from: i32, under: i32, now: ?f64, names: []const []const u8) void {
+    const g = &ui.screen;
+    for (st.parts, names) |*part, name| {
+        const p = &part.page;
+        const top = f.y * 2 + part.top - under;
+        if (top > (f.y + f.h) * 2 or top + part.tall < f.y * 2) continue;
+        const o = Pen{ .ui = ui, .g = g, .p = p, .c = null, .silent = true, .x = f.x * 2 + p.left - from, .y = top, .left = f.x * 2 + p.left - 4 * p.space, .right = (f.x + f.w) * 2 + 4 * p.space, .now = now, .color = style.cv };
+        o.staves();
+        o.music();
+        if (now) |at| g.fine(o.x + p.x(at), top + title, 3, part.tall - title, style.cv);
+        o.clefs(.{ .x = f.x, .y = @divFloor(top + title, 2), .w = f.w, .h = @divFloor(part.tall - title, 2) });
+        g.text(.small, f.x + 4, @divFloor(top, 2) + 2, style.teal, name);
+        g.rect(f.x, @divFloor(top + part.tall, 2) - 1, f.w, 1, style.edge);
+    }
+}
+pub const repeated = foreign;
+
 /// In spaces.
 fn widthOf(ticks: u32) f32 {
     return 1.75 + 0.78 * @log2(@max(1, @as(f32, @floatFromInt(ticks)) / write.shortest));
@@ -1080,6 +1179,8 @@ const Pen = struct {
     p: *const Page,
     c: ?*const Track.Clip,
     selected: ?usize = null,
+    /// Nothing here can be clicked, and repeats are dim.
+    silent: bool = false,
     x: i32,
     y: i32,
     left: i32,
@@ -1199,7 +1300,7 @@ const Pen = struct {
     }
     /// The color of a note, by its number in the clip.
     fn colorOf(o: *const Pen, note: u32) u32 {
-        const c = o.c orelse return if (o.selected == note) style.cv else ink;
+        const c = o.c orelse return if (o.silent) (if (note >= foreign) style.dim else ink) else if (o.selected == note) style.cv else ink;
         if (note >= foreign) return style.dim;
         if (note >= c.count) return ink;
         const m = c.played[note];
@@ -1360,7 +1461,7 @@ const Pen = struct {
                 const hy = @divFloor(y, 2) - @divTrunc(sp, 4) - 1;
                 const hw = @divTrunc(wide, 2) + 4;
                 const hh = @divTrunc(sp, 2) + 2;
-                if (o.c == null) o.chordHit(hx, hy, hw, hh, n.note) else o.ui.hit(hx, hy, hw, hh, .{ .score = .{ .head = n.note } });
+                if (o.silent) {} else if (o.c == null) o.chordHit(hx, hy, hw, hh, n.note) else o.ui.hit(hx, hy, hw, hh, .{ .score = .{ .head = n.note } });
             }
         }
         if (x.touch != .plain) o.touched(x, at);

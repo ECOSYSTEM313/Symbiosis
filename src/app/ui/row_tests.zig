@@ -301,3 +301,34 @@ test "the tempo that a row brings is no step to take back, and one that waits fo
     try expect(try h.undo(s));
     try equal(slow, s.engine.tempo.load(.monotonic));
 }
+
+test "a row shows the notes of all its clips stacked, and a click opens one of them" {
+    const t = try Test.init();
+    defer t.deinit();
+    const s = t.s;
+    const ui = t.ui;
+    ui.screen.resize(1280, 800);
+    try t.click(.{ .row = .{ .open = 0 } });
+    try t.click(.{ .row = .{ .lens = .roll } });
+    _ = try t.spot(.{ .row = .{ .lens = .roll } });
+    const roll = ui.row.view.made.?;
+    const parts = roll.song.?.parts.items.len;
+    try expect(parts > 2);
+    // A short clip goes round until the longest one is done.
+    for (roll.song.?.parts.items, roll.origins) |part, o| for (part.notes.items) |n| try expect(n.start < roll.long and o.once <= roll.long);
+    try t.click(.{ .row = .{ .lens = .notes } });
+    _ = try t.spot(.{ .row = .{ .lens = .notes } });
+    const made = ui.row.view.made.?;
+    try equal(parts, made.staves.parts.len);
+    // What sounds together stands together: all staves share their places.
+    for (made.staves.parts) |part| try equal(made.staves.parts[0].page.columns.ptr, part.page.columns.ptr);
+    try expect(made.staves.width > 0);
+    // Scrolling stays inside the picture.
+    ui.row.view.wheel(100000, 100000);
+    _ = try t.spot(.{ .row = .{ .lens = .notes } });
+    ui.row.view.wheel(-100000, -100000);
+    const first = made.origins[0].strip;
+    try t.click(.{ .row = .{ .show = first } });
+    try expect(ui.tab == .clip and ui.score.on);
+    try equal(first, s.open.strip);
+}

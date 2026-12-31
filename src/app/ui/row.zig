@@ -5,6 +5,7 @@ const music = @import("clip").music;
 const Session = @import("../session.zig");
 const Ui = @import("../ui.zig");
 const style = @import("style.zig");
+const View = @import("rowview.zig");
 const Scene = Session.Scene;
 const Row = @This();
 
@@ -14,6 +15,8 @@ const Copy = struct {
     overrides: [Session.max_strips]Override = @splat(.{ .track = 0, .role = null }),
 };
 clipboard: ?Copy = null,
+/// The step strips, or the notes of the row stacked.
+view: View = .{},
 
 pub const Press = union(enum) {
     open: usize,
@@ -27,6 +30,9 @@ pub const Press = union(enum) {
     copy,
     paste,
     duplicate,
+    lens: View.Lens,
+    /// Opens the clip of this track.
+    show: usize,
 };
 pub const Grip = struct { scene: usize, y: i32, bpm: f32 };
 
@@ -78,10 +84,25 @@ pub fn press(ui: *Ui, s: *Session, p: Press, y: i32) void {
     }
     if (s.time.front) return;
     const scene = s.open.scene;
+    switch (p) {
+        .lens => |lens| {
+            ui.players.close();
+            ui.row.view.choose(lens);
+            return;
+        },
+        .show => |i| {
+            if (ui.navigationBlocked()) return;
+            s.show(.{ .strip = i, .scene = scene });
+            ui.tab = .clip;
+            if (ui.row.view.lens == .notes) ui.showScore(s) else ui.unroll(s, true);
+            return;
+        },
+        else => {},
+    }
     var row = s.scene_settings[scene];
     var k = row.key orelse home(s);
     switch (p) {
-        .open => unreachable,
+        .open, .lens, .show => unreachable,
         .key => row.key = if (row.key == null) k else null,
         .root => |by| {
             k.tonic = @intCast(@mod(@as(i16, k.tonic) + by, @as(i16, music.roots.len)));
@@ -188,10 +209,13 @@ pub fn draw(ui: *Ui, s: *const Session) void {
         if (s.chords.on()) "Song chords guide unpinned lanes in the row key." else "Waiting for a progression in CHORDS."
     else
         "Drag BPM for launch tempo. Hold Shift to adjust by 0.01 BPM.";
-    g.text(.small, x + 456, y + 6, style.dim, style.fit(hint, style.small(right - x - 590)));
+    for ([_]View.Lens{ .steps, .roll, .notes }, [_][]const u8{ "STEPS", "ROLL", "NOTES" }, 0..) |lens, word, i| {
+        button(ui, x + 446 + @as(i32, @intCast(i)) * 62, y, 58, word, style.cv, ui.row.view.lens == lens, .{ .lens = lens });
+    }
+    if (right - x - 780 > 0) g.text(.small, x + 642, y + 6, style.dim, style.fit(hint, style.small(right - x - 780)));
     g.rect(x, d.y + 86, right - x, 1, style.edge);
     const a = style.Area{ .x = d.x, .y = d.y + 90, .w = d.w, .h = d.h - 90 };
     ui.within(a);
     defer ui.whole();
-    if (ui.players.open and a.w >= 920 and a.h >= 240) Ui.Players.draw(ui, s, a) else Ui.Chrono.draw(ui, s, a);
+    if (ui.row.view.lens != .steps) View.draw(ui, s, a) else if (ui.players.open and a.w >= 920 and a.h >= 240) Ui.Players.draw(ui, s, a) else Ui.Chrono.draw(ui, s, a);
 }

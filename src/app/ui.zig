@@ -674,6 +674,7 @@ pub fn deinit(ui: *Ui, s: *Session) void {
     ui.presets.list.deinit();
     ui.bundles.deinit();
     ui.score.deinit(s.engine.alloc);
+    ui.row.view.deinit();
     ui.exports.deinit(s.engine.alloc);
     ui.players.deinit();
     ui.streams.deinit();
@@ -720,6 +721,7 @@ pub fn reset(ui: *Ui, s: *Session) void {
     s.engine.room.talk.store(false, .release);
     ui.mix = .{};
     ui.favorites = .{};
+    ui.row.view.deinit();
     ui.row = .{};
     ui.chrono = .{};
     ui.players.deinit();
@@ -2969,7 +2971,7 @@ pub fn wheel(ui: *Ui, s: *Session, x: i32, y: i32, dx: i32, dy: i32) void {
         }
         switch (ui.tab) {
             .clip => if (ui.tracker.on) Tracker.wheel(ui, s, dx, dy) else if (ui.score.on and s.slot() != null) Score.wheel(ui, dx, dy) else if (!Automation.scrolls(ui, s, x, dy)) clip.wheel(ui, s, dx, dy),
-            .chrono => if (ui.players.open) ui.players.wheel(dy) else Chrono.wheel(ui, s, dy),
+            .chrono => if (ui.row.view.lens != .steps) ui.row.view.wheel(dx, dy) else if (ui.players.open) ui.players.wheel(dy) else Chrono.wheel(ui, s, dy),
             .canyon => Canyon.wheel(ui, dy),
             .chords => Chords.wheel(ui, s, y, dx, dy),
             .tuning => Tunings.wheel(ui, dx, dy),

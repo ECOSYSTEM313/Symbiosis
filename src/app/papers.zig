@@ -300,6 +300,38 @@ fn chordsOf(song: *Song, s: *const Session, clip: ?*const Track.Clip, from: f64,
     }
 }
 
+/// Every clip of a row of the grid, as they sound together: each goes round until the
+/// longest one is done. `from` says for each part which track it is and how long its
+/// clip is. It lives in the arena of the song.
+pub const Origin = struct { strip: usize, once: u32 };
+pub fn collectRow(alloc: std.mem.Allocator, s: *const Session, lister: *Track.Lister, scene: usize, from: *[]const Origin) !Song {
+    var song = Song.init(alloc);
+    errdefer song.deinit();
+    const a = song.arena.allocator();
+    song.key = Score.keyOf(s);
+    lister.known = null;
+    defer lister.known = null;
+    var long: i64 = 0;
+    var first: ?*const Clip = null;
+    for (s.strips.items, 0..) |x, i| if (x.sort() == .midi) if (s.at(.{ .strip = i, .scene = scene })) |slot| if (slot.body == .notes) {
+        long = @max(long, slot.body.notes.clip.length());
+        if (first == null) first = &slot.body.notes.clip;
+    };
+    const lead = first orelse return error.NothingToWrite;
+    song.meter = theory.write.meters[lead.meter];
+    var list: std.ArrayList(Origin) = .empty;
+    for (s.strips.items, 0..) |x, i| if (x.sort() == .midi) if (s.at(.{ .strip = i, .scene = scene })) |slot| if (slot.body == .notes) {
+        const c = &slot.body.notes.clip;
+        const before = song.parts.items.len;
+        try voices(&song, s, i, lister, .xml, &.{.{ .clip = c, .at = 0, .from = 0, .to = long, .origin = 0 }});
+        for (before..song.parts.items.len) |_| try list.append(a, .{ .strip = i, .once = @intCast(c.length()) });
+    };
+    if (song.parts.items.len == 0) return error.NothingToWrite;
+    try chordsOf(&song, s, lead, 0, @intCast(long));
+    from.* = list.items;
+    return song;
+}
+
 /// The score in CHORDS and both file formats share this exact performance. Reading
 /// the actual steps keeps a repeated chord as a new attack, even across a bar.
 pub fn chordSong(alloc: std.mem.Allocator, s: *const Session) !Song {
