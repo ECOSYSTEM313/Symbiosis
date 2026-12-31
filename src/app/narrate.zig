@@ -2,6 +2,8 @@
 //! and the lyrics ahead of time, on a thread of its own, and the engine gets the result.
 //! orator is by others, under the MIT licence, and runs here as it is.
 const std = @import("std");
+/// Whether this program has orator in it.
+const speaks = @import("options").speech;
 const words = @import("words");
 const Spoken = words.Spoken;
 const Recital = words.Recital;
@@ -77,6 +79,7 @@ fn work(text: []u8, sum: u64) void {
 }
 /// Main thread, several times a second. It does not wait.
 pub fn tend(s: *Session) void {
+    if (!speaks) return;
     if (thread) |t| if (finished.load(.acquire)) {
         t.join();
         thread = null;
@@ -92,6 +95,7 @@ pub fn tend(s: *Session) void {
 }
 /// Makes it here and now, for what renders without a window.
 pub fn now(s: *Session) void {
+    if (!speaks) return;
     const sum = wanted(s) orelse return;
     if (hand(s, sum)) return;
     keep(make(textOf(s), sum) catch return);

@@ -34,6 +34,8 @@ pub fn build(b: *std.Build) !void {
         // Plug-ins always take their clock from the host.
         const options = b.addOptions();
         options.addOption(bool, "link", m == app and link);
+        const speaks = m == app or m == player or m == tablet;
+        options.addOption(bool, "speech", speaks);
         options.addOption(bool, "pd", (m == app or m == player) and pd);
         // Our own devices in other programs only follow.
         options.addOption(Tunings, "mts", if (!mts) .none else if (m == app) .both else if (m == plug or m == plug_tests) .client else .none);
@@ -41,7 +43,7 @@ pub fn build(b: *std.Build) !void {
         if (m != plug) pocketSources(b, m);
         gear.give(m);
         // The programs that make speech. Plug-ins do not.
-        if (m == app or m == player or m == tablet) m.linkLibrary(gear.orator);
+        if (speaks) m.linkLibrary(gear.orator);
         if (!mac) {
             m.link_libc = true;
             continue;
@@ -515,6 +517,7 @@ fn mpc(b: *std.Build, native: Parts, target: std.Build.ResolvedTarget, optimize:
             m.link_libc = true;
             const options = owner.addOptions();
             options.addOption(bool, "link", false);
+            options.addOption(bool, "speech", false);
             options.addOption(bool, "pd", false);
             options.addOption(Tunings, "mts", .none);
             options.addOption([]const u8, "device", device);
