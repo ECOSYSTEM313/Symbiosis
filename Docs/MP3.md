@@ -1,15 +1,37 @@
 # MP3 in Symbiosis
 
-State on 30 December 2026.
+State on 31 December 2026.
 
 ## What works today
 
 | Where | MP3 | How |
 | --- | --- | --- |
 | macOS app: tracks, sampler, DJ decks | Plays | Apple's decoder, through `ExtAudioFile` in [sound.zig](../src/app/sound.zig). The whole file is decoded into memory |
-| Windows and Linux players | Silent | They read lossless formats with readers of our own ([PLATFORMS.md](PLATFORMS.md)) |
+| Windows and Linux players | Plays, since 31 December 2026 | The decoder of zig-mp3, through [mp3.zig](../src/app/mp3.zig). The whole file is decoded into memory |
 
-So there is no MP3 player to write for the Mac. What is missing is a decoder for the other players, and it has to start on the same sample as Apple's, or a song shifts when it changes computers.
+## In the players
+
+The decoder is [zig-mp3](https://git.jcollie.dev/jeff/zig-mp3) by Jeffrey C. Ollie, under the MIT licence, pinned to a commit in [build.zig.zon](../build.zig.zon). Its notice goes with the app, the players and the plug-ins.
+
+A song must not shift when it changes computers, so [mp3.zig](../src/app/mp3.zig) keeps what the decoder of macOS keeps. This is what was measured, sample by sample, on 52 files made with LAME and ffmpeg and on 136 files of one Mac:
+
+| The file | What the Mac does |
+| --- | --- |
+| Has an `iTunSMPB` note | Drops the noted priming and 529, and keeps the noted length |
+| Has a `LAME` tag with a right checksum | Drops the tag's delay and 529, and keeps the frames of the tag without delay and padding |
+| Has a tag with a wrong checksum, or none | Drops 529, and adds 529 frames of silence at the end |
+| Starts with a frame that borrows from one that is not there | Gives a frame of silence for it |
+| Goes past full scale | Cuts it at full scale |
+
+`ffmpeg` writes a wrong checksum into the tag of a file with one channel, so the Mac does not believe those tags.
+
+All 130 files of the Mac that it can open came out with the same length and every sample within 0.0001. The other six it does not open itself. Of the made files, 50 were the same. One at 8 kHz with a constant bit rate is 576 frames shorter here, and a free-format file opens on neither side.
+
+Not built: seeking, MP3 packets inside of an MP4 or CAF file, and free format. Windows and Linux were cross-built, and the player has not played an MP3 on a real computer of either kind.
+
+`Symbiosis readers FOLDER` compares the two decoders on a folder of yours.
+
+**Open, about Rekordbox:** [lead.zig](../src/DJ/lead.zig) takes off the delay of a `Lavc` tag whatever its checksum says. By the table above, the Mac drops nothing when the checksum is wrong, as in a mono file from ffmpeg. An imported beat grid of such a file would then be about 13 ms early. No such file has been compared with Rekordbox, so nothing was changed.
 
 On the DJ decks:
 

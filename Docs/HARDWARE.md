@@ -111,7 +111,7 @@ The [Linux performance player](PLATFORMS.md#linux-performance-setup) now plays o
 | 1 | **Run the player on real hardware**: an N150 mini PC and a Pi 5. Record load, dropouts and the smallest buffer | Turns the estimates above into facts | Small |
 | 2 | **Linux MIDI** | One input and output, virtual ports and optional controller mapping | Implemented and tested in a VM |
 | 3 | **Linux audio input** | ALSA and JACK capture, rack monitoring and float WAV recording | Implemented and tested in a VM |
-| 4 | **FLAC and AIFF readers** | Songs made on a Mac open complete | Implemented. Each file is compared with the decoders of macOS. MP3 and M4A remain |
+| 4 | **FLAC and AIFF readers** | Songs made on a Mac open complete | Implemented. Each file is compared with the decoders of macOS. MP3 is read too, and compared the same way. AAC in M4A remains |
 | 5 | **Performance appliance** | Boot one project and control it with MIDI or a separate panel | Service and controls implemented. Board boot and set list changes remain |
 | 6 | **Linux display** | Framebuffer performance controls and single-pointer touch work in a VM | Full editor remains |
 | 7 | **One pixel a point, and a layout for small screens** | 1080p and 7 to 10 inch screens | Large, part of step 6 |

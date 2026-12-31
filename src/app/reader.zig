@@ -8,6 +8,7 @@ const Flac = @import("flac.zig");
 const Alac = @import("alac.zig");
 const Mp4 = @import("mp4.zig");
 const Caf = @import("caf.zig");
+const Mp3 = @import("mp3.zig");
 const Reader = @This();
 
 pub const Kind = enum {
@@ -102,14 +103,14 @@ fn named(c: [4]u8) ?Kind {
     return null;
 }
 /// Ends of names whose files can be read here. An M4A may still have AAC in it.
-pub const kinds = [_][]const u8{ "wav", "rf64", "w64", "aif", "aiff", "aifc", "flac", "caf", "au", "snd", "m4a", "mp4" };
+pub const kinds = [_][]const u8{ "wav", "rf64", "w64", "aif", "aiff", "aifc", "flac", "caf", "au", "snd", "m4a", "mp4", "mp3" };
 
 alloc: std.mem.Allocator,
 bytes: []const u8,
 how: *How,
 rate: f64,
 wide: u32,
-const How = union(enum) { wave: Wave, flac: Flac, alac: Alac };
+const How = union(enum) { wave: Wave, flac: Flac, alac: Alac, mp3: Mp3 };
 
 /// Takes the bytes over, even if it fails.
 pub fn from(alloc: std.mem.Allocator, bytes: []const u8) error{ NotASound, OutOfMemory }!Reader {
@@ -137,6 +138,8 @@ fn begin(alloc: std.mem.Allocator, bytes: []const u8) error{ NotASound, OutOfMem
             const cookie = m.cookie() orelse return error.NotASound;
             return .{ .alac = try .init(alloc, bytes, cookie, try m.packets(alloc, bytes)) };
         },
+        // MP3 packets inside of an MP4 file are not taken apart here.
+        .mp3 => if (Mp4.is(bytes)) error.NotASound else .{ .mp3 = try Mp3.init(bytes) },
         else => error.NotASound,
     };
 }
@@ -169,4 +172,5 @@ pub fn look(alloc: std.mem.Allocator, io: std.Io, path: []const u8) ?Kind {
 
 test {
     _ = @import("reader_tests.zig");
+    _ = @import("mp3_tests.zig");
 }

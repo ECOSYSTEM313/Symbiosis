@@ -356,6 +356,8 @@ pub fn compare(path: []const u8) !Verdict {
     var b: [8192]f32 = undefined;
     var frames: u64 = 0;
     var off: f32 = 0;
+    // Two decoders of MP3 do not round alike. They stay within a few steps of 16 bits.
+    const near: f32 = if (ours.how.* == .mp3) 1e-4 else 1e-6;
     while (true) {
         const x = try theirs.next(&a);
         // The system gives as much as it likes at a time.
@@ -367,7 +369,7 @@ pub fn compare(path: []const u8) !Verdict {
         }
         for (x[0..n], b[0..n], 0..) |p, q, i| {
             off = @max(off, @abs(p - q));
-            if (@abs(p - q) > 1e-6) return .{ .differs = frames + i / ours.wide };
+            if (@abs(p - q) > near) return .{ .differs = frames + i / ours.wide };
         }
         frames += n / ours.wide;
         if (n < x.len or x.len == 0) {

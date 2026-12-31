@@ -145,7 +145,7 @@ In the piano roll, **KEY** holds notes to the key of the song, and **ROW** lets 
 
 ## Audio clips
 
-An audio track plays WAV, AIFF, FLAC, MP3, AAC and whatever else macOS reads, up to twelve minutes per file. The Windows and Linux players read WAV, Wave64, AIFF, AU, CAF, FLAC and Apple Lossless.
+An audio track plays WAV, AIFF, FLAC, MP3, AAC and whatever else macOS reads, up to twelve minutes per file. The Windows and Linux players read WAV, Wave64, AIFF, AU, CAF, FLAC, Apple Lossless and MP3.
 
 - **Warping.** Drop a song on a track and it plays in time with yours. **AUTO WARP** finds the beats, also when the drummer speeds up. **/2** and **×2** correct a wrong guess. Modes for drums, voices, pads and whole mixes, or tape-like re-pitch.
 - **Pins and Warp edit.** Hold single beats in place with pins. **⇧Q** on a sound opens **Warp edit**, which shows old and new timing before you keep it.

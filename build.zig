@@ -93,6 +93,7 @@ pub fn build(b: *std.Build) !void {
         .{ "src/rack/plugin/CLAP-LICENSE.txt", "Resources/CLAP-LICENSE.txt" },
         .{ "src/rack/plugin/VST3-LICENSE.txt", "Resources/VST3-LICENSE.txt" },
     }) |file| install.step.dependOn(&b.addInstallFile(b.path(file[0]), b.fmt("Symbiosis.app/Contents/{s}", .{file[1]})).step);
+    install.step.dependOn(&b.addInstallFile(b.dependency("zig_mp3", .{}).path("LICENSES/MIT.txt"), "Symbiosis.app/Contents/Resources/ZIG-MP3-LICENSE.txt").step);
     if (mac) network(b, &install.step);
     const sign = b.addSystemCommand(&.{ "/usr/bin/codesign", "--force", "--sign", "-", "--timestamp=none" });
     sign.addDirectoryArg(.{ .relative = .{ .base = .install_prefix, .sub_path = "Symbiosis.app" } });
@@ -109,6 +110,7 @@ pub fn build(b: *std.Build) !void {
     const alone = b.addInstallArtifact(without, .{});
     b.step("player", "Build the performance player. Add -Dtarget=x86_64-windows or x86_64-linux-gnu").dependOn(&alone.step);
     // Its terms ask for this wherever the program goes.
+    alone.step.dependOn(&b.addInstallFile(b.dependency("zig_mp3", .{}).path("LICENSES/MIT.txt"), "share/doc/symbiosis/ZIG-MP3-LICENSE.txt").step);
     if (pd) alone.step.dependOn(&b.addInstallFile((try b.dependencyLazy("pure_data", .{})).path("LICENSE.txt"), "share/doc/symbiosis/PURE-DATA-LICENSE.txt").step);
 
     const run = b.addRunArtifact(exe);
@@ -283,6 +285,7 @@ const Parts = struct {
     protein: *std.Build.Module,
     control: *std.Build.Module,
     synq: *std.Build.Module,
+    mp3: *std.Build.Module,
 
     fn make(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) Parts {
         // Shared 64-bit values, also for 32-bit ARM.
@@ -336,7 +339,7 @@ const Parts = struct {
         const control = module(b, "src/control/root.zig", target, optimize);
         control.link_libc = true;
         control.addImport("synq", synq);
-        return .{ .wide = wide, .engines = engines, .music = music, .clip = clip, .grain = grain, .synth = synth, .drums = drums, .fx = fx, .analog = analog, .theory = theory, .midi = midi, .words = words, .watershed = watershed, .starling = starling, .protein = protein, .control = control, .synq = synq };
+        return .{ .wide = wide, .engines = engines, .music = music, .clip = clip, .grain = grain, .synth = synth, .drums = drums, .fx = fx, .analog = analog, .theory = theory, .midi = midi, .words = words, .watershed = watershed, .starling = starling, .protein = protein, .control = control, .synq = synq, .mp3 = b.dependency("zig_mp3", .{ .target = target, .optimize = optimize }).module("mp3") };
     }
     fn give(p: *const Parts, m: *std.Build.Module) void {
         m.addImport("wide", p.wide);
@@ -354,6 +357,7 @@ const Parts = struct {
         m.addImport("protein", p.protein);
         m.addImport("control", p.control);
         m.addImport("synq", p.synq);
+        m.addImport("mp3", p.mp3);
     }
 };
 /// The network that takes sounds apart goes into the app, so that nobody has to
@@ -474,6 +478,7 @@ fn guest(b: *std.Build, plug: *std.Build.Module, plist: *std.Build.Module, mts: 
             .{ "src/rack/plugin/CLAP-LICENSE.txt", "CLAP-LICENSE.txt" },
             .{ "src/rack/plugin/VST3-LICENSE.txt", "VST3-LICENSE.txt" },
         }) |file| install.step.dependOn(&b.addInstallFile(b.path(file[0]), b.fmt("{s}/Contents/Resources/{s}", .{ bundle, file[1] })).step);
+        install.step.dependOn(&b.addInstallFile(b.dependency("zig_mp3", .{}).path("LICENSES/MIT.txt"), b.fmt("{s}/Contents/Resources/ZIG-MP3-LICENSE.txt", .{bundle})).step);
         const sign = b.addSystemCommand(&.{ "/usr/bin/codesign", "--force", "--sign", "-", "--timestamp=none" });
         sign.addDirectoryArg(.{ .relative = .{ .base = .install_prefix, .sub_path = bundle } });
         sign.step.dependOn(&install.step);

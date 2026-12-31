@@ -10,7 +10,8 @@ State on 31 December 2026. Sources: [PLATFORMS.md](PLATFORMS.md), [MP3.md](MP3.m
 - **WP1, in part:** [reader.zig](../src/app/reader.zig) decides by content and is the one place where a format is registered. Streaming is not built. A track keeps all its frames in memory, so a reader that streams would save nothing by itself.
 - **WP2, without Vorbis:** AU, CAF, Apple Lossless in M4A and CAF, µ-law and A-law. Wave64 was listed as done, but it was not; it is now. Vorbis waits, because this Mac has no reference decoder to compare with.
 - **WP8, in part:** the player says which format a silent file has, and the documents name the platforms.
-- **Waiting for a decision:** MP3 (D2), and AAC, Vorbis and Opus (D3). Conversion (WP6), long files (WP7) and real machines (WP9) are open.
+- **WP3, without seeking:** MP3 plays through zig-mp3 (D2 decided). What was measured stands in [MP3.md](MP3.md#in-the-players).
+- **Waiting for a decision:** AAC, Vorbis and Opus (D3). Conversion (WP6), long files (WP7) and real machines (WP9) are open.
 
 ## 1. The goal, and what "any" has to mean
 
@@ -71,7 +72,7 @@ Each package ends with tests that run on Windows and Linux, and with an update t
 - Use its lead-in and padding values, then check them against the measured Apple table and the Rekordbox rule in `lead.zig`.
 - Add seeking, so a deck can jump without decoding from the start.
 - **Done when:** every corpus group matches Apple's start and length; sample error is below 1/(32768·√12), the limit ISO 11172-4 uses.
-- **Blocked on:** D2 (pin zig-mp3) and the licence check.
+- **State:** built, except seeking. The licence is MIT, and the version is pinned in [build.zig.zon](../build.zig.zon).
 
 ### WP4. Tier C, part 2: AAC in M4A and MP4
 
@@ -94,7 +95,7 @@ Conversion is separate from playing. It needs encoders:
 | WAV, AIFF | Native | Easy; use the existing writers and add tests |
 | FLAC | Native encoder | Medium; the decoder is already here, so round-trip tests are cheap |
 | ALAC in M4A | Native encoder | Medium; shares the MP4 writer with AAC |
-| MP3 | zig-mp3 encoder, or a library | Quality must be compared with LAME before it is offered (see [NATIVE_FEATURES.md](NATIVE_FEATURES.md) line 70) |
+| MP3 | zig-mp3 encoder, or a library | Quality must be compared with LAME before it is offered (see [NATIVE_FEATURES.md](NATIVE_FEATURES.md#files-and-devices)) |
 | AAC in M4A | Decision D3 | Encoder is the hardest part; may stay Mac-only for a long time |
 | Ogg Vorbis, Opus | Decision D3 | Encoders are large |
 
@@ -153,7 +154,7 @@ These change the plan. Each has a default, which the plan follows until the owne
 - **D4. Encoders.** Default: WAV, AIFF, FLAC and ALAC convert everywhere. MP3 is added when zig-mp3's quality is measured against LAME. AAC, Vorbis and Opus encoders wait for D3.
 - **D5. DRM and proprietary formats.** Default: not supported, with a clear message. The project does not circumvent DRM.
 - **D6. Memory limit.** Default: stream every reader. Decide whether the twelve-minute limit is kept.
-- **D7. Windows recording and MIDI input.** Not in this plan. [NATIVE_FEATURES.md](NATIVE_FEATURES.md) item 10 covers them. Confirm they stay separate.
+- **D7. Windows recording and MIDI input.** Not in this plan. [NATIVE_FEATURES.md](NATIVE_FEATURES.md) item 9 covers them. Confirm they stay separate.
 
 ## 7. Done means
 

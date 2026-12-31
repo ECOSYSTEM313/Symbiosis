@@ -16,6 +16,10 @@
             .hash = "N-V-__8AANplIwC0f6l_DKHPT8gjW5jyCeskmqB9P0bkanrS",
             .lazy = true,
         },
+        .zig_mp3 = .{
+            .url = "git+https://git.jcollie.dev/jeff/zig-mp3.git#630798ae9e98bffe641c44d70571f206421f4e24",
+            .hash = "zig_mp3-0.2.0-yG5WDJfgDgAhAmcQYpSUFiO1bfXoW9XpTOXgLRgmAFU6",
+        },
     },
     .paths = .{ "build.zig", "build.zig.zon", "src", "tests", "tools/graph_lab.zig", "Docs/Realtime_Scheduling.md", "hardware/linux", "hardware/fm1", "hardware/handheld", "hardware/tracker", "hardware/tracker-instrument", "tools/fm1-community", "Info.plist", "README.md", "LICENSE" },
 }

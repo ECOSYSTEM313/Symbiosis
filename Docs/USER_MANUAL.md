@@ -169,7 +169,7 @@ An Xbox controller, or another that macOS knows, writes and edits notes in the o
 
 ## 6. Audio
 
-An audio track plays WAV, AIFF, FLAC, MP3, AAC and what else macOS reads, up to twelve minutes per file. The Windows and Linux players read WAV, Wave64, AIFF, AU, CAF, FLAC and Apple Lossless.
+An audio track plays WAV, AIFF, FLAC, MP3, AAC and what else macOS reads, up to twelve minutes per file. The Windows and Linux players read WAV, Wave64, AIFF, AU, CAF, FLAC, Apple Lossless and MP3.
 
 ### Tempo and warping
 

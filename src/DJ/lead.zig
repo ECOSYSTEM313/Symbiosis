@@ -49,13 +49,13 @@ pub fn id3(head: []const u8) usize {
     return size + 10 + if (head[5] & 0x10 != 0) @as(usize, 10) else 0;
 }
 
-const Frame = struct {
+pub const Frame = struct {
     rate: f64,
     /// The side information, which the header of Xing follows.
     side: usize,
     samples: u32,
 
-    fn read(b: []const u8) ?Frame {
+    pub fn read(b: []const u8) ?Frame {
         if (b[0] != 0xff or b[1] & 0xe0 != 0xe0) return null;
         const version = (b[1] >> 3) & 3;
         const rate = (b[2] >> 2) & 3;
@@ -69,11 +69,20 @@ const Frame = struct {
             .{ .rate = if (version == 2) whole / 2 else whole / 4, .side = if (mono) 9 else 17, .samples = 576 };
     }
 };
-fn has(data: []const u8, at: usize, name: []const u8) bool {
+pub fn has(data: []const u8, at: usize, name: []const u8) bool {
     return data.len >= at + name.len and std.mem.eql(u8, data[at..][0..name.len], name);
 }
+/// How many frames of sound iTunes says there are: the fourth number of its note.
+pub fn smpbFrames(tag: []const u8) ?u64 {
+    const at = std.mem.indexOf(u8, tag, "iTunSMPB") orelse return null;
+    const rest = tag[at + 8 .. @min(tag.len, at + 8 + 96)];
+    var numbers = std.mem.tokenizeAny(u8, rest, "\x00 ");
+    for (0..3) |_| _ = numbers.next() orelse return null;
+    const n = std.fmt.parseInt(u64, numbers.next() orelse return null, 16) catch return null;
+    return if (n > 0 and n < 1 << 40) n else null;
+}
 /// The frames that iTunes says come before the sound: the second number of its note.
-fn smpb(tag: []const u8) ?u32 {
+pub fn smpb(tag: []const u8) ?u32 {
     const at = std.mem.indexOf(u8, tag, "iTunSMPB") orelse return null;
     const rest = tag[at + 8 .. @min(tag.len, at + 8 + 64)];
     var numbers = std.mem.tokenizeAny(u8, rest, "\x00 ");
