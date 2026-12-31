@@ -852,6 +852,30 @@ Choose **DRUMS** beside **CLIP** or **STEPS** on the drum rack. In the Grid you 
 
 New kit presets go to `~/Music/Symbiosis/Presets/DRUM CANYON`. Presets from the former folder still appear under **Legacy /**. Existing songs keep their saved track names. See the [workflow comparison and remaining gaps](DRUM_CANYON.md).
 
+### The groovebox
+
+**BOX** in **DRUMS**, or **View → Groovebox**, shows the same kit and clip as a box with sixteen pads, a small display and four knobs. In a wide window the rows of steps stand beside it.
+
+![The groovebox: sixteen pads, a display with the steps of the bank, and the rows of the drum editor beside it](../src/app/assets/groovebox.png)
+
+| Button | |
+| --- | --- |
+| **MAIN** | The pads play. Drop a sound on one to load it |
+| **STEP SEQ** | The pads become the 16 steps of the chosen sound |
+| **16 LEVELS**, **FULL LEVEL** | How loud new hits are written |
+| **NOTE REPEAT** | A pad fills every step of the page |
+| **ERASE** | A pad loses its hits in this clip |
+| **TC** | Moves the hits to the nearest steps |
+| **SAMPLE EDIT** | Cuts the sound into 2 to 16 pieces for the pads that follow |
+| **PROG EDIT** | The sound in **DEVICES** |
+| **TRACK MUTE**, **NEXT SEQ** | Mutes the track, goes to its next clip |
+| **SHIFT** | Shows the second words: half level, grid, synths, pad mix, pad mute, devices |
+| **MENU** | Writes a project for the Behringer KICK |
+
+The four knobs are level, pan, attack and sustain of the chosen pad, and the strip on the left is its level too. **COPY** in the corner of the wheel copies the pad to the next one, **-** and **+** choose another pad, and the wheel plays it. Bank **D**, **SAMPLER**, **MIC** and the **REC** knob only say what to do instead.
+
+**File → Export Drums to a Groovebox…** writes every drum track as a project with one WAV file for each pad. It was never opened on the box itself. [What goes along, and the KICK as a controller](GROOVEBOX.md).
+
 ### The tracker
 
 The **TRACKER** tab is a second way into a MIDI clip: time runs downwards in rows, and you write with the keys. It edits the same notes as the piano roll, so what you do in one shows in the other.
@@ -2525,7 +2549,7 @@ Plug in a Launchpad, an APC, a Push or a mixer that speaks Mackie Control, and i
 | Ableton | Push, Push 2 and Push 3 as a controller, without their displays |
 | Pioneer DJ | [DDJ-FLX4 and DDJ-400](#dj-controllers) |
 | Mixers | Mackie Control and what speaks like it, with its extender, X-Touch Compact and Mini, FaderPort 8 |
-| Others | nanoKONTROL2, Midi Fighter 64, Twister and Spectra, MiniLab 3, and any sixteen drum pads |
+| Others | nanoKONTROL2, Midi Fighter 64, Twister and Spectra, MiniLab 3, [Behringer KICK](GROOVEBOX.md#as-a-controller), and any sixteen drum pads |
 
 The pads have four pages. A device without a button for the mixer gets there with a second press on the button for the clips.
 

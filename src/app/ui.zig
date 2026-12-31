@@ -458,7 +458,7 @@ pub const Target = union(enum) {
 /// a group that is the color of the group.
 pub const Goal = struct { to: Target, at: Area, fits: bool = true, ink: ?u32 = null };
 /// What the menus and the keys with a command key ask for.
-pub const Command = enum { studio_view, clip_view, session_view, dj_view, controls_view, view_lock, undo, redo, cut, copy, paste, all, duplicate, delete, rename, new_clip, midi_track, audio_track, return_track, browser, detail, search, page, tab, keyboard, midi, map, follow, bounce, automation, regain, takes, flatten, versions, keep_version, pin, unpin, apart, apart_voice, network, rack, split, loop_it, write, add_scene, to_timeline, add_mark, add_tempo, click, group, ungroup, fold, lab, next_segment, last_segment, score, chords, tuning, lyrics, stage, set_list, words, open_notes, save_xml, save_midi, freeze, commit, find_sounds, preferences, wake, steps, finder, look, versus, auto_fade, link_clip, unlink_clip, larger_text };
+pub const Command = enum { studio_view, clip_view, session_view, dj_view, controls_view, view_lock, undo, redo, cut, copy, paste, all, duplicate, delete, rename, new_clip, midi_track, audio_track, return_track, browser, detail, search, page, tab, keyboard, midi, map, follow, bounce, automation, regain, takes, flatten, versions, keep_version, pin, unpin, apart, apart_voice, network, rack, split, loop_it, write, add_scene, to_timeline, add_mark, add_tempo, click, group, ungroup, fold, lab, next_segment, last_segment, score, chords, tuning, lyrics, stage, set_list, words, open_notes, save_xml, save_midi, freeze, commit, find_sounds, preferences, wake, steps, finder, look, versus, auto_fade, link_clip, unlink_clip, larger_text, groovebox };
 pub const Mods = struct { shift: bool = false, option: bool = false, text: []const u8 = "" };
 /// What only the window system can give.
 pub const Wish = union(enum) {
@@ -3725,6 +3725,11 @@ fn perform(ui: *Ui, s: *Session, what: Command) void {
         },
         .stage => ui.stage.open(ui, s),
         .set_list => Show.open(ui, s),
+        .groovebox => {
+            if (Canyon.kitOf(ui, s) == null) Canyon.press(ui, s, .new_kit, 0, false);
+            Canyon.open(ui, s, null);
+            if (ui.tab == .canyon and !ui.canyon.box.on) Canyon.press(ui, s, .{ .box = .view }, 0, false);
+        },
         .words => if (ui.focus == .score or clip.rolls(ui, s)) Verse.sing(ui, s) else {
             ui.status = "Words are typed on the notes of a clip, in the score or in the piano roll.";
         },
@@ -4196,6 +4201,7 @@ test {
     _ = @import("align.zig");
     _ = @import("ui/groups_tests.zig");
     _ = @import("ui/canyon_tests.zig");
+    _ = @import("groovebox.zig");
     _ = @import("ui/versions_tests.zig");
     _ = @import("ui/finder_tests.zig");
     _ = @import("menus.zig");

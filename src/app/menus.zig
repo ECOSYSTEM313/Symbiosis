@@ -24,6 +24,7 @@ pub const Item = struct {
 pub const Menu = struct { title: [:0]const u8, items: []const Item };
 pub const consoles_window = Item{ .title = "Studio Consoles", .window = .consoles, .key = "i", .with = option, .also = "WING Rack Behringer Tascam Model 24 multitrack USB patch remote OSC" };
 pub const mixer_window = Item{ .title = "Mixer Window", .window = .mixer, .key = "5", .with = option, .also = "faders second console inserts preamp channel EQ" };
+pub const groovebox_export = Item{ .title = "Export Drums to a Groovebox…", .action = "exportGroovebox:", .also = "behringer kick kickPrj standalone pads samples project" };
 const line: Item = .{ .title = null };
 pub const all = [_]Menu{
     .{ .title = "Symbiosis", .items = &.{
@@ -54,6 +55,7 @@ pub const all = [_]Menu{
         line,
         .{ .title = "Import DAWproject…", .action = "importDAWproject:", .also = "exchange bitwig cubase studio one" },
         .{ .title = "Export DAWproject…", .action = "exportDAWproject:", .also = "exchange bitwig cubase studio one" },
+        groovebox_export,
         line,
         .{ .title = "Open Notes from MIDI or MusicXML…", .what = .open_notes, .also = "import score sheet mid" },
         .{ .title = "Save Notes as MusicXML", .what = .save_xml, .also = "export score sheet" },
@@ -124,6 +126,7 @@ pub const all = [_]Menu{
         .{ .title = "Rack", .key = "6", .what = .rack, .also = "modular modules cables patch" },
         .{ .title = "Lab", .key = "7", .what = .lab, .also = "protein code build device" },
         .{ .title = "Clip or Devices", .key = "2", .what = .tab, .also = "detail lower" },
+        .{ .title = "Groovebox", .what = .groovebox, .also = "drums pads box sampler kick steps mpc" },
         .{ .title = "Automation", .key = "4", .what = .automation, .also = "envelopes lanes modulation" },
         .{ .title = "Score", .key = "8", .what = .score, .also = "sheet music notation staff" },
         .{ .title = "Chords", .key = "9", .what = .chords, .also = "harmony key" },

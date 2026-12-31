@@ -16,6 +16,7 @@ const Interface = @import("interface.zig");
 const Locations = @import("locations.zig");
 const Project = @import("project.zig");
 const Daw = @import("dawproject.zig");
+const Groovebox = @import("groovebox.zig");
 const Greeting = @import("greeting.zig");
 const Recorder = @import("recorder.zig");
 const Files = @import("sound.zig");
@@ -144,7 +145,7 @@ pub fn run(system: std.Io, alloc: std.mem.Allocator, s: *Session, sockets: *Inte
     _ = call(bool, app, "setActivationPolicy:", .{@as(isize, 0)});
 
     const class = objc_allocateClassPair(objc_getClass("NSView"), "SymbiosisView", 0) orelse return error.Window;
-    inline for (.{ .{ "mouseDown:", &down }, .{ "mouseDragged:", &dragged }, .{ "mouseUp:", &up }, .{ "keyDown:", &keyDown }, .{ "keyUp:", &keyUp }, .{ "scrollWheel:", &wheel }, .{ "magnifyWithEvent:", &pinch }, .{ "refresh:", &refresh }, .{ "hearPad:", &hearPad }, .{ "glide:", &glide }, .{ "command:", &command }, .{ "windowAction:", &windowAction }, .{ "applicationDidChangeScreenParameters:", &displaysChanged }, .{ "windowDidChangeBackingProperties:", &resized }, .{ "windowDidResize:", &resized }, .{ "windowDidResignKey:", &resigned }, .{ "draggingExited:", &dragOut }, .{ "draggingEnded:", &dragOut }, .{ "quit:", &quit }, .{ "newProject:", &newProject }, .{ "openProject:", &openProject }, .{ "openAsleep:", &openAsleep }, .{ "saveProject:", &saveProject }, .{ "saveProjectAs:", &saveProjectAs }, .{ "collectSounds:", &collectSounds }, .{ "collectAll:", &collectAll }, .{ "importDAWproject:", &importDAWproject }, .{ "exportDAWproject:", &exportDAWproject } }) |m| _ = class_addMethod(class, sel_registerName(m[0]), @ptrCast(m[1]), "v@:@");
+    inline for (.{ .{ "mouseDown:", &down }, .{ "mouseDragged:", &dragged }, .{ "mouseUp:", &up }, .{ "keyDown:", &keyDown }, .{ "keyUp:", &keyUp }, .{ "scrollWheel:", &wheel }, .{ "magnifyWithEvent:", &pinch }, .{ "refresh:", &refresh }, .{ "hearPad:", &hearPad }, .{ "glide:", &glide }, .{ "command:", &command }, .{ "windowAction:", &windowAction }, .{ "applicationDidChangeScreenParameters:", &displaysChanged }, .{ "windowDidChangeBackingProperties:", &resized }, .{ "windowDidResize:", &resized }, .{ "windowDidResignKey:", &resigned }, .{ "draggingExited:", &dragOut }, .{ "draggingEnded:", &dragOut }, .{ "quit:", &quit }, .{ "newProject:", &newProject }, .{ "openProject:", &openProject }, .{ "openAsleep:", &openAsleep }, .{ "saveProject:", &saveProject }, .{ "saveProjectAs:", &saveProjectAs }, .{ "collectSounds:", &collectSounds }, .{ "collectAll:", &collectAll }, .{ "importDAWproject:", &importDAWproject }, .{ "exportDAWproject:", &exportDAWproject }, .{ "exportGroovebox:", &exportGroovebox } }) |m| _ = class_addMethod(class, sel_registerName(m[0]), @ptrCast(m[1]), "v@:@");
     inline for (.{ "acceptsFirstResponder", "isFlipped", "isOpaque", "wantsUpdateLayer" }) |name| _ = class_addMethod(class, sel_registerName(name), @ptrCast(&yes), "B@:");
     _ = class_addMethod(class, sel_registerName("acceptsFirstMouse:"), @ptrCast(&yesTo), "B@:@");
     _ = class_addMethod(class, sel_registerName("windowShouldClose:"), @ptrCast(&shouldClose), "B@:@");
@@ -982,6 +983,18 @@ fn exportDAWproject(_: Obj, _: Obj, _: ?Obj) callconv(.c) void {
     exportDawFile() catch |e| {
         _ = ask("DAWproject export failed.", Daw.explain(e), &.{"OK"});
     };
+}
+/// Asks where, and writes a folder there. Every pad is played once, which takes a moment.
+fn exportGroovebox(_: Obj, _: Obj, _: ?Obj) callconv(.c) void {
+    if (away()) return;
+    defer awake = 3;
+    const folder = askFolder() orelse return;
+    const to = std.mem.span(call(Text, folder, "UTF8String", .{}));
+    const report = Groovebox.write(io, gpa, session, to, std.fs.path.stem(path orelse offer orelse "Symbiosis")) catch |e| {
+        _ = ask("The export for the groovebox failed.", Groovebox.explain(e), &.{"OK"});
+        return;
+    };
+    ui.status = report.tell(&told);
 }
 fn fm1File(action: Ui.Fm1.Action) !void {
     if (away()) return;

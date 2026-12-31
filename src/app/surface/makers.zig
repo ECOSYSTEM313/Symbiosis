@@ -52,6 +52,7 @@ pub const all = [_]Entry{
     .{ .name = "MiniLab 3", .hint = "Choose the DAW program with Shift and pad 3.", .make = minilab },
     .{ .name = "DDJ-FLX4", .hint = "Select hot cue mode. DJ selects the active deck pair AB, CD or EF.", .make = ddj },
     .{ .name = "DDJ-400", .hint = "Select hot cue mode. DJ selects the active deck pair AB, CD or EF.", .make = ddj },
+    .{ .name = "Behringer KICK", .hint = "In its MIDI control mode. Over a MIDI cable, choose it by hand at that input. Its pads send nothing until each has SET ALL on, and pad 11 needs note 10.", .make = kick },
     .{ .name = "16 pads", .hint = "Any device with sixteen pads on channel 10 that begin with C1, as most drum pads do. Copy it to change that.", .make = pads10 },
     .{ .name = "16 pads, channel 1", .hint = "The same on channel 1.", .make = pads1 },
 };
@@ -621,6 +622,26 @@ fn minilab(k: *Kit) void {
     // Its keys are on the same port.
     k.m.whole = false;
 }
+/// What its MIDI page has when nobody has changed anything: notes from 0 on for the first
+/// bank, and controls for the rest, all on channel 1. A button says 127 and then 0. The
+/// knobs count up and down between 0 and 127. No lamp of it answers to MIDI there.
+fn kick(k: *Kit) void {
+    k.ports("\"Behringer KICK\"", "\"Behringer KICK\"");
+    k.grid(note(0, 12), right, .{ .number = -4 }, 4, 4, 0, 5, .{});
+    k.line(.control, 0, &.{ 20, 21, 22, 23 }, &many(.knob, 4, 0), 18, 0, .{ .shape = .knob, .dx = 5 });
+    // The two ways of its XY pad.
+    k.line(.control, 0, &.{ 24, 25 }, &.{ .{ .knob = 4 }, .{ .knob = 5 } }, 0, 0, .{ .shape = .knob, .dx = 5 });
+    // BROWSER, TRACK MIX, TRACK MUTE, NEXT SEQ.
+    k.line(.control, 0, &.{ 7, 13, 4, 3 }, &.{ .session, .mixer, .{ .board = 5 }, .go_down }, 18, 5, .{ .dx = 5 });
+    // TAP, UNDO, COPY, ENTER.
+    k.line(.control, 0, &.{ 9, 8, 16, 10 }, &.{ .tap, .undo, .double, .launch }, 18, 10, .{ .dx = 5 });
+    // STEP SEQ, SAMPLER, SAMPLE EDIT, PROGRAM EDIT.
+    k.line(.control, 0, &.{ 2, 18, 5, 6 }, &.{ .steps, .record, .next_page, .keys }, 18, 15, .{ .dx = 5 });
+    // ERASE, and TC, which shares its number with PAD MUTE.
+    k.line(.control, 0, &.{ 12, 14 }, &.{ .delete, .click }, 18, 20, .{ .dx = 5 });
+    // It sends every hit as loud as it gets, unless VELOCITY is on for the pad.
+    k.m.whole = false;
+}
 fn pads10(k: *Kit) void {
     k.grid(note(9, 48), right, .{ .number = -4 }, 4, 4, 0, 0, .{ .paint = .onoff });
     k.m.whole = false;
@@ -731,6 +752,8 @@ test "every device is known by its own port and by no other" {
         .{ "Minilab3 MCU", null },
         .{ "PreSonus FP8 Port 1", "FaderPort 8" },
         .{ "KeyLab mkII 61 DAW", "Mackie Control" },
+        .{ "Behringer KICK MIDI 1", "Behringer KICK" },
+        .{ "Sidekick MIDI", null },
         .{ "Digital Piano", null },
         .{ "Other programs", null },
     }) |c| {

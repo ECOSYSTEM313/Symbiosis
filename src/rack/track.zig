@@ -74,7 +74,7 @@ pub const Clip = struct {
 
         pub const conditions = [_][]const u8{ "All", "1st", ">1", "1/2", "2/2", "1/3", "2/3", "3/3", "1/4", "2/4", "3/4", "4/4", "1/8", "8/8" };
 
-        fn eligible(n: Played, pass: i64) bool {
+        pub fn eligible(n: Played, pass: i64) bool {
             return switch (n.condition) {
                 0 => true,
                 1 => pass == 0,

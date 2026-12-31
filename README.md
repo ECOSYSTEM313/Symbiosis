@@ -302,7 +302,7 @@ The menus and the [manual](Docs/USER_MANUAL.md#19-keyboard-shortcuts) have the r
 The main ones. The [guide](Docs/GUIDE.md#limits) has the full list.
 
 - The editor is for macOS only. Windows plays songs; Linux also records and takes MIDI. The players read WAV, AIFF and FLAC, omit plug-ins and do not run Pure Data.
-- **Untried with real hardware:** control surfaces, Bluetooth instruments, a second computer, large audio interfaces, CV, the game controller, the tablet app and the MPC builds.
+- **Untried with real hardware:** control surfaces, Bluetooth instruments, a second computer, large audio interfaces, CV, the game controller, the tablet app, the MPC builds, and the [project export and controller profile for the Behringer KICK](Docs/GROOVEBOX.md).
 - **Not judged by ear:** much of the newest work, including the drum modules, the star compressors, DICE, the voice effects and the eight new polysynths.
 - Models of hardware follow published circuits and figures, or were set by ear. None was measured from a real unit.
 - A plug-in that crashes can take the app with it unless it runs apart. VST2 is not supported.
@@ -322,7 +322,7 @@ The main ones. The [guide](Docs/GUIDE.md#limits) has the full list.
 | [Feature proposals](Docs/FEATURE_PROPOSALS.md), [roadmap](Docs/DAW_FEATURE_COMPLETENESS.md), [features to build in Zig](Docs/NATIVE_FEATURES.md) | What comes next |
 | [Stage](Docs/STAGE.md), [control surfaces](Docs/CONTROL.md), [controls view](Docs/Controls.md), [mixing](Docs/MIXING.md) | Playing and mixing |
 | [Interfaces](Docs/INTERFACES.md), [consoles](Docs/CONSOLES.md), [CV](Docs/CV.md), [MIDI profiles](Docs/MIDI_PROFILES.md) | Hardware around the computer |
-| [Platforms](Docs/PLATFORMS.md), [tablets](Docs/TABLETS.md), [Nearby](Docs/NEARBY.md), [MPC](Docs/MPC.md), [hardware](Docs/HARDWARE.md) | Other machines |
+| [Platforms](Docs/PLATFORMS.md), [tablets](Docs/TABLETS.md), [Nearby](Docs/NEARBY.md), [MPC](Docs/MPC.md), [Behringer KICK](Docs/GROOVEBOX.md), [hardware](Docs/HARDWARE.md) | Other machines |
 | [Pure Data](Docs/PURE_DATA.md), [DAWproject](Docs/DAWPROJECT.md), [stem separation](Docs/STEM_SEPARATION.md), [web services](Docs/WEB_SERVICES.md) | Single topics |
 
 Practice songs lie in [Docs](Docs), for example [Canyon48](Docs/Canyon48.symbiosis), [Cabinets](Docs/Cabinets.symbiosis), [Tempo Practice](Docs/Tempo%20Practice.symbiosis) and [Stage Practice](Docs/Stage%20Practice.symbiosis).

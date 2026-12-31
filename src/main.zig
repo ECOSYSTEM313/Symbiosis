@@ -9,6 +9,7 @@ const Locations = @import("app/locations.zig");
 const Session = @import("app/session.zig");
 const Project = @import("app/project.zig");
 const Daw = @import("app/dawproject.zig");
+const Groovebox = @import("app/groovebox.zig");
 const Greeting = @import("app/greeting.zig");
 const Ui = @import("app/ui.zig");
 const Plugins = @import("app/plugins.zig");
@@ -23,6 +24,9 @@ const usage = Fm1.help ++
     \\Symbiosis dawproject export SONG.symbiosis [COPY.dawproject]
     \\Symbiosis dawproject import SONG.dawproject [COPY.symbiosis]
     \\                                   omit COPY to preview only
+    \\Symbiosis groovebox SONG.symbiosis FOLDER
+    \\                                   write its drum tracks as a project for the
+    \\                                   Behringer KICK, into a new folder in FOLDER
     \\Symbiosis [PROJECT.symbiosis]      open the window
     \\Symbiosis render FILE [BARS] [STYLE] [SEED] [OPTION=VALUE ...]
     \\Symbiosis render FILE [BARS] PROJECT.symbiosis [saved] [OPTION=VALUE ...]
@@ -30,7 +34,7 @@ const usage = Fm1.help ++
     \\                                   file. Without bars or options these are 8 bars, 2
     \\                                   seconds more, and 16 bits. "saved" takes the
     \\                                   options that the project was exported with.
-    \\Symbiosis picture FILE.bmp [BEAT] [grid|timeline|rack|patch-bay|cables|lab|studio|clip-view|session|dj|controls|controls-mixer|controls-steps|set-list|preflight|reference=SONG|mixer-window|stage-display|fm1-panel|wing-setup|wing-remote|wing-patch|model24] [locked] [clip|notes|chord-pads|chrono|chrono-tracks|players|canyon|canyon-pads|tracker|score|automation|chords|chord-sheet|tuning|tuning=NAME|lyrics|devices|mix|hardware-stack|midi|audio|cv|cv-in|cv-tune|settings-audio|settings-midi|settings-dj|settings-plugins|settings-drums|settings-look|skin=NAME|export|versions] [WIDTHxHEIGHT] [PROJECT.symbiosis]
+    \\Symbiosis picture FILE.bmp [BEAT] [grid|timeline|rack|patch-bay|cables|lab|studio|clip-view|session|dj|controls|controls-mixer|controls-steps|set-list|preflight|reference=SONG|mixer-window|stage-display|fm1-panel|wing-setup|wing-remote|wing-patch|model24] [locked] [clip|notes|chord-pads|chrono|chrono-tracks|players|canyon|canyon-pads|groovebox|tracker|score|automation|chords|chord-sheet|tuning|tuning=NAME|lyrics|devices|mix|hardware-stack|midi|audio|cv|cv-in|cv-tune|settings-audio|settings-midi|settings-dj|settings-plugins|settings-drums|settings-look|skin=NAME|export|versions] [WIDTHxHEIGHT] [PROJECT.symbiosis]
     \\                                   draw the window without opening it
     \\Symbiosis save PROJECT.symbiosis   write the song that the window opens with
     \\Symbiosis modules                  list all modules with their jacks and settings
@@ -84,6 +88,19 @@ pub fn main(init: std.process.Init) !void {
         };
     } else if (is(args[1], "dawproject") and (args.len == 4 or args.len == 5)) {
         try exchange(init, alloc, args[2], args[3], if (args.len == 5) args[4] else null);
+    } else if (is(args[1], "groovebox") and args.len == 4) {
+        if (!isProject(args[2])) return error.WrongProjectExtension;
+        const song = try Project.load(init.io, alloc, 48000, args[2]);
+        defer song.destroy();
+        const report = Groovebox.write(init.io, alloc, song, args[3], std.fs.path.stem(args[2])) catch |e| {
+            std.debug.print("{s}\n", .{Groovebox.explain(e)});
+            return e;
+        };
+        var told: [512]u8 = undefined;
+        var buf: [1024]u8 = undefined;
+        var file = say(init, &buf);
+        try file.interface.print("{s}\n{s}\n", .{ report.tell(&told), report.path() });
+        try file.interface.flush();
     } else if (is(args[1], "render") and args.len > 2) {
         try render(init, alloc, args[2], args[3..]);
     } else if (is(args[1], "picture") and args.len > 2) {
@@ -580,7 +597,7 @@ fn picture(init: std.process.Init, alloc: std.mem.Allocator, path: []const u8, h
             Ui.Favorites.press(ui, s, .toggle);
         } else if (std.mem.eql(u8, x, "chrono")) {
             Ui.Row.open(ui, s, s.open.scene);
-        } else if (std.mem.eql(u8, x, "canyon") or std.mem.eql(u8, x, "canyon-pads")) {
+        } else if (std.mem.eql(u8, x, "canyon") or std.mem.eql(u8, x, "canyon-pads") or std.mem.eql(u8, x, "groovebox")) {
             ui.canyon.pads = std.mem.eql(u8, x, "canyon-pads");
             if (Ui.notes.kitOf(s) == null) {
                 var room: [Session.longest]u32 = undefined;
@@ -592,6 +609,7 @@ fn picture(init: std.process.Init, alloc: std.mem.Allocator, path: []const u8, h
                 }
             }
             Ui.Canyon.open(ui, s, null);
+            if (std.mem.eql(u8, x, "groovebox")) Ui.Canyon.press(ui, s, .{ .box = .view }, 0, false);
         } else if (std.mem.eql(u8, x, "notes")) ui.unroll(s, true) else if (std.mem.eql(u8, x, "automation")) ui.automate(s, true) else if (std.mem.eql(u8, x, "score")) ui.showScore(s) else if (std.mem.eql(u8, x, "tracker")) ui.showTracker(s, true) else if (std.mem.eql(u8, x, "export")) ui.tab = .bounce else if (std.mem.eql(u8, x, "set-list")) ui.command(s, .set_list) else if (std.mem.eql(u8, x, "clip-view")) ui.command(s, .clip_view) else if (std.mem.eql(u8, x, "session")) ui.command(s, .session_view) else if (std.mem.eql(u8, x, "studio")) ui.command(s, .studio_view) else if (std.mem.eql(u8, x, "steps")) ui.command(s, .steps) else if (std.mem.eql(u8, x, "return")) {
             _ = ui.key(s, '\r', .{});
         } else if (std.mem.startsWith(u8, x, "find-")) {
