@@ -1200,7 +1200,7 @@ pub fn tempered(bpm: f64) f32 {
 /// The header, Tap and control surfaces act on the current clock. Edits
 /// to timeline points always stay in the arrangement.
 pub fn performTempo(s: *Session, n: usize, bpm: f64) void {
-    if (s.engine.jam.on()) return s.engine.jam.tempo(tempered(bpm));
+    if (s.engine.synq.on()) return s.engine.synq.tempo(tempered(bpm));
     if (!s.engine.follow.load(.acquire)) setTempo(s, n, bpm);
 }
 pub fn setTempo(s: *Session, n: usize, bpm: f64) void {

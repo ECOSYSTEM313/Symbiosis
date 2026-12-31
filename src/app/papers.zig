@@ -154,6 +154,8 @@ fn addSamples(song: *Song, span: Tempo.Span, start: u32, end: u32, count: usize)
 /// A clip that goes round from one tick to another. `at` is where it would
 /// begin in the file. A clip exported alone keeps its song origin for chords.
 const Piece = struct { clip: *const Clip, at: i64, from: i64, to: i64, origin: ?i64 = null };
+/// Stands for the number of a note that the sequencer plays and nobody has written.
+pub const sequenced = (1 << 20) - 1;
 fn voices(song: *Song, s: *const Session, strip: usize, lister: *Track.Lister, form: Form, pieces: []const Piece) !void {
     const a = song.arena.allocator();
     var parts: [Track.lanes]Song.Part = @splat(.{});
@@ -170,16 +172,16 @@ fn voices(song: *Song, s: *const Session, strip: usize, lister: *Track.Lister, f
         var pass = @divFloor(p.from - p.at, long);
         while (p.at + pass * long < p.to) : (pass += 1) {
             const base = p.at + pass * long;
-            for (p.clip.notes()) |m| if (m.start < long and m.comes(pass)) {
+            for (p.clip.notes(), 0..) |m, number| if (m.start < long and m.comes(pass)) {
                 const voicing = p.clip.voicing(m);
                 for (0..voicing.count()) |i| {
                     const tone = voicing.tone(i);
-                    try put(a, &parts[voicing.lane], p, base + m.start, if (form == .midi) voicing.long else m.length, .{ .start = 0, .length = 0, .pitch = tone.pitch, .velocity = if (form == .midi or voicing.pad != null) tone.velocity else m.velocity, .touch = m.touch, .sign = m.sign, .sung = if (i == 0) m.sung else .{} });
+                    try put(a, &parts[voicing.lane], p, base + m.start, if (form == .midi) voicing.long else m.length, .{ .start = 0, .length = 0, .pitch = tone.pitch, .velocity = if (form == .midi or voicing.pad != null) tone.velocity else m.velocity, .touch = m.touch, .sign = m.sign, .sung = if (i == 0) m.sung else .{}, .index = @intCast(number) });
                 }
             };
             if (p.clip.sequencer) for (lister.sequenceAt(p.clip, pass, p.origin orelse p.at)) |m| {
                 // The one that is drawn begins with the clip, and this one with its pass.
-                try put(a, &parts[m.lane], p, p.at + m.tick, m.end - m.tick, .{ .start = 0, .length = 0, .pitch = m.pitch, .velocity = m.velocity });
+                try put(a, &parts[m.lane], p, p.at + m.tick, m.end - m.tick, .{ .start = 0, .length = 0, .pitch = m.pitch, .velocity = m.velocity, .index = sequenced });
             };
             if (form == .midi) try movesOf(a, &parts, &p, base, &moves);
             var total: usize = 0;
@@ -200,6 +202,7 @@ fn voices(song: *Song, s: *const Session, strip: usize, lister: *Track.Lister, f
     for (&parts, 0..) |*x, lane| if (x.notes.items.len > 0) {
         if (song.parts.items.len == Song.most_parts) return error.TooManyParts;
         x.drums = lane == Track.drum_lane;
+        x.lane = @intCast(lane);
         x.name = if (used == 1) try a.dupe(u8, name) else try std.fmt.allocPrint(a, "{s} - {s}", .{ name, chrono.Pattern.names[lane] });
         try song.parts.append(a, x.*);
     };
@@ -302,7 +305,8 @@ fn chordsOf(song: *Song, s: *const Session, clip: ?*const Track.Clip, from: f64,
 
 /// Every clip of a row of the grid, as they sound together: each goes round until the
 /// longest one is done. `from` says for each part which track it is and how long its
-/// clip is. It lives in the arena of the song.
+/// clip is. It lives in the arena of the song. A clip without notes is an empty part, so
+/// that somebody can write in it.
 pub const Origin = struct { strip: usize, once: u32 };
 pub fn collectRow(alloc: std.mem.Allocator, s: *const Session, lister: *Track.Lister, scene: usize, from: *[]const Origin) !Song {
     var song = Song.init(alloc);
@@ -324,6 +328,11 @@ pub fn collectRow(alloc: std.mem.Allocator, s: *const Session, lister: *Track.Li
         const c = &slot.body.notes.clip;
         const before = song.parts.items.len;
         try voices(&song, s, i, lister, .xml, &.{.{ .clip = c, .at = 0, .from = 0, .to = long, .origin = 0 }});
+        if (song.parts.items.len == before and before < Song.most_parts) {
+            var room: [Label.room + 8]u8 = undefined;
+            const lane = x.keys;
+            try song.parts.append(a, .{ .name = try a.dupe(u8, s.called(i, &room)), .drums = lane == Track.drum_lane, .lane = lane });
+        }
         for (before..song.parts.items.len) |_| try list.append(a, .{ .strip = i, .once = @intCast(c.length()) });
     };
     if (song.parts.items.len == 0) return error.NothingToWrite;

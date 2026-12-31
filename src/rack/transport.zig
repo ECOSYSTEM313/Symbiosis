@@ -54,7 +54,7 @@ pub fn begin(x: *Transport, e: *Engine) bool {
     _ = e.tuning.take();
     _ = e.meters.take();
     _ = e.lanes.take();
-    const linked = e.jam.capture(e);
+    const linked = e.synq.capture(e);
     if (linked or e.follow.load(.acquire) or e.host != null) e.cancelSceneTempo();
     if (e.host) |h| {
         while (e.pulses.pop()) |_| {}
@@ -137,11 +137,11 @@ pub fn block(x: *Transport, e: *Engine, ctx: *sig.Context, done: usize, requeste
     ctx.spoken = if (e.voice.now) |v| v.bank else null;
     ctx.tuning = e.tuning.current();
     x.pace(e, ctx, if (e.running) e.position - fl(e.shift) else x.startAt(e));
-    if (e.jam.live) {
+    if (e.synq.live) {
         ctx.course = null;
-        ctx.tempo = e.jam.bpm;
+        ctx.tempo = e.synq.bpm;
         ctx.increment = ctx.tempo * Tempo.unit / e.rate;
-        ctx.jam_ticks = e.jam.ticks + fl(done) * ctx.increment;
+        ctx.synq_ticks = e.synq.ticks + fl(done) * ctx.increment;
     } else if (x.follower) |*f| {
         ctx.course = null;
         ctx.tempo = f.calm;
@@ -153,8 +153,8 @@ pub fn block(x: *Transport, e: *Engine, ctx: *sig.Context, done: usize, requeste
         x.count = null;
         x.link_bars = 0;
     }
-    if (!playing) e.running = false else if (!e.running or x.follower != null and x.follower.?.begin != null) x.start(e, ctx, done) else if (ctx.jam_ticks) |at| {
-        const error_ticks = e.jam.correction(at, e.position);
+    if (!playing) e.running = false else if (!e.running or x.follower != null and x.follower.?.begin != null) x.start(e, ctx, done) else if (ctx.synq_ticks) |at| {
+        const error_ticks = e.synq.correction(at, e.position);
         // Joining another grid can move phase by several beats. Between
         // joins, gently track clock drift and latency without retriggering.
         if (@abs(error_ticks) > 120 and e.position + error_ticks >= 0) {
@@ -381,9 +381,9 @@ fn start(x: *Transport, e: *Engine, ctx: *sig.Context, done: usize) void {
     var wait: f64 = 0;
     const bars = @max(x.link_bars, e.click.count.swap(0, .acquire));
     x.link_bars = 0;
-    if (ctx.jam_ticks) |at| {
+    if (ctx.synq_ticks) |at| {
         if (x.count == null) {
-            wait = e.jam.delay(at, to) / ctx.increment;
+            wait = e.synq.delay(at, to) / ctx.increment;
             if (wait >= 1 - epsilon) {
                 x.link_bars = bars;
                 ctx.frames = @intFromFloat(@max(1, @min(fl(ctx.frames), wait + epsilon)));
@@ -418,7 +418,7 @@ fn start(x: *Transport, e: *Engine, ctx: *sig.Context, done: usize) void {
     if (wait < 1 - epsilon) {
         x.count = null;
         if (x.follower) |*f| f.begin = null;
-        if (ctx.jam_ticks) |at| e.jam.started(at, to);
+        if (ctx.synq_ticks) |at| e.synq.started(at, to);
         return jump(e, ctx, to);
     }
     ctx.frames = @intFromFloat(@max(1, @min(fl(ctx.frames), wait + epsilon)));

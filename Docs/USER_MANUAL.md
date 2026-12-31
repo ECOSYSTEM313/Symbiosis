@@ -57,7 +57,7 @@ macOS asks only when you first use the thing that needs it:
 | Permission | When it asks |
 | --- | --- |
 | Microphone | You choose an input for an audio track |
-| Local network | You use a jam, network controllers or a WING mixer |
+| Local network | You use SynQ, network controllers or a WING mixer |
 | Bluetooth | You search for Bluetooth instruments |
 
 ## 2. Your first song
@@ -433,7 +433,7 @@ Symbiosis records channel and per-key aftertouch, and MPE.
 
 ### Sync and wireless
 
-- **Jam:** switch **JAM** on in the MIDI tab of each computer. Tempo and beat are shared, with no leader and no code.
+- **SynQ:** switch **SYNQ** on in the MIDI tab of each computer. Tempo and beat are shared, with no leader and no code.
 - **EXT:** follow another device's MIDI clock or time code. To send time code, switch on **MTC** for an output.
 - **NEARBY:** Bluetooth instruments, tablets and controllers, and other computers running Symbiosis. A tablet, a controller or a computer that you follow asks for the code on its screen, once. Network traffic is not encrypted, so use it only on a network you trust.
 

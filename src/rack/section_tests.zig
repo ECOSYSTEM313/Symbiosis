@@ -97,9 +97,9 @@ test "scene tempo yields to external clocks, stage sections and the timeline tem
     e.follow.store(true, .release);
     e.sceneTempo(131);
     e.follow.store(false, .release);
-    try e.enableJam(true);
+    try e.enableSynq(true);
     e.sceneTempo(132);
-    try e.enableJam(false);
+    try e.enableSynq(false);
     try equal(120, e.speed());
     e.perform(true);
     render(&e, 64);

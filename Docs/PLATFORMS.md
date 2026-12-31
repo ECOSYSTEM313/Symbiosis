@@ -167,7 +167,7 @@ The [script](../hardware/linux/check-live.sh) uses virtual MIDI ports and loopba
 - Plug-ins of a song are left out. The player names them.
 - Recordings and samples have to be WAV, AIFF or FLAC files. Readers of our own open these, with every bit depth that the formats have. MP3, M4A and the other kinds that macOS reads stay silent here, and so does packed AIFF-C such as µ-law. The player names what it does not find.
 - Plug-ins cannot run in a process of their own on Windows.
-- Watershed needs Core ML, and the jam is only built into the Mac app.
+- Watershed needs Core ML, and SynQ is only built into the Mac app.
 
 ## Player load and channel count
 

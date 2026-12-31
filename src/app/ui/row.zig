@@ -5,7 +5,7 @@ const music = @import("clip").music;
 const Session = @import("../session.zig");
 const Ui = @import("../ui.zig");
 const style = @import("style.zig");
-const View = @import("rowview.zig");
+pub const View = @import("rowview.zig");
 const Scene = Session.Scene;
 const Row = @This();
 
@@ -33,6 +33,11 @@ pub const Press = union(enum) {
     lens: View.Lens,
     /// Opens the clip of this track.
     show: usize,
+    /// Notes are edited here, on the part with this number.
+    lane: usize,
+    ruler,
+    size: View.Size,
+    follow_play,
 };
 pub const Grip = struct { scene: usize, y: i32, bpm: f32 };
 
@@ -75,7 +80,7 @@ fn tempo(s: *const Session) f32 {
     return Session.Timeline.tempered(s.engine.tempo.load(.monotonic));
 }
 
-pub fn press(ui: *Ui, s: *Session, p: Press, y: i32) void {
+pub fn press(ui: *Ui, s: *Session, p: Press, x: i32, y: i32, twice: bool) void {
     if (p == .open) {
         if (ui.navigationBlocked()) return;
         open(ui, s, p.open);
@@ -97,12 +102,19 @@ pub fn press(ui: *Ui, s: *Session, p: Press, y: i32) void {
             if (ui.row.view.lens == .notes) ui.showScore(s) else ui.unroll(s, true);
             return;
         },
+        .lane => |k| return View.press(ui, s, k, x, y, twice),
+        .ruler => return View.holdTime(ui, x, y),
+        .size => |what| return View.size(ui, what),
+        .follow_play => {
+            ui.row.view.follow = !ui.row.view.follow;
+            return;
+        },
         else => {},
     }
     var row = s.scene_settings[scene];
     var k = row.key orelse home(s);
     switch (p) {
-        .open, .lens, .show => unreachable,
+        .open, .lens, .show, .lane, .ruler, .size, .follow_play => unreachable,
         .key => row.key = if (row.key == null) k else null,
         .root => |by| {
             k.tonic = @intCast(@mod(@as(i16, k.tonic) + by, @as(i16, music.roots.len)));
@@ -125,16 +137,16 @@ pub fn press(ui: *Ui, s: *Session, p: Press, y: i32) void {
         },
         .copy => {
             var copy = Copy{ .scene = row };
-            for (s.strips.items, 0..) |*x, i| copy.overrides[i] = .{ .track = x.module.id, .role = x.roles[scene] };
+            for (s.strips.items, 0..) |*strip, i| copy.overrides[i] = .{ .track = strip.module.id, .role = strip.roles[scene] };
             ui.row.clipboard = copy;
             ui.status = "Key, tempo, chord follow and row parts copied. Select another scene and press PASTE SET.";
             return;
         },
         .paste => if (ui.row.clipboard) |copy| {
             row = copy.scene;
-            for (s.strips.items) |*x| {
-                for (copy.overrides) |entry| if (x.module.id == entry.track) {
-                    x.roles[scene] = entry.role;
+            for (s.strips.items) |*strip| {
+                for (copy.overrides) |entry| if (strip.module.id == entry.track) {
+                    strip.roles[scene] = entry.role;
                     break;
                 };
             }
@@ -160,6 +172,26 @@ pub fn move(s: *Session, grip: Grip, y: i32, fine: bool) void {
 
 fn button(ui: *Ui, x: i32, y: i32, w: i32, text: []const u8, tint: u32, lit: bool, p: Press) void {
     ui.small(x, y, w, 22, text, tint, lit, .{ .row = p });
+}
+
+/// Below the two rows of buttons.
+pub fn fieldOf(d: style.Area) style.Area {
+    return .{ .x = d.x, .y = d.y + 90, .w = d.w, .h = d.h - 90 };
+}
+/// How long and how tall the stacked clips are drawn, and the grid.
+fn sizes(ui: *Ui, x: i32, y: i32) void {
+    const g = &ui.screen;
+    const v = &ui.row.view;
+    var buf: [24]u8 = undefined;
+    button(ui, x, y, 20, "-", style.teal, false, .{ .size = .shorter });
+    g.center(.small, x + 37, y + 11, style.dim, "TIME", 0);
+    button(ui, x + 54, y, 20, "+", style.teal, false, .{ .size = .longer });
+    button(ui, x + 80, y, 20, "-", style.teal, false, .{ .size = .lower });
+    g.center(.small, x + 117, y + 11, style.dim, "ROWS", 0);
+    button(ui, x + 134, y, 20, "+", style.teal, false, .{ .size = .taller });
+    button(ui, x + 160, y, 34, "FIT", style.teal, v.wide == 1 and v.high == 1, .{ .size = .fit });
+    button(ui, x + 200, y, 54, "FOLLOW", style.cv, v.follow, .follow_play);
+    if (v.lens == .roll) ui.small(x + 260, y, 66, 22, style.print(&buf, "GRID {s}", .{Ui.notes.stepName(ui)}), style.dim, false, .next_step);
 }
 
 pub fn draw(ui: *Ui, s: *const Session) void {
@@ -197,8 +229,8 @@ pub fn draw(ui: *Ui, s: *const Session) void {
     button(ui, x + 88, y, 82, "PASTE SET", if (ui.row.clipboard == null) style.off else style.teal, false, .paste);
     button(ui, x + 188, y, 132, "FOLLOW CHORDS", style.lanes[2], row.follow_chords, .follow);
     ui.small(x + 326, y, 108, 22, "EDIT CHORDS", style.lanes[2], false, .{ .tab = .chords });
-    ui.small(right - 126, y, 126, 22, if (ui.players.job != null) "PLAYERS  / MIDI" else "PLAYERS", 0xf2bc7f, ui.players.open, .{ .players = .toggle });
-    const external = s.engine.host != null or s.engine.follow.load(.acquire) or s.engine.jam.on();
+    if (ui.row.view.lens == .steps) ui.small(right - 126, y, 126, 22, if (ui.players.job != null) "PLAYERS  / MIDI" else "PLAYERS", 0xf2bc7f, ui.players.open, .{ .players = .toggle });
+    const external = s.engine.host != null or s.engine.follow.load(.acquire) or s.engine.synq.on();
     const hint = if (row.tempo != null and external)
         "External sync controls the tempo. The row BPM is saved."
     else if (row.tempo != null and (s.engine.on_stage.load(.acquire) != 0 or s.engine.queued_section.load(.acquire) != 0))
@@ -212,9 +244,9 @@ pub fn draw(ui: *Ui, s: *const Session) void {
     for ([_]View.Lens{ .steps, .roll, .notes }, [_][]const u8{ "STEPS", "ROLL", "NOTES" }, 0..) |lens, word, i| {
         button(ui, x + 446 + @as(i32, @intCast(i)) * 62, y, 58, word, style.cv, ui.row.view.lens == lens, .{ .lens = lens });
     }
-    if (right - x - 780 > 0) g.text(.small, x + 642, y + 6, style.dim, style.fit(hint, style.small(right - x - 780)));
+    if (ui.row.view.lens != .steps) sizes(ui, x + 640, y) else if (right - x - 780 > 0) g.text(.small, x + 642, y + 6, style.dim, style.fit(hint, style.small(right - x - 780)));
     g.rect(x, d.y + 86, right - x, 1, style.edge);
-    const a = style.Area{ .x = d.x, .y = d.y + 90, .w = d.w, .h = d.h - 90 };
+    const a = fieldOf(d);
     ui.within(a);
     defer ui.whole();
     if (ui.row.view.lens != .steps) View.draw(ui, s, a) else if (ui.players.open and a.w >= 920 and a.h >= 240) Ui.Players.draw(ui, s, a) else Ui.Chrono.draw(ui, s, a);

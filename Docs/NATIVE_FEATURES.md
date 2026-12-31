@@ -8,7 +8,7 @@ A review of Csound and of well-known C and C++ audio libraries ended with this d
 
 - Work from papers, specifications and our own measurements. A library's code may be read where its licence allows that. Csound is LGPL and Rubber Band is GPL, so we use their documentation and not their code.
 - A new part has tests, stays quiet on silence, gives the same result for every buffer size and is measured on one core.
-- Pure Data stays as it is. It is the agreed exception. Ableton Link was taken out on 31 December 2026, because it is under the GPL, and our own [jam](NEARBY.md#jam) took its place.
+- Pure Data stays as it is. It is the agreed exception. Ableton Link was taken out on 31 December 2026, because it is under the GPL, and our own [SynQ](NEARBY.md#synq) took its place.
 
 ## Built
 

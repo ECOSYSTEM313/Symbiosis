@@ -8,6 +8,7 @@ const wire = @import("wire.zig");
 const lan = @import("lan.zig");
 const Device = @import("device.zig");
 const Network = @import("network.zig");
+const synq = @import("synq");
 const Bonjour = @import("bonjour.zig");
 const Seal = @import("seal.zig");
 const Station = @This();
@@ -67,7 +68,7 @@ pub fn close(s: *Station) void {
     for (&s.links) |*l| if (l.* != null) hangUp(l);
     if (s.air >= 0) {
         var buf: [lan.most]u8 = undefined;
-        Network.shout(s.air, lan.port, lan.write(&buf, .{ .bye = s.how.id }));
+        synq.net.shout(s.air, lan.port, lan.write(&buf, .{ .bye = s.how.id }));
         _ = c.close(s.air);
         s.air = -1;
     }
@@ -108,7 +109,7 @@ pub fn poll(s: *Station, now: u64) void {
     if (s.air >= 0 and now -| s.announced >= second) {
         s.announced = now;
         var buf: [lan.most]u8 = undefined;
-        Network.shout(s.air, lan.port, lan.write(&buf, .{ .announce = .{ .id = s.how.id, .leads = false, .data = s.air_port, .control = s.port, .name = s.name.text() } }));
+        synq.net.shout(s.air, lan.port, lan.write(&buf, .{ .announce = .{ .id = s.how.id, .leads = false, .data = s.air_port, .control = s.port, .name = s.name.text() } }));
     }
 }
 fn accept(s: *Station, now: u64) void {

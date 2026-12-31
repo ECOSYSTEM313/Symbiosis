@@ -565,10 +565,10 @@ fn picture(init: std.process.Init, alloc: std.mem.Allocator, path: []const u8, h
             Ui.Row.open(ui, s, s.open.scene);
             Ui.Players.press(ui, s, .toggle);
         } else if (std.mem.eql(u8, x, "row-roll") or std.mem.eql(u8, x, "row-notes")) {
-            Ui.Row.press(ui, s, .{ .open = s.open.scene }, 0);
-            Ui.Row.press(ui, s, .{ .lens = if (x[4] == 'r') .roll else .notes }, 0);
+            Ui.Row.press(ui, s, .{ .open = s.open.scene }, 0, 0, false);
+            Ui.Row.press(ui, s, .{ .lens = if (x[4] == 'r') .roll else .notes }, 0, 0, false);
         } else if (std.mem.eql(u8, x, "chrono-tracks")) {
-            Ui.Row.press(ui, s, .{ .open = s.open.scene }, 0);
+            Ui.Row.press(ui, s, .{ .open = s.open.scene }, 0, 0, false);
         } else if (std.mem.startsWith(u8, x, "tuning=")) {
             ui.tab = .tuning;
             s.tuning.choose(std.meta.stringToEnum(@TypeOf(s.tuning).Known, x[7..]) orelse return error.UnknownOption);
@@ -770,7 +770,7 @@ test {
     _ = @import("rack/ring.zig");
     _ = @import("rack/sync.zig");
     _ = @import("rack/sync_tests.zig");
-    _ = @import("rack/jam_tests.zig");
+    _ = @import("rack/synq_tests.zig");
     _ = @import("rack/tests.zig");
     _ = @import("rack/touch_tests.zig");
     _ = @import("rack/plugin_tests.zig");

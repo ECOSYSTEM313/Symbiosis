@@ -103,9 +103,9 @@ fn voiced(p: Phone) bool {
 /// Words that are passed over in speech.
 fn light(sounds: []const Sound) bool {
     const all = [_][]const Phone{
-        &.{ .dh, .ah }, &.{ .dh, .iy }, &.{.ah},       &.{ .ah, .n },  &.{ .ae, .n },
-        &.{ .ah, .v },  &.{ .t, .uw },  &.{ .t, .ah }, &.{ .ih, .n },  &.{ .ae, .n, .d },
-        &.{ .ah, .n, .d }, &.{ .ih, .z }, &.{ .ih, .t }, &.{ .ae, .t }, &.{ .f, .er },
+        &.{ .dh, .ah },    &.{ .dh, .iy },     &.{.ah},           &.{ .ah, .n }, &.{ .ae, .n },
+        &.{ .ah, .v },     &.{ .t, .uw },      &.{ .t, .ah },     &.{ .ih, .n }, &.{ .ae, .n, .d },
+        &.{ .ah, .n, .d }, &.{ .ih, .z },      &.{ .ih, .t },     &.{ .ae, .t }, &.{ .f, .er },
         &.{ .f, .ao, .r }, &.{ .dh, .ae, .t }, &.{ .w, .ah, .z },
     };
     return for (all) |x| {
@@ -477,15 +477,15 @@ fn render(moments: []const Moment, out: []f32) void {
 
 /// How the names of the letters and figures are said.
 pub const letters = [36][]const Phone{
-    &.{.ey},                      &.{ .b, .iy },          &.{ .s, .iy },           &.{ .d, .iy },
-    &.{.iy},                      &.{ .eh, .f },          &.{ .jh, .iy },          &.{ .ey, .ch },
-    &.{.ay},                      &.{ .jh, .ey },         &.{ .k, .ey },           &.{ .eh, .l },
-    &.{ .eh, .m },                &.{ .eh, .n },          &.{.ow},                 &.{ .p, .iy },
-    &.{ .k, .y, .uw },            &.{ .aa, .r },          &.{ .eh, .s },           &.{ .t, .iy },
-    &.{ .y, .uw },                &.{ .v, .iy },          &.{ .d, .ah, .b, .ah, .l, .y, .uw }, &.{ .eh, .k, .s },
-    &.{ .w, .ay },                &.{ .z, .iy },          &.{ .z, .ih, .r, .ow }, &.{ .w, .ah, .n },
-    &.{ .t, .uw },                &.{ .th, .r, .iy },     &.{ .f, .ao, .r },       &.{ .f, .ay, .v },
-    &.{ .s, .ih, .k, .s },        &.{ .s, .eh, .v, .ah, .n }, &.{ .ey, .t },      &.{ .n, .ay, .n },
+    &.{.ey},               &.{ .b, .iy },              &.{ .s, .iy },                       &.{ .d, .iy },
+    &.{.iy},               &.{ .eh, .f },              &.{ .jh, .iy },                      &.{ .ey, .ch },
+    &.{.ay},               &.{ .jh, .ey },             &.{ .k, .ey },                       &.{ .eh, .l },
+    &.{ .eh, .m },         &.{ .eh, .n },              &.{.ow},                             &.{ .p, .iy },
+    &.{ .k, .y, .uw },     &.{ .aa, .r },              &.{ .eh, .s },                       &.{ .t, .iy },
+    &.{ .y, .uw },         &.{ .v, .iy },              &.{ .d, .ah, .b, .ah, .l, .y, .uw }, &.{ .eh, .k, .s },
+    &.{ .w, .ay },         &.{ .z, .iy },              &.{ .z, .ih, .r, .ow },              &.{ .w, .ah, .n },
+    &.{ .t, .uw },         &.{ .th, .r, .iy },         &.{ .f, .ao, .r },                   &.{ .f, .ay, .v },
+    &.{ .s, .ih, .k, .s }, &.{ .s, .eh, .v, .ah, .n }, &.{ .ey, .t },                       &.{ .n, .ay, .n },
 };
 pub fn letter(alloc: std.mem.Allocator, which: usize, out: *std.ArrayList(i16)) !void {
     var sounds: [8]Sound = undefined;

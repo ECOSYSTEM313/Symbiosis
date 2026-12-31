@@ -8,7 +8,9 @@ const std = @import("std");
 const builtin = @import("builtin");
 const wire = @import("wire.zig");
 const lan = @import("lan.zig");
-const Clock = @import("clock.zig");
+const synq = @import("synq");
+const Clock = synq.Clock;
+const net = synq.net;
 const Seal = @import("seal.zig");
 const Network = @This();
 const c = std.c;
@@ -16,34 +18,14 @@ const mac = builtin.os.tag.isDarwin();
 const ms = std.time.ns_per_ms;
 const second = std.time.ns_per_s;
 
-extern "c" fn clock_gettime_nsec_np(u32) u64;
-extern "c" fn getifaddrs(*?*Interface) c_int;
-extern "c" fn freeifaddrs(?*Interface) void;
-extern "c" fn arc4random_buf(*anyopaque, usize) void;
-const Interface = extern struct { next: ?*Interface, name: [*:0]const u8, flags: c_uint, address: ?*c.sockaddr, mask: ?*c.sockaddr, broadcast: ?*c.sockaddr, data: ?*anyopaque };
+pub const now = net.now;
+pub const random = net.random;
+pub const calm = net.calm;
+pub const datagrams = net.datagrams;
+pub const portOf = net.portOf;
+pub const Address = net.Address;
+const set = net.set;
 
-/// Our clock in nanoseconds. On a Mac it is the one of the sound devices.
-pub fn now() u64 {
-    if (mac) return clock_gettime_nsec_np(8);
-    var x: c.timespec = undefined;
-    _ = c.clock_gettime(.MONOTONIC, &x);
-    return @as(u64, @intCast(x.sec)) * second + @as(u64, @intCast(x.nsec));
-}
-
-pub const Address = struct {
-    ip: [4]u8,
-    port: u16,
-    pub fn raw(a: Address) c.sockaddr.in {
-        return .{ .port = std.mem.nativeToBig(u16, a.port), .addr = @bitCast(a.ip) };
-    }
-    pub fn from(x: *const c.sockaddr.in) Address {
-        return .{ .ip = @bitCast(x.addr), .port = std.mem.bigToNative(u16, x.port) };
-    }
-    /// The same computer, whatever the port.
-    pub fn at(a: Address, ip: [4]u8) bool {
-        return std.mem.eql(u8, &a.ip, &ip);
-    }
-};
 /// Somebody whom we hear.
 pub const Peer = struct {
     id: u64,
@@ -227,28 +209,6 @@ fn hold(n: *Network) void {
 fn release(n: *Network) void {
     _ = c.pthread_mutex_unlock(&n.mutex);
 }
-/// It never waits, and no other program inherits it.
-pub fn calm(fd: c.fd_t) bool {
-    const nonblock: c_int = @bitCast(c.O{ .NONBLOCK = true });
-    const was = c.fcntl(fd, c.F.GETFL, @as(c_int, 0));
-    return was >= 0 and c.fcntl(fd, c.F.SETFL, was | nonblock) == 0 and c.fcntl(fd, c.F.SETFD, @as(c_int, c.FD_CLOEXEC)) == 0;
-}
-fn set(fd: c.fd_t, level: i32, what: u32) void {
-    const yes: c_int = 1;
-    _ = c.setsockopt(fd, level, what, &yes, @sizeOf(c_int));
-}
-pub fn datagrams(port: u16, shared: bool) !c.fd_t {
-    const fd = c.socket(c.AF.INET, c.SOCK.DGRAM, 0);
-    if (fd < 0) return error.Network;
-    errdefer _ = c.close(fd);
-    if (!calm(fd)) return error.Network;
-    set(fd, c.SOL.SOCKET, c.SO.BROADCAST);
-    // Two of us on one computer both hear broadcasts.
-    if (shared) for ([_]u32{ c.SO.REUSEADDR, c.SO.REUSEPORT }) |x| set(fd, c.SOL.SOCKET, x);
-    const a = (Address{ .ip = @splat(0), .port = port }).raw();
-    if (c.bind(fd, @ptrCast(&a), @sizeOf(c.sockaddr.in)) != 0) return error.PortTaken;
-    return fd;
-}
 /// Looks for what hangs on a cable, and for those who cannot shout. It has a thread of
 /// its own and tells with `sight` and `adopt`.
 pub fn sight(n: *Network, p: Peer) void {
@@ -288,12 +248,6 @@ pub fn adopt(n: *Network, id: u64, fd: ?c.fd_t) void {
     }
     n.release();
     n.wake();
-}
-pub fn portOf(fd: c.fd_t) !u16 {
-    var a: c.sockaddr.in = undefined;
-    var len: c.socklen_t = @sizeOf(c.sockaddr.in);
-    if (c.getsockname(fd, @ptrCast(&a), &len) != 0) return error.Network;
-    return Address.from(&a).port;
 }
 
 // ---- What the main thread asks for.
@@ -350,10 +304,6 @@ pub fn also(n: *Network, where: ?Address) void {
     n.announced = 0;
     n.release();
     n.wake();
-}
-/// What nobody can guess.
-pub fn random(to: []u8) void {
-    if (mac) arc4random_buf(to.ptr, to.len) else _ = c.getrandom(to.ptr, to.len, 0);
 }
 /// Calls a controller with the code that it shows. `take` tells when it is there.
 pub fn call(n: *Network, id: u64, code: Seal.Code) !void {
@@ -541,29 +491,10 @@ fn tick(n: *Network, at: u64) void {
 }
 fn announce(n: *Network, packet: []const u8) void {
     if (n.extra) |to| n.post(to, packet);
-    if (n.broadcast) shout(n.data, lan.port, packet);
-}
-/// To everybody on every network of this computer.
-pub fn shout(fd: c.fd_t, port: u16, packet: []const u8) void {
-    var first: ?*Interface = null;
-    if (getifaddrs(&first) != 0) return;
-    defer freeifaddrs(first);
-    var next = first;
-    while (next) |x| : (next = x.next) {
-        // It is up and knows broadcasts, and has an address of the usual kind.
-        if (x.flags & 3 != 3) continue;
-        const a = x.address orelse continue;
-        const b = x.broadcast orelse continue;
-        if (a.family != c.AF.INET) continue;
-        const raw: *align(1) const c.sockaddr.in = @ptrCast(b);
-        const in = raw.*;
-        const to = (Address{ .ip = @bitCast(in.addr), .port = port }).raw();
-        _ = c.sendto(fd, packet.ptr, packet.len, 0, @ptrCast(&to), @sizeOf(c.sockaddr.in));
-    }
+    if (n.broadcast) net.shout(n.data, lan.port, packet);
 }
 fn post(n: *Network, to: Address, packet: []const u8) void {
-    const a = to.raw();
-    _ = c.sendto(n.data, packet.ptr, packet.len, 0, @ptrCast(&a), @sizeOf(c.sockaddr.in));
+    net.post(n.data, to, packet);
 }
 fn peer(n: *Network, id: u64) ?*Peer {
     for (n.peers[0..n.peer_count]) |*p| if (p.id == id) return p;

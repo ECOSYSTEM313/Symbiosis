@@ -259,7 +259,7 @@ Your own modules, presets (the arrow in a device's head) and whole device chains
 
 - **MIDI.** In the **MIDI** tab, choose what each device may do: play, follow or lead the clock, control knobs, show the state. **Map mode** (**⌘M**) ties any control on screen to a knob or key.
 - **Grids and mixers.** Launchpad, APC, Push, Mackie-style mixers, DJ controllers and more are recognised, and a workshop builds your own surface. These profiles follow the makers' documents and are untried on the devices. [Guide](Docs/CONTROL.md).
-- **Sync.** MIDI clock in and out, and our own network jam: a shared tempo and beat with no leader, with optional start and stop.
+- **Sync.** MIDI clock in and out, and SynQ, our own network sync: a shared tempo and beat with no leader, with optional start and stop.
 - **Nearby.** Bluetooth instruments and controllers, and other computers over Ethernet or Wi-Fi. A tablet, a controller or a computer that you follow asks once for the code on its screen. **Nothing on the network is encrypted, so use it on a network of your own.** [Guide](Docs/NEARBY.md).
 - **Tablets and phones.** An instrument of their own that can take over the song on your computer, over Wi-Fi or USB. A first version that you build yourself. [Guide](Docs/TABLETS.md).
 - **Modular hardware.** CV in, eight CV output buses and automatic oscillator tuning, through a DC-coupled interface. **Read the [CV guide](Docs/CV.md) before you connect anything.**

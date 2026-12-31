@@ -1,0 +1,7 @@
+.{
+    .fingerprint = 0xdf9284326ed61eb3,
+    .name = .synq,
+    .version = "0.1.0",
+    .minimum_zig_version = "0.17.1",
+    .paths = .{ "build.zig", "build.zig.zon", "root.zig", "session.zig", "clock.zig", "net.zig", "README.md", "LICENSE" },
+}

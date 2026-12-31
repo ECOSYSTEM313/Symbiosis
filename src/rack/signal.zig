@@ -175,7 +175,7 @@ pub const Context = struct {
     /// Direct channel for a stage backup mix, or zero for the normal mix.
     backup: u32 = 0,
     /// A shared grid keeps running even when the local transport is stopped.
-    jam_ticks: ?f64 = null,
+    synq_ticks: ?f64 = null,
     /// Song position of the first frame, in ticks of 1/960 beat.
     position: f64,
     /// Average ticks per frame across this block.

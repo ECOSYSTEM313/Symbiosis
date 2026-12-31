@@ -175,7 +175,7 @@ Two findings matter most:
 
 ### Hardware, MIDI and audio interfaces
 - **Aftertouch on the MIDI side**: channel and polyphonic aftertouch are recorded and sent; MIDI effects pass pressure on to every note they make. Published README, "Aftertouch". Draft has only "MPE" detail.
-- **Jam details**: SYNC START/STOP, BPM, TAP; the jam for the song and DJ decks; the jam and MIDI Clock are mutually exclusive as clock sources; MIDI Clock output stays available. Docs/DAW_FEATURE_COMPLETENESS.md item 15; Docs/READINESS.md roadmap row 5.
+- **SynQ details**: SYNC START/STOP, BPM, TAP; SynQ for the song and DJ decks; SynQ and MIDI Clock are mutually exclusive as clock sources; MIDI Clock output stays available. Docs/DAW_FEATURE_COMPLETENESS.md item 15; Docs/READINESS.md roadmap row 5.
 - **EXT leads**: the first device that ticks leads; if its clock breaks off, the song goes on at the same speed. Published README, "In time with other devices".
 - **TAP**: sets tempo from the second tap; can be mapped to a key or pedal. Published README, "In time with other devices".
 - **MIDI Control, SysEx templates**: text with blanks such as `F0 41 10 42 12 [ 40 00 04 {v} {sum} F7`; halves, half bytes, channels, colours, letters and two checksum kinds. Docs/CONTROL.md, "What is built".
@@ -301,7 +301,7 @@ Counts are the number of missing points I found in each section of the draft (fr
 | Macros and presets | 3 bullets | 1 | Chain and preset locations are present; this counts only the fuller macro rules |
 | The rack and modules | table plus bullets | 4 | Module builder steps, FOLD, CV on the first 128 controls |
 | Pure Data, Proteins and plug-ins | 3 subsections | 35 | Pd: 24 points (I/O, MIDI, clock, settings, editor, live edits, file location, loop guard, memory, externals, platform limits, performance). Proteins: 2. Plug-ins: 4. MPC: 5 |
-| Hardware, MIDI and audio interfaces | 5 subsections, 1 table | 24 | MIDI Control and SysEx limits (4), map mode (5), Nearby (3), tablets (6), instruments outside (1), CV In settings (1), FM-1 panel (1), Tracker+ (1), DJ items (0), Jam (2), timing (2) |
+| Hardware, MIDI and audio interfaces | 5 subsections, 1 table | 24 | MIDI Control and SysEx limits (4), map mode (5), Nearby (3), tablets (6), instruments outside (1), CV In settings (1), FM-1 panel (1), Tracker+ (1), DJ items (0), SynQ (2), timing (2) |
 | Export, exchange and versions | 3 subsections, 1 table | 11 | Export folder, DAWproject preview and state, LOOK, crash cadence, File menu items |
 | Command line, internals and limits | 3 tables, bullets | 4 | Limits: clip rates, MIDI time code (already in READINESS, not in the draft), load monitoring |
 

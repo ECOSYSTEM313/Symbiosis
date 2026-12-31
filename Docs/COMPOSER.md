@@ -1,6 +1,6 @@
 # Composer: the whole song as sheet music
 
-Research of 31 December 2026. Built so far: one row stacked, to look at, as **ROLL** and **NOTES** on the ROW page ([Guide](GUIDE.md#the-whole-row-stacked)). The rest is not built.
+Research of 31 December 2026. Built so far: one row stacked, to look at and to edit, as **ROLL** and **NOTES** on the ROW page ([Guide](GUIDE.md#the-whole-row-stacked)). Next is PDF export per instrument. The rest is not built.
 
 The wish: in the session view, see all MIDI clips merged into one scrollable score, export it as PDF, the full score or one instrument at a time, and have a theory sidebar that turns our music knowledge into a library of lessons and exercises, with tablature.
 

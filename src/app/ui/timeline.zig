@@ -669,8 +669,8 @@ pub fn press(ui: *Ui, s: *Session, what: Press, x: i32, y: i32, twice: bool) voi
             t.paced = n;
             const ramp = !s.time.tempos.items[n - 1].ramp;
             Timeline.setRamp(s, n, ramp);
-            ui.status = if (s.engine.jam.on() or s.engine.follow.load(.monotonic))
-                "Tempo map updated. Leave the jam or turn off EXT to hear the song’s tempo changes."
+            ui.status = if (s.engine.synq.on() or s.engine.follow.load(.monotonic))
+                "Tempo map updated. Leave SynQ or turn off EXT to hear the song’s tempo changes."
             else if (ramp)
                 "The tempo changes gradually from the previous point. Shift+P switches back to a step."
             else

@@ -32,7 +32,7 @@ pub fn build(b: *std.Build) !void {
     for ([_]*std.Build.Module{ app, plug, plug_tests, plist, player, graph_bench, tablet }) |m| {
         // Plug-ins always take their clock from the host.
         const options = b.addOptions();
-        options.addOption(bool, "jam", m == app and mac);
+        options.addOption(bool, "synq", m == app and mac);
         options.addOption(bool, "pd", (m == app or m == player) and pd);
         // Our own devices in other programs only follow.
         options.addOption(Tunings, "mts", if (!mts) .none else if (m == app) .both else if (m == plug or m == plug_tests) .client else .none);
@@ -169,6 +169,7 @@ pub fn build(b: *std.Build) !void {
     wireless.dependOn(&b.addInstallFile(b.path("src/control/symbiosis_control.h"), "include/symbiosis_control.h").step);
     const controllers = b.step("test-control", "Test controllers and sync over Bluetooth frames and the loopback network");
     share(b, controllers, control, 1);
+    share(b, controllers, gear.synq, 1);
     all.dependOn(controllers);
 
     const pads = b.step("test-tablet", "Test the tablet, and how it takes over the song of a computer");
@@ -281,6 +282,7 @@ const Parts = struct {
     starling: *std.Build.Module,
     protein: *std.Build.Module,
     control: *std.Build.Module,
+    synq: *std.Build.Module,
 
     fn make(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) Parts {
         // Shared 64-bit values, also for 32-bit ARM.
@@ -328,9 +330,13 @@ const Parts = struct {
         // Some blocks are circuits that the vintage modules use as well.
         protein.addImport("analog", analog);
         // Controllers and other computers, over Bluetooth, Ethernet and Wi-Fi.
+        // The shared tempo and beat. It stands on its own, to be given to other programs.
+        const synq = module(b, "src/synq/root.zig", target, optimize);
+        synq.link_libc = true;
         const control = module(b, "src/control/root.zig", target, optimize);
         control.link_libc = true;
-        return .{ .wide = wide, .engines = engines, .music = music, .clip = clip, .grain = grain, .synth = synth, .drums = drums, .fx = fx, .analog = analog, .theory = theory, .midi = midi, .words = words, .watershed = watershed, .starling = starling, .protein = protein, .control = control };
+        control.addImport("synq", synq);
+        return .{ .wide = wide, .engines = engines, .music = music, .clip = clip, .grain = grain, .synth = synth, .drums = drums, .fx = fx, .analog = analog, .theory = theory, .midi = midi, .words = words, .watershed = watershed, .starling = starling, .protein = protein, .control = control, .synq = synq };
     }
     fn give(p: *const Parts, m: *std.Build.Module) void {
         m.addImport("wide", p.wide);
@@ -347,6 +353,7 @@ const Parts = struct {
         m.addImport("starling", p.starling);
         m.addImport("protein", p.protein);
         m.addImport("control", p.control);
+        m.addImport("synq", p.synq);
     }
 };
 /// The network that takes sounds apart goes into the app, so that nobody has to
@@ -489,7 +496,7 @@ fn mpc(b: *std.Build, native: Parts, target: std.Build.ResolvedTarget, optimize:
             const m = module(owner, path, t, o);
             m.link_libc = true;
             const options = owner.addOptions();
-            options.addOption(bool, "jam", false);
+            options.addOption(bool, "synq", false);
             options.addOption(bool, "pd", false);
             options.addOption(Tunings, "mts", .none);
             options.addOption([]const u8, "device", device);

@@ -1,13 +1,13 @@
-//! Jam: computers on one network share a tempo and a beat, and play and stop if they
+//! A SynQ session: programs on one network share a tempo and a beat, and play and stop if they
 //! like. Nobody leads. Whoever changes something last is right, and somebody who is new
 //! takes what the others have. A thread of its own talks to the network. The audio
 //! thread only passes whole values to it and takes whole values from it, without a lock.
 //! There is no code to type and no secret: whoever is on the network can join.
-//! See Docs/NEARBY.md.
+//! The packets are described in README.md.
 const std = @import("std");
-const Network = @import("network.zig");
+const net = @import("net.zig");
 const Clock = @import("clock.zig");
-const Jam = @This();
+const Session = @This();
 const c = std.c;
 const Atomic = std.atomic.Value;
 const ms = std.time.ns_per_ms;
@@ -15,7 +15,7 @@ const second = std.time.ns_per_s;
 
 /// Where everybody calls out that they are there.
 pub const port = 47814;
-const magic = "SYMJ\x01";
+const magic = "SYNQ\x01";
 pub const most_peers = 16;
 /// So many of the list may come from one address.
 const most_from_one = 4;
@@ -93,7 +93,7 @@ fn Mailbox(comptime T: type) type {
 
 const Peer = struct {
     id: u64,
-    to: Network.Address,
+    to: net.Address,
     clock: Clock = .{},
     heard: u64,
     asked: u64 = 0,
@@ -105,7 +105,7 @@ pub const Options = struct {
     port: u16 = port,
     broadcast: bool = true,
     /// Another place to call, for networks that pass no broadcasts on.
-    extra: ?Network.Address = null,
+    extra: ?net.Address = null,
 };
 
 // What the thread of the network owns. Before it starts and after it ends, the main thread.
@@ -139,29 +139,29 @@ dirty: bool = false,
 /// How many changes the audio thread has made. The main thread reads it.
 made: Atomic(u32) = .init(0),
 
-pub fn create(alloc: std.mem.Allocator, bpm: f64) !*Jam {
-    const j = try alloc.create(Jam);
+pub fn create(alloc: std.mem.Allocator, bpm: f64) !*Session {
+    const j = try alloc.create(Session);
     j.* = .{};
     j.line.bpm = std.math.clamp(bpm, slowest, fastest);
     return j;
 }
-pub fn destroy(j: *Jam, alloc: std.mem.Allocator) void {
+pub fn destroy(j: *Session, alloc: std.mem.Allocator) void {
     j.stop();
     alloc.destroy(j);
 }
 fn micros() i64 {
-    return @intCast(Network.now() / 1000);
+    return @intCast(net.now() / 1000);
 }
 
 /// Main thread.
-pub fn start(j: *Jam, how: Options) !void {
+pub fn start(j: *Session, how: Options) !void {
     if (j.thread != null) return;
     j.how = how;
-    Network.random(std.mem.asBytes(&j.id));
+    net.random(std.mem.asBytes(&j.id));
     errdefer j.shut();
-    j.beacon = try Network.datagrams(how.port, true);
-    j.data = try Network.datagrams(0, false);
-    j.data_port = try Network.portOf(j.data);
+    j.beacon = try net.datagrams(how.port, true);
+    j.data = try net.datagrams(0, false);
+    j.data_port = try net.portOf(j.data);
     j.count = 0;
     j.since = micros();
     j.line.at = j.since;
@@ -178,7 +178,7 @@ pub fn start(j: *Jam, how: Options) !void {
     j.thread = try std.Thread.spawn(.{}, run, .{j});
 }
 /// Main thread.
-pub fn stop(j: *Jam) void {
+pub fn stop(j: *Session) void {
     const t = j.thread orelse return;
     j.quit.store(true, .release);
     t.join();
@@ -189,14 +189,14 @@ pub fn stop(j: *Jam) void {
     j.shut();
     j.count = 0;
 }
-fn shut(j: *Jam) void {
+fn shut(j: *Session) void {
     for ([_]*c.fd_t{ &j.beacon, &j.data }) |fd| {
         if (fd.* >= 0) _ = c.close(fd.*);
         fd.* = -1;
     }
 }
 /// Who is on their own has nothing to insist on, and takes what the next one has.
-fn alone(j: *Jam) void {
+fn alone(j: *Session) void {
     j.tempo_stamp = .{ .author = j.id, .born = j.since };
     j.play_stamp = .{ .author = j.id, .born = j.since };
 }
@@ -204,34 +204,34 @@ fn alone(j: *Jam) void {
 // ---- The audio thread.
 
 /// Once at the start of a buffer, before anything is asked.
-pub fn capture(j: *Jam) void {
+pub fn capture(j: *Session) void {
     const s = j.states.take() orelse return;
     // What we have just changed stays until the other thread has taken it over.
     if (@as(i32, @bitCast(s.applied -% j.edit.last)) >= 0) j.mine = s else j.mine.peers = s.peers;
 }
 /// And at the end, if anything was changed.
-pub fn commit(j: *Jam) void {
+pub fn commit(j: *Session) void {
     if (!j.dirty) return;
     j.dirty = false;
     j.edits.put(j.edit);
 }
-fn change(j: *Jam) u32 {
+fn change(j: *Session) u32 {
     j.edit.last = j.made.load(.monotonic) +% 1;
     j.made.store(j.edit.last, .release);
     j.dirty = true;
     return j.edit.last;
 }
-pub fn setTempo(j: *Jam, bpm: f64, at: i64) void {
+pub fn setTempo(j: *Session, bpm: f64, at: i64) void {
     const x = std.math.clamp(bpm, slowest, fastest);
     j.mine.line = .{ .bpm = x, .beat = j.mine.line.beatAt(at), .at = at };
     j.edit.tempo = .{ .n = j.change(), .bpm = x, .at = at };
 }
-pub fn setPlaying(j: *Jam, playing: bool, at: i64) void {
+pub fn setPlaying(j: *Session, playing: bool, at: i64) void {
     j.mine.transport = .{ .playing = playing, .at = at };
     j.edit.play = .{ .n = j.change(), .transport = j.mine.transport };
 }
 /// Puts a beat at a moment. Only somebody who is alone may move the beat.
-pub fn place(j: *Jam, beat: f64, at: i64) void {
+pub fn place(j: *Session, beat: f64, at: i64) void {
     if (j.mine.peers > 0) return;
     j.mine.line = .{ .bpm = j.mine.line.bpm, .beat = beat, .at = at };
     j.edit.place = .{ .n = j.change(), .beat = beat, .at = at };
@@ -239,20 +239,20 @@ pub fn place(j: *Jam, beat: f64, at: i64) void {
 
 // ---- The thread of the network.
 
-fn run(j: *Jam) void {
+fn run(j: *Session) void {
     while (!j.quit.load(.acquire)) {
         var fds = [_]c.pollfd{ .{ .fd = j.beacon, .events = c.POLL.IN, .revents = 0 }, .{ .fd = j.data, .events = c.POLL.IN, .revents = 0 } };
         _ = c.poll(&fds, fds.len, 5);
         if (j.edits.take()) |e| j.apply(&e);
         for ([_]c.fd_t{ j.beacon, j.data }) |fd| j.listen(fd);
-        j.tick(Network.now());
+        j.tick(net.now());
         j.publish();
     }
 }
 fn newer(a: u32, b: u32) bool {
     return @as(i32, @bitCast(a -% b)) > 0;
 }
-fn apply(j: *Jam, e: *const Edit) void {
+fn apply(j: *Session, e: *const Edit) void {
     const company = j.peersThatCount() > 0;
     if (newer(e.place.n, j.done.place.n) and !company) j.line = .{ .bpm = j.line.bpm, .beat = e.place.beat, .at = e.place.at };
     if (newer(e.tempo.n, j.done.tempo.n)) {
@@ -267,22 +267,22 @@ fn apply(j: *Jam, e: *const Edit) void {
     }
     j.done = e.*;
 }
-fn peersThatCount(j: *const Jam) u32 {
+fn peersThatCount(j: *const Session) u32 {
     var n: u32 = 0;
     for (j.peers[0..j.count]) |*p| n += @intFromBool(p.counts);
     return n;
 }
-fn publish(j: *Jam) void {
+fn publish(j: *Session) void {
     j.states.put(.{ .line = j.line, .transport = j.transport, .peers = j.peersThatCount(), .applied = j.done.last });
 }
-fn tick(j: *Jam, now: u64) void {
+fn tick(j: *Session, now: u64) void {
     var buf: [128]u8 = undefined;
     if (now -| j.called >= second) {
         j.called = now;
         var w = Writer.init(&buf, .hello, j.id);
         w.int(u16, j.data_port);
         if (j.how.extra) |to| j.post(to, w.said());
-        if (j.how.broadcast) Network.shout(j.data, j.how.port, w.said());
+        if (j.how.broadcast) net.shout(j.data, j.how.port, w.said());
     }
     const counted = j.peersThatCount();
     var i: usize = 0;
@@ -298,7 +298,7 @@ fn tick(j: *Jam, now: u64) void {
         if (now -| p.asked < every) continue;
         p.asked = now;
         var w = Writer.init(&buf, .ping, j.id);
-        w.int(u64, Network.now());
+        w.int(u64, net.now());
         j.post(p.to, w.said());
     }
     if (j.news or now -| j.told >= 100 * ms) {
@@ -307,7 +307,7 @@ fn tick(j: *Jam, now: u64) void {
         j.tell(&buf);
     }
 }
-fn tell(j: *Jam, buf: *[128]u8) void {
+fn tell(j: *Session, buf: *[128]u8) void {
     var w = Writer.init(buf, .state, j.id);
     const now = micros();
     w.int(u32, j.tempo_stamp.rev);
@@ -323,11 +323,10 @@ fn tell(j: *Jam, buf: *[128]u8) void {
     w.int(i64, j.transport.at);
     for (j.peers[0..j.count]) |*p| j.post(p.to, w.said());
 }
-fn post(j: *Jam, to: Network.Address, bytes: []const u8) void {
-    const a = to.raw();
-    _ = c.sendto(j.data, bytes.ptr, bytes.len, 0, @ptrCast(&a), @sizeOf(c.sockaddr.in));
+fn post(j: *Session, to: net.Address, bytes: []const u8) void {
+    net.post(j.data, to, bytes);
 }
-fn listen(j: *Jam, fd: c.fd_t) void {
+fn listen(j: *Session, fd: c.fd_t) void {
     // Somebody who shouts does not keep the rest waiting.
     for (0..64) |_| {
         var buf: [256]u8 = undefined;
@@ -335,15 +334,15 @@ fn listen(j: *Jam, fd: c.fd_t) void {
         var len: c.socklen_t = @sizeOf(c.sockaddr.in);
         const k = c.recvfrom(fd, &buf, buf.len, 0, @ptrCast(&a), &len);
         if (k < 0) return;
-        j.hear(buf[0..@intCast(k)], .from(&a), Network.now());
+        j.hear(buf[0..@intCast(k)], .from(&a), net.now());
     }
 }
-fn find(j: *Jam, id: u64) ?usize {
+fn find(j: *Session, id: u64) ?usize {
     for (j.peers[0..j.count], 0..) |*p, i| if (p.id == id) return i;
     return null;
 }
 /// Who is known stays at its address, so that a stranger cannot take its place.
-fn meet(j: *Jam, id: u64, to: Network.Address, now: u64) ?*Peer {
+fn meet(j: *Session, id: u64, to: net.Address, now: u64) ?*Peer {
     if (j.find(id)) |i| {
         const p = &j.peers[i];
         if (!p.to.at(to.ip)) return null;
@@ -358,11 +357,11 @@ fn meet(j: *Jam, id: u64, to: Network.Address, now: u64) ?*Peer {
     j.count += 1;
     return &j.peers[j.count - 1];
 }
-fn drop(j: *Jam, i: usize) void {
+fn drop(j: *Session, i: usize) void {
     j.count -= 1;
     j.peers[i] = j.peers[j.count];
 }
-fn hear(j: *Jam, bytes: []const u8, from: Network.Address, now: u64) void {
+fn hear(j: *Session, bytes: []const u8, from: net.Address, now: u64) void {
     var r = Reader{ .bytes = bytes };
     const kind = r.head() orelse return;
     const id = r.int(u64) orelse return;
@@ -379,7 +378,7 @@ fn hear(j: *Jam, bytes: []const u8, from: Network.Address, now: u64) void {
             var w = Writer.init(&buf, .pong, j.id);
             w.int(u64, t0);
             w.int(u64, now);
-            w.int(u64, Network.now());
+            w.int(u64, net.now());
             j.post(from, w.said());
         },
         .pong => {
@@ -407,7 +406,7 @@ fn moment(p: *const Peer, theirs: i64) ?i64 {
     if (theirs < 0 or theirs > far_time / 1000) return null;
     return @intCast(p.clock.ours(@intCast(theirs * 1000)) / 1000);
 }
-fn take(j: *Jam, p: *Peer, r: *Reader) void {
+fn take(j: *Session, p: *Peer, r: *Reader) void {
     const now = micros();
     var tempo: Stamp = .{ .rev = r.int(u32) orelse return, .author = r.int(u64) orelse return };
     const tempo_age = r.int(i64) orelse return;
@@ -437,7 +436,7 @@ fn take(j: *Jam, p: *Peer, r: *Reader) void {
         j.transport = .{ .playing = playing != 0, .at = played };
     }
 }
-fn lowest(j: *const Jam, id: u64) bool {
+fn lowest(j: *const Session, id: u64) bool {
     for (j.peers[0..j.count]) |*p| if (p.counts and p.id < id) return false;
     return true;
 }
@@ -492,7 +491,7 @@ fn rest(n: u64) void {
     var x = c.timespec{ .sec = 0, .nsec = @intCast(n * ms) };
     _ = c.nanosleep(&x, null);
 }
-fn until(a: *Jam, b: *Jam, context: anytype, holds: fn (@TypeOf(context), *Jam, *Jam) bool) !void {
+fn until(a: *Session, b: *Session, context: anytype, holds: fn (@TypeOf(context), *Session, *Session) bool) !void {
     for (0..1000) |_| {
         a.capture();
         b.capture();
@@ -501,23 +500,23 @@ fn until(a: *Jam, b: *Jam, context: anytype, holds: fn (@TypeOf(context), *Jam, 
     }
     return error.NeverHappened;
 }
-fn together(_: void, a: *Jam, b: *Jam) bool {
+fn together(_: void, a: *Session, b: *Session) bool {
     return a.mine.peers == 1 and b.mine.peers == 1;
 }
-fn both(bpm: f64, a: *Jam, b: *Jam) bool {
+fn both(bpm: f64, a: *Session, b: *Session) bool {
     const at = micros();
     return a.mine.line.bpm == bpm and b.mine.line.bpm == bpm and
         @abs(a.mine.line.beatAt(at) - b.mine.line.beatAt(at)) < 0.01;
 }
 test "somebody new takes the tempo and beat that are there, either may change them, and both play and stop" {
     const alloc = testing.allocator;
-    const a = try Jam.create(alloc, 100);
+    const a = try Session.create(alloc, 100);
     defer a.destroy(alloc);
-    const b = try Jam.create(alloc, 150);
+    const b = try Session.create(alloc, 150);
     defer b.destroy(alloc);
     try a.start(.{ .port = 0, .broadcast = false });
     rest(120);
-    try b.start(.{ .port = 0, .broadcast = false, .extra = .{ .ip = .{ 127, 0, 0, 1 }, .port = try Network.portOf(a.beacon) } });
+    try b.start(.{ .port = 0, .broadcast = false, .extra = .{ .ip = .{ 127, 0, 0, 1 }, .port = try net.portOf(a.beacon) } });
     try until(a, b, {}, together);
     try until(a, b, @as(f64, 100), both);
     b.setTempo(128, micros());
@@ -529,14 +528,14 @@ test "somebody new takes the tempo and beat that are there, either may change th
     a.setPlaying(true, micros());
     a.commit();
     try until(a, b, {}, struct {
-        fn f(_: void, _: *Jam, y: *Jam) bool {
+        fn f(_: void, _: *Session, y: *Session) bool {
             return y.mine.transport.playing;
         }
     }.f);
     b.setPlaying(false, micros());
     b.commit();
     try until(a, b, {}, struct {
-        fn f(_: void, x: *Jam, _: *Jam) bool {
+        fn f(_: void, x: *Session, _: *Session) bool {
             return !x.mine.transport.playing;
         }
     }.f);
@@ -560,11 +559,11 @@ test "the newest change wins, and among those without one the oldest" {
     try testing.expect(also.over(changed) and !changed.over(also));
 }
 test "what is cut short or nonsense changes nothing" {
-    var j = Jam{ .id = 5 };
-    const from = Network.Address{ .ip = .{ 127, 0, 0, 1 }, .port = 9 };
+    var j = Session{ .id = 5 };
+    const from = net.Address{ .ip = .{ 127, 0, 0, 1 }, .port = 9 };
     var buf: [128]u8 = undefined;
     for (0..buf.len) |n| {
-        Network.random(&buf);
+        net.random(&buf);
         j.hear(buf[0..n], from, 1);
         buf[0..magic.len].* = magic.*;
         if (n > magic.len) buf[magic.len] = @intCast(n % 7);

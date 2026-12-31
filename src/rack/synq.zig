@@ -1,14 +1,14 @@
-//! The engine's side of a jam, see control/jam.zig: when to start, how to stay with the
+//! The engine's side of SynQ, see src/synq: when to start, how to stay with the
 //! beat and what to pass on. The render callback works with one snapshot per buffer.
 const std = @import("std");
 const Engine = @import("engine.zig");
-const Jam = @This();
+const SynQ = @This();
 const Atomic = std.atomic.Value;
-pub const available = @import("options").jam;
+pub const available = @import("options").synq;
 const simulated = @import("builtin").is_test;
 const native = available and !simulated;
 
-const Session = if (native) @import("control").Jam else opaque {};
+const Session = if (native) @import("synq").Session else opaque {};
 const Event = struct { playing: bool, micros: i64 };
 
 // The main thread creates this once, before publishing the first generation.
@@ -46,18 +46,18 @@ mock: if (simulated) struct {
     sends: u32 = 0,
 } else void = if (simulated) .{} else {},
 
-pub fn on(l: *const Jam) bool {
+pub fn on(l: *const SynQ) bool {
     return l.generation.load(.acquire) != 0;
 }
 
-pub fn enable(l: *Jam, yes: bool, initial: f64) !void {
+pub fn enable(l: *SynQ, yes: bool, initial: f64) !void {
     if (l.on() == yes) return;
-    if (!available and !simulated) return error.JamUnavailable;
+    if (!available and !simulated) return error.SynqUnavailable;
     if (yes) {
         const again = l.serial != 0;
         if (native) {
-            if (l.session == null) l.session = Session.create(std.heap.c_allocator, initial) catch return error.JamUnavailable;
-            l.session.?.start(.{}) catch return error.JamUnavailable;
+            if (l.session == null) l.session = Session.create(std.heap.c_allocator, initial) catch return error.SynqUnavailable;
+            l.session.?.start(.{}) catch return error.SynqUnavailable;
         }
         if (simulated) l.mock.bpm = initial;
         l.serial +%= 1;
@@ -77,30 +77,30 @@ pub fn enable(l: *Jam, yes: bool, initial: f64) !void {
     }
 }
 
-pub fn deinit(l: *Jam) void {
+pub fn deinit(l: *SynQ) void {
     if (native) if (l.session) |x| x.destroy(std.heap.c_allocator);
 }
 
-pub fn shareTransport(l: *Jam, yes: bool) void {
+pub fn shareTransport(l: *SynQ, yes: bool) void {
     l.intent.store(0, .release);
     l.share.store(yes, .release);
 }
 
 /// Only explicit performance edits are published. Loading or undoing a
 /// project never writes its tempo map into somebody else's session.
-pub fn tempo(l: *Jam, value: f32) void {
+pub fn tempo(l: *SynQ, value: f32) void {
     if (l.on()) l.tempo_edit.store(value, .release);
 }
-pub fn announce(l: *Jam, play: bool) void {
+pub fn announce(l: *SynQ, play: bool) void {
     if (l.on() and l.share.load(.acquire)) l.intent.store(if (play) 1 else 2, .release);
 }
 
-fn beatAt(l: *const Jam, time: i64) f64 {
+fn beatAt(l: *const SynQ, time: i64) f64 {
     if (native) return l.session.?.mine.line.beatAt(time);
     if (simulated) return l.mock.zero + @as(f64, @floatFromInt(time)) * l.mock.bpm / 60e6;
     unreachable;
 }
-fn readEvent(l: *const Jam) Event {
+fn readEvent(l: *const SynQ) Event {
     if (native) {
         const t = l.session.?.mine.transport;
         return .{ .playing = t.playing, .micros = t.at };
@@ -108,7 +108,7 @@ fn readEvent(l: *const Jam) Event {
     if (simulated) return l.mock.event;
     unreachable;
 }
-fn send(l: *Jam, value: Event) void {
+fn send(l: *SynQ, value: Event) void {
     if (native) l.session.?.setPlaying(value.playing, value.micros);
     if (simulated) {
         l.mock.event = value;
@@ -116,7 +116,7 @@ fn send(l: *Jam, value: Event) void {
     }
 }
 
-pub fn clear(l: *Jam) void {
+pub fn clear(l: *SynQ) void {
     if (!l.live) return;
     l.live = false;
     l.seen = 0;
@@ -127,8 +127,8 @@ pub fn clear(l: *Jam) void {
 }
 
 /// Capture the session at the time the first frame reaches the speakers.
-/// The host clock counts Mach ticks, the jam counts microseconds from the same epoch.
-pub fn capture(l: *Jam, e: *Engine) bool {
+/// The host clock counts Mach ticks, SynQ counts microseconds from the same epoch.
+pub fn capture(l: *SynQ, e: *Engine) bool {
     const gen = l.generation.load(.acquire);
     if ((!native and !simulated) or gen == 0 or e.time == null or e.host != null or e.follow.load(.acquire)) {
         l.clear();
@@ -207,7 +207,7 @@ pub fn capture(l: *Jam, e: *Engine) bool {
 
 /// Quantize a launch once. A tempo change moves the real time of the
 /// boundary without adding a second quantum. The song keeps its own cursor.
-pub fn delay(l: *Jam, at: f64, to: f64) f64 {
+pub fn delay(l: *SynQ, at: f64, to: f64) f64 {
     if (l.launch == null or l.start_tick != to or l.launch.? > at + l.grid + 1) {
         l.start_tick = to;
         const phase = @mod(at, l.grid);
@@ -215,14 +215,14 @@ pub fn delay(l: *Jam, at: f64, to: f64) f64 {
     }
     return @max(0, l.launch.? - at);
 }
-pub fn started(l: *Jam, at: f64, to: f64) void {
+pub fn started(l: *SynQ, at: f64, to: f64) void {
     const target = l.launch orelse at;
     l.origin = to - (if (at - target > 0 and at - target <= 120) target else at);
     l.launch = null;
     l.waiting.store(false, .release);
 }
-/// The nearest phase match keeps the song independent of absolute beat numbers of the jam.
-pub fn correction(l: *const Jam, at: f64, position: f64) f64 {
+/// The nearest phase match keeps the song independent of absolute beat numbers of the session.
+pub fn correction(l: *const SynQ, at: f64, position: f64) f64 {
     const delta = at + l.origin - position;
     return delta - @round(delta / l.grid) * l.grid;
 }

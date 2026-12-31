@@ -238,7 +238,7 @@ fn lasts(s: *const Session, all: bool, from: i64, to: i64) ?i64 {
 /// Freeze the row changes into a tempo map before rendering. Durations,
 /// scene markers and audio then all use the same clock, including on loops.
 /// Empty rows have already been left out by plan(). Where a launched row would
-/// not change the tempo, as in a jam or with tempo changes on the timeline, the
+/// not change the tempo, as with SynQ or with tempo changes on the timeline, the
 /// rows keep the tempo that is heard.
 fn sceneCourse(s: *const Session, parts: []const Part, points: *[Session.scenes]Tempo.Step) Tempo.Course {
     var base = s.engine.speed();

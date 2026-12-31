@@ -9,6 +9,8 @@ const Song = @This();
 pub const Part = struct {
     name: []const u8 = "",
     drums: bool = false,
+    /// The lane of the track that it is from.
+    lane: u8 = 0,
     notes: std.ArrayList(engraver.Note) = .empty,
     /// In the order of time.
     moves: std.ArrayList(Move) = .empty,

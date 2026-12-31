@@ -100,7 +100,7 @@ test "DJ deck SNAP uses the Link beat across local transport changes and split b
     const step = ctx.increment;
     // The local position and free-running performance clock both begin on
     // a beat. Link's first beat is still 33 frames away.
-    ctx.jam_ticks = -33 * step;
+    ctx.synq_ticks = -33 * step;
     ctx.increment *= 0.98;
     d.send(.{ .launch = 1.25 });
     var out: [64]sig.Pair = @splat(sig.both(0));
@@ -108,12 +108,12 @@ test "DJ deck SNAP uses the Link beat across local transport changes and split b
     try expect(d.status().queued and !d.status().playing);
     ctx.playing = true;
     ctx.jump = true;
-    ctx.jam_ticks = -25 * step;
+    ctx.synq_ticks = -25 * step;
     d.mix(&ctx, 0, out[8..16]);
     try expect(d.status().queued);
     ctx.jump = false;
     ctx.playing = false;
-    ctx.jam_ticks = -17 * step;
+    ctx.synq_ticks = -17 * step;
     d.mix(&ctx, 0, out[16..25]);
     d.mix(&ctx, 9, out[25..]);
     for (out[0..33]) |v| try equal(0, v[0]);
@@ -131,27 +131,27 @@ test "DJ deck SNAP keeps a cue on the next beat through Link changes and honors 
     d.send(.{ .launch = 2 });
     run(&d, &ctx, 1);
     for ([_]f64{ 96000 + 60, -9600 + 360, 96000 + 120 }) |at| {
-        ctx.jam_ticks = at;
+        ctx.synq_ticks = at;
         run(&d, &ctx, 1);
         try expect(d.status().queued and !d.status().playing);
     }
-    ctx.jam_ticks = -960 - 4 * ctx.increment;
+    ctx.synq_ticks = -960 - 4 * ctx.increment;
     run(&d, &ctx, 5);
     try near(2 + 1.0 / 8000.0, d.status().seconds, 1e-10);
-    ctx.jam_ticks = -950;
+    ctx.synq_ticks = -950;
     d.send(.{ .launch = 3 });
     run(&d, &ctx, 1);
     try expect(d.status().queued);
-    ctx.jam_ticks = null;
+    ctx.synq_ticks = null;
     ctx.performance = 960 - 4 * ctx.increment;
     run(&d, &ctx, 5);
     try near(3 + 1.0 / 8000.0, d.status().seconds, 1e-10);
-    ctx.jam_ticks = 240;
+    ctx.synq_ticks = 240;
     d.send(.{ .launch = 1 });
     run(&d, &ctx, 1);
     try expect(d.status().queued);
     d.send(.{ .play = false });
-    ctx.jam_ticks = 960;
+    ctx.synq_ticks = 960;
     run(&d, &ctx, 4);
     try expect(!d.status().queued and !d.status().playing);
 }
@@ -161,11 +161,11 @@ test "DJ deck PHASE follows Link while the song rests and free speed stays indep
     defer d.deinit();
     try prepare(&d, .{ .sync = true, .phase = true });
     var ctx = context(8000);
-    ctx.jam_ticks = 240;
+    ctx.synq_ticks = 240;
     d.send(.toggle);
     run(&d, &ctx, 1);
     try near(1.03, d.status().speed, 1e-8);
-    ctx.jam_ticks = -240;
+    ctx.synq_ticks = -240;
     ctx.playing = true;
     ctx.tempo = 150;
     run(&d, &ctx, 1);

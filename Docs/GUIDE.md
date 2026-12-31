@@ -49,7 +49,7 @@ Requires **Zig 0.17.1** (and Apple Command Line Tools on macOS). On the first ma
 - **MIDI devices** that play the tracks, turn any knob on the screen, follow the song or lead it
 - [**Bluetooth, Ethernet and Wi-Fi**](#nearby) for MIDI instruments, own controllers and songs that run together on several computers
 - [**Tablets and phones**](#tablets-and-phones) with an instrument of their own that take over the song on your computer, over Wi-Fi or USB *(first version)*
-- [**Jam**](#jam) to keep the song and DJ decks in time with other players on the local network
+- [**SynQ**](#synq) to keep the song and DJ decks in time with other players on the local network
 - [**Synths outside**](#instruments-outside-the-computer) as instruments of a track: notes to one device and channel, and the sound back in time with the song
 - **Grids and mixers** with built-in control surface profiles and a workshop to build your own
 - **A tracker** for the same clips: rows and columns written with the keys, with chance, retriggers and a start point for the sampler on every note
@@ -306,10 +306,10 @@ A clip with such a choice has an arrow at its right. The change is made by the w
 Click **ROW** beside the launch arrow in the Master column. When a row has a tempo, the same button shows its BPM. In Clip, use **ROW / CHRONO** or the **CHRONO** tab. Opening a row leaves playback alone. The arrows at the top move between tracks and scenes.
 
 - **ROW KEY** sets the root and scale for the generated parts across the row. Use the minus and plus buttons to change either value. Switch the key off to return to the individual styles. Recorded notes, hand-edited steps, drums and audio keep their pitches.
-- **ROW BPM** sets a tempo from 40 to 240. Drag the number vertically or use minus and plus. Hold Shift for hundredths. **PLAY ROW** takes the tempo immediately when stopped or at the next bar during playback. Launching one clip leaves the tempo alone. A row with **BPM OFF** continues at the current tempo. MIDI clock, a jam, host sync, Stage and a Timeline tempo map take priority during playback. The tempo that a row brings is part of playing, not a step in the undo history: **⌘Z** takes back your last edit and leaves the tempo, also while a row still waits for its bar. A tempo that you set by hand is a step as before.
+- **ROW BPM** sets a tempo from 40 to 240. Drag the number vertically or use minus and plus. Hold Shift for hundredths. **PLAY ROW** takes the tempo immediately when stopped or at the next bar during playback. Launching one clip leaves the tempo alone. A row with **BPM OFF** continues at the current tempo. MIDI clock, SynQ, host sync, Stage and a Timeline tempo map take priority during playback. The tempo that a row brings is part of playing, not a step in the undo history: **⌘Z** takes back your last edit and leaves the tempo, also while a row still waits for its bar. A tempo that you set by hand is a step as before.
 - **COPY SET** copies the key, BPM, chord-follow choice and each track’s row override. Select another scene and click **PASTE SET** to reuse them with its existing clips. **DUPLICATE ROW** copies those settings and every clip into the next unused row. Rows with settings alone count as used.
 - **FOLLOW CHORDS** follows the song progression in **EDIT CHORDS**. The row key transposes the progression from the song tonic for that row. The song chords stay available in their original key for other rows. Inside a loop on the Timeline the row hears the chords of the bars that play, each time the loop comes round, and the playhead of the Chords tab stays in the loop with it.
-- **⌘J** places the row on the Timeline. The blocks keep a copy of the current key and followed chords. An enabled row BPM writes a tempo change at the start of the row. Exporting a sequence of scenes uses each row's BPM for its duration and markers. Where launching a row would leave the tempo alone, as in a jam or with tempo changes on the Timeline, the exported rows also keep the tempo that you hear. Arranged blocks follow the cables too: if the instrument later listens to another output of the track, the blocks play for that one, as the clips of the grid do.
+- **⌘J** places the row on the Timeline. The blocks keep a copy of the current key and followed chords. An enabled row BPM writes a tempo change at the start of the row. Exporting a sequence of scenes uses each row's BPM for its duration and markers. Where launching a row would leave the tempo alone, as with SynQ or with tempo changes on the Timeline, the exported rows also keep the tempo that you hear. Arranged blocks follow the cables too: if the instrument later listens to another output of the track, the blocks play for that one, as the clips of the grid do.
 
 [**Chrono’s track overview**](../src/app/assets/chrono-tracks.png) opens from **ROW**. It fits one step strip per visible MIDI track and leaves out audio, groups and returns. Use the wheel or **PREV** and **NEXT** to reach more tracks. Click a track name to assign its part. Click **+ NEW CLIP** to fill an empty slot.
 
@@ -317,13 +317,30 @@ Click **ROW** beside the launch arrow in the Master column. When a row has a tem
 
 On the **ROW** page, **ROLL** and **NOTES** show every MIDI clip of the row at once, on one time axis. **STEPS** brings the step strips back.
 
-- **ROLL** gives each track a lane of its own, in the colour of the track.
+- **ROLL** gives each track a low lane in its colour, so that the whole row fits into the window.
 - **NOTES** puts each track on its staff, or two staves. A beat stands at the same place on all of them.
-- A clip that is shorter than the longest one goes round, as it does when the row plays. In **ROLL** and **NOTES** the repeats are dim.
-- Scroll with the wheel. While the row plays, the picture follows it.
-- Click a track to open its clip in the piano roll or the **SCORE** tab. **ROW / CHRONO** brings you back.
+- A clip that is shorter than the longest one goes round, as it does when the row plays. The repeats are dim. Changing a repeat changes the clip.
+- Click the name of a track to open its clip alone, in the piano roll or the **SCORE** tab. **ROW / CHRONO** brings you back.
 
-The view only shows. To change notes across several clips without leaving, use **ROW** in the [piano roll](#midi-clips).
+**Zoom**
+
+- Pinch, or hold ⌘ and turn the wheel, to stretch time. What is under the mouse stays there. Over the track names, or with Option, the tracks grow taller instead.
+- Drag the bar numbers above **ROLL** down to zoom in, up to zoom out and sideways to scroll.
+- The **TIME** and **ROWS** buttons do the same in steps. **FIT** shows the whole row again.
+- **FOLLOW** keeps the playhead in sight. Scrolling sideways while the song plays switches it off.
+
+**Edit in ROLL**
+
+- Double-click an empty place to write a note, and drag before you let go to make it longer. Double-click a note to take it away.
+- Drag a note to move it, or its right end to change its length. The status line shows its key, beat and length. **GRID** chooses the steps it lands on. Option leaves a copy behind.
+- Drag around notes to mark them on several tracks at once. Moving them, the arrow keys, **⌘A** and Delete then work on all of them. Changing the length, copy and paste only work on the open track.
+- Shift adds notes to what is marked. On a track that uses several lanes, marking takes the first lane that it meets.
+- Notes that the sequencer plays cannot be moved. Open the clip and use **FREEZE** first.
+
+**Edit in NOTES**
+
+- Double-click a staff to write a note of the chosen value. After that, the keys of the [score editor](#the-score) write and change notes on this staff: **A** to **G**, **1** to **6** for the value, **.**, **T**, **R** and the arrows.
+- Drag a head up or down by steps of the scale, or sideways in time. Here one track is edited at a time.
 
 - With **SONG** selected, choose **MELODY**, **BASS**, **CHORDS** or **DRUMS** to set the track’s part across the song. This changes what the sequencer plays. Your recorded notes stay in place.
 - For a change in one scene, choose **ROW** and a different part. **USE SONG** clears that override. For example, a track can play bass throughout the song and switch to melody in the bridge.
@@ -462,7 +479,7 @@ Open [Tempo Practice](Tempo%20Practice.symbiosis), choose **TIMELINE** and press
 2. Drag the number up or down to change the BPM, or double-click it to type a value. Drag sideways to move the point.
 3. Click **STEP** just before that number to switch to **RAMP**. The line rises or falls from the previous point, or from bar 1 for the first change. Click **RAMP** to switch back to a jump. When the points are too close to show the button, select the destination BPM and press **Shift+P**.
 
-BPM changes evenly over beats. To start a slowdown halfway through a song, add a point at the current BPM where the slowdown should begin, then ramp to a lower BPM. Adding a point on a ramp splits it at the tempo you hear there. The header shows the current BPM. While a [jam](#jam) or **EXT** leads, you can edit the map and hear it when you return to the song’s clock.
+BPM changes evenly over beats. To start a slowdown halfway through a song, add a point at the current BPM where the slowdown should begin, then ramp to a lower BPM. Adding a point on a ramp splits it at the tempo you hear there. The header shows the current BPM. While [SynQ](#synq) or **EXT** leads, you can edit the map and hear it when you return to the song’s clock.
 
 A timeline take recorded across a ramp starts with warp off to keep the original performance in time. A song with ramps needs project format 19. Songs with steps alone keep their earlier format. Whole-song MIDI and MusicXML exports approximate ramps with tempo steps, sharing a limit of 512 changes with your own points. Importing those files brings back steps. MusicXML also marks the acceleration or slowdown on the score.
 
@@ -585,7 +602,7 @@ The library keeps the corrected beats, and so does the project. **+ GRID** and *
 Drag a record from the library or Finder onto a deck. You can also select a record and press **LOAD**, or double-click to load the focused deck. Pause before replacing it. **+ STRIP** lets you build the mixer before loading music.
 
 - Press **PLAY** to start from the current position or **LAUNCH** to start from beat one. Drag the waveform to scratch. Shift-click or double-click to seek. **8s** zooms in.
-- **SYNC** follows the project tempo or the shared [jam](#jam) tempo. **PHASE** also corrects the beat alignment. In a jam, **PHASE** and **SNAP** use the shared beat even while the song is stopped. Drag the speed percentage for manual control over ±16%. **KEY** keeps the pitch from half to double speed, in the same way as **Mix** in audio clips. Scratching and speeds outside that range use variable pitch.
+- **SYNC** follows the project tempo or the shared [SynQ](#synq) tempo. **PHASE** also corrects the beat alignment. With SynQ, **PHASE** and **SNAP** use the shared beat even while the song is stopped. Drag the speed percentage for manual control over ±16%. **KEY** keeps the pitch from half to double speed, in the same way as **Mix** in audio clips. Scratching and speeds outside that range use variable pitch.
 - **/2** and **x2** set the size of loops, jumps and rolls. Hold **ROLL** for a repeating fragment and release it to catch up. **SLIP** lets the underlying position advance while you scratch.
 - Assign each strip to **L**, **R** or **THRU**. The crossfader follows an equal-power curve. **THRU** bypasses it. For headphone cueing, assign **Cue 1** to a separate output pair in Audio, then enable **PFL** to hear the dry deck before the fader.
 - **FX** opens the browser and the strip's devices. Drop an effect onto a deck or open **RACK** to patch a different path. **LOW**, **MID** and **HIGH** control the first Rivers E03 EQ and cut the band at minimum. The button before them chooses one of eight [old equalizers](#old-equalizers). **FILTER** controls the first Moon Tide and bypasses it at the center. These are ordinary inserts. You can change them, add plug-ins, route sends or group decks together.
@@ -2363,18 +2380,18 @@ A tape machine, a video program or another DAW can run Symbiosis by **MIDI time 
 
 To send it, turn on **MTC** for an output. It gets 30 frames a second, from zero at the start of the song.
 
-### Jam
+### SynQ
 
-Open **MIDI** and switch on **JAM**. Allow local network access if macOS asks. Switch it on in the Symbiosis of another computer on the same network. Nobody leads: the panel shows how many others are there, the tempo and where you are in the cycle. Whoever is new takes the tempo that the others have.
+SynQ keeps computers on one network at one tempo and beat. Open **MIDI** and switch on **SYNQ**. Allow local network access if macOS asks. Switch it on in the Symbiosis of another computer on the same network. Nobody leads: the panel shows how many others are there, the tempo and where you are in the cycle. Whoever is new takes the tempo that the others have.
 
 - **PLAY** starts at your own song cursor on the next shared **CYCLE**. Choose 1, 2, 4 or 8 beats. Four is the default. Click **WAIT** to cancel. A count-in begins on the boundary. With nobody else there, Play starts right away.
-- Change the **BPM** in the header, tap **TAP**, or use a mapped tempo control to change tempo for everyone. Timeline tempo edits stay in your song. Click the teal **JAM** in the header to leave and return to the song’s tempo map.
+- Change the **BPM** in the header, tap **TAP**, or use a mapped tempo control to change tempo for everyone. Timeline tempo edits stay in your song. Click the teal **SYNQ** in the header to leave and return to the song’s tempo map.
 - Switch on **SYNC START/STOP** on both sides if you want either player to start or stop the other. Joining leaves playback alone. Only subsequent Play and Stop gestures are shared. Each player keeps their own song position.
-- A jam takes over from incoming MIDI Clock (**EXT**). You can still send **CLOCK** to other gear. To follow MIDI Clock again, leave the jam and click **EXT**.
+- SynQ takes over from incoming MIDI Clock (**EXT**). You can still send **CLOCK** to other gear. To follow MIDI Clock again, leave SynQ and click **EXT**.
 
-The jam and shared Start/Stop are off when the app opens. Changing songs keeps the connection. Only timing is shared. Audio, clips and arrangements stay local.
+SynQ and shared Start/Stop are off when the app opens. Changing songs keeps the connection. Only timing is shared. Audio, clips and arrangements stay local.
 
-**A jam has no code.** Anyone on your network who runs one can change the tempo, and start and stop those who share that. Use it on a network of your own. The jam is our own and does not talk to Ableton Link or to programs that only speak it. [How it works](NEARBY.md#jam).
+**SynQ has no code.** Anyone on your network who runs it can change the tempo, and start and stop those who share that. Use it on a network of your own. SynQ is our own and does not talk to Ableton Link or to programs that only speak it. [How it works](NEARBY.md#synq).
 
 ### Nearby
 
@@ -2699,7 +2716,7 @@ If the end came while a song was being opened, one of its plug-ins may be the re
 
 `zig build test-app -- recording` only runs the tests with this word in their name. `test-synth`, `test-fx`, `test-analog`, `test-midi`, `test-theory`, `test-words`, `test-watershed`, `test-starling`, `test-protein`, `test-plug` and `test-drivers` test the other parts.
 
-`zig build test-app -- jam` runs the transport, deck and panel checks with a simulated peer, so the test runner never joins a real jam. `zig build test-control` runs two real jams against each other over the loopback interface. The [hardware checklist](READINESS.md#needs-hardware) covers a rehearsal across two machines.
+`zig build test-app -- SynQ` runs the transport, deck and panel checks with a simulated peer, so the test runner never joins a real session. `zig build test-control` runs two real sessions against each other over the loopback interface. The [hardware checklist](READINESS.md#needs-hardware) covers a rehearsal across two machines.
 
 ## How it works
 
@@ -2781,7 +2798,7 @@ If the end came while a song was being opened, one of its plug-ins may be the re
 - By default, a plug-in crash during playback or editing can still close Symbiosis. [Isolated playback](#isolated-playback-and-editor-windows-experimental) is available as an experiment. Plug-in cables move a setting for all voices at once. Audio Units that only mix, pan or convert are not listed. VST2 is not supported, and neither are Audio Units that can only load in the background.
 - [Tunings](#tuning) reach plug-ins on macOS only. The connection was tested with a program that listens as a plug-in does, and not yet with a plug-in of another maker. Plug-ins that macOS runs in a process of its own find the library only where it is installed. Songs with a tuning need project format 31, and songs with a stereo sample format 30.
 - [Pure Data](#pure-data) patches cannot load externals. The patch editor cannot draw into arrays, or change colors and fonts. They run inside Symbiosis and not in a process of their own. The app for Mac and the player for Linux have Pd, while the tablet, Windows and the plug-ins do not. A song keeps its patches there, but they do not play. Songs with a patch need project format 29. DAWproject files leave patches out.
-- The song follows MIDI Clock, a [jam](#jam) or [another Symbiosis](#nearby). [MIDI time code](#midi-time-code) goes both ways; machine control is still missing.
+- The song follows MIDI Clock, [SynQ](#synq) or [another Symbiosis](#nearby). [MIDI time code](#midi-time-code) goes both ways; machine control is still missing.
 - Audio interfaces were tried with the outputs built into a Mac and with ones made by software, not yet with a large one. Symbiosis does not reach the preamps, the phantom power or the mixer inside an interface. [CV input, output and automatic oscillator tuning](CV.md) have been tested with a simulated interface and oscillator. Physical levels, channel routing and tuning still need a hardware trial.
 - An export does not hear audio inputs or instruments outside of the computer. Only **Live** records inputs, and a track that you add while it records is only heard in the master.
 - Watershed was measured with electronic pieces that were made with Symbiosis, and not yet with recordings of singers and bands. A long, deep kick partly ends up in the bass. [The report](STEM_SEPARATION.md) has the numbers. It takes one clip apart at a time.

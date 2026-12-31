@@ -389,7 +389,7 @@ pub const Action = union(enum) {
     /// Something in the lab, where Proteins are made.
     lab: Lab.Press,
     dj: DJ.Press,
-    jam_sync: Ports.JamPress,
+    synq: Ports.SynqPress,
 };
 /// One end of the way that a control turns something.
 const Bound = struct { to: Remote.Target, high: bool };
@@ -421,6 +421,8 @@ pub const Drag = union(enum) {
     length: clip.Scale,
     /// Sideways this moves through the clip, up and down it zooms.
     time: struct { tick: f64, y: i32 },
+    row_time: struct { tick: f64, y: i32 },
+    row_notes: Row.View.Grip,
     slip: struct { from: i64, x: i32 },
     notes: notes.Grip,
     score: Score.Grip,
@@ -543,7 +545,7 @@ effects: u32 = 0,
 /// What Delete, Duplicate and Rename are about.
 focus: Focus = .clip,
 /// A clip goes by its number, or by that of its block.
-typing: union(enum) { none, board: Board.Edit, search, dj_search, dj_tags, track: usize, clip: u32, bounce, draft, version, mark: usize, tempo: usize, jam_tempo, code, field, surface, chord, verse, sung, bay, preset, skin: Dresser.Field, courier: CourierPanel.Edit, set_entry: Show.Edit, bundle: u32, pair: u64 } = .none,
+typing: union(enum) { none, board: Board.Edit, search, dj_search, dj_tags, track: usize, clip: u32, bounce, draft, version, mark: usize, tempo: usize, synq_tempo, code, field, surface, chord, verse, sung, bay, preset, skin: Dresser.Field, courier: CourierPanel.Edit, set_entry: Show.Edit, bundle: u32, pair: u64 } = .none,
 text: Label = .{},
 /// The browser and the lower part can be put away.
 side: bool = true,
@@ -1122,7 +1124,7 @@ pub fn mark(ui: *Ui, s: *Session) void {
     if (ui.focus == .clip and s.time.front) ui.focus = .timeline;
     if (ui.focus == .timeline and !s.time.front) ui.focus = .clip;
     if (ui.focus == .lab and !Lab.inSight(ui, s)) ui.focus = .clip;
-    if (ui.focus == .lyrics and !Verse.inSight(ui) or ui.focus == .chords and !(ui.low and ui.tab == .chords) or ui.focus == .score and !(ui.low and ui.tab == .clip and ui.score.on and s.slot() != null)) ui.focus = if (s.time.front) .timeline else .clip;
+    if (ui.focus == .lyrics and !Verse.inSight(ui) or ui.focus == .chords and !(ui.low and ui.tab == .chords) or ui.focus == .score and !(ui.low and ui.tab == .clip and ui.score.on and s.slot() != null or ui.row.view.lens == .notes and ui.row.view.open(ui, s))) ui.focus = if (s.time.front) .timeline else .clip;
     if (ui.view == .lab) Lab.sync(ui, s);
     // What is open shows, whoever has opened it.
     if (Groups.awake(s, s.open.strip) != s.open.strip) s.pick(Groups.awake(s, s.open.strip));
@@ -1294,20 +1296,20 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
             ui.status = "The clock from outside decides about the tempo. EXT ends that.";
         } else {
             const n = Session.Timeline.tempoHere(s);
-            if (twice and s.engine.jam.on()) {
+            if (twice and s.engine.synq.on()) {
                 var buf: [16]u8 = undefined;
-                ui.typing = .jam_tempo;
+                ui.typing = .synq_tempo;
                 ui.text = .from(tempoName(s.engine.speed(), &buf));
             } else if (twice) ui.typeTempo(s, n) else {
                 // The display moves through a ramp. Start the drag at the
                 // value of the point being edited so it doesn't jump.
-                const bpm = if (s.engine.jam.on()) s.engine.speed() else Session.Timeline.tempoOf(s, n);
+                const bpm = if (s.engine.synq.on()) s.engine.speed() else Session.Timeline.tempoOf(s, n);
                 ui.turn(.{ .tempo = n }, @floatCast(std.math.clamp((bpm - slowest) / (fastest - slowest), 0, 1)), x, y, 180);
             }
         },
         .tap => s.tap(@as(f64, @floatFromInt(Midi.now())) / Midi.second()),
         .follow => ui.follow(s),
-        .jam_sync => |what| Ports.jamPress(ui, s, what),
+        .synq => |what| Ports.synqPress(ui, s, what),
         .click => ui.turn(.click, loudness(s.time.click.level), x, y, 120),
         .count => ui.nextCount(s),
         .lane => {
@@ -1321,7 +1323,7 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
         .board => |p| Board.press(ui, s, p, h.at, x, y, twice),
         .view_lock => if (!twice) Workspace.toggle(ui, s),
         .clip_step => |direction| Workspace.step(ui, s, direction),
-        .row => |p| Row.press(ui, s, p, y),
+        .row => |p| Row.press(ui, s, p, x, y, if (p == .lane) even else twice),
         .note_tool => |tool| notes.pressTool(ui, s, tool),
         .favorites => |p| Favorites.press(ui, s, p),
         .players => |p| Players.press(ui, s, p),
@@ -1814,8 +1816,8 @@ fn loudness(level: i8) f32 {
 /// The song follows the clock of another device, or it goes its own way again.
 pub fn follow(ui: *Ui, s: *Session) void {
     const on = !s.engine.follow.load(.monotonic);
-    if (on and s.engine.jam.on()) s.engine.enableJam(false) catch {
-        ui.status = "Could not leave the jam.";
+    if (on and s.engine.synq.on()) s.engine.enableSynq(false) catch {
+        ui.status = "Could not leave SynQ.";
         return;
     };
     if (on) s.engine.cancelSceneTempo();
@@ -1944,6 +1946,8 @@ pub fn move(ui: *Ui, s: *Session, x: i32, y: i32) void {
             d.y = y;
         },
         .notes => notes.move(ui, s, x, y),
+        .row_notes => Row.View.move(ui, s, x, y),
+        .row_time => Row.View.turnTime(ui, x, y),
         .score => Score.move(ui, s, x, y),
         .chords => Chords.move(ui, s, x),
         .verse => Verse.move(ui, x, y),
@@ -2008,6 +2012,7 @@ pub fn up(ui: *Ui, s: *Session, x: i32, y: i32) void {
             } else if (ui.aim(s, c.what, x, y)) |goal| ui.say(ui.deliver(s, c.what, goal.to));
         } else if (c.what == .pick and c.what.pick == .file and c.what.pick.file.track == null) ui.listen(s, c.what.pick.file.path),
         .notes => |g| notes.drop(ui, s, g),
+        .row_notes => |g| Row.View.drop(ui, s, g),
         .score => |g| Score.drop(ui, s, g.how),
         .chords => |g| Chords.drop(ui, s, &g),
         .curve => |g| editor.drop(ui, s, &g),
@@ -2678,7 +2683,7 @@ pub fn tick(ui: *Ui, s: *Session) bool {
     // Not held back by the mouse: what comes next is due at its bar.
     if (s.follow()) changed = true;
     if (Players.tick(ui)) changed = true;
-    if (Ports.jamTick(ui, s)) changed = true;
+    if (Ports.synqTick(ui, s)) changed = true;
     if (Tunings.tick(ui, s)) changed = true;
     if (s.scribe.belated) {
         s.scribe.belated = false;
@@ -2971,7 +2976,7 @@ pub fn wheel(ui: *Ui, s: *Session, x: i32, y: i32, dx: i32, dy: i32) void {
         }
         switch (ui.tab) {
             .clip => if (ui.tracker.on) Tracker.wheel(ui, s, dx, dy) else if (ui.score.on and s.slot() != null) Score.wheel(ui, dx, dy) else if (!Automation.scrolls(ui, s, x, dy)) clip.wheel(ui, s, dx, dy),
-            .chrono => if (ui.row.view.lens != .steps) ui.row.view.wheel(dx, dy) else if (ui.players.open) ui.players.wheel(dy) else Chrono.wheel(ui, s, dy),
+            .chrono => if (ui.row.view.lens != .steps) ui.row.view.wheel(s, dx, dy) else if (ui.players.open) ui.players.wheel(dy) else Chrono.wheel(ui, s, dy),
             .canyon => Canyon.wheel(ui, dy),
             .chords => Chords.wheel(ui, s, y, dx, dy),
             .tuning => Tunings.wheel(ui, dx, dy),
@@ -2989,6 +2994,7 @@ pub fn wheel(ui: *Ui, s: *Session, x: i32, y: i32, dx: i32, dy: i32) void {
     // What the mouse holds comes along.
     switch (ui.drag) {
         .notes => |g| notes.move(ui, s, g.to_x, g.to_y),
+        .row_notes => |g| Row.View.move(ui, s, g.to_x, g.to_y),
         .score => |g| Score.move(ui, s, g.to_x, g.to_y),
         .curve => |g| editor.move(ui, s, g.to_x, g.to_y),
         .takes => |g| takes.move(ui, s, g.to_x, g.to_y),
@@ -3001,6 +3007,7 @@ pub fn zoom(ui: *Ui, s: *const Session, x: i32, y: i32, by: f64) void {
     if (ui.preferences.current != null or ui.finder.on) return;
     const a = ui.areas();
     if (a.detail.has(x, y) and ui.tab == .clip and !ui.tracker.on) (if (ui.score.on and s.slot() != null) Score.zoomAt(ui, s, x, by) else clip.zoom(ui, s, x, by));
+    if (a.detail.has(x, y) and ui.row.view.open(ui, s)) Row.View.zoom(ui, x, y, by);
     if (a.main.has(x, y) and ui.view == .timeline) Timeline.pinch(ui, s, x, by);
 }
 
@@ -3033,13 +3040,13 @@ pub fn finish(ui: *Ui, s: *Session, keep: bool) void {
         .mark => |i| if (i < s.time.marks.items.len) {
             s.time.marks.items[i].name = ui.text;
         },
-        .tempo, .jam_tempo => {
+        .tempo, .synq_tempo => {
             var buf = ui.text;
             std.mem.replaceScalar(u8, buf.bytes[0..buf.len], ',', '.');
             const bpm = std.fmt.parseFloat(f64, std.mem.trim(u8, buf.text(), " ")) catch std.math.nan(f64);
             if (bpm >= slowest and bpm <= fastest) {
-                if (was == .jam_tempo) {
-                    if (s.engine.jam.on()) Session.Timeline.performTempo(s, 0, bpm);
+                if (was == .synq_tempo) {
+                    if (s.engine.synq.on()) Session.Timeline.performTempo(s, 0, bpm);
                 } else Session.Timeline.setTempo(s, was.tempo, bpm);
             } else ui.status = style.print(&ui.timeline.words, "A tempo is a number from {d} to {d}, such as 120 or 98.5.", .{ slowest, fastest });
         },
@@ -3195,7 +3202,7 @@ pub fn key(ui: *Ui, s: *Session, ch: u16, mods: Mods) bool {
     if (ui.focus == .lyrics and Verse.key(ui, s, ch, mods)) return true;
     if (Favorites.key(ui, s, ch)) return true;
     if (ui.keys.on and ui.play(s, ch)) return true;
-    if (ui.focus == .notes and ui.low and ui.tab == .clip and clip.rolls(ui, s) and notes.toolKey(ui, s, ch, mods.shift)) return true;
+    if (ui.focus == .notes and ui.low and (ui.tab == .clip and clip.rolls(ui, s) or ui.row.view.open(ui, s)) and notes.toolKey(ui, s, ch, mods.shift)) return true;
     if (pins.chosen(ui, s)) switch (ch) {
         0x7f, 0xf728 => {
             ui.perform(s, .delete);
@@ -3277,7 +3284,7 @@ pub fn key(ui: *Ui, s: *Session, ch: u16, mods: Mods) bool {
                 j.stop();
                 return true;
             };
-            notes.none(s);
+            if (ui.row.view.open(ui, s)) notes.clear(ui, s) else notes.none(s);
             if (ui.focus == .lane) return ui.closed(s);
             if (ui.focus == .takes) takes.leave(ui, s);
             if (ui.focus == .notes or ui.focus == .tracker or ui.focus == .score or ui.focus == .chords or ui.focus == .lyrics) ui.focus = .clip else if (ui.focus == .timeline) Timeline.none(ui, s);
@@ -3298,7 +3305,7 @@ fn arrow(ui: *Ui, s: *Session, right: i32, below: i32, far: bool) void {
     if (ui.exporting()) return Exports.walk(ui, s, right, below);
     if (ui.focus == .lane and Automation.inSight(ui, s)) return Automation.nudge(ui, s, right, -below, far);
     if (ui.focus == .takes and takes.inSight(ui, s)) return takes.arrow(ui, s, right, below, far);
-    if (ui.focus != .notes or !clip.rolls(ui, s)) return ui.step(s, right, below);
+    if (ui.focus != .notes or !(clip.rolls(ui, s) or ui.row.view.open(ui, s))) return ui.step(s, right, below);
     notes.nudge(ui, s, right, if (far) -12 * below else -below);
 }
 /// The keys are about the export, because it was touched last.
@@ -3523,14 +3530,14 @@ fn perform(ui: *Ui, s: *Session, what: Command) void {
             }
             ui.focus = .lane;
             Automation.paste(ui, s);
-        } else if (ui.focus == .score or clip.rolls(ui, s)) {
+        } else if (ui.focus == .score or clip.rolls(ui, s) or ui.row.view.open(ui, s)) {
             if (ui.focus != .score) ui.focus = .notes;
             notes.paste(ui, s);
         },
         .next_segment, .last_segment => if (ui.low and ui.tab == .clip) Segments.press(ui, s, .{ .by = if (what == .next_segment) 1 else -1 }) else {
             ui.status = "The segments are those of the clip below. CLIP shows it.";
         },
-        .all => if (ui.focus == .score or clip.rolls(ui, s)) {
+        .all => if (ui.focus == .score or clip.rolls(ui, s) or ui.row.view.open(ui, s)) {
             if (ui.focus != .score) ui.focus = .notes;
             notes.all(ui, s);
         },
@@ -3868,8 +3875,8 @@ fn drawTop(ui: *Ui, s: *const Session) void {
     const g = &ui.screen;
     var buf: [96]u8 = undefined;
     const playing = s.engine.playing.load(.monotonic);
-    const linked = s.engine.jam.on();
-    const queued = linked and playing and s.engine.jam.waiting.load(.acquire);
+    const linked = s.engine.synq.on();
+    const queued = linked and playing and s.engine.synq.waiting.load(.acquire);
     ui.button(8, 9, 60, if (queued) "■ WAIT" else if (playing) "■ STOP" else "▶ PLAY", if (queued) style.cv else style.teal, playing, .play);
     ui.button(72, 9, 50, "● REC", style.red, s.recording(), .record);
     // While it waits for the song, only its frame is red.
@@ -3884,8 +3891,8 @@ fn drawTop(ui: *Ui, s: *const Session) void {
     g.text(if (position.len > 5) .small else .value, 180, 14, if (counted != null) style.red else if (s.engine.where() != null) style.bright else style.dim, position);
     const follows = s.engine.follow.load(.monotonic);
     if (linked) {
-        ui.small(236, 9, 32, 26, "JAM", style.teal, true, .{ .jam_sync = .enable });
-        g.rect(236, 36, @divTrunc(@as(i32, s.engine.jam.phase.load(.monotonic)) * 32, 1000), 2, style.teal);
+        ui.small(236, 9, 32, 26, "SYNQ", style.teal, true, .{ .synq = .enable });
+        g.rect(236, 36, @divTrunc(@as(i32, s.engine.synq.phase.load(.monotonic)) * 32, 1000), 2, style.teal);
     } else ui.button(236, 9, 32, "EXT", style.cv, follows, .follow);
     // Ticks come in, whether the song follows them or not.
     if (!linked and ui.ports.clock.left > 0) Ports.dot(g, 264, 14, true, if (follows) style.back else style.cv);
@@ -3895,7 +3902,7 @@ fn drawTop(ui: *Ui, s: *const Session) void {
     var digits: [16]u8 = undefined;
     const here = Session.Timeline.tempoHere(s);
     // Two digits behind the point leave no room for more.
-    if (!follows) g.text(.body, 304, 15, style.bright, if (ui.typing == .jam_tempo or (!linked and ui.typing == .tempo and ui.typing.tempo == here)) style.print(&buf, "{s}_", .{style.fit(ui.text.text(), 7)}) else blk: {
+    if (!follows) g.text(.body, 304, 15, style.bright, if (ui.typing == .synq_tempo or (!linked and ui.typing == .tempo and ui.typing.tempo == here)) style.print(&buf, "{s}_", .{style.fit(ui.text.text(), 7)}) else blk: {
         const says = tempoName(tempo, &digits);
         break :blk style.print(&buf, "{s}{s}", .{ says, if (says.len < 5) " BPM" else "" });
     }) else if (measured > 0) g.text(.body, 304, 15, style.cv, style.print(&buf, "{d:.1}", .{tempo})) else g.text(.body, 304, 15, style.dim, "NO CLOCK");
@@ -4098,7 +4105,7 @@ fn drawFoot(ui: *Ui, s: *const Session) void {
         ui.hit(right - 6, f.y, w + 12, f.h, .{ .versus = .flip });
     }
     var more: [160]u8 = undefined;
-    const says = if (ui.status.len > 0) ui.status else if (ui.controls_page.learning != null) Board.learning_hint else if (ui.view == .controls and !ui.map.on) Board.hint(ui) else if (s.trail.state == .on) Timeline.records(s, &more) else if (ui.map.on) "Map mode: click something blue, then move a control of your MIDI device. Delete takes the control away, Esc ends this." else if (ui.bay.of != null) Bay.hint(ui, s) else if (Discovery.visible(ui)) Discovery.hint else if (Nearby.visible(ui)) Nearby.hint else if (Maker.inSight(ui)) Maker.hint(ui) else if (notes.gripHint(ui, s, &more)) |hint| hint else if (ui.tab == .midi and ui.low) "NOTES plays tracks, SYNC leads the song once EXT is on, MAP turns knobs. Drag the milliseconds until both sound together." else if (s.mix.preview) "Preview is active. MIX lets you keep, cancel or punch the open track into its clip." else if (Versus.hint(ui).len > 0) Versus.hint(ui) else if (ui.low and ui.tab == .mix) "Drag values to adjust them. Select a track above. PREVIEW auditions changes, STORE saves a scene, HEAR recalls it for comparison." else if (Wires.inSight(ui)) Wires.hint(ui) else if (ui.tab == .bounce and ui.low) (if (s.bounce.what() == .live) "Clips, knobs and keys go into the file as they are heard. Return starts and ends it, or a pedal: MAP." else "The song plays on while its copy goes into the files. Arrows choose and turn, Return starts, Esc cancels.") else if (Past.inSight(ui)) Past.hint(ui) else if (ui.control.active and ui.low and ui.tab == .clip) Control.hint(ui, s) else if (ui.focus == .tracker and ui.tracker.on and ui.low and ui.tab == .clip) Tracker.says(ui) else if (ui.focus == .score and ui.score.on and ui.low and ui.tab == .clip and s.slot() != null) Score.hint(ui, s) else if (ui.low and ui.tab == .canyon) Canyon.hint(ui) else if (ui.low and ui.tab == .chords) Chords.hint(ui, s) else if (Tunings.inSight(ui)) Tunings.hint(ui) else if (Verse.inSight(ui)) Verse.hint(ui) else if (ui.view_locked) "View locked. Use LOCKED or Option+Command+L to unlock." else if (ui.view == .dj) "Select a song and LOAD, or drop a file onto a deck. Drag to scratch, Shift-click to seek or clear a pad. Esc stops all decks." else if (ui.view == .lab) Lab.hint(ui, s) else if (ui.focus == .lane) "Draw it with the mouse. Double clicks set corners and take them away. 1 to 4 choose a tool, [ and ] a knob, and T the mode." else if (ui.focus == .takes) "Draw across a take to hear it there. Arrows choose a take and a section, U puts one into the other. S splits, J joins, L listens, X mutes, F keeps." else if (ui.view == .timeline and ui.focus != .notes) Timeline.hint(ui, s) else if (ui.tab == .clip and s.slot() != null) blk: {
+    const says = if (ui.status.len > 0) ui.status else if (ui.controls_page.learning != null) Board.learning_hint else if (ui.view == .controls and !ui.map.on) Board.hint(ui) else if (s.trail.state == .on) Timeline.records(s, &more) else if (ui.map.on) "Map mode: click something blue, then move a control of your MIDI device. Delete takes the control away, Esc ends this." else if (ui.bay.of != null) Bay.hint(ui, s) else if (Discovery.visible(ui)) Discovery.hint else if (Nearby.visible(ui)) Nearby.hint else if (Maker.inSight(ui)) Maker.hint(ui) else if (ui.row.view.open(ui, s)) Row.View.hint(ui, s) else if (notes.gripHint(ui, s, &more)) |hint| hint else if (ui.tab == .midi and ui.low) "NOTES plays tracks, SYNC leads the song once EXT is on, MAP turns knobs. Drag the milliseconds until both sound together." else if (s.mix.preview) "Preview is active. MIX lets you keep, cancel or punch the open track into its clip." else if (Versus.hint(ui).len > 0) Versus.hint(ui) else if (ui.low and ui.tab == .mix) "Drag values to adjust them. Select a track above. PREVIEW auditions changes, STORE saves a scene, HEAR recalls it for comparison." else if (Wires.inSight(ui)) Wires.hint(ui) else if (ui.tab == .bounce and ui.low) (if (s.bounce.what() == .live) "Clips, knobs and keys go into the file as they are heard. Return starts and ends it, or a pedal: MAP." else "The song plays on while its copy goes into the files. Arrows choose and turn, Return starts, Esc cancels.") else if (Past.inSight(ui)) Past.hint(ui) else if (ui.control.active and ui.low and ui.tab == .clip) Control.hint(ui, s) else if (ui.focus == .tracker and ui.tracker.on and ui.low and ui.tab == .clip) Tracker.says(ui) else if (ui.focus == .score and ui.score.on and ui.low and ui.tab == .clip and s.slot() != null) Score.hint(ui, s) else if (ui.low and ui.tab == .canyon) Canyon.hint(ui) else if (ui.low and ui.tab == .chords) Chords.hint(ui, s) else if (Tunings.inSight(ui)) Tunings.hint(ui) else if (Verse.inSight(ui)) Verse.hint(ui) else if (ui.view_locked) "View locked. Use LOCKED or Option+Command+L to unlock." else if (ui.view == .dj) "Select a song and LOAD, or drop a file onto a deck. Drag to scratch, Shift-click to seek or clear a pad. Esc stops all decks." else if (ui.view == .lab) Lab.hint(ui, s) else if (ui.focus == .lane) "Draw it with the mouse. Double clicks set corners and take them away. 1 to 4 choose a tool, [ and ] a knob, and T the mode." else if (ui.focus == .takes) "Draw across a take to hear it there. Arrows choose a take and a section, U puts one into the other. S splits, J joins, L listens, X mutes, F keeps." else if (ui.view == .timeline and ui.focus != .notes) Timeline.hint(ui, s) else if (ui.tab == .clip and s.slot() != null) blk: {
         const n = s.slot().?;
         if (ui.focus == .notes and ui.low and clip.rolls(ui, s) and n.clip.sequencer)
             break :blk "TO NOTES makes the sequencer pattern editable. Drag a note's right edge to change its length.";
@@ -4169,7 +4176,7 @@ test {
     _ = papers;
     _ = @import("ui/control_tests.zig");
     _ = @import("ui/courier_tests.zig");
-    _ = @import("ui/jam_tests.zig");
+    _ = @import("ui/synq_tests.zig");
     _ = @import("gamepad.zig");
     _ = Tools;
     _ = @import("ui/timeline_tests.zig");

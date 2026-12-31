@@ -93,7 +93,7 @@ pub const Grip = struct { clip: u32, how: How, grabbed: usize = 0, x: i32, y: i3
 const Column = struct { tick: u32, x: i32 };
 /// The first head of a note, from the beginning of the music and the top of the picture.
 const Spot = struct { note: u32, x: i32, y: i32 };
-const Page = struct {
+pub const Page = struct {
     score: write.Score,
     seed: u64,
     /// Which of the sizes the signs have, and its device pixels between two lines.
@@ -440,10 +440,9 @@ pub const Stacked = struct {
 };
 /// Engraves the parts for a picture that is `wide`. Everything lives in `a`, which has
 /// to be an arena. `hows` must agree on the meter and the length.
-pub fn stack(a: std.mem.Allocator, lists: []const []const write.Note, hows: []const write.Options, wide: i32) !Stacked {
+pub fn stack(a: std.mem.Allocator, lists: []const []const write.Note, hows: []const write.Options, wide: i32, size: usize, zoom: f32) !Stacked {
     var out = Stacked{};
     if (lists.len == 0) return out;
-    const size: usize = 0;
     const sp = signs.spaces[size];
     const parts = try a.alloc(Stacked.Part, lists.len);
     var every: std.ArrayList(write.Item) = .empty;
@@ -471,7 +470,7 @@ pub fn stack(a: std.mem.Allocator, lists: []const []const write.Note, hows: []co
     const meter = first.meter;
     const bar = meter.bar();
     out.left = @divTrunc(sp * 9, 2) + signature * sp + sp * 2 + @as(i32, if (meter.beats > 9) sp else 0) + @divTrunc(sp, 2);
-    const columns, const lines = try spread(a, every.items, first.bars, bar, sp, &.{}, null, first.key, @floatFromInt(wide - out.left - sp), 1);
+    const columns, const lines = try spread(a, every.items, first.bars, bar, sp, &.{}, null, first.key, @floatFromInt(wide - out.left - sp), zoom);
     out.width = lines[first.bars];
     for (parts) |*part| {
         const p = &part.page;
@@ -485,6 +484,9 @@ pub fn stack(a: std.mem.Allocator, lists: []const []const write.Note, hows: []co
         p.parted = parted;
         p.left = out.left;
         p.width = out.width;
+        var spots: std.ArrayList(Spot) = .empty;
+        for (p.score.items) |*y| for (y.slice()) |n| if (!n.held) try spots.append(a, .{ .note = n.note, .x = p.x(fl(y.at)), .y = p.y(y.staff, n.place) });
+        p.spots = spots.items;
     }
     out.parts = parts;
     return out;
@@ -493,17 +495,56 @@ pub fn stack(a: std.mem.Allocator, lists: []const []const write.Note, hows: []co
 pub fn stackedX(st: *const Stacked, tick: f64) i32 {
     return if (st.parts.len == 0) 0 else xIn(st.parts[0].page.columns, tick);
 }
+/// What a point is about, in device pixels from the beginning of the music and the top
+/// of the picture: a note by its number, the place on the staff and the time.
+pub fn stackedAt(st: *const Stacked, k: usize, x: i32, y: i32) struct { note: ?u32, place: i32, tick: f64 } {
+    const part = &st.parts[k];
+    const p = &part.page;
+    const deep = y - part.top;
+    var best: ?Spot = null;
+    for (p.spots) |q| {
+        if (x < q.x - 5 or x > q.x + p.head() + 5 or @abs(deep - q.y) > @divTrunc(p.space, 2) + 2) continue;
+        if (best == null or @abs(deep - q.y) < @abs(deep - best.?.y)) best = q;
+    }
+    return .{ .note = if (best) |q| q.note else null, .place = p.placeAt(if (best) |q| q.y else deep), .tick = tickIn(p.columns, if (best) |q| q.x else @max(0, x)) };
+}
+/// The line for whoever writes at a tick.
+pub fn lineFor(ui: *const Ui, c: *const Track.Clip, tick: f64) u32 {
+    return ui.score.lineAt(c, tick, true);
+}
+/// Remembers where the ticks were, for the picture changes under the mouse.
+pub fn keepColumns(ui: *Ui, s: *Session, st: *const Stacked) bool {
+    ui.score.still.clearRetainingCapacity();
+    ui.score.still.appendSlice(s.engine.alloc, st.parts[0].page.columns) catch return false;
+    return true;
+}
+/// Moves what is marked: `x` is where the mouse is in the music, `tick` where it took
+/// hold, and `up` how far it has gone up, in device pixels.
+pub fn moveStacked(ui: *Ui, s: *Session, st: *const Stacked, grabbed: usize, far: bool, x: i32, tick: f64, up: i32) void {
+    const t = &ui.score;
+    const c = openClip(s) orelse return;
+    if (t.still.items.len == 0 or st.parts.len == 0) return;
+    const sp = st.parts[0].page.space;
+    const base = ui.roll.base[0..ui.roll.base_count];
+    const held = base[grabbed];
+    const start = write.straight(held.start, c.swing);
+    const to = if (far) write.straight(t.lineAt(c, @max(0, fl(held.start) + tickIn(t.still.items, x) - tick), true), c.swing) else start;
+    shift(ui, s, base, @as(i64, to) - start, @divFloor(up * 2 + @divTrunc(sp, 2), sp), false);
+}
 /// Draws into `f`, which the caller has made the only place that may be painted. Notes
-/// with a number of `repeated` or more are dim.
-pub fn drawStacked(ui: *Ui, st: *const Stacked, f: Area, from: i32, under: i32, now: ?f64, names: []const []const u8) void {
+/// with a number of `repeated` or more are dim. The part `cursor` shows where the next
+/// note is written.
+pub fn drawStacked(ui: *Ui, s: *const Session, st: *const Stacked, f: Area, from: i32, under: i32, now: ?f64, names: []const []const u8, clips: []const ?*const Track.Clip, cursor: ?usize) void {
     const g = &ui.screen;
-    for (st.parts, names) |*part, name| {
+    _ = s;
+    for (st.parts, names, clips, 0..) |*part, name, c, k| {
         const p = &part.page;
         const top = f.y * 2 + part.top - under;
         if (top > (f.y + f.h) * 2 or top + part.tall < f.y * 2) continue;
-        const o = Pen{ .ui = ui, .g = g, .p = p, .c = null, .silent = true, .x = f.x * 2 + p.left - from, .y = top, .left = f.x * 2 + p.left - 4 * p.space, .right = (f.x + f.w) * 2 + 4 * p.space, .now = now, .color = style.cv };
+        const o = Pen{ .ui = ui, .g = g, .p = p, .c = c, .silent = true, .x = f.x * 2 + p.left - from, .y = top, .left = f.x * 2 + p.left - 4 * p.space, .right = (f.x + f.w) * 2 + 4 * p.space, .now = now, .color = style.cv };
         o.staves();
         o.music();
+        if (cursor == k) o.cursor(ui.roll.at);
         if (now) |at| g.fine(o.x + p.x(at), top + title, 3, part.tall - title, style.cv);
         o.clefs(.{ .x = f.x, .y = @divFloor(top + title, 2), .w = f.w, .h = @divFloor(part.tall - title, 2) });
         g.text(.small, f.x + 4, @divFloor(top, 2) + 2, style.teal, name);
@@ -894,7 +935,7 @@ pub fn erase(ui: *Ui, s: *Session) void {
 fn walk(ui: *Ui, s: *Session, by: i32) void {
     const t = &ui.score;
     const c = openClip(s) orelse return;
-    const p = engrave(ui, s, c, field(ui, s)) catch return;
+    const p = if (ui.row.view.open(ui, s)) Ui.Row.View.openPage(ui, s) orelse return else engrave(ui, s, c, field(ui, s)) catch return;
     const here = write.straight(ui.roll.at, c.swing);
     var to: i64 = if (by > 0) c.length() else 0;
     for (p.score.items) |*x| {
@@ -920,7 +961,8 @@ fn walk(ui: *Ui, s: *Session, by: i32) void {
 /// The keys, while the score has them. False for those that are not its own.
 pub fn key(ui: *Ui, s: *Session, ch: u16, mods: Ui.Mods) bool {
     const c = openClip(s) orelse return false;
-    if (!ui.score.on or ui.tab != .clip or !ui.low) return false;
+    const stacked = ui.row.view.open(ui, s);
+    if (!stacked and (!ui.score.on or ui.tab != .clip or !ui.low)) return false;
     const t = &ui.score;
     switch (ch) {
         'a'...'g', 'A'...'G' => {
@@ -940,7 +982,7 @@ pub fn key(ui: *Ui, s: *Session, ch: u16, mods: Ui.Mods) bool {
         'l', 'L' => touch(ui, s, .tenuto),
         'v', 'V' => touch(ui, s, .accent),
         'm', 'M' => touch(ui, s, .marcato),
-        'w', 'W' => Verse.sing(ui, s),
+        'w', 'W' => if (stacked) return false else Verse.sing(ui, s),
         0x7f, 0xf728 => erase(ui, s),
         0xf702, 0xf703 => walk(ui, s, if (ch == 0xf702) -1 else 1),
         0xf729 => {
@@ -982,6 +1024,7 @@ pub fn show(ui: *Ui, s: *const Session) void {
     reveal(ui, s);
 }
 fn reveal(ui: *Ui, s: *const Session) void {
+    if (ui.row.view.open(ui, s)) return Ui.Row.View.reveal(ui, s);
     const t = &ui.score;
     const c = openClip(s) orelse return;
     const p = engrave(ui, s, c, field(ui, s)) catch return;

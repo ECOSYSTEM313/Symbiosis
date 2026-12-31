@@ -187,7 +187,7 @@ fn holds(ui: *const Ui, s: *const Session) bool {
     return ui.roll.keyed and s.lane() != Track.drum_lane;
 }
 /// The nearest key of the scale, looking first the way that `toward` points.
-fn fitted(ui: *const Ui, s: *const Session, pitch: i32, toward: i32) i32 {
+pub fn fitted(ui: *const Ui, s: *const Session, pitch: i32, toward: i32) i32 {
     return fittedOn(ui, s, s.lane(), pitch, toward);
 }
 fn fittedOn(ui: *const Ui, s: *const Session, lane: usize, pitch: i32, toward: i32) i32 {
@@ -204,14 +204,19 @@ fn fittedOn(ui: *const Ui, s: *const Session, lane: usize, pitch: i32, toward: i
 
 // The mouse. While it holds notes, each move starts again from how they were.
 fn begin(ui: *Ui, s: *const Session, c: *const Track.Clip, how: How, grabbed: usize, x: i32, y: i32) void {
+    keep(ui, c);
+    const n = &ui.roll;
+    const tick = clip.scale(ui, s).tickAt(x);
+    ui.drag = .{ .notes = .{ .clip = c.id, .how = how, .grabbed = grabbed, .x = x, .y = y, .to_x = x, .to_y = y, .tick = tick, .low = n.low } };
+}
+/// Remembers how the notes were when the mouse went down.
+pub fn keep(ui: *Ui, c: *const Track.Clip) void {
     const n = &ui.roll;
     @memcpy(n.base[0..c.count], c.notes());
     n.base_count = c.count;
     n.by_ticks = 0;
     n.by_keys = 0;
     n.by_twin = false;
-    const tick = clip.scale(ui, s).tickAt(x);
-    ui.drag = .{ .notes = .{ .clip = c.id, .how = how, .grabbed = grabbed, .x = x, .y = y, .to_x = x, .to_y = y, .tick = tick, .low = n.low } };
 }
 const Bounds = struct {
     // Drawing uses half points. Mouse coordinates are in whole points.
@@ -292,9 +297,9 @@ pub fn touch(ui: *Ui, s: *Session, x: i32, y: i32, twice: bool) void {
         return;
     };
 }
-const full = "This clip is full.";
+pub const full = "This clip is full.";
 /// Something is about this place now, and not about a whole segment.
-fn put(ui: *Ui, tick: u32) void {
+pub fn put(ui: *Ui, tick: u32) void {
     ui.roll.at = tick;
     ui.roll.whole = false;
 }
@@ -302,7 +307,7 @@ fn unmark(c: *Track.Clip) void {
     for (c.played[0..c.count]) |*m| m.marked = false;
 }
 /// A key at the side, or a note that is grabbed, sounds while it is held.
-fn hold(ui: *Ui, s: *Session, pitch: u7, velocity: u7) void {
+pub fn hold(ui: *Ui, s: *Session, pitch: u7, velocity: u7) void {
     letGo(ui, s);
     ui.roll.held = pitch;
     _ = s.engine.typed.push(.{ .time = Midi.now(), .on = true, .pitch = pitch, .velocity = velocity, .trial = true });
@@ -430,7 +435,7 @@ pub fn shift(ui: *Ui, s: *Session, how: How, grabbed: usize, dt: f64, up: i32, l
             const end = fl(held.start + held.length);
             // Keep the grab offset. A short drag across an off-grid end
             // must never shorten a note when the pointer moves right.
-            const precise = ui.drag == .notes and ui.fine;
+            const precise = (ui.drag == .notes or ui.drag == .row_notes) and ui.fine;
             const by = if (precise) @round(dt) else if (dt > 0) @max(0, snap(ui, end + dt) - end) else if (dt < 0) @min(0, snap(ui, end + dt) - end) else 0;
             const least = if (precise) shortest else fl(@max(shortest, @min(steps[n.step][1], held.length)));
             for (list[0..base.len]) |*m| if (on(s, m.*)) {
@@ -478,13 +483,18 @@ pub fn drop(ui: *Ui, s: *Session, grip: Grip) void {
 // The clips beside the open one.
 /// The clip of another track in the same row, while those are in sight.
 fn beside(ui: *const Ui, s: *const Session, i: usize) ?*Track.Clip {
-    if (!ui.roll.others or s.time.front or s.time.open != null or i == s.open.strip) return null;
+    if (!(ui.roll.others or ui.row.view.open(ui, s)) or s.time.front or s.time.open != null or i == s.open.strip) return null;
     const x = s.at(.{ .strip = i, .scene = s.open.scene }) orelse return null;
     return if (x.body == .notes) &x.body.notes.clip else null;
 }
 /// Marked, on the lane that would be in sight if that clip were the open one.
 fn litOn(s: *const Session, i: usize, m: Note) bool {
     return m.marked and m.lane == s.strips.items[i].keys;
+}
+/// Nothing is marked any more in any clip of the row.
+pub fn clear(ui: *const Ui, s: *Session) void {
+    none(s);
+    unmarkOthers(ui, s);
 }
 fn unmarkOthers(ui: *const Ui, s: *Session) void {
     for (0..s.strips.items.len) |i| if (beside(ui, s, i)) |c| unmark(c);
@@ -676,6 +686,10 @@ pub fn erase(s: *Session) void {
 /// All of the lane, or of its segment that is in sight.
 pub fn all(ui: *Ui, s: *Session) void {
     const c = clipOf(s) orelse return;
+    // Where the clips are stacked, all means all of them.
+    if (ui.focus == .notes and ui.row.view.open(ui, s)) for (0..s.strips.items.len) |i| if (beside(ui, s, i)) |o| for (o.played[0..o.count]) |*m| {
+        m.marked = m.lane == s.strips.items[i].keys;
+    };
     const part = Segments.chosen(ui, s);
     for (c.played[0..c.count]) |*m| m.marked = m.lane == s.lane() and (part == null or m.start < c.length() and Segments.of(ui, s, m.start) == part.?);
 }
@@ -915,7 +929,7 @@ pub fn freeze(ui: *Ui, s: *Session) void {
 }
 
 pub const names = [_][]const u8{ "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
-fn dark(pitch: i32) bool {
+pub fn dark(pitch: i32) bool {
     return switch (@mod(pitch, 12)) {
         1, 3, 6, 8, 10 => true,
         else => false,
