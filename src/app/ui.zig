@@ -362,6 +362,7 @@ pub const Action = union(enum) {
     warp: i32,
     tempo_times: Times,
     turn_clip: clip.Switch,
+    spectrogram,
     fill_clip,
     normalize_clip,
     next_tools,
@@ -585,6 +586,7 @@ device_x: i32 = 0,
 device_end: i32 = 0,
 patch_x: i32 = 0,
 sight: clip.Sight = .{},
+spectra: @import("ui/spectrogram.zig") = .{},
 segments: Segments = .{},
 /// A game controller.
 control: Control = .{},
@@ -672,6 +674,7 @@ pub fn deinit(ui: *Ui, s: *Session) void {
     Surfaces.deinit(ui, s.engine.alloc);
     ui.shelve(s, .none);
     ui.timeline.deinit(s.engine.alloc);
+    ui.spectra.deinit(s.engine.alloc);
     DJ.save(ui);
     ui.dj.library.deinit();
     ui.lab.deinit(s.engine.alloc);
@@ -1720,6 +1723,7 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
         .warp => |by| clip.nextWarp(s, by),
         .tempo_times => |t| if (s.sound()) |c| clip.set(s, .tempo, @intCast(if (t == .half) c.comp.open().tempo / 2 else c.comp.open().tempo * 2)),
         .turn_clip => |what| clip.flip(s, what),
+        .spectrogram => ui.spectra.on = !ui.spectra.on,
         .fill_clip => clip.fill(s),
         .normalize_clip => clip.normalize(ui, s),
         .next_tools => notes.nextPage(ui),

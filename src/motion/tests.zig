@@ -220,6 +220,8 @@ test "motion scope draws its trace inside the panel on a scaled screen" {
     const screen = &t.ui.screen;
     screen.whole();
     @memset(screen.pixels, 0);
+    // The light around a frame lies outside of it. This is about the trace.
+    screen.edging = .{};
     @import("../app/ui/motion.zig").draw(t.ui, b.m, 500, 200, 2);
     const scale = @import("../app/screen.zig").scale;
     var pixels: usize = 0;

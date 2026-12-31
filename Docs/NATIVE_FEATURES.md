@@ -23,6 +23,7 @@ A review of Csound and of well-known C and C++ audio libraries ended with this d
 | Pitch moved pulse by pulse, with the throat kept | [Vocoder research](vocoder.md) (PSOLA) | [Nightingale and Dawn Chorus](GUIDE.md#voices) |
 | Vintage vocoder with band patching and the chords of the song | [Vocoder research](vocoder.md) | [Magpie](GUIDE.md#voices) |
 | Spectra of several tracks and a spectrogram | Ardour, analyser plug-ins | [Emerald](GUIDE.md#emerald-the-sound-analyser) |
+| Clips as spectrograms, since 31 December 2026 | | [**SPEC** in the clip editor](GUIDE.md#seeing-pitch-and-clicks) |
 
 ## Next
 
@@ -32,15 +33,14 @@ Ordered by what they give for the work they take. The list was checked against t
 | --- | --- | --- | --- | --- |
 | 1 | **MP3 on Windows and Linux** | Songs that contain MP3 files play there too | macOS reads them with Apple's decoder. The players read WAV, Wave64, AIFF, AU, CAF, FLAC and Apple Lossless | Medium: start and length have to match Apple's |
 | 2 | **Tunings**. Done since | Scala files for the whole song, a pitch for A4, followed by our own instruments and by plug-ins with MTS-ESP | The [TUNING page](GUIDE.md#tuning). Synths outside do not follow yet, which would work over MPE | Done |
-| 3 | **Clips as spectrograms** | Finds a click or a wrong note inside a clip | Emerald has the analysis and the drawing | Small |
-| 4 | **Clean rates for clips** | Files at another rate than the song keep their highs | Sixteen points for every speed. See the measurement below | Medium |
-| 5 | **SoundFont and SFZ files** | Thousands of free instruments | Not in Wolf 16, which stays a drum sampler: see below. They would need an instrument of their own | Large |
-| 6 | **Voice cleanup** | Takes noise, hum and breath out of a recording | Gates, and Watershed for whole songs. A log-spectral estimate with a learnt noise print, and notches for hum | Medium |
-| 7 | **Live convolution** | One track becomes the room or the body of another while it plays. Longer rooms for less work | Fossil plays a fixed response of up to 6 seconds in blocks of one size. Blocks that grow need about a seventeenth of the arithmetic, by count | Medium |
-| 8 | **PADsynth** | Wide, soft pads from one long loop for each octave | Nothing. Our wavetables have 2048 frames for a cycle, and this needs about 262,144 in one loop, so it is an oscillator of its own | Small |
-| 9 | **Voice tuning** | Corrects or redraws the pitch of a sung line and keeps its formants | Starling finds the notes, but does not say how sure it is, which this needs. Grains in step with the pitch keep the formants | Large |
-| 10 | **Better stretching** | Voices keep their formants, and large changes sound cleaner | One window size, no formants. Tested from 0.8 to 1.25 times only. A measuring program comes first | Medium |
-| 11 | **Recording and MIDI on Windows** | The player records and listens to keyboards there | It plays only. Linux has both | Medium |
+| 3 | **Clean rates for clips** | Files at another rate than the song keep their highs | Sixteen points for every speed. See the measurement below | Medium |
+| 4 | **SoundFont and SFZ files** | Thousands of free instruments | Not in Wolf 16, which stays a drum sampler: see below. They would need an instrument of their own | Large |
+| 5 | **Voice cleanup** | Takes noise, hum and breath out of a recording | Gates, and Watershed for whole songs. A log-spectral estimate with a learnt noise print, and notches for hum | Medium |
+| 6 | **Live convolution** | One track becomes the room or the body of another while it plays. Longer rooms for less work | Fossil plays a fixed response of up to 6 seconds in blocks of one size. Blocks that grow need about a seventeenth of the arithmetic, by count | Medium |
+| 7 | **PADsynth** | Wide, soft pads from one long loop for each octave | Nothing. Our wavetables have 2048 frames for a cycle, and this needs about 262,144 in one loop, so it is an oscillator of its own | Small |
+| 8 | **Voice tuning** | Corrects or redraws the pitch of a sung line and keeps its formants | Starling finds the notes, but does not say how sure it is, which this needs. Grains in step with the pitch keep the formants | Large |
+| 9 | **Better stretching** | Voices keep their formants, and large changes sound cleaner | One window size, no formants. Tested from 0.8 to 1.25 times only. A measuring program comes first | Medium |
+| 10 | **Recording and MIDI on Windows** | The player records and listens to keyboards there | It plays only. Linux has both | Medium |
 
 **MP3** does not need a new decoder. The one in our game engine is [zig-mp3](https://git.jcollie.dev/jeff/zig-mp3) by Jeffrey C. Ollie. It is written in Zig and under the MIT licence, so it can be pinned as it is. Its notice has to come with the app and the players. The start and length of a decoded file must match what Apple's decoder gives, or a song shifts when it changes computers. That has to be compared first. [MP3.md](MP3.md) has the research, what Apple's decoder drops at the start, and reference code.
 

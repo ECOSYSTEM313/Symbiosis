@@ -18,6 +18,7 @@ const editor = @import("curve.zig");
 const Automation = @import("automation.zig");
 const takes = @import("takes.zig");
 const pins = @import("pins.zig");
+const Spectra = @import("spectrogram.zig");
 const Slicer = @import("../slicer.zig");
 const Tools = @import("tools.zig");
 const Segments = @import("segments.zig");
@@ -655,7 +656,7 @@ fn drawKnobs(ui: *Ui, c: *const Tape.Clip, x: i32, y: i32, several: bool) void {
 pub fn shadow(ui: *Ui, s: *const Session, r: Area) void {
     const entry = s.opened() orelse return;
     switch (entry.body) {
-        .sound => |*c| heard(ui, s, c, r, Screen.mix(style.deep, 0xffffff, 1, 12), Screen.mix(style.deep, 0xffffff, 1, 40)),
+        .sound => |*c| heard(ui, s, c, r, Screen.mix(style.deep, 0xffffff, 1, 12), Screen.mix(style.deep, 0xffffff, 1, 40), null),
         .notes => |*own| {
             const c = &own.clip;
             const start = passOf(s, c) * c.length();
@@ -676,9 +677,13 @@ fn drawWave(ui: *Ui, s: *const Session, c: *const Tape.Clip, r: Area, color: u32
     const y = c.comp.first() orelse return;
     if (y.frames.len == 0) return missing(ui, y, r);
     ui.within(r);
-    heard(ui, s, c, r, color, style.edge);
+    // A take that is still being recorded has nothing to take apart yet.
+    const into = if (ui.spectra.on and !c.record) ui.spectra.begin(s.engine.alloc, r.w) else null;
+    heard(ui, s, c, r, color, style.edge, into);
+    if (into != null) ui.spectra.draw(&ui.screen, r);
     pins.draw(ui, s, c, r);
     drawHead(ui, s, r);
+    if (!c.record and r.h >= 60 and r.w >= 120) ui.small(r.x + r.w - 52, r.y + r.h - 20, 50, 18, "SPEC", if (ui.spectra.on) style.bright else style.dim, ui.spectra.on, .spectrogram);
     ui.whole();
 }
 /// The file of a sound is gone.
@@ -695,8 +700,9 @@ pub fn missing(ui: *Ui, y: *const Tape.Sound, r: Area) void {
     if (r.h >= 90 and r.w >= 100) ui.small(x - 34, mid + 22, 68, 18, "FIND IT…", style.bright, false, .{ .find_sound = @import("../lost.zig").number(y.path) });
 }
 /// What is heard of the takes, and in another color what a single one still has
-/// behind the end of the clip.
-fn heard(ui: *Ui, s: *const Session, c: *const Tape.Clip, r: Area, color: u32, rest: u32) void {
+/// behind the end of the clip. A spectrogram is not painted here: what each place plays
+/// is gathered for it.
+fn heard(ui: *Ui, s: *const Session, c: *const Tape.Clip, r: Area, color: u32, rest: u32, into: ?*Spectra.Data) void {
     const n = c.sections();
     for (0..n) |k| {
         const part = c.section(k);
@@ -704,13 +710,15 @@ fn heard(ui: *Ui, s: *const Session, c: *const Tape.Clip, r: Area, color: u32, r
         if (i >= c.comp.count) continue;
         const x = &c.comp.takes[i];
         const y = x.sound orelse continue;
-        var what = Stretch{ .from = part.from, .to = part.to, .alone = n == 1 };
+        var what = Stretch{ .from = part.from, .to = part.to, .alone = n == 1, .into = into };
         // Only the audio thread knows what comes after that.
         if (c.record) what.limit = y.live.heard.load(.acquire);
+        if (into) |d| d.faint = x.muted;
         wave(ui, s, c, x, r, what, if (x.muted) rest else color);
         if (n > 1) continue;
         what.from = part.to;
         what.to = null;
+        if (into) |d| d.faint = true;
         wave(ui, s, c, x, r, what, rest);
     }
 }
@@ -727,6 +735,8 @@ pub const Stretch = struct {
     ahead: f64 = 0,
     whole: ?f64 = null,
     ramp: ?struct { course: @import("../../rack/tempo.zig").Course, origin: f64, rate: f64 } = null,
+    /// Where the frames of each place go, if they are wanted instead of a waveform.
+    into: ?*Spectra.Data = null,
 
     fn offset(part: Stretch, tick: f64, pace: f64) f64 {
         if (part.ramp) |r| {
@@ -796,8 +806,12 @@ pub fn paint(g: *Screen, c: *const Tape.Clip, x: *const Tape.Comp.Take, r: Area,
         const from: i64 = @intFromFloat(@floor(@min(a, b)));
         const to: i64 = @intFromFloat(@floor(@max(a, b)));
         if (from >= length or to < 0) continue;
-        const p = y.peaks(from, @min(to, length));
         const level = loud * c.envelope(left / @as(f64, @floatFromInt(c.length())));
+        if (part.into) |d| {
+            d.add(i, y, from, @min(to, length), level);
+            continue;
+        }
+        const p = y.peaks(from, @min(to, length));
         const hi: i32 = @intFromFloat(@min(1, @max(p[0] * level, p[1] * level)) * tall);
         const lo: i32 = @intFromFloat(@max(-1, @min(p[0] * level, p[1] * level)) * tall);
         g.fine(r.x * 2 + i, mid - hi, 1, @max(1, hi - lo), color);

@@ -16,7 +16,7 @@ const Hush = @This();
 const bins = spectrum.bins;
 
 pub const info = d.Info{ .name = "Denoiser", .what = "Noise reduction", .words = "denoise noise reduction hiss hum fan restoration clean tape rx", .cv = "Amount", .whole = true, .mix = 100, .params = &.{
-    d.range("REDUCE DB", 0, 40, 15),
+    d.range("CUT DB", 0, 40, 15),
     d.tenths("SENSE DB", -120, 120, 0),
     d.choice("WHAT", &.{ "Hiss", "Hum too" }, 0),
     d.knob("CALM", 60),
@@ -76,7 +76,7 @@ pub fn deinit(s: *Hush, alloc: std.mem.Allocator) void {
     alloc.destroy(s.own);
 }
 pub fn begin(s: *Hush, p: Reader(info.params), c: *const Clock) void {
-    s.reduce = p.get("REDUCE DB");
+    s.reduce = p.get("CUT DB");
     s.over = p.gain("SENSE DB") * p.gain("SENSE DB");
     s.hum = p.pick("WHAT") == 1;
     s.calm = 0.8 + 0.19 * p.part("CALM");

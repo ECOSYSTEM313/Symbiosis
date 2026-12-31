@@ -1015,6 +1015,14 @@ An audio track plays WAV, AIFF, FLAC, MP3, AAC and whatever else macOS reads, up
 
 **Pins** hold single beats of a sound where they belong in the song. **TO GRID** sets one wherever something begins to sound and pulls it to the nearest sixteenth. A double click on the wave sets one by hand. Drag it, with **Shift** off the grid, or move it with the arrows. Delete or a double click takes it away, and **NO PINS** all of them. What lies between two pins is stretched evenly. The file itself never changes.
 
+### Seeing pitch and clicks
+
+**SPEC**, in the lower right corner of the sound, shows the clip as a spectrogram. Time still goes from left to right. Pitch goes up, from 40 Hz at the bottom to 20 kHz at the top, with the same room for each octave, and the brighter a place is, the more sound there is of it. A click stands as a line from bottom to top, a wrong note as a stripe at the wrong height, and hum as a level line near the bottom.
+
+The picture shows the clip as it is played: warped, pinned, reversed, with its gain and fades. What lies behind the end of the clip is dim. Transposing does not move it. Pins and the line that shows where the clip plays lie on top, and everything is edited as on the waveform. **SPEC** again brings the waveform back. It belongs to the window and is not saved with the song.
+
+Each picture is worked out from windows of 2048 frames, so a click is spread over about 40 ms, and two notes close together in the bass run into one. In a clip longer than about two minutes, zoomed all the way out, only parts of the sound are looked at, and a short click can be missed. Zoom in to see all of it.
+
 ### Effects of one clip
 
 **FX** above an audio clip opens three effects that belong to that clip and move with it, before the devices of the track. Drag one up or down.
@@ -1813,7 +1821,7 @@ These four are after modules of modular systems.
   - **HUM DB** lets in the mains, with 50 or 60 Hz. **DRIVE DB** makes them louder, as it does the hiss.
 - **Lodestone** magnetizes a tape that remembers what was there before. The slower it runs, the more of the highs get lost and the lower the bump in the bass is. More **BIAS** makes it cleaner and duller. **AGE** wears off the coating.
 - **Tidemark** measures as streaming services and broadcasters do, after ITU-R BS.1770 and EBU R 128. It begins again with every **Play**, or when you click it. **TARGET** is only a line to aim at. It changes nothing about the sound.
-- **Hush** needs no profile. In each narrow band it takes the quietest moment of the last **MEMORY S** seconds for the noise, so give it a second or two. **REDUCE DB** is how far the noise may go down, and **SENSE DB** makes it take more or less for noise. **CALM** keeps the rest from twittering. **HOLD** freezes what it has learned, which helps with long pads. **HEAR** at **Taken away** plays only what is removed: if you hear music there, turn **SENSE DB** down. It delays the sound by 2048 frames, which the song makes up for. It works best where the noise is within about 20 dB of the sound. On a pad or a beat whose noise is 30 dB down, it does slightly more harm than good.
+- **Hush** needs no profile. In each narrow band it takes the quietest moment of the last **MEMORY S** seconds for the noise, so give it a second or two. **CUT DB** is how far the noise may go down, and **SENSE DB** makes it take more or less for noise. **CALM** keeps the rest from twittering. **HOLD** freezes what it has learned, which helps with long pads. **HEAR** at **Taken away** plays only what is removed: if you hear music there, turn **SENSE DB** down. It delays the sound by 2048 frames, which the song makes up for. It works best where the noise is within about 20 dB of the sound. On a pad or a beat whose noise is 30 dB down, it does slightly more harm than good.
 
 ## Motion
 
@@ -3303,7 +3311,7 @@ These fourteen compressors share one set of controls: THRESH, RATIO, ATTACK, REL
 | Device | What it does | Key controls |
 | --- | --- | --- |
 | Tidemark D14 (loudness meter) | Measures loudness against a target, either from the start of playback or continuously. | TARGET, MEASURE |
-| Hush D18 (noise reduction) | Learns the steady noise by itself and takes it down. | REDUCE DB, SENSE DB, WHAT, HOLD |
+| Hush D18 (noise reduction) | Learns the steady noise by itself and takes it down. | CUT DB, SENSE DB, WHAT, HOLD |
 | Bedrock E18 (bass management) | Splits the low end: makes the bass mono, adds harmonics and sub, and can rotate the phase. | MONO HZ, CUT HZ, HARMONIC, SUB, ROTATE |
 
 #### Consoles and channel

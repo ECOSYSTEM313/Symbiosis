@@ -153,7 +153,7 @@ These change the plan. Each has a default, which the plan follows until the owne
 - **D4. Encoders.** Default: WAV, AIFF, FLAC and ALAC convert everywhere. MP3 is added when zig-mp3's quality is measured against LAME. AAC, Vorbis and Opus encoders wait for D3.
 - **D5. DRM and proprietary formats.** Default: not supported, with a clear message. The project does not circumvent DRM.
 - **D6. Memory limit.** Default: stream every reader. Decide whether the twelve-minute limit is kept.
-- **D7. Windows recording and MIDI input.** Not in this plan. [NATIVE_FEATURES.md](NATIVE_FEATURES.md) item 11 covers them. Confirm they stay separate.
+- **D7. Windows recording and MIDI input.** Not in this plan. [NATIVE_FEATURES.md](NATIVE_FEATURES.md) item 10 covers them. Confirm they stay separate.
 
 ## 7. Done means
 

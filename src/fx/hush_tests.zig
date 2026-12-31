@@ -127,7 +127,7 @@ test "noise alone sinks as the knob says, evenly and without twitter" {
     defer h.deinit();
     // Far down some of it always slips through, so there it is less than was asked for.
     for ([_]i32{ 0, 10, 20 }, [_]f32{ 0, 9, 13 }) |db, least| {
-        try run(&.{.{ "REDUCE DB", db }}, h.x, h.y);
+        try run(&.{.{ "CUT DB", db }}, h.x, h.y);
         errdefer std.debug.print("asked for {d} dB, got {d:.2}\n", .{ db, h.fell() });
         try expect(h.fell() > least - 0.1 and h.fell() < @as(f32, @floatFromInt(db)) + 0.1);
         // Twitter is a level that jumps about. Noise by itself has very little of that.

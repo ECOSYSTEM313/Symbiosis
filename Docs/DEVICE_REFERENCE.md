@@ -3127,7 +3127,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 | Setting | Values |
 | --- | --- |
-| REDUCE DB | 0 to 40, 15 |
+| CUT DB | 0 to 40, 15 |
 | SENSE DB | -12 to 12, 0 |
 | WHAT | Hiss*, Hum too |
 | CALM | 0 to 100, 60 |

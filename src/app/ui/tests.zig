@@ -1564,6 +1564,33 @@ test "a sound clip is turned, cut and moved" {
     try t.pull(.{ .cell = spot }, .{ .cell = .{ .strip = 0, .scene = 7 } });
     try expect(s.at(spot) != null and t.ui.status.len > 0);
 }
+test "SPEC shows a clip as a spectrogram, which is only worked out again when it changes" {
+    const t = try Test.init();
+    defer t.deinit();
+    const s = t.s;
+    const spot = Session.Spot{ .strip = try s.addTrack(.audio), .scene = 0 };
+    const frames = try std.testing.allocator.alloc(Pair, 48000 * 2);
+    // A rising tone with a click on every beat.
+    var turn: f32 = 0;
+    for (frames, 0..) |*x, k| {
+        turn += 2 * std.math.pi * (200 + 3000 * @as(f32, @floatFromInt(k)) / @as(f32, @floatFromInt(frames.len))) / 48000;
+        x.* = @splat(if (k % 24000 == 12000) 0.9 else 0.4 * @sin(turn));
+    }
+    try s.addSound(spot, try .init(std.testing.allocator, "Sweep.wav", 48000, frames));
+    t.ui.tab = .clip;
+    try expect(!t.ui.spectra.on);
+    try t.click(.spectrogram);
+    t.ui.draw(s);
+    try equal(1, t.ui.spectra.turn);
+    t.ui.draw(s);
+    try equal(1, t.ui.spectra.turn);
+    s.sound().?.gain += 6;
+    t.ui.draw(s);
+    try equal(2, t.ui.spectra.turn);
+    // It is a way to look, so the song stays as it was.
+    try t.click(.spectrogram);
+    try expect(!t.ui.spectra.on);
+}
 test "normalize sets the gain from what the clip plays, and from nothing else" {
     const t = try Test.init();
     defer t.deinit();
