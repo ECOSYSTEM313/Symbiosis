@@ -12,7 +12,7 @@ const longest = 1 << 16;
 /// As long as a name may get, so that there is room for it everywhere.
 pub const letters = 24;
 const Own = struct { skin: Skin, file: Label = .{} };
-pub const Kept = struct { symbiosis_look: u32 = 1, skin: []const u8 = "", kit: []const u8 = "", knob: []const u8 = "", fader: []const u8 = "", meter: []const u8 = "", faceplates: bool = false };
+pub const Kept = struct { symbiosis_look: u32 = 1, skin: []const u8 = "", kit: []const u8 = "", knob: []const u8 = "", fader: []const u8 = "", meter: []const u8 = "", face: []const u8 = "", edge: []const u8 = "", faceplates: bool = false };
 
 built: [Skin.built]Skin,
 own: std.ArrayList(Own) = .empty,
@@ -181,7 +181,7 @@ pub fn last(w: *const Wardrobe) ?Skin {
     defer p.deinit();
     var skin = w.at(w.find(p.value.skin) orelse return null).*;
     skin.kit = std.meta.stringToEnum(@TypeOf(skin.kit), p.value.kit) orelse skin.kit;
-    inline for (.{ "knob", "fader", "meter" }) |f| {
+    inline for (.{ "knob", "fader", "meter", "face", "edge" }) |f| {
         const to = &@field(skin.parts, f);
         to.* = std.meta.stringToEnum(@TypeOf(to.*), @field(p.value, f)) orelse to.*;
     }
@@ -200,7 +200,7 @@ pub fn stoodInPlates(w: *const Wardrobe) bool {
 pub fn remember(w: *const Wardrobe, skin: *const Skin) !void {
     const io = w.io orelse return;
     if (w.file.len == 0) return;
-    const said = try std.json.Stringify.valueAlloc(w.alloc, Kept{ .skin = skin.name.text(), .kit = @tagName(skin.kit), .knob = @tagName(skin.parts.knob), .fader = @tagName(skin.parts.fader), .meter = @tagName(skin.parts.meter), .faceplates = w.faceplates }, .{});
+    const said = try std.json.Stringify.valueAlloc(w.alloc, Kept{ .skin = skin.name.text(), .kit = @tagName(skin.kit), .knob = @tagName(skin.parts.knob), .fader = @tagName(skin.parts.fader), .meter = @tagName(skin.parts.meter), .face = @tagName(skin.parts.face), .edge = @tagName(skin.parts.edge), .faceplates = w.faceplates }, .{});
     defer w.alloc.free(said);
     if (std.fs.path.dirname(w.file)) |parent| try std.Io.Dir.cwd().createDirPath(io, parent);
     try Project.save(io, w.alloc, w.file, said);

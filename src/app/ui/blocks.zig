@@ -9,6 +9,7 @@ const Module = @import("../../rack/module.zig");
 const Label = @import("../../rack/label.zig");
 const Screen = @import("../screen.zig");
 const style = @import("style.zig");
+const Theme = @import("theme/root.zig");
 const panel = @import("panel.zig");
 const grid = @import("grid.zig");
 const clip = @import("clip.zig");
@@ -383,8 +384,21 @@ fn drawBlock(ui: *Ui, s: *const Session, b: *const Block, r: Area, look: Look) v
     const head = Screen.mix(style.panel, color, if (look.open or look.marked) 7 else if (look.plays) 5 else 4, 8);
     const low = r.h < 2 * View.title;
     const top = if (low) r.h else View.title;
+    // Unless it is tinted, the head has the face of the skin.
+    const kind = ui.look.face();
+    const solid = kind != .tinted;
+    var on: u32 = 0;
+    g.rim(points(left), r.y, points(right) - points(left), r.h, color);
     g.fine(left, r.y * 2, right - left, r.h * 2, back);
-    g.fine(left, r.y * 2, right - left, top * 2, head);
+    if (solid) {
+        const fill = g.dyed(if (mute) style.dim else look.color);
+        const under = g.dyed(style.panel);
+        const text = g.dyed(style.bright);
+        const ink = g.bare();
+        defer g.ink = ink;
+        const lift: u32 = if (look.open or look.marked) 5 else if (look.plays) 4 else 2;
+        on = Theme.faces.paint(g, kind, points(left), r.y, points(right) - points(left), top, fill, lift, under, text);
+    } else g.fine(left, r.y * 2, right - left, top * 2, head);
     if (!low) {
         const body = Area{ .x = r.x, .y = r.y + View.title + 1, .w = r.w, .h = r.h - View.title - 2 };
         const ink = Screen.mix(color, if (mute) style.panel else 0xffffff, 2, 8);
@@ -403,7 +417,10 @@ fn drawBlock(ui: *Ui, s: *const Session, b: *const Block, r: Area, look: Look) v
         var more: [32]u8 = undefined;
         const naming = ui.typing == .clip and ui.typing.clip == b.id;
         const name = if (naming) style.print(&buf, "{s}_", .{ui.text.text()}) else grid.clipName(c, &more);
-        g.text(.small, at, r.y + 1 + if (low) @divTrunc(r.h - View.title, 2) else @as(i32, 0), if (look.open or look.marked) style.back else if (mute) style.dim else 0xffffff, style.fit(name, style.small(wide)));
+        const ink = g.ink;
+        defer g.ink = ink;
+        if (solid) g.ink = null;
+        g.text(.small, at, r.y + 1 + if (low) @divTrunc(r.h - View.title, 2) else @as(i32, 0), if (solid) on else if (look.open or look.marked) style.back else if (mute) style.dim else 0xffffff, style.fit(name, style.small(wide)));
     }
     if (look.open) {
         const x = points(left);

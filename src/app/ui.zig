@@ -363,6 +363,8 @@ pub const Action = union(enum) {
     tempo_times: Times,
     turn_clip: clip.Switch,
     fill_clip,
+    normalize_clip,
+    next_tools,
     clip_knob: clip.Handle,
     clip_effects,
     wave,
@@ -458,7 +460,7 @@ pub const Target = union(enum) {
 /// a group that is the color of the group.
 pub const Goal = struct { to: Target, at: Area, fits: bool = true, ink: ?u32 = null };
 /// What the menus and the keys with a command key ask for.
-pub const Command = enum { studio_view, clip_view, session_view, dj_view, controls_view, view_lock, undo, redo, cut, copy, paste, all, duplicate, delete, rename, new_clip, midi_track, audio_track, return_track, browser, detail, search, page, tab, keyboard, midi, map, follow, bounce, automation, regain, takes, flatten, versions, keep_version, pin, unpin, apart, apart_voice, network, rack, split, loop_it, write, add_scene, to_timeline, add_mark, add_tempo, click, group, ungroup, fold, lab, next_segment, last_segment, score, chords, tuning, lyrics, stage, set_list, words, open_notes, save_xml, save_midi, freeze, commit, find_sounds, preferences, wake, steps, finder, look, versus, auto_fade, link_clip, unlink_clip, larger_text, groovebox };
+pub const Command = enum { studio_view, clip_view, session_view, dj_view, controls_view, view_lock, undo, redo, cut, copy, paste, all, duplicate, delete, rename, new_clip, midi_track, audio_track, return_track, browser, detail, search, page, tab, keyboard, midi, map, follow, bounce, automation, regain, takes, flatten, versions, keep_version, pin, unpin, apart, apart_voice, network, rack, split, loop_it, write, add_scene, to_timeline, add_mark, add_tempo, click, group, ungroup, fold, lab, next_segment, last_segment, score, chords, tuning, lyrics, stage, set_list, words, open_notes, save_xml, save_midi, freeze, commit, find_sounds, preferences, wake, steps, finder, look, versus, auto_fade, link_clip, unlink_clip, larger_text, groovebox, join, normalize };
 pub const Mods = struct { shift: bool = false, option: bool = false, text: []const u8 = "" };
 /// What only the window system can give.
 pub const Wish = union(enum) {
@@ -1719,6 +1721,8 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
         .tempo_times => |t| if (s.sound()) |c| clip.set(s, .tempo, @intCast(if (t == .half) c.comp.open().tempo / 2 else c.comp.open().tempo * 2)),
         .turn_clip => |what| clip.flip(s, what),
         .fill_clip => clip.fill(s),
+        .normalize_clip => clip.normalize(ui, s),
+        .next_tools => notes.nextPage(ui),
         .clip_effects => if (s.sound()) |c| {
             ui.effects = if (ui.effects == c.id) 0 else c.id;
             if (ui.effects != 0) ui.status = "These belong to this clip. Drag one up or down to set it.";
@@ -2704,6 +2708,7 @@ pub fn tick(ui: *Ui, s: *Session) bool {
     };
     if (ui.midi) |m| {
         if (m.stale.load(.acquire)) m.scan();
+        m.chart(s.time.tempos.items);
         if (m.news) {
             m.names(&s.ports);
             m.outs(&s.goals);
@@ -3628,6 +3633,10 @@ fn perform(ui: *Ui, s: *Session, what: Command) void {
         .split => if (ui.focus == .takes) ui.say(Session.Takes.do(s, .split)) else {
             ui.status = "Clips are cut on the timeline. Click into one there, below its title.";
         },
+        .join => if (ui.focus == .takes) ui.say(Session.Takes.do(s, .join)) else {
+            ui.status = "Cuts are joined on the timeline. Click into a clip there, below its title.";
+        },
+        .normalize => clip.normalize(ui, s),
         .loop_it => Timeline.loopIt(ui, s),
         .write => Timeline.write(ui, s),
         .add_scene => ui.say(Timeline.addScene(ui, s, s.open.scene)),

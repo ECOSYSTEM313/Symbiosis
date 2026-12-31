@@ -635,6 +635,44 @@ pub fn split(s: *Session, r: Range) !bool {
     }
     return any;
 }
+/// The second goes on exactly where the first one stops, with the same clip.
+fn continues(a: *const Block, b: *const Block) bool {
+    return a.end() == b.at and b.from == a.from + a.long and (a.leaf == b.leaf or same(&a.leaf.slot, &b.leaf.slot));
+}
+/// Takes cuts back: what was one clip and still fits together is one block again, at
+/// every seam from one end of the range to the other, both ends included. The fades
+/// at the outer edges stay, and those at the seam go with it. Tells whether there was
+/// anything.
+pub fn join(s: *Session, r: Range) !bool {
+    // What is open may have been changed since it was cut.
+    seal(s);
+    var any = false;
+    var open = s.time.open;
+    for (r.first..r.end(s)) |i| {
+        const line = &s.strips.items[i].line;
+        var done = false;
+        var k: usize = 1;
+        while (k < line.items.len) {
+            const a = &line.items[k - 1];
+            const b = &line.items[k];
+            if (b.at < r.from or b.at > r.to or !continues(a, b)) {
+                k += 1;
+                continue;
+            }
+            a.long += b.long;
+            a.edges.down = b.edges.down;
+            if (open == b.id) open = a.id;
+            line.orderedRemove(k).leaf.release();
+            done = true;
+        }
+        if (done) settle(s, i);
+        any = any or done;
+    }
+    if (!any) return false;
+    freshen(s);
+    if (open) |id| if (s.time.open != id) try show(s, id);
+    return true;
+}
 /// Gives a block other borders, over whatever is there. Its clip stays where it is,
 /// and what goes round fills as much as somebody wants.
 pub fn trim(s: *Session, id: u32, from: i64, to: i64) !void {

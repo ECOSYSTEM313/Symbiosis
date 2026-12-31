@@ -44,6 +44,8 @@ const steps = [_]struct { []const u8, u32 }{
 pub const step_count = steps.len;
 const step_order = [step_count]usize{ 0, 1, 7, 6, 5, 4, 3, 8, 2, 9, 10, 11 };
 const shortest = 15;
+/// With so much room all of the commands stand side by side, in one row with the rest.
+pub const all_tools = 1780;
 
 pub const State = struct {
     /// The pointer can reveal the grip without changing the selection.
@@ -80,7 +82,12 @@ pub const State = struct {
     shelf_count: usize = 0,
     /// How far into its segment the first of them was, if a segment was in sight.
     lead: u32 = 0,
+    /// Which of the commands a window shows that has no room for all.
+    page: Page = .stabs,
+    /// How often notes were made uneven, so that each time is another one.
+    throws: u32 = 0,
 };
+pub const Page = enum { stabs, edit, add };
 pub const How = enum { move, stretch, velocity, band, expression };
 /// Where the mouse took hold, and where it is.
 pub const Grip = struct { clip: u32, created: bool = false, how: How, grabbed: usize = 0, x: i32, y: i32, to_x: i32, to_y: i32, tick: f64, low: i32 };
@@ -721,7 +728,7 @@ pub fn nudge(ui: *Ui, s: *Session, right: i32, up: i32) void {
     if (!carry(ui, s, by, up, false)) ui.status = "The notes of another clip have no room to move there.";
 }
 
-pub const Tool = enum { shorter, longer, quarters, offbeats, tresillo, clave };
+pub const Tool = enum { shorter, longer, quarters, offbeats, tresillo, clave, legato, reverse, humanize, third, fifth, octave };
 
 pub fn toolKey(ui: *Ui, s: *Session, ch: u16, shift_held: bool) bool {
     const tool: Tool = switch (ch) {
@@ -731,6 +738,12 @@ pub fn toolKey(ui: *Ui, s: *Session, ch: u16, shift_held: bool) bool {
         '2' => .offbeats,
         '3' => .tresillo,
         '4' => .clave,
+        '5' => .legato,
+        '6' => .reverse,
+        '7' => .humanize,
+        '8' => .third,
+        '9' => .fifth,
+        '0' => .octave,
         else => return false,
     };
     applyTool(ui, s, tool, shift_held);
@@ -739,6 +752,14 @@ pub fn toolKey(ui: *Ui, s: *Session, ch: u16, shift_held: bool) bool {
 
 pub fn pressTool(ui: *Ui, s: *Session, tool: Tool) void {
     applyTool(ui, s, tool, ui.fine);
+}
+
+pub fn nextPage(ui: *Ui) void {
+    ui.roll.page = switch (ui.roll.page) {
+        .stabs => .edit,
+        .edit => .add,
+        .add => .stabs,
+    };
 }
 
 fn applyTool(ui: *Ui, s: *Session, tool: Tool, fine: bool) void {
@@ -756,6 +777,10 @@ fn applyTool(ui: *Ui, s: *Session, tool: Tool, fine: bool) void {
         .offbeats => stabs(ui, s, c, first.start, &.{ 2, 6, 10, 14 }),
         .tresillo => stabs(ui, s, c, first.start, &.{ 6, 12 }),
         .clave => stabs(ui, s, c, first.start, &.{ 3, 6, 10, 12 }),
+        .legato => legato(ui, s, c),
+        .reverse => mirror(ui, s, c),
+        .humanize => loosen(ui, s, c, fine),
+        .third, .fifth, .octave => stack(ui, s, c, tool, fine),
     }
 }
 
@@ -840,6 +865,169 @@ fn stabs(ui: *Ui, s: *Session, c: *Track.Clip, first: u32, offsets: []const u8) 
     write(s, c, list[0..count]);
     put(ui, first);
     ui.status = "Stabs selected. Use - or + to adjust their lengths together.";
+}
+
+/// Notes that begin this close together are one chord, also if it is strummed.
+const strum = beat / 8;
+/// Each chord lasts until the next one, and the last until the clip ends. A chord by
+/// itself lasts until whatever comes next on its lane.
+fn legato(ui: *Ui, s: *Session, c: *Track.Clip) void {
+    const long: u32 = @intCast(c.length());
+    var heads: [most]u32 = undefined;
+    var n: usize = 0;
+    for (c.notes()) |m| if (on(s, m) and m.start < long and (n == 0 or m.start - heads[n - 1] >= strum)) {
+        heads[n] = m.start;
+        n += 1;
+    };
+    var last = long;
+    if (n == 1) for (c.notes()) |m| if (m.lane == s.lane() and m.start >= heads[0] + strum) {
+        last = @min(last, m.start);
+        break;
+    };
+    var changed = false;
+    var k: usize = 0;
+    for (c.played[0..c.count], 0..) |*m, i| {
+        if (!on(s, m.*) or m.start >= long) continue;
+        while (k + 1 < n and heads[k + 1] <= m.start) k += 1;
+        var end = if (k + 1 < n) heads[k + 1] else last;
+        for (c.notes()[i + 1 ..]) |other| if (other.start > m.start and sameVoice(m.*, other)) {
+            end = @min(end, other.start);
+            break;
+        };
+        changed = changed or m.length != end - m.start;
+        m.length = end - m.start;
+    }
+    if (changed) s.commit();
+    ui.status = if (changed) "Each note now lasts until the next one." else "These notes last until the next one already.";
+}
+
+/// Back to front, within the time that the marked notes take up. On drums the hits
+/// trade places, for their lengths say little. Elsewhere the ends become the starts.
+fn mirror(ui: *Ui, s: *Session, c: *Track.Clip) void {
+    const long: u32 = @intCast(c.length());
+    const drums = s.lane() == Track.drum_lane;
+    var lo: u32 = long;
+    var hi: u32 = 0;
+    for (c.notes()) |m| if (on(s, m) and m.start < long) {
+        lo = @min(lo, m.start);
+        hi = @max(hi, if (drums) m.start else @min(long, m.start + m.length));
+    };
+    var list: [most]Note = undefined;
+    @memcpy(list[0..c.count], c.notes());
+    var changed = false;
+    for (list[0..c.count]) |*m| if (on(s, m.*) and m.start < long) {
+        const was = m.start;
+        if (!drums) m.length = @min(long, m.start + m.length) - m.start;
+        m.start = lo + hi - if (drums) m.start else m.start + m.length;
+        m.length = @min(m.length, long - m.start);
+        changed = changed or m.start != was;
+    };
+    if (!changed) {
+        ui.status = "Select notes that begin at different times to reverse them.";
+        return;
+    }
+    write(s, c, list[0..c.count]);
+    settle(s);
+    ui.status = "The selected notes run backwards. Again brings them back.";
+}
+
+/// Moves starts and velocities a little, each by another amount. It is written into
+/// the notes, so that an export has the same as what was heard.
+fn loosen(ui: *Ui, s: *Session, c: *Track.Clip, fine: bool) void {
+    const long: i64 = c.length();
+    const reach: i64 = if (fine) 6 else 12;
+    const force: i64 = if (fine) 5 else 10;
+    ui.roll.throws +%= 1;
+    var dice = std.Random.DefaultPrng.init(@as(u64, ui.roll.throws) << 32 | c.id);
+    const r = dice.random();
+    var list: [most]Note = undefined;
+    @memcpy(list[0..c.count], c.notes());
+    const new = list[0..c.count];
+    for (new, c.notes(), 0..) |*m, was, i| {
+        if (!on(s, was) or was.start >= long) continue;
+        // Two of the same voice never meet, wherever both of them go.
+        var free = reach;
+        for (c.notes(), 0..) |other, j| if (j != i and sameVoice(was, other)) {
+            const apart: i64 = @intCast(@abs(@as(i64, other.start) - was.start));
+            free = @min(free, @divFloor(@max(0, apart - 1), 2));
+        };
+        // Small steps are more likely than large ones.
+        const by = @divTrunc(r.intRangeAtMost(i64, -free, free) + r.intRangeAtMost(i64, -free, free), 2);
+        m.start = @intCast(std.math.clamp(was.start + by, 0, long - 1));
+        const louder = @divTrunc(r.intRangeAtMost(i64, -force, force) + r.intRangeAtMost(i64, -force, force), 2);
+        m.velocity = @intCast(std.math.clamp(was.velocity + louder, 1, 127));
+    }
+    // What did not overlap before does not do so now.
+    for (new, c.notes(), 0..) |*m, was, i| {
+        if (was.start + was.length <= long) m.length = @min(m.length, @as(u32, @intCast(long)) - m.start);
+        for (new, c.notes(), 0..) |after, other, j| if (j != i and other.start >= was.start + was.length and sameVoice(was, other)) {
+            m.length = @min(m.length, after.start - m.start);
+        };
+    }
+    write(s, c, new);
+    ui.status = if (fine) "Timing and velocity are slightly uneven now." else "Timing and velocity are uneven now. Hold Shift for half as much.";
+}
+
+/// How many semitones a third or a fifth is above or below a key. In the key of the
+/// song it counts the letters of the scale, so that each note gets the one that fits.
+fn interval(ui: *const Ui, s: *const Session, pitch: i32, tool: Tool, down: bool) i32 {
+    const way: i32 = if (down) -1 else 1;
+    const plain = way * @as(i32, switch (tool) {
+        .third => 4,
+        .fifth => 7,
+        else => 12,
+    });
+    if (tool == .octave or !holds(ui, s)) return plain;
+    const k = songKey(s);
+    const letters = k.degrees();
+    const class = @mod(pitch - k.tonic, 12);
+    const at = for (letters, 0..) |d, i| {
+        if (d == class) break @as(i32, @intCast(i));
+    } else return fitted(ui, s, pitch + plain, way) - pitch;
+    const to = at + way * @as(i32, if (tool == .third) 2 else 4);
+    return letters[@intCast(@mod(to, 7))] + 12 * @divFloor(to, 7) - class;
+}
+/// Adds a note at an interval to each one that is marked. Those stay marked and the new
+/// ones are not, so that a third and a fifth make a chord.
+fn stack(ui: *Ui, s: *Session, c: *Track.Clip, tool: Tool, down: bool) void {
+    if (s.lane() == Track.drum_lane) {
+        ui.status = "Drums have no intervals. Choose another lane.";
+        return;
+    }
+    var list: [most]Note = undefined;
+    @memcpy(list[0..c.count], c.notes());
+    var count = c.count;
+    for (c.notes()) |m| {
+        if (!on(s, m)) continue;
+        const pitch = m.pitch + interval(ui, s, m.pitch, tool, down);
+        if (pitch < 0 or pitch > 127) {
+            ui.status = "There is no key that far up or down.";
+            return;
+        }
+        const taken = for (list[0..count]) |o| {
+            if (o.lane == m.lane and o.pitch == pitch and o.start < m.start + m.length and m.start < o.start + o.length) break true;
+        } else false;
+        if (taken) continue;
+        if (count == list.len) {
+            ui.status = full;
+            return;
+        }
+        var new = m;
+        new.pitch = @intCast(pitch);
+        new.marked = false;
+        // Its name, its word and its own bends belong to the other note.
+        new.sign = .auto;
+        new.sung = .{};
+        new.expression = .{};
+        list[count] = new;
+        count += 1;
+    }
+    if (count == c.count) {
+        ui.status = "Those notes are there already.";
+        return;
+    }
+    write(s, c, list[0..count]);
+    ui.status = if (down) "Added below. The notes you selected stay selected." else "Added above. Hold Shift to add below.";
 }
 
 /// Keeps what is marked, for `paste`. False if nothing is.

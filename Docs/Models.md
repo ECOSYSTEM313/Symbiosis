@@ -220,6 +220,7 @@ Older names are search aliases. Existing project identifiers and plug-in IDs sta
 | Tidemark D14 | Loudness meter |
 | Transient D15 | Transient shaper |
 | Compass D16 | Level and width |
+| Hush D18 | Noise reduction |
 | Still D17 | Voice care |
 
 ### X_ · Compressors named after stars

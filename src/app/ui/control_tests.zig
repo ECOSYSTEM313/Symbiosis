@@ -76,10 +76,16 @@ test "the buttons above a clip have room for their words, and none lies over ano
     s.setLength(128);
     for ([_][2]i32{ .{ Screen.least.w, Screen.least.h }, .{ 1280, 800 }, .{ 1440, 900 }, .{ 2560, 1440 }, .{ Screen.most.w, Screen.most.h } }) |size| {
         ui.screen.resize(size[0], size[1]);
-        for (0..4) |mode| {
+        for (0..6) |mode| {
+            // The piano roll twice more, with the rest of its commands.
+            ui.roll.page = if (mode == 4) .edit else if (mode == 5) .add else .stabs;
             ui.auto.on = false;
             ui.showTracker(s, mode == 3);
             if (mode < 3) ui.unroll(s, mode == 1);
+            if (mode >= 4) {
+                ui.showTracker(s, false);
+                ui.unroll(s, true);
+            }
             if (mode == 2) ui.automate(s, true);
             ui.draw(s);
             var bar = Ui.Tools{};
@@ -100,6 +106,7 @@ test "the buttons above a clip have room for their words, and none lies over ano
             try expect(Ui.clip.roll(ui, s).h > 60);
             // On a usual window they are all wider than they have to be, in a single row.
             if (size[0] >= 1440) {
+                errdefer std.debug.print("{d}: mode {d} needs {d} of {d}\n", .{ size[0], mode, bar.whole(), d.w - 32 });
                 try equal(1, bar.rows(d.w - 32));
                 try expect(bar.items[0].at.w >= bar.items[0].least);
             }

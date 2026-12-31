@@ -12,6 +12,7 @@ pub const faders = @import("faders.zig");
 pub const meters = @import("meters.zig");
 pub const Kit = kits.Kit;
 pub const Tone = Skin.Tone;
+pub const faces = @import("faces.zig");
 
 /// A skin, ready to draw with.
 const Worn = struct {
@@ -27,7 +28,7 @@ const Worn = struct {
     }
 };
 /// What was worn before, to go back to.
-pub const Before = struct { at: u8, ink: ?*Screen.Ink };
+pub const Before = struct { at: u8, ink: ?*Screen.Ink, edging: Screen.Rim };
 
 pub const Look = struct {
     /// The first one is that of the window, and behind it are those of devices and tracks.
@@ -74,11 +75,12 @@ pub const Look = struct {
     fn dip(l: *Look, g: *Screen) void {
         const w = &l.worn[l.at];
         g.ink = if (w.skin.standard()) null else &w.ink;
+        g.edging = w.skin.parts.edge.rim();
     }
     /// The skin of a track or a device, by its name, until `back`. Without a name, or with
     /// one that nobody knows, everything stays as it is.
     pub fn dress(l: *Look, g: *Screen, s: *const Session, name: []const u8) Before {
-        const before = Before{ .at = l.at, .ink = g.ink };
+        const before = Before{ .at = l.at, .ink = g.ink, .edging = g.edging };
         if (name.len == 0 or !l.ready) return before;
         l.clock +%= 1;
         l.at = l.known(name) orelse blk: {
@@ -106,11 +108,15 @@ pub const Look = struct {
     pub fn back(l: *Look, g: *Screen, before: Before) void {
         l.at = before.at;
         g.ink = before.ink;
+        g.edging = before.edging;
     }
 
     fn now(l: *Look) *Worn {
         if (!l.ready) l.wear(l.skin());
         return &l.worn[l.at];
+    }
+    pub fn face(l: *Look) faces.Face {
+        return l.now().skin.parts.face;
     }
     // Hardware has colors of its own. Only what comes from outside is dyed.
     pub fn drawKnob(l: *Look, g: *Screen, x: i32, y: i32, small: bool, from: f32, value: f32, accent: u32) void {
@@ -211,7 +217,7 @@ test {
 test "every part is drawn in every skin and stays in its place" {
     var g = Screen{};
     defer g.deinit();
-    g.resize(1000, 640);
+    g.resize(1600, 640);
     try testing.expect(g.ensure());
     const all = try testing.allocator.create([Skin.built]Skin);
     defer testing.allocator.destroy(all);
@@ -235,7 +241,7 @@ test "every part is drawn in every skin and stays in its place" {
         look.wear(skin);
         look.begin(&g);
         const ink = g.bare();
-        g.rect(0, 0, 1000, 640, back);
+        g.rect(0, 0, 1600, 640, back);
         g.ink = ink;
         for (std.enums.values(knobs.Knob), 0..) |knob, i| {
             look.worn[0].skin.parts.knob = knob;

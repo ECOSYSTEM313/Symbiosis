@@ -459,6 +459,7 @@ const places = [_]struct { Module.Kind, usize, u32 }{
     .{ .nightingale, 15, 0x1e8455e9 },
     .{ .kelpie, 15, 0xdba3cc51 },
     .{ .still_water, 13, 0x37825e33 },
+    .{ .denoiser, 9, 0x5dfcd027 },
     .{ .dawn, 26, 0x3c58dd21 },
     .{ .foghorn, 12, 0x41bc29bf },
     .{ .procyon, 15, 0x7e8434b3 },

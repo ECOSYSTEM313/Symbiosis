@@ -165,7 +165,7 @@ The [script](../hardware/linux/check-live.sh) uses virtual MIDI ports and loopba
 - The desktop arrangement, rack and project editors still require macOS.
 - The Windows player currently provides audio playback only.
 - Plug-ins of a song are left out. The player names them.
-- Recordings and samples have to be WAV, AIFF or FLAC files. Readers of our own open these, with every bit depth that the formats have. MP3, M4A and the other kinds that macOS reads stay silent here, and so does packed AIFF-C such as µ-law. The player names what it does not find.
+- Recordings and samples have to be WAV, Wave64, AIFF, AU, CAF, FLAC and Apple Lossless files (also Apple Lossless in M4A). Readers of our own open these, with every bit depth that the formats have, and with µ-law and A-law. MP3, AAC, Ogg Vorbis and Opus stay silent here. The player goes by what is in a file, not by its name, and says which format a silent file has.
 - Plug-ins cannot run in a process of their own on Windows.
 - Watershed needs Core ML, and SynQ is only built into the Mac app.
 

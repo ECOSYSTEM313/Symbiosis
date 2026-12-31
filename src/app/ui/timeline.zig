@@ -1146,6 +1146,7 @@ pub fn command(ui: *Ui, s: *Session, what: Ui.Command) bool {
         },
         .new_clip => new(ui, s),
         .split => cut(ui, s),
+        .join => join(ui, s),
         .loop_it => loopIt(ui, s),
         else => return false,
     }
@@ -1191,6 +1192,18 @@ fn cut(ui: *Ui, s: *Session) void {
     };
     ui.status = "Click into a clip, below its title, where it should be cut.";
 }
+/// Takes cuts back in what is marked, at the mark, or at both ends of the open clip.
+fn join(ui: *Ui, s: *Session) void {
+    const last = tracks(s) - 1;
+    var r = ui.timeline.range;
+    r.first = @min(r.first, last);
+    r.last = @min(r.last, last);
+    var done = Timeline.join(s, r) catch |e| return ui.say(e);
+    if (!done and r.long() == 0) if (extent(s, s.time.open orelse 0)) |all| {
+        done = Timeline.join(s, all) catch |e| return ui.say(e);
+    };
+    ui.status = if (done) "Joined again." else "Nothing here to join. Only neighbours cut from one clip fit, as long as neither has changed.";
+}
 /// What is marked is played round and round from now on. Asked again, the song goes on.
 pub fn loopIt(ui: *Ui, s: *Session) void {
     const l = &s.time.loop;
@@ -1213,6 +1226,7 @@ pub fn key(ui: *Ui, s: *Session, ch: u16, mods: Ui.Mods) bool {
         '\r', 3 => play(ui, s),
         '1'...'8' => edit(ui, s, tools[ch - '1']),
         'l', 'L' => loopIt(ui, s),
+        'j', 'J' => join(ui, s),
         'f', 'F' => press(ui, s, .follow, 0, 0, false),
         'k', 'K' => press(ui, s, .add_mark, 0, 0, false),
         'y', 'Y' => press(ui, s, if (mods.shift) .clear_meter else .meter, 0, 0, false),

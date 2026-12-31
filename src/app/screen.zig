@@ -26,6 +26,12 @@ list: ?*Shapes = null,
 window: Clip = .{ .x0 = 0, .x1 = 0, .y0 = 0, .y1 = 0 },
 /// What another skin makes of the colors. Without one they stay what they are.
 ink: ?*Ink = null,
+/// The light around every frame. The skin says how it is.
+edging: Rim = .{},
+
+/// How an outline shines: how much of 256, how many points far, and whether only at
+/// its corners.
+pub const Rim = struct { light: u32 = 0, deep: u8 = 2, corners: bool = false };
 
 // Knob arcs reuse one coverage and angle per pixel.
 const sweep = 135;
@@ -175,7 +181,33 @@ pub fn tint(s: *Screen, x: i32, y: i32, w: i32, h: i32, named: u32, alpha: u32) 
         px.* = over(px.*, color, alpha);
     };
 }
+/// A light around the outside of a rectangle, weaker the further out.
+pub fn rim(s: *Screen, x: i32, y: i32, w: i32, h: i32, color: u32) void {
+    const e = s.edging;
+    if (e.light == 0) return;
+    var d: i32 = 1;
+    while (d <= e.deep) : (d += 1) {
+        const light = e.light / @as(u32, @intCast(2 * d - 1));
+        if (e.corners) {
+            const long = @min(6, @min(w, h));
+            for ([_]i32{ x - d, x + w + d - long }) |at| {
+                s.tint(at, y - d, long, 1, color, light);
+                s.tint(at, y + h + d - 1, long, 1, color, light);
+            }
+            for ([_]i32{ y - d + 1, y + h + d - 1 - long }) |at| {
+                s.tint(x - d, at, 1, long, color, light);
+                s.tint(x + w + d - 1, at, 1, long, color, light);
+            }
+        } else {
+            s.tint(x - d, y - d, w + 2 * d, 1, color, light);
+            s.tint(x - d, y + h + d - 1, w + 2 * d, 1, color, light);
+            s.tint(x - d, y - d + 1, 1, h + 2 * d - 2, color, light);
+            s.tint(x + w + d - 1, y - d + 1, 1, h + 2 * d - 2, color, light);
+        }
+    }
+}
 pub fn frame(s: *Screen, x: i32, y: i32, w: i32, h: i32, color: u32) void {
+    s.rim(x, y, w, h, color);
     s.rect(x, y, w, 1, color);
     s.rect(x, y + h - 1, w, 1, color);
     s.rect(x, y + 1, 1, h - 2, color);

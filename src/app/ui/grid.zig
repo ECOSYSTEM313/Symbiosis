@@ -11,6 +11,7 @@ const Label = @import("../../rack/label.zig");
 const Module = @import("../../rack/module.zig");
 const Screen = @import("../screen.zig");
 const style = @import("style.zig");
+const Theme = @import("theme/root.zig");
 const panel = @import("panel.zig");
 const Map = @import("map.zig");
 const Groups = Session.Groups;
@@ -209,6 +210,7 @@ fn drawTrack(ui: *Ui, s: *const Session, strip: *const Session.Strip, i: usize, 
     const y = p.area.y + 4;
     const back = strip.sort() == .back;
     const holds = Groups.holds(s, i);
+    g.rim(x, y, wide, 26, color);
     g.rect(x, y, wide, 26, if (chosen) color else Screen.mix(style.panel, color, 1, 6));
     g.rect(x, y, wide, 2, color);
     var buf: [Label.room + 8]u8 = undefined;
@@ -302,6 +304,7 @@ fn drawSet(ui: *Ui, s: *const Session, spot: Session.Spot, x: i32, y: i32, color
         return g.center(.small, x + 11, y + 10, if (armed) Screen.mix(style.panel, style.red, 5, 8) else style.edge, if (armed) "●" else "■", 0);
     }
     const plays = state == .plays;
+    g.rim(x, y, wide, h, color);
     g.rect(x, y, wide, h, Screen.mix(style.panel, color, if (plays) 2 else 1, 8));
     g.rect(x, y, 22, h, Screen.mix(style.panel, color, if (plays) 3 else 1, 8));
     const blink = state == .waits and @mod(ui.beats, 1) < 0.5;
@@ -317,7 +320,11 @@ fn drawCell(ui: *Ui, s: *const Session, spot: Session.Spot, x: i32, y: i32, colo
     ui.hit(x, y, 22, h, .{ .launch = spot });
     const more = several(s, spot.strip);
     if (more and s.at(spot) == null) return drawSet(ui, s, spot, x, y, color);
-    defer if (more) drawMarks(ui, s, spot, .{ .x = x + 26, .y = y + h - 4, .w = wide - 28, .h = 3 });
+    defer if (more) {
+        // Marks in the colors of tracks need something dark below them.
+        if (ui.look.face() != .tinted and s.at(spot) != null) g.rect(x + 24, y + h - 5, wide - 26, 5, style.panel);
+        drawMarks(ui, s, spot, .{ .x = x + 26, .y = y + h - 4, .w = wide - 28, .h = 3 });
+    };
     const entry = s.at(spot) orelse {
         g.rect(x, y, wide, h, style.panel);
         const armed = s.strips.items[spot.strip].armed;
@@ -331,6 +338,9 @@ fn drawCell(ui: *Ui, s: *const Session, spot: Session.Spot, x: i32, y: i32, colo
     const plays = state == .plays;
     // All of its takes are muted.
     const quiet = entry.body == .sound and Session.Takes.quiet(&entry.body.sound);
+    g.rim(x, y, wide, h, color);
+    if (ui.look.face() != .tinted and Ui.Streams.shareOf(ui, entry.id()) == null)
+        return drawSolid(ui, s, entry, x, y, color, state, quiet, chosen);
     g.rect(x, y, wide, h, Screen.mix(style.panel, color, if (quiet) 1 else if (plays) 5 else 2, 8));
     const hot = plays and chosen and s.recording();
     g.rect(x, y, 22, h, Screen.mix(style.panel, color, if (plays) 3 else 1, 8));
@@ -349,6 +359,36 @@ fn drawCell(ui: *Ui, s: *const Session, spot: Session.Spot, x: i32, y: i32, colo
     const linked = share == null and @import("../linked.zig").count(s, entry.link) > 1;
     if (linked) g.text(.small, x + wide - @as(i32, if (then) 21 else 11), y + 4, if (plays) 0xffffff else style.teal, "=");
     g.text(.small, x + 26, y + 4, if (quiet) style.dim else if (plays) 0xffffff else style.bright, fit(name, style.small(wide - if (share != null) @as(i32, 46) else @as(i32, 30) + @as(i32, if (then) 10 else 0) + @as(i32, if (linked) 10 else 0))));
+}
+/// A clip with a face of its own. One that plays stands out more, and its arrow stands
+/// in a square of the color of what is written there.
+fn drawSolid(ui: *Ui, s: *const Session, entry: anytype, x: i32, y: i32, color: u32, state: Look, quiet: bool, chosen: bool) void {
+    const g = &ui.screen;
+    const h = row - 2;
+    const plays = state == .plays;
+    const waits = state == .waits;
+    const hot = plays and chosen and s.recording();
+    const kind = ui.look.face();
+    const fill = g.dyed(if (quiet) style.dim else color);
+    const under = g.dyed(style.panel);
+    const text = g.dyed(style.bright);
+    const red = g.dyed(style.red);
+    const cv = g.dyed(style.cv);
+    var buf: [40]u8 = undefined;
+    var little: [32]u8 = undefined;
+    const naming = ui.typing == .clip and ui.typing.clip == entry.id();
+    const name = if (naming) style.print(&buf, "{s}_", .{ui.text.text()}) else clipName(entry, &little);
+    const then = entry.then.on();
+    const linked = @import("../linked.zig").count(s, entry.link) > 1;
+    const ink = g.bare();
+    defer g.ink = ink;
+    const on = Theme.faces.paint(g, kind, x, y, wide, h, fill, if (quiet) 3 else if (plays) 5 else 2, under, text);
+    const inverted = plays or waits and @mod(ui.beats, 1) < 0.5;
+    if (inverted) g.rect(x + 4, y + 2, 16, h - 4, on);
+    g.center(.body, x + 12, y + 10, if (hot) red else if (!inverted) on else if (waits) cv else Theme.faces.on(on), if (hot) "●" else "▶", 0);
+    if (then) g.text(.small, x + wide - 11, y + 4, on, "→");
+    if (linked) g.text(.small, x + wide - @as(i32, if (then) 21 else 11), y + 4, on, "=");
+    g.text(.small, x + 26, y + 4, on, fit(name, style.small(wide - 30 - @as(i32, if (then) 10 else 0) - @as(i32, if (linked) 10 else 0))));
 }
 /// A sound that is coming in: how long it is by now, or which take it is.
 fn drawTake(ui: *Ui, s: *const Session, spot: Session.Spot, live: *const Module.Tape.Sound.Live, x: i32, y: i32, number: ?u32) void {
@@ -390,7 +430,7 @@ fn drawSlots(ui: *Ui, s: *const Session, i: usize, x: i32, top: i32, w: i32) voi
 pub fn way(ui: *const Ui) i32 {
     return shape(ui).tall - 28 - 22;
 }
-fn drawFader(ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32) void {
+fn drawFader(ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32, color: u32) void {
     const g = &ui.screen;
     const spec = &m.about.params[0];
     const long = way(ui);
@@ -399,8 +439,22 @@ fn drawFader(ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32) void 
     const none = y + 10 + long - @as(i32, @intFromFloat(Module.fadeOf(spec, 100) * @as(f32, @floatFromInt(long))));
     g.rect(x + 2, none, 18, 1, style.dim);
     const at = y + 10 + long - @as(i32, @intFromFloat(Module.fadeOf(spec, m.heard(0)) * @as(f32, @floatFromInt(long))));
-    g.rect(x + 3, at - 4, 16, 8, 0xb8bfd2);
-    g.rect(x + 3, at - 1, 16, 2, style.back);
+    const kind = ui.look.face();
+    if (kind != .tinted) {
+        // The way is filled up to a flat cap in the color of the track.
+        g.rect(x + 9, at, 4, y + 14 + long - at, color);
+        const fill = g.dyed(color);
+        const under = g.dyed(style.panel);
+        const text = g.dyed(style.bright);
+        g.rim(x + 1, at - 5, 20, 10, color);
+        const ink = g.bare();
+        defer g.ink = ink;
+        const on = Theme.faces.paint(g, kind, x + 1, at - 5, 20, 10, fill, 3, under, text);
+        g.rect(x + 5, at - 1, 14, 2, on);
+    } else {
+        g.rect(x + 3, at - 4, 16, 8, 0xb8bfd2);
+        g.rect(x + 3, at - 1, 16, 2, style.back);
+    }
     panel.dot(ui, s, m, 0, x + 11, y + 3);
     ui.hit(x, y, 22, long + 20, .{ .fader = m.id });
     // Twenty decibels take a third of the way, as on the fader.
@@ -465,7 +519,7 @@ fn drawLevels(ui: *Ui, s: *const Session, strip: *const Session.Strip, i: usize,
             .several => ui.small(x + 3, y0, 34, 18, "SOME", style.audio, false, .{ .wire = .show }),
         }
     }
-    drawFader(ui, s, m, x + 76, y);
+    drawFader(ui, s, m, x + 76, y, colorAt(s, i));
     var buf: [8]u8 = undefined;
     const on = m.nearest(2) == 0;
     const label = if (strip.sort() == .back) style.print(&buf, "{c}", .{'A' + strip.send}) else style.print(&buf, "{d}", .{s.nth(i)});
@@ -506,7 +560,7 @@ fn drawMaster(ui: *Ui, s: *const Session, p: *const Shape) void {
     if (p.slots) |top| drawSlots(ui, s, i, x, top, w);
     g.rect(x, p.levels, w, p.tall, style.panel);
     ui.hit(x, p.levels, w, p.tall, .{ .strip = i });
-    drawFader(ui, s, s.out, x + 50, p.levels);
+    drawFader(ui, s, s.out, x + 50, p.levels, style.bright);
     g.text(.small, x + 6, p.levels + 6, style.dim, "OUT");
 }
 

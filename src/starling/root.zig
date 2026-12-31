@@ -8,6 +8,8 @@ const Hits = @import("hits.zig");
 pub const Live = @import("live.zig");
 pub const Tuner = @import("tuner.zig");
 pub const tone = @import("tone.zig");
+pub const Score = @import("score.zig");
+pub const Partials = @import("partials.zig");
 pub const Frame = @Vector(2, f32);
 
 /// What somebody else may look at and do meanwhile.
@@ -70,4 +72,6 @@ pub fn counts(n: *const Note, sense: f32) bool {
 test {
     _ = @import("tests.zig");
     _ = Tuner;
+    _ = Score;
+    _ = Partials;
 }

@@ -1,4 +1,4 @@
-//! Nine caps for the long faders of the desk.
+//! Nineteen caps for the long faders of the desk.
 const std = @import("std");
 const Screen = @import("../../screen.zig");
 const Palette = @import("kit.zig").Palette;
@@ -13,8 +13,18 @@ pub const Fader = enum {
     broadcast,
     lever,
     british,
+    neon,
+    tee,
+    knife,
+    block,
+    dome,
+    ribbon,
+    lens,
+    candy,
+    stripe,
+    hairline,
 
-    pub const names = [_][]const u8{ "Wedge", "Chrome", "Saddle", "Flat", "Wood", "Pebble", "Broadcast", "Lever", "British" };
+    pub const names = [_][]const u8{ "Wedge", "Chrome", "Saddle", "Flat", "Wood", "Pebble", "Broadcast", "Lever", "British", "Neon", "Tee", "Knife", "Block", "Dome", "Ribbon", "Lens", "Candy", "Stripe", "Hairline" };
 };
 pub const cap_height: i32 = 32;
 pub const cap_width: i32 = 42;
@@ -24,7 +34,10 @@ pub fn draw(g: *Screen, what: Fader, p: *const Palette, x: i32, y: i32, ink: u32
     const left = x - cap_width / 2;
     const at = y - cap_height / 2;
     // A cap stands above the desk, so it throws a soft shadow below and to the right.
-    if (what != .flat and what != .pebble and what != .lever) for (0..3) |i| {
+    if (switch (what) {
+        .flat, .pebble, .lever, .neon, .tee, .knife, .ribbon, .hairline => false,
+        else => true,
+    }) for (0..3) |i| {
         const k: i32 = @intCast(i);
         g.tint(left + 1 + k, at + 4 + k, cap_width - 1, cap_height - 1, 0x000000, 34);
     };
@@ -133,6 +146,93 @@ pub fn draw(g: *Screen, what: Fader, p: *const Palette, x: i32, y: i32, ink: u32
             g.line(a, cy, b, cy, wide, if (main) p.trim else p.cap);
             g.line(a, cy, b, cy, 8, Screen.mix(ink, 0x000000, 1, 8));
             g.line(a, cy, b, cy, 5, ink);
+        },
+        .neon => {
+            // A dark bar in a glowing frame of the color of the track.
+            const lit = if (main) p.accent else ink;
+            for (1..4) |i| {
+                const k: i32 = @intCast(i);
+                const light: u32 = @intCast(60 / i);
+                g.tint(left - k, at + 8 - k, cap_width + 2 * k, 1, lit, light);
+                g.tint(left - k, at + cap_height - 9 + k, cap_width + 2 * k, 1, lit, light);
+                g.tint(left - k, at + 9 - k, 1, cap_height - 18 + 2 * k, lit, light);
+                g.tint(left + cap_width - 1 + k, at + 9 - k, 1, cap_height - 18 + 2 * k, lit, light);
+            }
+            g.rect(left, at + 8, cap_width, cap_height - 16, p.body);
+            g.frame(left, at + 8, cap_width, cap_height - 16, lit);
+            g.rect(left + 3, y - 1, cap_width - 6, 2, 0xffffff);
+        },
+        .tee => {
+            // A thin stem with a wide bar across.
+            g.tint(left + 3, y - 2, cap_width - 4, 9, 0x000000, 80);
+            g.rect(x - 4, at + 2, 8, cap_height - 4, p.body);
+            g.rect(left + 1, y - 5, cap_width - 2, 10, p.cap);
+            g.rect(left + 1, y - 5, cap_width - 2, 2, Screen.mix(p.cap, 0xffffff, 1, 3));
+            g.rect(left + 3, y - 1, cap_width - 6, 2, if (main) p.accent else ink);
+        },
+        .knife => {
+            // A narrow blade of steel.
+            g.tint(left + 4, y, cap_width - 6, 6, 0x000000, 80);
+            g.rect(left + 3, y - 4, cap_width - 6, 8, if (main) p.trim else 0xc9d0d6);
+            g.rect(left + 3, y - 4, cap_width - 6, 2, 0xffffff);
+            g.rect(left + 3, y + 2, cap_width - 6, 2, 0x4a5258);
+            g.rect(left + 8, y - 1, cap_width - 16, 2, ink);
+        },
+        .block => {
+            // All of it in the color of the track, with black across.
+            g.rect(left + 2, at + 3, cap_width - 4, cap_height - 6, Screen.mix(ink, 0xffffff, 2, 8));
+            g.rect(left + 2, y - 2, cap_width - 4, 4, 0x08090c);
+            if (main) g.frame(left + 2, at + 3, cap_width - 4, cap_height - 6, p.accent);
+        },
+        .dome => {
+            // Rounded from top to bottom, and glossy.
+            for (0..cap_height) |i| {
+                const k: i32 = @intCast(i);
+                const far = @abs(2 * k - (cap_height - 1));
+                g.rect(left + 3, at + k, cap_width - 6, 1, Screen.mix(Screen.mix(p.body, 0xffffff, 1, 4), Screen.mix(p.body, 0x000000, 1, 2), far, cap_height));
+            }
+            g.tint(left + 6, at + 4, cap_width - 12, 4, 0xffffff, 60);
+            g.rect(left + 3, y - 1, cap_width - 6, 3, if (main) p.accent else ink);
+        },
+        .ribbon => {
+            // No cap to speak of: a bright bar with round ends.
+            const cy: f32 = @floatFromInt(2 * y);
+            const a: f32 = @floatFromInt(2 * left + 10);
+            const b: f32 = @floatFromInt(2 * (left + cap_width) - 10);
+            const lit = if (main) p.accent else ink;
+            g.line(a, cy, b, cy, 20, Screen.mix(lit, 0x000000, 2, 5));
+            g.line(a, cy, b, cy, 11, lit);
+            g.line(a, cy - 2, b, cy - 2, 3, Screen.mix(lit, 0xffffff, 1, 2));
+        },
+        .lens => {
+            // A clear window through which the line is seen, in a dark frame.
+            g.rect(left, at + 2, cap_width, cap_height - 4, p.body);
+            g.rect(left + 4, at + 7, cap_width - 8, cap_height - 14, Screen.mix(p.glass, ink, 1, 4));
+            g.tint(left + 6, at + 8, cap_width - 12, 4, 0xffffff, 55);
+            g.frame(left, at + 2, cap_width, cap_height - 4, if (main) p.trim else p.line);
+            g.rect(left + 4, y - 1, cap_width - 8, 2, 0xffffff);
+        },
+        .candy => {
+            // A soft sweet in the color of the track.
+            const cy: f32 = @floatFromInt(2 * y);
+            const a: f32 = @floatFromInt(2 * left + 24);
+            const b: f32 = @floatFromInt(2 * (left + cap_width) - 24);
+            g.line(a, cy + 4, b, cy + 4, 46, Screen.mix(ink, 0x000000, 2, 5));
+            g.line(a, cy, b, cy, 44, Screen.mix(ink, 0xffffff, 2, 8));
+            g.line(a, cy - 11, b - 8, cy - 11, 6, Screen.mix(ink, 0xffffff, 5, 8));
+            g.line(a, cy, b, cy, 5, if (main) p.trim else 0x14121a);
+        },
+        .stripe => {
+            // A pale cap with three stripes.
+            const body: u32 = if (main) p.trim else 0xe4e1d8;
+            g.rect(left + 2, at + 2, cap_width - 4, cap_height - 4, body);
+            inline for (.{ -9, -1, 7 }) |dy| g.rect(left + 2, y + dy, cap_width - 4, 3, if (dy == -1) 0x101214 else ink);
+        },
+        .hairline => {
+            // A frame and one line, and nothing else.
+            g.rect(left + 4, at + 8, cap_width - 8, cap_height - 16, p.glass);
+            g.frame(left + 4, at + 8, cap_width - 8, cap_height - 16, if (main) p.accent else p.muted);
+            g.rect(left, y - 1, cap_width, 1, if (main) p.accent else ink);
         },
     }
 }

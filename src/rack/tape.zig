@@ -123,6 +123,23 @@ pub const Clip = struct {
         const s = x.sound orelse return 16;
         return @max(0, c.tickAt(x, song, fl(s.frames.len))) / Track.ticks_per_step;
     }
+    /// The highest sample that one time around plays, before gain and fades. It is read
+    /// from the frames, for the outline is too coarse and knows nothing over full scale.
+    pub fn loudest(c: *const Clip, song: f64) f32 {
+        var most: f32 = 0;
+        for (0..c.sections()) |k| {
+            const z = c.comp.section(k, c.length(), false);
+            const i = c.comp.parts[z.part].take;
+            if (i >= c.comp.count or c.comp.takes[i].muted) continue;
+            const x = &c.comp.takes[i];
+            const s = x.sound orelse continue;
+            const n = fl(s.frames.len);
+            const from: usize = @intFromFloat(std.math.clamp(@floor(c.frameAt(x, song, fl(z.from))), 0, n));
+            const to: usize = @intFromFloat(std.math.clamp(@ceil(c.frameAt(x, song, fl(z.to))), 0, n));
+            if (to > from) most = @max(most, s.loudest(from, to));
+        }
+        return most;
+    }
     pub fn sections(c: *const Clip) usize {
         return c.comp.sections(c.length());
     }

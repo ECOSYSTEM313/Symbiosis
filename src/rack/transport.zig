@@ -24,6 +24,9 @@ halted: bool = false,
 /// For those who follow us: where the song is. While it stands still, the beat
 /// goes on from there, for many devices want to know the tempo at all times.
 beat: f64 = 0,
+/// The seconds of the song at the next block. Where it jumps to, they are those that the
+/// song takes until there, and from then on they pass.
+elapsed: f64 = 0,
 /// The next tick, and the one with which the others begin to play as well.
 next: i64 = 0,
 cue: ?i64 = null,
@@ -449,7 +452,10 @@ fn jump(e: *Engine, ctx: *sig.Context, to: f64) void {
 fn tell(x: *Transport, e: *Engine, ctx: *const sig.Context, done: usize) void {
     const giving = e.ticking.load(.acquire);
     var speed = ctx.increment;
-    if (ctx.jump) x.next = @intFromFloat(@ceil(ctx.position / step - 1e-6));
+    if (ctx.jump) {
+        x.next = @intFromFloat(@ceil(ctx.position / step - 1e-6));
+        x.elapsed = (ctx.course orelse Tempo.Course{ .base = ctx.tempo }).seconds(0, ctx.position);
+    }
     if (ctx.playing) x.beat = ctx.position else if (x.leader(e)) |f| {
         // Any tick is as good as the other, as long as it comes with theirs.
         const off = (f.at(x.moment(e, done)) - x.beat) / step;
@@ -480,11 +486,17 @@ fn tell(x: *Transport, e: *Engine, ctx: *const sig.Context, done: usize) void {
                 x.cue = null;
                 x.say(e, .{ if (x.next == 0) 0xfa else 0xfb, 0, 0 }, x.when(e, at - early * e.rate), x.late);
             }
-            x.say(e, .{ 0xf8, 0, 0 }, x.when(e, at), false);
+            _ = e.outbox.push(.{
+                .time = x.when(e, at),
+                .message = .{ 0xf8, 0, 0 },
+                .seconds = if (ctx.playing) x.elapsed + @max(0, frame) / e.rate else null,
+                .long = @floatCast(step / (speed * e.rate)),
+            });
         }
         x.next += 1;
     }
     x.beat += fl(ctx.frames) * speed;
+    if (ctx.playing) x.elapsed += fl(ctx.frames) / e.rate;
 }
 fn when(_: *const Transport, e: *const Engine, frame: f64) u64 {
     const t = e.time orelse return 0;

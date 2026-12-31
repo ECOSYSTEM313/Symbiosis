@@ -107,7 +107,7 @@ fn header(ui: *Ui, s: *const Session, bank: Bank) void {
     var x: i32 = if (s.mix.preview) 553 else 432;
     if (x + 328 < g.w - rail - 4) {
         const skin = ui.look.skin();
-        for (std.enums.values(Ui.Theme.Kit), [_][]const u8{ "60s", "70s", "80s", "90s", "MOD", "TOY" }) |kit, label| {
+        for (std.enums.values(Ui.Theme.Kit)[0..6], [_][]const u8{ "60s", "70s", "80s", "90s", "MOD", "TOY" }) |kit, label| {
             ui.small(x, 7, 30, 22, label, brass, skin.kit == kit, .{ .look = .{ .era = kit } });
             x += 32;
         }

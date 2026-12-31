@@ -223,6 +223,14 @@ pub fn peaks(s: *const Sound, from: i64, to: i64) [2]f32 {
     return .{ lo, hi };
 }
 
+/// The highest sample of a part, on either side and in either direction. Unlike
+/// `peaks`, it reads every frame.
+pub fn loudest(s: *const Sound, from: usize, to: usize) f32 {
+    var high: Pair = @splat(0);
+    for (s.frames[from..to]) |x| high = @max(high, @abs(x));
+    return @reduce(.Max, high);
+}
+
 /// Finds the places where the sound gets louder than it has just been.
 fn listen(alloc: std.mem.Allocator, rate: f32, frames: []const Pair) ![]u32 {
     var out: std.ArrayList(u32) = .empty;

@@ -10,6 +10,11 @@ const Session = @import("app/session.zig");
 const Project = @import("app/project.zig");
 const Daw = @import("app/dawproject.zig");
 const Groovebox = @import("app/groovebox.zig");
+const Sound = @import("app/sound.zig");
+const Reader = @import("app/reader.zig");
+const Hearing = @import("app/hearing.zig");
+const Balance = @import("app/balance.zig");
+const starling = @import("starling");
 const Greeting = @import("app/greeting.zig");
 const Ui = @import("app/ui.zig");
 const Plugins = @import("app/plugins.zig");
@@ -38,6 +43,19 @@ const usage = Fm1.help ++
     \\                                   draw the window without opening it
     \\Symbiosis save PROJECT.symbiosis   write the song that the window opens with
     \\Symbiosis modules                  list all modules with their jacks and settings
+    \\Symbiosis readers FOLDER           read every sound in it with our own readers and with
+    \\                                   the ones of the Mac, and say where they differ
+    \\Symbiosis hearing [melody|bass|chords|hits]
+    \\                                   have the instruments play known notes, and say how
+    \\                                   many of them the note detector gets right
+    \\Symbiosis voice IN OUT [SEMITONES] [TONE_DB] [AIR_DB]
+    \\                                   take one voice apart into its tone and its air,
+    \\                                   change them, and write it as a new WAV
+    \\Symbiosis room RESPONSE            listen to the recorded response of a room, and say
+    \\                                   how to set Great Basin so that it sounds like it
+    \\Symbiosis balance PROJECT.symbiosis [LUFS]
+    \\                                   say how loud each track is, and where its fader
+    \\                                   would make all of them as loud as each other
     \\Symbiosis scan PLUG-IN             say what is in a CLAP or VST3 bundle
     \\Symbiosis device [SECONDS] [decks|locked]
     \\Symbiosis device SECONDS tracks COUNT [MIDI]
@@ -113,6 +131,39 @@ pub fn main(init: std.process.Init) !void {
         try Project.save(init.io, alloc, args[2], text);
     } else if (is(args[1], "modules")) {
         try modules(init);
+    } else if (is(args[1], "hearing")) {
+        var buf: [4096]u8 = undefined;
+        var file = say(init, &buf);
+        try Hearing.tell(alloc, &file.interface, if (args.len > 2) std.meta.stringToEnum(@import("app/starling.zig").Way, args[2]) orelse return error.UnknownOption else null);
+        try file.interface.flush();
+    } else if (is(args[1], "readers") and args.len == 3) {
+        try readers(init, alloc, args[2]);
+    } else if (is(args[1], "voice") and args.len >= 4 and args.len <= 7) {
+        var n: [3]f32 = @splat(0);
+        for (args[4..], n[0 .. args.len - 4]) |a, *x| x.* = try std.fmt.parseFloat(f32, a);
+        for (n) |x| if (!(@abs(x) <= 60)) return error.InvalidArgument;
+        try voice(init, alloc, args[2], args[3], n);
+    } else if (is(args[1], "room") and args.len == 3) {
+        const sound = try Sound.open(alloc, args[2]);
+        defer sound.release();
+        const fit = try @import("fx").BasinFit.fit(alloc, sound.frames, sound.rate);
+        var buf: [1024]u8 = undefined;
+        var file = say(init, &buf);
+        try fit.tell(&file.interface);
+        try file.interface.flush();
+    } else if (is(args[1], "balance") and (args.len == 3 or args.len == 4)) {
+        const goal: ?f32 = if (args.len == 4) try std.fmt.parseFloat(f32, args[3]) else null;
+        if (goal) |x| if (!(x >= -60 and x <= 0)) return error.InvalidArgument;
+        const s = try Project.load(init.io, alloc, 48000, args[2]);
+        defer s.destroy();
+        // A folder that nobody else can have.
+        const folder = try std.fmt.allocPrint(init.arena.allocator(), "{s}/symbiosis-balance-{x}", .{ std.mem.trimEnd(u8, init.environ_map.get("TMPDIR") orelse "/tmp", "/"), std.Io.Timestamp.now(init.io, .real).nanoseconds });
+        var b = try Balance.of(init.io, alloc, s, folder);
+        b.aim(s, goal, 6);
+        var buf: [1024]u8 = undefined;
+        var file = say(init, &buf);
+        try b.tell(s, &file.interface);
+        try file.interface.flush();
     } else if (is(args[1], "scan") and args.len > 2) {
         try scan(init, alloc, args[2]);
     } else if (is(args[1], "device")) {
@@ -160,6 +211,63 @@ fn modules(init: std.process.Init) !void {
         };
     }
     try w.flush();
+}
+fn readers(init: std.process.Init, alloc: std.mem.Allocator, folder: []const u8) !void {
+    var buf: [4096]u8 = undefined;
+    var file = say(init, &buf);
+    const w = &file.interface;
+    var dir = try std.Io.Dir.cwd().openDir(init.io, folder, .{ .iterate = true });
+    defer dir.close(init.io);
+    var walk = try dir.walk(alloc);
+    defer walk.deinit();
+    var same: u32 = 0;
+    var unread: u32 = 0;
+    var wrong: u32 = 0;
+    while (try walk.next(init.io)) |e| {
+        if (e.kind != .file or !Sound.isSound(e.path)) continue;
+        const path = try std.fs.path.joinZ(alloc, &.{ folder, e.path });
+        defer alloc.free(path);
+        const kind = if (Reader.look(alloc, init.io, path)) |k| k.word() else "unknown";
+        const verdict = try Sound.compare(path);
+        switch (verdict) {
+            .same => same += 1,
+            .ours_not, .neither => unread += 1,
+            else => wrong += 1,
+        }
+        switch (verdict) {
+            .same => |x| try w.print("same     {s}  {d} frames, off by {e:.1} at most", .{ kind, x.frames, x.off }),
+            .differs => |at| try w.print("DIFFERS  {s}  from frame {d}", .{ kind, at }),
+            .length => |n| try w.print("LENGTH   {s}  {d} frames, ours {d}", .{ kind, n[0], n[1] }),
+            .shape => try w.print("SHAPE    {s}  another rate or number of channels", .{kind}),
+            .ours_not => try w.print("unread   {s}  only the Mac reads it", .{kind}),
+            .neither => try w.print("unread   {s}  nobody reads it", .{kind}),
+        }
+        try w.print("  {s}\n", .{e.path});
+        try w.flush();
+    }
+    try w.print("{d} the same, {d} not read, {d} wrong\n", .{ same, unread, wrong });
+    try w.flush();
+    if (wrong > 0) return error.ReadersDiffer;
+}
+fn voice(init: std.process.Init, alloc: std.mem.Allocator, from: []const u8, to: []const u8, by: [3]f32) !void {
+    if (std.Io.Dir.cwd().access(init.io, to, .{})) |_| return error.PathAlreadyExists else |e| if (e != error.FileNotFound) return e;
+    const sound = try Sound.open(alloc, from);
+    defer sound.release();
+    var watch = starling.Watch{};
+    var p = try starling.Partials.of(alloc, sound.frames, sound.rate, &watch);
+    defer p.deinit();
+    const out = try p.rebuild(sound.frames, .{ .semitones = by[0], .tone = std.math.pow(f32, 10, by[1] / 20), .air = std.math.pow(f32, 10, by[2] / 20) });
+    defer alloc.free(out);
+    const w = try Writer.create(init.io, alloc, to, .{ .format = .wav, .rate = @intFromFloat(@round(sound.rate)), .bits = 32, .frames = out.len });
+    w.put(out) catch |e| {
+        w.abandon();
+        return e;
+    };
+    try w.finish();
+    var buf: [256]u8 = undefined;
+    var file = say(init, &buf);
+    try file.interface.print("There is a voice for {d:.0} % of the time, with up to {d} partials.\n", .{ p.voiced() * 100, p.many });
+    try file.interface.flush();
 }
 extern fn _exit(code: c_int) noreturn;
 fn scan(init: std.process.Init, alloc: std.mem.Allocator, path: []const u8) !void {

@@ -1,4 +1,4 @@
-//! Ten kinds of knobs, drawn with what the screen can do on both of its ways. Places are
+//! Twenty-two kinds of knobs, drawn with what the screen can do on both of its ways. Places are
 //! in points, and round shapes in device pixels, two of which are a point.
 const std = @import("std");
 const Screen = @import("../../screen.zig");
@@ -15,8 +15,20 @@ pub const Knob = enum {
     ivory,
     notch,
     bubble,
+    chicken,
+    knurl,
+    dome,
+    cup,
+    disc,
+    halo,
+    hex,
+    dial,
+    screw,
+    jewel,
+    tophat,
+    segment,
 
-    pub const names = [_][]const u8{ "Bakelite", "Fluted", "Skirt", "Soft Cap", "Pointer", "Arc", "Lamp Ring", "Ivory", "Notch", "Bubble" };
+    pub const names = [_][]const u8{ "Bakelite", "Fluted", "Skirt", "Soft Cap", "Pointer", "Arc", "Lamp Ring", "Ivory", "Notch", "Bubble", "Chicken Head", "Knurled", "Dome", "Cup", "Disc", "Halo", "Hex Nut", "Dial", "Screw", "Jewel", "Top Hat", "Segments" };
 };
 
 /// From lower left over the top to lower right, in radians.
@@ -136,6 +148,120 @@ pub fn draw(g: *Screen, what: Knob, p: *const Palette, x: i32, y: i32, small: bo
             g.disc(cx, cy, r * 0.58, Screen.mix(accent, 0xffffff, 2, 5), 1);
             g.disc(cx - r * 0.16, cy - r * 0.20, r * 0.14, 0xffffff, 0.65);
             g.disc(cx + dx * r * 0.36, cy + dy * r * 0.36, if (small) 2.6 else 3.6, p.mark, 1);
+        },
+        .chicken => {
+            // A long beak and a round back, as on test gear.
+            g.disc(cx, cy + 3, r * 0.60, 0x050505, 0.5);
+            g.disc(cx - dx * r * 0.18, cy - dy * r * 0.18, r * 0.52, p.body, 1);
+            ray.draw(0, r * 0.62, if (small) 12 else 17, p.body);
+            ray.draw(r * 0.40, r * 1.04, if (small) 6 else 8, p.body);
+            ray.draw(r * 0.10, r * 0.98, if (small) 2 else 2.6, p.mark);
+        },
+        .knurl => {
+            // Machined metal with a rim of fine teeth that turn with it.
+            g.disc(cx, cy + 2, r + 1, 0x060708, 0.45);
+            g.disc(cx, cy, r * 0.96, 0x70787f, 1);
+            for (0..24) |k| {
+                const a = turned(value) + @as(f32, @floatFromInt(k)) * (std.math.tau / 24.0);
+                g.line(cx + @sin(a) * r * 0.76, cy - @cos(a) * r * 0.76, cx + @sin(a) * r * 0.96, cy - @cos(a) * r * 0.96, 1.5, 0x2c3136);
+            }
+            g.disc(cx, cy, r * 0.74, 0xaab3ba, 1);
+            g.disc(cx - r * 0.12, cy - r * 0.16, r * 0.42, 0xd6dde2, 0.7);
+            ray.draw(r * 0.20, r * 0.72, if (small) 3 else 4, accent);
+        },
+        .dome => {
+            // A glossy half ball with its light above.
+            g.disc(cx, cy + 4, r * 0.94, 0x000000, 0.45);
+            g.disc(cx, cy, r * 0.90, Screen.mix(p.body, 0x000000, 1, 3), 1);
+            g.disc(cx, cy - 1, r * 0.76, p.body, 1);
+            g.disc(cx - r * 0.20, cy - r * 0.28, r * 0.30, 0xffffff, 0.16);
+            g.disc(cx - r * 0.26, cy - r * 0.34, r * 0.10, 0xffffff, 0.55);
+            g.disc(cx + dx * r * 0.60, cy + dy * r * 0.60, if (small) 2.8 else 4, accent, 1);
+        },
+        .cup => {
+            // Sunk in, with a ring of the color of what it does.
+            g.disc(cx, cy, r, accent, 1);
+            g.disc(cx, cy, r - 2.5, p.body, 1);
+            g.disc(cx, cy + 2, r * 0.66, Screen.mix(p.body, 0x000000, 1, 2), 1);
+            g.disc(cx, cy + 3, r * 0.54, p.cap, 1);
+            ray.draw(r * 0.18, r * 0.82, if (small) 2.6 else 3.4, p.mark);
+        },
+        .disc => {
+            // Flat and light in its own color, with a black line.
+            g.disc(cx, cy, r * 0.90, Screen.mix(accent, 0xffffff, 2, 8), 1);
+            ray.draw(0, r * 0.90, if (small) 3.4 else 4.6, 0x08090c);
+        },
+        .halo => {
+            // A dark middle in a ring that shines as far as it is turned.
+            g.disc(cx, cy, r * 1.08, accent, 0.10);
+            g.knob(x, y, small, from, value, p.line, accent);
+            g.disc(cx, cy, r * 0.62, accent, 0.18);
+            g.disc(cx, cy, r * 0.54, p.core, 1);
+            g.disc(cx + dx * r * 0.34, cy + dy * r * 0.34, if (small) 2.4 else 3.2, accent, 1);
+        },
+        .hex => {
+            // A nut with six corners.
+            g.disc(cx, cy + 2, r * 0.90, 0x07080a, 0.45);
+            for (0..6) |k| {
+                const a = turned(value) + @as(f32, @floatFromInt(k)) * (std.math.tau / 6.0);
+                const b = a + std.math.tau / 6.0;
+                g.line(cx + @sin(a) * r * 0.80, cy - @cos(a) * r * 0.80, cx + @sin(b) * r * 0.80, cy - @cos(b) * r * 0.80, if (small) 5 else 7, p.cap);
+            }
+            g.disc(cx, cy, r * 0.70, p.cap, 1);
+            g.disc(cx, cy, r * 0.44, p.body, 1);
+            ray.draw(r * 0.20, r * 0.88, if (small) 2.6 else 3.4, accent);
+        },
+        .dial => {
+            // A scale that turns below a mark that stands.
+            g.disc(cx, cy, r, p.body, 1);
+            g.disc(cx, cy, r * 0.90, 0xeee7d3, 1);
+            for (0..16) |k| {
+                const a = @as(f32, @floatFromInt(k)) * (std.math.tau / 16.0) - turned(value);
+                const long: f32 = if (k % 4 == 0) 0.60 else 0.72;
+                g.line(cx + @sin(a) * r * long, cy - @cos(a) * r * long, cx + @sin(a) * r * 0.86, cy - @cos(a) * r * 0.86, if (k == 0) 2.5 else 1.2, if (k == 0) 0xb02a1c else 0x2a241c);
+            }
+            g.disc(cx, cy, r * 0.44, p.cap, 1);
+            g.line(cx, cy - r * 1.06, cx, cy - r * 0.62, if (small) 2 else 2.6, accent);
+        },
+        .screw => {
+            // The head of a screw, for what is set once.
+            g.disc(cx, cy + 2, r * 0.74, 0x08090a, 0.4);
+            g.disc(cx, cy, r * 0.70, 0x8d949b, 1);
+            g.disc(cx - r * 0.10, cy - r * 0.12, r * 0.44, 0xc0c7cd, 0.8);
+            ray.draw(r * -0.62, r * 0.62, if (small) 4 else 5.5, 0x24282d);
+            g.disc(cx + dx * r * 0.90, cy + dy * r * 0.90, if (small) 2.4 else 3.2, accent, 1);
+        },
+        .jewel => {
+            // A cut stone in a metal setting.
+            g.disc(cx, cy + 2, r * 0.96, 0x050506, 0.45);
+            g.disc(cx, cy, r * 0.92, 0xb9c0c7, 1);
+            g.disc(cx, cy, r * 0.74, Screen.mix(accent, 0x000000, 2, 5), 1);
+            g.disc(cx, cy, r * 0.54, accent, 1);
+            g.disc(cx - r * 0.16, cy - r * 0.18, r * 0.20, 0xffffff, 0.55);
+            ray.draw(r * 0.50, r * 0.94, if (small) 3 else 4, 0x101214);
+        },
+        .tophat => {
+            // A low wide brim with marks, and a tall crown.
+            g.disc(cx, cy + 3, r + 2, 0x040405, 0.5);
+            g.disc(cx, cy, r, p.cap, 1);
+            ray.draw(r * 0.66, r * 0.96, if (small) 2.6 else 3.4, p.mark);
+            g.disc(cx, cy - 1, r * 0.62, p.body, 1);
+            g.disc(cx, cy - 4, r * 0.50, Screen.mix(p.body, 0xffffff, 1, 6), 1);
+            g.disc(cx, cy - 4, if (small) 2.5 else 3.5, accent, 1);
+        },
+        .segment => {
+            // Short blocks around, lit up to where it stands.
+            const all = 11;
+            for (0..all) |k| {
+                const at = @as(f32, @floatFromInt(k)) / (all - 1);
+                const near = 0.5 / @as(f32, all - 1);
+                const lit = at >= @min(from, value) - near and at <= @max(from, value) + near;
+                const sx = @sin(turned(at));
+                const sy = -@cos(turned(at));
+                g.line(cx + sx * r * 0.70, cy + sy * r * 0.70, cx + sx * r, cy + sy * r, if (small) 3.4 else 4.6, if (lit) accent else p.line);
+            }
+            g.disc(cx, cy, r * 0.48, p.body, 1);
+            ray.draw(r * 0.08, r * 0.42, if (small) 2 else 2.6, p.mark);
         },
     }
 }

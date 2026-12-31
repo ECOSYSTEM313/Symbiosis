@@ -280,6 +280,53 @@ test "clips are cut where the mark is, where the song is, and at both ends of a 
     try lies(s, 2, &.{ .{ 2 * bar, bar, 0 }, .{ 3 * bar, bar, bar } });
     try whole(s);
 }
+test "cuts are joined again, but only where nothing has changed" {
+    const t = try init();
+    defer t.deinit();
+    const s = t.s;
+    const id = block(t, 0, 0).id;
+    clicks(t, point(t, 0, bar, .body), 1);
+    t.ui.command(s, .split);
+    try equal(3, s.strips.items[0].line.items.len);
+    // The mark lies on the seam, and the block that was open grows into the whole one.
+    t.ui.command(s, .join);
+    try lies(s, 0, &.{ .{ 0, 2 * bar, 0 }, .{ 3 * bar, 2 * bar, 0 } });
+    try equal(id, block(t, 0, 0).id);
+    try equal(id, s.time.open.?);
+    try whole(s);
+    t.ui.command(s, .undo);
+    try equal(3, s.strips.items[0].line.items.len);
+    try whole(s);
+    // Several cuts at once, over all that is marked. A gap stays a gap.
+    t.drag(point(t, 0, 0, .body), point(t, 0, 4 * bar, .body));
+    t.ui.command(s, .split);
+    try equal(4, s.strips.items[0].line.items.len);
+    try expect(t.ui.key(s, 'j', .{}));
+    try lies(s, 0, &.{ .{ 0, 2 * bar, 0 }, .{ 3 * bar, 2 * bar, 0 } });
+    // The outer fades of a sound stay, and what was made at the seam goes.
+    const c = block(t, 2, 0);
+    try Timeline.setEdges(s, c.id, .{ .up = 120, .down = 240 });
+    clicks(t, point(t, 2, 3 * bar, .body), 1);
+    t.ui.command(s, .split);
+    try equal(240, block(t, 2, 1).edges.down);
+    try Timeline.setEdges(s, block(t, 2, 0).id, .{ .up = 120, .down = 480 });
+    t.ui.command(s, .join);
+    try lies(s, 2, &.{.{ 2 * bar, 2 * bar, 0 }});
+    try equal(Timeline.Edges{ .up = 120, .down = 240 }, block(t, 2, 0).edges);
+    // One half was changed since, so the other is no longer the same clip.
+    t.ui.command(s, .split);
+    try equal(2, s.strips.items[2].line.items.len);
+    clicks(t, point(t, 2, 3 * bar + bar / 2, .title), 1);
+    Ui.clip.set(s, .gain, -6);
+    t.ui.command(s, .join);
+    try equal(2, s.strips.items[2].line.items.len);
+    try expect(t.ui.status.len > 0);
+    // Neither do two copies that only lie beside each other.
+    _ = try Timeline.add(s, 1, 0, s.at(.{ .strip = 0, .scene = 0 }).?, bar);
+    _ = try Timeline.add(s, 1, bar, s.at(.{ .strip = 0, .scene = 0 }).?, bar);
+    try expect(!try Timeline.join(s, .{ .from = 0, .to = 2 * bar, .first = 1, .last = 1 }));
+    try whole(s);
+}
 test "clips go from the grid to the timeline and back, and stay where they were" {
     const t = try init();
     defer t.deinit();

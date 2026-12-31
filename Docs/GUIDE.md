@@ -89,7 +89,7 @@ Requires **Zig 0.17.1** (and Apple Command Line Tools on macOS). On the first ma
 | ![Studio Grid](../src/app/assets/grid.png)<br>**Studio Grid** — Browser, clip launcher, mixer & device detail | ![Session View](../src/app/assets/session-view.png)<br>**Session View** — Full-window clip & scene performance grid | ![Clip View](../src/app/assets/clip-view.png)<br>**Expanded Clip View** — Focused MIDI & audio clip editing |
 | ![Timeline](../src/app/assets/timeline.png)<br>**Linear Timeline** — Arrangement blocks, markers & loop ranges | ![Tempo Ramps](../src/app/assets/tempo-ramps.png)<br>**Tempo Ramps** — Gradual BPM curves & timeline pacing | ![Track Groups](../src/app/assets/groups.png)<br>**Track Groups** — Foldable bus groups with shared effects |
 | ![Set List](../src/app/assets/set-list.png)<br>**Set List** — Running order, cues, count-ins & backup mix | ![Set Preflight](../src/app/assets/set-preflight.png)<br>**Show Preflight** — Hardware, audio & power readiness checks | ![Stage Display](../src/app/assets/stage-display.png)<br>**Stage Display** — Secondary-window cues & lyrics for live shows |
-| ![Skins](../src/app/assets/skins.png)<br>**Skins** — 32 looks from Winter to Tropical, for the window, a track or a device | | |
+| ![Skins](../src/app/assets/skins.png)<br>**Skins** — 58 looks from Winter to Toxic, for the window, a track or a device | | |
 | ![DJ Decks](../src/app/assets/dj.png)<br>**DJ Decks (A–F)** — 6 players, loops, crossfader & library | ![Global Finder](../src/app/assets/finder.png)<br>**Finder** — Instant search across tracks, devices & modules | ![Preferences](../src/app/assets/preferences.png)<br>**Settings** — Audio, MIDI, DJ Music, Plug-ins & Drum folders |
 
 ### 2. Mixing, Console EQ, Mastering & Audio I/O
@@ -194,15 +194,17 @@ A skin sets the colors of everything, and which knobs, faders and meters go with
 | Group | Skins |
 | --- | --- |
 | Studio | Symbiosis, Walnut, Blue Steel, Neon, Rack Grey |
-| Dark | Midnight, Graphite, Evergreen, Ember, Amber Glow |
-| Light | Daylight, Paper, Silver |
-| Pastel | Sorbet, Lavender, Mint, Cotton Candy, Dusk |
-| Seasons | Winter, Polar Night, Cherry Blossom, Midsummer, Maple, Pumpkin |
-| Places | Tropical, Lagoon Beach, Deep Sea, Desert, Aurora, Volcano |
+| Dark | Midnight, Graphite, Evergreen, Ember, Amber Glow, Ink, Oxblood, Indigo, Slate, Espresso |
+| Light | Daylight, Paper, Silver, Chalk, Blueprint, Newsprint |
+| Pastel | Sorbet, Lavender, Mint, Cotton Candy, Dusk, Peach, Seafoam |
+| Seasons | Winter, Polar Night, Cherry Blossom, Midsummer, Maple, Pumpkin, Autumn Fog |
+| Places | Tropical, Lagoon Beach, Deep Sea, Desert, Aurora, Volcano, Glacier, Jungle |
 | High contrast | Clear Dark, Clear Light |
+| Neon | Ultraviolet, Cyan Grid, Hot Pink, Toxic, Laser, Night Drive, Holo |
+| Machines | Valve Radio, Silver Face, Broadcast, Foundry, Bench, Arcade |
 
 - **Click a skin to wear it.** All windows change at once, except the stage display, which stays dark, and the drawings of real hardware. Symbiosis remembers it for the next start.
-- **Change the parts.** **60s** to **TOY** put a whole set of knobs, faders and meters together. The arrows under **KNOBS**, **FADERS** and **METERS** mix sets. There are ten knobs, nine faders and seven meters. The mixer window has the same buttons in its header.
+- **Change the parts.** **60s** to **CYBER** put a whole set of parts together. The arrows under **KNOBS**, **FADERS**, **METERS**, **SESSION** and **OUTLINE** mix sets. There are 22 knobs, 19 faders, 14 meters, 8 faces for session clips and 6 outlines. The mixer window has the first six sets in its header.
 - **Make your own.** Click one of the 19 colors and drag **HUE**, **COLOR** and **LIGHT**, or type six digits. A built-in skin stays as it is: you get a copy that is yours and can rename it. The line at the bottom says how well the weakest color can be read.
 - **Give a skin to a track or a device.** Click **SKIN** in its presets, or choose it behind **FOR** on the page. The rest of the window keeps its look. Undo and the versions know about it, and the song takes your own skins along to other computers.
 - **Dress a device from the lab.** **SKIN** in the [lab](#the-lab) and in the Pure Data editor does the same. **SAVE** writes a line such as `# skin Tropical` into the text of a Protein, so the skin travels with the device.
@@ -512,6 +514,7 @@ Click **● REC** while the timeline is in front. If the song stands still, it b
 | **Return** | Plays from the open clip or from the marked part on |
 | Arrows | Move what is marked, or else the open clip, with **Shift** by bars. With **Option** they go to the next clip or track |
 | **⌘E** | Cuts where you have clicked, or at both edges of the marked part |
+| **J** | Joins what was cut: at the mark, at both ends of the open clip, or everywhere in the marked part. Both sides have to be unchanged since. Fades at the seam go, those at the outer ends stay |
 | **⌘L** or **L** | Loops the marked part. Once more, and the song goes on |
 | **⌘X**, **⌘C**, **⌘V**, **⌘D**, **Delete** | About the marked part, on all of its tracks, or about the open clip |
 | **K** or **⇧⌘J** | A name for this place. **,** and **.** go from one name to the next |
@@ -778,6 +781,11 @@ A clip has four lanes: melody, bass, chords and drums. The sequencer writes the 
 - **Resize a note.** Hover over it to reveal the grip at the right edge. When the pointer changes to a horizontal arrow, drag left or right. The footer shows the length in beats and ticks. Hold **Shift** while dragging the edge to ignore the grid. Mark a chord to resize its notes together. If an end is offscreen, pull it back from the right edge of the roll.
 - Use **LEN−** and **LEN+** or press **−** and **=** to shorten or lengthen selected notes by one grid step. Hold **Shift** for 15 ticks. Lengthening stops at the next attack of the same voice or the clip boundary.
 - To repeat a chord, select its notes and click a **STABS** pattern or press **1** for quarter notes, **2** for offbeats, **3** for **3+3+2** or **4** for clave. The original attack stays in place. Each repeat keeps the strum, dynamics and per-note expression. The notes must start less than an eighth note apart. If a repeat would cover another note of the same voice or fall outside the clip, the edit leaves everything as it was.
+- **LEGATO** or **5** makes each marked note last until the next one, and the last until the end of the clip. A strummed chord counts as one. A single marked note lasts until whatever comes next.
+- **REVERSE** or **6** plays the marked notes back to front in the same time. Drum hits trade places and stay on their steps.
+- **HUMANIZE** or **7** moves starts by up to 12 ticks, about 6 ms at 120 BPM, and velocities by up to 10. Hold **Shift** for half as much. Each click is another throw, and it is written into the notes, so an export sounds like what you heard.
+- **ADD** puts a third, a fifth or an octave above each marked note: **3RD**, **5TH** and **OCT**, or **8**, **9** and **0**. Hold **Shift** for below. With **KEY** on, each note gets the interval that belongs to the scale, and otherwise a major third and a perfect fifth. The notes you marked stay marked, so **3RD** and then **5TH** make a chord. Drums have no intervals.
+- If the window is not wide enough for all of these, click **STABS** to turn to **EDIT** and then **ADD**. The keys always work.
 - **The key of the song.** **KEY**, above the keys of the roll, dims the notes outside the key that the song or the row is in, tints its root, and makes new, moved and nudged notes land inside it. The drum lane is left alone. The **Scale** effect can follow the same key: set its **FROM** to **Song**.
 - **Several clips at once.** **ROW**, beside **KEY**, shows the clips of the other tracks in the same row as outlines. Click one of those notes to edit its clip. **Shift**-click adds to the marked notes across clips, and moving with the mouse or the arrows, and Delete, then take all of them. Resizing and velocity stay with the open clip.
 - **GRID** sets the length of new notes and the spacing for edits. After **1/4** come **1/2**, **1/1**, **2/1**, **4/1** and **8/1**. A whole note is four quarter-note beats. **8/1** lasts 32 beats, or eight bars in 4/4. Changing the grid leaves the loop length alone. Drag the ruler end to make the loop longer.
@@ -1050,6 +1058,8 @@ Open an audio clip and choose **WARP EDIT** or press **Shift+Q**. The upper wave
 - **Space** auditions the proposal through the track. Press it again to restore playback. **Esc** discards the edit. **Return** keeps it as one undo step. Timing pins belong to the selected take. Stretch mode and pitch apply to the whole clip.
 
 **LOOP**, **REVERSE**, **GAIN DB**, **TRANSP** and **CENTS** belong to the clip. Drag the wave to begin elsewhere in the sound, and click **WHOLE SOUND** to make the clip as long as its sound.
+
+**NORMALIZE**, also in the Create menu, sets **GAIN DB** so that the loudest place the clip plays comes just below full scale. It leaves the sound alone and does not count fades. Gain moves in whole decibels, so up to 1 dB can remain. In a narrow window, use the menu or **⌘P**.
 
 **INVERT** reverses the clip’s polarity. Drag **IN** or **OUT** to fade over a percentage of the clip. Click **LINEAR** to cycle through linear, smooth and equal-power curves. The waveform shows the result. The source recording stays untouched.
 
@@ -1528,6 +1538,7 @@ In the rack, each zone is a jack with notes, so it can also lead to a MIDI effec
 | Timber D11 | Clipper | Cuts peaks off at **CEILING**, and **KEEP** holds on to the detail that rides on top of the bass |
 | Bedrock E18 | Bass management | A subsonic cut, mono below a chosen pitch, overtones and an octave below, and turned phases that even out a lopsided wave |
 | Tidemark D14 | Loudness meter | Loudness in LUFS, its range, the true peak, and how alike the two sides are |
+| Hush D18 | Noise reduction | Takes steady noise out of a recording: hiss, a fan, and with **WHAT** at **Hum too** also mains hum |
 | Conflux X01 | Console | An amplifier for every track, a supply that they share, and the amplifier and transformer of the bus |
 | Glowworm X02 | Preamp | [Nine circuits](#the-studio), from a triode to discrete transistors, one to three in a row, between two transformers |
 | Lodestone X03 | Tape machine | Three kinds of tape at five speeds, with wow, flutter, hiss and age |
@@ -1802,6 +1813,7 @@ These four are after modules of modular systems.
   - **HUM DB** lets in the mains, with 50 or 60 Hz. **DRIVE DB** makes them louder, as it does the hiss.
 - **Lodestone** magnetizes a tape that remembers what was there before. The slower it runs, the more of the highs get lost and the lower the bump in the bass is. More **BIAS** makes it cleaner and duller. **AGE** wears off the coating.
 - **Tidemark** measures as streaming services and broadcasters do, after ITU-R BS.1770 and EBU R 128. It begins again with every **Play**, or when you click it. **TARGET** is only a line to aim at. It changes nothing about the sound.
+- **Hush** needs no profile. In each narrow band it takes the quietest moment of the last **MEMORY S** seconds for the noise, so give it a second or two. **REDUCE DB** is how far the noise may go down, and **SENSE DB** makes it take more or less for noise. **CALM** keeps the rest from twittering. **HOLD** freezes what it has learned, which helps with long pads. **HEAR** at **Taken away** plays only what is removed: if you hear music there, turn **SENSE DB** down. It delays the sound by 2048 frames, which the song makes up for. It works best where the noise is within about 20 dB of the sound. On a pad or a beat whose noise is 30 dB down, it does slightly more harm than good.
 
 ## Motion
 
@@ -2400,9 +2412,9 @@ Plug in a keyboard and play: it plays the open track, with its wheels and pedals
 
 ### MIDI time code
 
-A tape machine, a video program or another DAW can run Symbiosis by **MIDI time code**. It needs no switch of its own: whatever has **SYNC** on in the **MIDI** tab may send a MIDI clock or time code, and a device that does both is followed by its clock. Symbiosis turns the time into bars at the tempo of the song, so set that first. The hour is not looked at, since tapes usually begin at one o'clock: 01:00:00:00 is the start of the song. All frame rates are understood; running backwards is not followed, and a song longer than about half an hour at 120 BPM is past the end of what can be told.
+A tape machine, a video program or another DAW can run Symbiosis by **MIDI time code**. It needs no switch of its own: whatever has **SYNC** on in the **MIDI** tab may send a MIDI clock or time code, and a device that does both is followed by its clock. Symbiosis turns the time into bars by the tempo of the song, with the tempo changes on the timeline, so set those first. While time code runs, the song goes by the tempo map that was there when it began. The hour is not looked at, since tapes usually begin at one o'clock: 01:00:00:00 is the start of the song. All frame rates are understood; running backwards is not followed, and a song longer than about half an hour at 120 BPM is past the end of what can be told.
 
-To send it, turn on **MTC** for an output. It gets 30 frames a second, from zero at the start of the song.
+To send it, turn on **MTC** for an output. It gets 30 frames a second, from zero at the start of the song. The time is that of a clock on the wall, also where the tempo changes or follows SynQ. When the song stops, the time code stops.
 
 ### SynQ
 
@@ -2735,6 +2747,11 @@ If the end came while a song was being opened, one of its plug-ins may be the re
 | `Symbiosis picture out.bmp 6 rack devices 1360x820` | Draws the window on beat 6 without opening it, with the `rack`, the `lab`, the `grid`, the `timeline` or the `set-list` stage. `row-roll` and `row-notes` show the first row stacked. Instead of the devices it can show the `clip`, its `notes`, the `canyon` drum editor, its `tracker`, its `score` or its `automation`, the `chords`, the `lyrics`, the `mix`, the `midi` devices, the simulated `cv`, `cv-in` and `cv-tune` panels, the `export` or the `versions`. `settings-look` shows the skins, and `skin="Polar Night"`, `track-skin=` and `device-skin=` put one on |
 | `Symbiosis save song.symbiosis` | Writes the song that the window opens with |
 | `Symbiosis modules` | Lists all modules with their jacks and settings |
+| `Symbiosis readers FOLDER` | Reads every sound file in a folder with our own readers and with those of the Mac, and says where they differ |
+| `Symbiosis hearing` | Has our instruments play known notes, and says how many of them [Starling](#notes-from-a-sound) gets right. `melody`, `bass`, `chords` or `hits` tests one kind |
+| `Symbiosis voice in.wav out.wav 3 0 -6` | Takes one voice or one single-note instrument apart into its tone and its air. Here the tone goes up 3 semitones and keeps its body, the tone's level stays, and the air gets 6 dB quieter |
+| `Symbiosis room response.wav` | Listens to the recorded response of a room, and says how to set Great Basin so that it lasts and builds up like it |
+| `Symbiosis balance song.symbiosis` | Says how loud each track is, and where its fader would make all of them as loud as each other. It changes nothing. A number after it is the loudness to aim for, in LUFS |
 | `Symbiosis scan PLUG-IN` | Says what is in a CLAP or VST3 bundle |
 | `Symbiosis device` | Lists the audio interfaces with their channels and rates, runs the output without sound and says how much time is left. It names the input but does not open it |
 
@@ -2781,7 +2798,7 @@ If the end came while a song was being opened, one of its plug-ins may be the re
 - **A Protein cannot take the song along.** Its text has no loops, no jumps and no memory to reach into, so what it does in a block ends, and how much memory it takes is known beforehand. Before a new version plays, it is tried on a bench of its own, with loud and strange input and its knobs everywhere. If its sound ever turns into something that is no number, the audio thread notices it within the block, stops this one Protein, and says which line it was. Effects and filters let the sound through then. A changed text takes over between two blocks, with the echoes and envelopes of the lines that kept their names.
 - **Modules keep their numbers.** The number of a module decides how the parts of a vintage circuit scatter, and tells the lanes of a clip what to move. The project keeps it, so that a song sounds the same when you open it again, and so that two versions can be compared.
 - **The audio thread never waits, allocates or frees.** MIDI has a thread of its own, and notes carry the time at which they are heard. The clock of an audio input drifts against that of the output, and the input is resampled to follow it.
-- **A clock is a line.** The ticks of a MIDI clock come a little too early or too late. The song glides along the straight line through the last two beats of them, and a quicker line tells when the tempo has really changed.
+- **A clock is a line.** The ticks of a MIDI clock come a little too early or too late. The song glides along the straight line through the last two beats of them, and a quicker line tells when the tempo has really changed. A tick that gets lost on the way is counted when the next ones prove that it is missing, so the song does not stay behind.
 - **A silent rack rests.** After ten seconds of silence while stopped, the modules pause until a key, a knob, a cable or Play wakes them. Voices that nobody hears are skipped, and a pad only costs time while it sounds.
 - **The sound is checked against the original.** [tests/gliese-710.txt](../tests/gliese-710.txt) holds the output of GLIESE_710 for 374 settings, written by [tests/gliese-710.cpp](../tests/gliese-710.cpp). [tests/drums.txt](../tests/drums.txt) does the same for the drum synths, with 91 settings from [tests/drums.cpp](../tests/drums.cpp), and [tests/nest.txt](../tests/nest.txt) for Nest K13, with 84 from [tests/nest.cpp](../tests/nest.cpp). [tests/spectre.txt](../tests/spectre.txt) covers the parts of Spectre-Filter and comes from [tests/spectre.rs](../tests/spectre.rs). [tests/z1.txt](../tests/z1.txt) covers the parts of Z1, with 356 settings from [tests/z1.cpp](../tests/z1.cpp), and [tests/z1-chain.txt](../tests/z1-chain.txt) its effects, with 48 from [tests/z1-chain.cpp](../tests/z1-chain.cpp). [tests/caves.txt](../tests/caves.txt), [tests/elder.txt](../tests/elder.txt), [tests/wolf-space.txt](../tests/wolf-space.txt), [tests/wolf-brr.txt](../tests/wolf-brr.txt) and [tests/wolf.txt](../tests/wolf.txt) cover Caves R02, Box Elder and Wolf 16, with 120 settings and 128 blocks of samples from the C++ files beside them. The other effects, the MIDI effects and the vintage circuits are not ports. Their tests measure what they do. The loudness meter is held against tones from EBU Tech 3341 and 3342.
 
@@ -2796,7 +2813,7 @@ If the end came while a song was being opened, one of its plug-ins may be the re
 
 ## Limits
 
-- The full editor runs on macOS. The [Windows and Linux players](PLATFORMS.md) read WAV, AIFF and FLAC media and omit plug-ins. Windows has playback only. Linux adds live input, WAV recording, MIDI and an optional performance screen. Physical hardware tests are still pending.
+- The full editor runs on macOS. The [Windows and Linux players](PLATFORMS.md) read WAV, Wave64, AIFF, AU, CAF, FLAC and Apple Lossless media and omit plug-ins. Windows has playback only. Linux adds live input, WAV recording, MIDI and an optional performance screen. Physical hardware tests are still pending.
 - Recall keeps 60 seconds of sound. A minute takes 23 MB for each track at 48 kHz and more at higher rates. All tracks share 256 MB, about ten of them at 48 kHz. Beyond that, the track that has not listened for longest gives its memory away, and a track for which there is no room keeps nothing.
 - The graphics processor paints the windows on Macs with Apple silicon. Windows of our own plug-ins in other programs are still painted by the main processor. If something ever looks wrong, `defaults write com.deastrobooking.symbiosis PlainDrawing -bool YES` turns it off from the next start on.
 - The control surfaces follow the papers of their makers and what others have measured. None of them was here, so what a real one does was not yet tried. Displays that are no MIDI devices, such as those of the Pushes, stay dark.
@@ -3286,6 +3303,7 @@ These fourteen compressors share one set of controls: THRESH, RATIO, ATTACK, REL
 | Device | What it does | Key controls |
 | --- | --- | --- |
 | Tidemark D14 (loudness meter) | Measures loudness against a target, either from the start of playback or continuously. | TARGET, MEASURE |
+| Hush D18 (noise reduction) | Learns the steady noise by itself and takes it down. | REDUCE DB, SENSE DB, WHAT, HOLD |
 | Bedrock E18 (bass management) | Splits the low end: makes the bass mono, adds harmonics and sub, and can rotate the phase. | MONO HZ, CUT HZ, HARMONIC, SUB, ROTATE |
 
 #### Consoles and channel

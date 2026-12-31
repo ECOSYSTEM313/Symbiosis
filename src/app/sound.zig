@@ -1,11 +1,11 @@
 //! Reads sound files for the sampler and the audio tracks. On the Mac the system's own
 //! decoders do that: WAV, AIFF, FLAC, MP3, AAC and the like. Elsewhere readers of our own
-//! do it, for WAV, AIFF and FLAC. Main thread only.
+//! do it, which `reader.zig` has. Main thread only.
 const std = @import("std");
 const Recording = @import("../rack/recording.zig");
 const Own = @import("drums").Wolf16.Own;
 const Squeezed = @import("drums").Wolf16.Squeezed;
-const Wave = @import("wave.zig");
+const Plain = @import("reader.zig");
 const Aiff = @import("aiff.zig");
 const Flac = @import("flac.zig");
 
@@ -24,57 +24,17 @@ fn code(comptime s: *const [4]u8) u32 {
     return std.mem.readInt(u32, s, .big);
 }
 
-/// What `File` can read, by the ends of the names.
+/// What belongs to a song as a sound, by the ends of the names. The Mac reads them all.
 pub const kinds = [_][]const u8{ "wav", "aif", "aiff", "aifc", "caf", "flac", "mp3", "m4a", "aac", "mp4", "au", "snd", "w64", "rf64", "ogg", "opus" };
 pub fn isSound(path: []const u8) bool {
     const end = std.fs.path.extension(path);
     if (end.len < 2) return false;
-    for (kinds) |k| if (std.ascii.eqlIgnoreCase(end[1..], k)) return true;
+    // Elsewhere only what can be heard there.
+    for (if (File == Apple) &kinds else &Plain.kinds) |k| if (std.ascii.eqlIgnoreCase(end[1..], k)) return true;
     return std.ascii.eqlIgnoreCase(end, ".brr");
 }
 /// An open file, which gives floats, one frame after the other.
 const File = if (@import("builtin").os.tag == .macos) Apple else Plain;
-const Plain = struct {
-    bytes: []u8,
-    how: *How,
-    rate: f64,
-    wide: u32,
-    const How = union(enum) { wave: Wave, flac: Flac };
-    const alloc = std.heap.smp_allocator;
-    fn open(path: []const u8) !Plain {
-        const io = std.Io.Threaded.global_single_threaded.io();
-        const bytes = std.Io.Dir.cwd().readFileAlloc(io, path, alloc, .unlimited) catch return error.NotASound;
-        errdefer alloc.free(bytes);
-        const how = alloc.create(How) catch return error.NotASound;
-        errdefer alloc.destroy(how);
-        // By what the file begins with. The end of its name may be wrong.
-        const begins = struct {
-            fn f(b: []const u8, with: []const u8) bool {
-                return std.mem.startsWith(u8, b, with);
-            }
-        }.f;
-        if (begins(bytes, "FORM")) {
-            how.* = .{ .wave = try Aiff.from(bytes) };
-        } else if (begins(bytes, "fLaC") or begins(bytes, "ID3")) {
-            how.* = .{ .flac = Flac.init(alloc, bytes) catch return error.NotASound };
-        } else how.* = .{ .wave = try Wave.from(bytes) };
-        return switch (how.*) {
-            .wave => |w| .{ .bytes = bytes, .how = how, .rate = w.rate, .wide = w.wide },
-            .flac => |x| .{ .bytes = bytes, .how = how, .rate = x.rate, .wide = x.wide },
-        };
-    }
-    fn close(f: Plain) void {
-        if (f.how.* == .flac) f.how.flac.deinit();
-        alloc.destroy(f.how);
-        alloc.free(f.bytes);
-    }
-    fn next(f: Plain, part: []f32) ![]const f32 {
-        return switch (f.how.*) {
-            .wave => |*w| w.next(part),
-            .flac => |*x| x.next(part),
-        };
-    }
-};
 const Apple = struct {
     ref: Ref,
     rate: f64,
@@ -352,8 +312,152 @@ test "AIFF and FLAC files sound the same through our own readers as through thos
     };
     try std.testing.expect(known >= 36);
 }
+extern fn ExtAudioFileCreateWithURL(url: Ref, kind: u32, format: *const Format, layout: ?Ref, flags: u32, out: *?Ref) i32;
+extern fn ExtAudioFileWrite(f: Ref, frames: u32, from: *const Buffers) i32;
+/// Has the system write a file, for tests. The sound comes as whole numbers of 32 bits.
+/// False if it does not know such files.
+fn made(path: []const u8, kind: *const [4]u8, about: Format, sound: []const i32) !bool {
+    const url = CFURLCreateFromFileSystemRepresentation(null, path.ptr, @intCast(path.len), 0) orelse return error.NoName;
+    defer CFRelease(url);
+    const wide = about.channels;
+    var opened: ?Ref = null;
+    // More than two channels need to say where they stand: anywhere.
+    const layout = [3]u32{ 147 << 16 | wide, 0, 0 };
+    if (ExtAudioFileCreateWithURL(url, std.mem.readInt(u32, kind, .big), &about, if (wide > 2) @ptrCast(@constCast(&layout)) else null, 1, &opened) != 0) return false;
+    const f = opened orelse return false;
+    var ok = true;
+    const ours = Format{ .rate = about.rate, .id = code("lpcm"), .flags = 4 | 8, .packet_bytes = 4 * wide, .packet_frames = 1, .frame_bytes = 4 * wide, .channels = wide, .bits = 32 };
+    if (ExtAudioFileSetProperty(f, code("cfmt"), @sizeOf(Format), &ours) != 0) ok = false;
+    if (ok and ExtAudioFileWrite(f, @intCast(sound.len / wide), &.{ .one = .{ .channels = wide, .bytes = @intCast(sound.len * 4), .data = @ptrCast(@constCast(sound.ptr)) } }) != 0) ok = false;
+    if (ExtAudioFileDispose(f) != 0) ok = false;
+    return ok;
+}
+/// What the system gives for a file against what our own reader does.
+pub const Verdict = union(enum) {
+    /// The most that a sample is off, over so many frames.
+    same: struct { frames: u64, off: f32 },
+    /// The first frame that is off by more than a little.
+    differs: u64,
+    /// The lengths, theirs first.
+    length: [2]u64,
+    shape,
+    ours_not,
+    neither,
+};
+/// Goes through a whole file with both. Only on a Mac.
+pub fn compare(path: []const u8) !Verdict {
+    if (File != Apple) return .neither;
+    const theirs = Apple.open(path) catch return .neither;
+    defer theirs.close();
+    const ours = Plain.open(path) catch return .ours_not;
+    defer ours.close();
+    if (ours.rate != theirs.rate or ours.wide != theirs.wide) return .shape;
+    var a: [8192]f32 = undefined;
+    var b: [8192]f32 = undefined;
+    var frames: u64 = 0;
+    var off: f32 = 0;
+    while (true) {
+        const x = try theirs.next(&a);
+        // The system gives as much as it likes at a time.
+        var n: usize = 0;
+        while (n < x.len) {
+            const y = try ours.next(b[n..x.len]);
+            if (y.len == 0) break;
+            n += y.len;
+        }
+        for (x[0..n], b[0..n], 0..) |p, q, i| {
+            off = @max(off, @abs(p - q));
+            if (@abs(p - q) > 1e-6) return .{ .differs = frames + i / ours.wide };
+        }
+        frames += n / ours.wide;
+        if (n < x.len or x.len == 0) {
+            const rest = if (n < x.len) x[n..] else try ours.next(&b);
+            if (rest.len == 0) return .{ .same = .{ .frames = frames, .off = off } };
+            return .{ .length = if (n < x.len) .{ frames + rest.len / ours.wide, frames } else .{ frames, frames + rest.len / ours.wide } };
+        }
+    }
+}
+test "what the system writes is read by our own readers as the system reads it" {
+    if (File != Apple) return error.SkipZigTest;
+    const alloc = std.testing.allocator;
+    const Tests = @import("reader_tests.zig");
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const sound = try alloc.alloc(i32, 9000 * 6);
+    defer alloc.free(sound);
+    const Case = struct { file: *const [4]u8, end: []const u8, how: *const [4]u8, flags: u32 = 0, bits: u32, wide: u32 = 2, rate: f64 = 44100 };
+    // 1 to 4 are 16, 20, 24 and 32 bits for the lossless encoder.
+    const cases = [_]Case{
+        .{ .file = "m4af", .end = "m4a", .how = "alac", .flags = 1, .bits = 16 },
+        .{ .file = "m4af", .end = "m4a", .how = "alac", .flags = 1, .bits = 16, .wide = 1 },
+        .{ .file = "m4af", .end = "m4a", .how = "alac", .flags = 2, .bits = 20 },
+        .{ .file = "m4af", .end = "m4a", .how = "alac", .flags = 3, .bits = 24, .rate = 96000 },
+        .{ .file = "m4af", .end = "m4a", .how = "alac", .flags = 4, .bits = 32, .rate = 48000 },
+        .{ .file = "caff", .end = "caf", .how = "alac", .flags = 1, .bits = 16 },
+        .{ .file = "caff", .end = "caf", .how = "alac", .flags = 2, .bits = 20, .wide = 1 },
+        .{ .file = "caff", .end = "caf", .how = "alac", .flags = 3, .bits = 24, .wide = 1 },
+        .{ .file = "caff", .end = "caf", .how = "alac", .flags = 4, .bits = 32 },
+        .{ .file = "caff", .end = "caf", .how = "alac", .flags = 1, .bits = 16, .wide = 6 },
+        .{ .file = "caff", .end = "caf", .how = "lpcm", .flags = 4 | 8, .bits = 16 },
+        .{ .file = "caff", .end = "caf", .how = "lpcm", .flags = 2 | 4 | 8, .bits = 24 },
+        .{ .file = "caff", .end = "caf", .how = "lpcm", .flags = 4 | 8, .bits = 32, .wide = 3 },
+        .{ .file = "caff", .end = "caf", .how = "lpcm", .flags = 1 | 8, .bits = 32 },
+        .{ .file = "caff", .end = "caf", .how = "lpcm", .flags = 1 | 2 | 8, .bits = 64 },
+        .{ .file = "caff", .end = "caf", .how = "ulaw", .bits = 8 },
+        .{ .file = "caff", .end = "caf", .how = "alaw", .bits = 8 },
+        .{ .file = "NeXT", .end = "au", .how = "lpcm", .flags = 2 | 4 | 8, .bits = 16 },
+        .{ .file = "NeXT", .end = "au", .how = "lpcm", .flags = 2 | 4 | 8, .bits = 24, .wide = 1 },
+        .{ .file = "NeXT", .end = "au", .how = "lpcm", .flags = 1 | 2 | 8, .bits = 32 },
+        .{ .file = "NeXT", .end = "au", .how = "ulaw", .bits = 8, .wide = 1, .rate = 8000 },
+        .{ .file = "AIFC", .end = "aifc", .how = "ulaw", .bits = 8 },
+        .{ .file = "AIFC", .end = "aifc", .how = "alaw", .bits = 8 },
+        .{ .file = "WAVE", .end = "wav", .how = "ulaw", .bits = 8 },
+        .{ .file = "WAVE", .end = "wav", .how = "alaw", .bits = 8, .wide = 1 },
+        .{ .file = "W64f", .end = "w64", .how = "lpcm", .flags = 4 | 8, .bits = 24 },
+        .{ .file = "RF64", .end = "rf64", .how = "lpcm", .flags = 4 | 8, .bits = 16 },
+    };
+    var known: usize = 0;
+    for (cases, 0..) |c, i| {
+        errdefer std.debug.print("{s} {s} {d} bits {d} channels\n", .{ c.file, c.how, c.bits, c.wide });
+        const lossless = std.mem.eql(u8, c.how, "alac");
+        const frame = if (lossless) 0 else c.bits / 8 * c.wide;
+        Tests.signal(@intCast(if (lossless) c.bits else 32), c.wide, 9000, sound[0 .. 9000 * c.wide]);
+        const path = try std.fmt.allocPrint(alloc, ".zig-cache/tmp/{s}/{d}.{s}", .{ tmp.sub_path, i, c.end });
+        defer alloc.free(path);
+        const about = Format{ .rate = c.rate, .id = std.mem.readInt(u32, c.how, .big), .flags = c.flags, .packet_bytes = frame, .packet_frames = if (lossless) 4096 else 1, .frame_bytes = frame, .channels = c.wide, .bits = if (lossless) 0 else c.bits };
+        if (!try made(path, c.file, about, sound[0 .. 9000 * c.wide])) {
+            std.debug.print("the system does not write {s} with {s}\n", .{ c.file, c.how });
+            continue;
+        }
+        known += 1;
+        const v = try compare(path);
+        errdefer std.debug.print("{any}\n", .{v});
+        try std.testing.expect(v == .same and v.same.frames == 9000);
+    }
+    try std.testing.expect(known >= cases.len - 2);
+}
+// The little files in `assets/alac`, made anew: `ALAC=$PWD/src/app/assets/alac zig build test-app -- assets`.
+test "assets for the lossless reader" {
+    if (File != Apple or std.c.getenv("ALAC") == null) return error.SkipZigTest;
+    const Tests = @import("reader_tests.zig");
+    var sound: [2000 * 6]i32 = undefined;
+    for ([_][]const u8{ "stereo-16.m4a", "stereo-24.m4a", "mono-20.caf", "stereo-32.caf", "six-16.caf" }, [_]u32{ 2, 2, 1, 2, 6 }, [_]u32{ 16, 24, 20, 32, 16 }) |name, wide, bits| {
+        var room: [200]u8 = undefined;
+        const path = try std.fmt.bufPrint(&room, "{s}/{s}", .{ std.mem.span(std.c.getenv("ALAC").?), name });
+        Tests.signal(@intCast(bits), wide, 2000, sound[0 .. 2000 * wide]);
+        try std.testing.expect(try made(path, if (name[name.len - 1] == 'a') "m4af" else "caff", .{ .rate = 48000, .id = code("alac"), .flags = switch (bits) {
+            16 => 1,
+            20 => 2,
+            24 => 3,
+            else => 4,
+        }, .packet_bytes = 0, .packet_frames = 4096, .frame_bytes = 0, .channels = wide, .bits = 0 }, sound[0 .. 2000 * wide]));
+    }
+}
 test {
-    _ = Wave;
+    _ = Plain;
+    _ = @import("hearing.zig");
+    _ = @import("balance.zig");
+    _ = @import("wave.zig");
     _ = Aiff;
     _ = Flac;
 }

@@ -4,7 +4,7 @@ How skins work, how to write one by hand, and where the shapes of the knobs come
 
 ## What a skin is
 
-A skin has 19 colors and three parts: a knob, a fader and a meter. The same skin can be worn by the whole window, by a track or by one device. A device wins over its track, and a track over the window.
+A skin has 19 colors and five parts: a knob, a fader, a meter, a face for the session clips and an outline. The same skin can be worn by the whole window, by a track or by one device. A device wins over its track, and a track over the window.
 
 | Color | Where it is |
 | --- | --- |
@@ -13,7 +13,7 @@ A skin has 19 colors and three parts: a knob, a fader and a meter. The same skin
 | `teal`, `blue`, `yellow`, `red`, `orange`, `violet`, `pink`, `green` | Tracks, buttons and lamps. `teal` is play, `blue` audio, `yellow` control and solo, and `red` record |
 | `body`, `cap`, `mark` | What the knobs and faders are made of. Without them, the kit decides |
 
-Six kits put parts together. Each part can also be chosen alone.
+Fifteen kits put parts together. Each part can also be chosen alone.
 
 | Kit | Knob | Fader | Meter | After |
 | --- | --- | --- | --- | --- |
@@ -23,8 +23,19 @@ Six kits put parts together. Each part can also be chosen alone.
 | `nineties` | Lamp Ring | Wood | LCD | Endless knobs with lamps around them, dark segments on lit paper |
 | `modern` | Arc | Flat | Bar | What Symbiosis began with |
 | `toy` | Bubble | Pebble | Dots | Round, soft and colorful |
+| `fifties` | Chicken Head | Wedge | Magic Eye | Valve radios |
+| `hifi` | Knurled | Knife | VFD | Machined metal and blue-green glass, with glass clips |
+| `console` | Top Hat | British | Twin | Mixing desks, with striped clips |
+| `synthwave` | Halo | Neon | Neon Tube | Fading clips in a bloom of light |
+| `industrial` | Hex Nut | Block | Blocks | Block clips with hairline outlines |
+| `minimal` | Disc | Hairline | Hairline | No outlines at all |
+| `laboratory` | Dial | Lens | Needle | Test gear, with striped clips |
+| `arcade` | Jewel | Candy | Pearls | Candy clips with neon outlines |
+| `cyber` | Segments | Ribbon | Spectrum | Wire clips with brackets at their corners |
 
-Four more knobs belong to no kit: **Skirt**, **Pointer**, **Ivory** and **Notch**, and three faders: **Broadcast**, a ribbed round top as in radio houses, **Lever**, a steel blade with ivory tips, and **British**, a tall dished cap with the colour of its channel. The seventh meter is **Magic Eye**. All meters read sample peaks on the same scale, whatever they look like.
+Some parts belong to no kit and can only be chosen alone: the knobs **Skirt**, **Pointer**, **Ivory**, **Notch**, **Dome**, **Cup** and **Screw**, the faders **Broadcast**, **Lever**, **Tee**, **Dome** and **Stripe**. All meters read sample peaks on the same scale, whatever they look like.
+
+The faces are **Solid**, **Tinted**, **Block**, **Candy**, **Glass**, **Wire**, **Stripe** and **Fade**. The outlines are **Off**, **Faint**, **Neon**, **Bloom**, **Hairline** and **Brackets**.
 
 ## The file
 
@@ -36,12 +47,19 @@ A skin is a file named `NAME.skin.json` in `Music/Symbiosis/Skins`:
   "name": "Harbor",
   "kit": "seventies",
   "knob": "ivory",
+  "face": "solid",
+  "edge": "neon",
   "colors": { "back": "0f1c24", "panel": "182a35", "text": "eef4f6", "teal": "5fd3c4" }
 }
 ```
 
 - Whatever is missing comes from the standard skin, so a few colors are enough.
-- The names of kits, knobs, faders and meters are those of the tables, in lower case and without spaces: `bakelite`, `fluted`, `skirt`, `soft`, `pointer`, `arc`, `ring`, `ivory`, `notch`, `bubble`; `wedge`, `chrome`, `saddle`, `flat`, `wood`, `pebble`, `broadcast`, `lever`, `british`; `needle`, `plasma`, `ladder`, `bar`, `lcd`, `eye`, `dots`.
+- The names of kits are those of the table. The names of parts are:
+  - `knob`: `bakelite`, `fluted`, `skirt`, `soft`, `pointer`, `arc`, `ring`, `ivory`, `notch`, `bubble`, `chicken`, `knurl`, `dome`, `cup`, `disc`, `halo`, `hex`, `dial`, `screw`, `jewel`, `tophat`, `segment`
+  - `fader`: `wedge`, `chrome`, `saddle`, `flat`, `wood`, `pebble`, `broadcast`, `lever`, `british`, `neon`, `tee`, `knife`, `block`, `dome`, `ribbon`, `lens`, `candy`, `stripe`, `hairline`
+  - `meter`: `needle`, `plasma`, `ladder`, `bar`, `lcd`, `eye`, `dots`, `vfd`, `tube`, `blocks`, `hairline`, `spectrum`, `twin`, `pearls`
+- **`face`** sets how the clips and faders of the session are drawn: `solid` (the standard, flat and light with black on it), `tinted` (the dark tinted look), `block`, `candy`, `glass`, `wire`, `stripe` or `fade`.
+- **`edge`** sets the light around outlines: `off`, `faint` (the standard), `neon`, `bloom`, `hairline` or `brackets`. Both are also on the LOOK page, as **SESSION** and **OUTLINE**.
 - A file that is no skin is passed over. One with the name of another skin gets a number behind it.
 - A song keeps a copy of every skin of yours that its tracks and devices wear. Built-in ones are only named.
 - A Protein can name its skin in one of its first twelve lines: `# skin Harbor`. If nobody knows that skin, the device looks like its track.

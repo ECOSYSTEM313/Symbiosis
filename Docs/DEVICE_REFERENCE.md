@@ -3120,6 +3120,23 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | TARGET | -36 to -6, -14 |
 | MEASURE | Since Play*, On and on |
 
+### Hush D18, Noise reduction
+
+**In:** In (audio), Amount (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| REDUCE DB | 0 to 40, 15 |
+| SENSE DB | -12 to 12, 0 |
+| WHAT | Hiss*, Hum too |
+| CALM | 0 to 100, 60 |
+| MEMORY S | 0.5 to 10, 3 |
+| HOLD | Off*, On |
+| HEAR | Cleaned*, Taken away |
+| OUT DB | -24 to 24, 0 |
+| MIX | 0 to 100, 100 |
+
 ### Macros, Eight knobs for many
 
 **In:** In (audio), CV 1 (cv), CV 2 (cv), CV 3 (cv), CV 4 (cv), CV 5 (cv), CV 6 (cv), CV 7 (cv), CV 8 (cv)  

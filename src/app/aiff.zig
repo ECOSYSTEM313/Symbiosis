@@ -1,6 +1,6 @@
 //! Finds the sound in AIFF and AIFF-C files without the help of a system. The numbers are
 //! those of a WAV file, mostly with their largest byte first, so `wave.zig` reads them.
-//! Packed kinds, such as µ-law, are no sound here.
+//! Of the packed kinds only µ-law and A-law are read.
 const std = @import("std");
 const Wave = @import("wave.zig");
 
@@ -69,6 +69,10 @@ pub fn from(file: []const u8) error{NotASound}!Wave {
                     kind = if (bits == 64) .f64 else null;
                 } else if (is(how, "raw ")) {
                     kind = if (bits <= 8) .u8 else null;
+                } else if (is(how, "ulaw")) {
+                    kind = .ulaw;
+                } else if (is(how, "alaw")) {
+                    kind = .alaw;
                 } else if (is(how, "in24")) {
                     kind = .i24;
                 } else if (is(how, "in32")) {
@@ -165,7 +169,7 @@ test "every kind of number comes out, wherever the parts of the file are" {
         w = try from(make(&file, "AIFF".*, null, 1, 16, rate48, 900, "\x40\x00\xc0\x00\x11", first));
         try std.testing.expectEqual(2, w.next(&room).len);
         // Packed sound, and numbers that do not exist.
-        try std.testing.expectError(error.NotASound, from(make(&file, "AIFC".*, "ulaw".*, 1, 8, rate48, 2, "ab", first)));
+        try std.testing.expectError(error.NotASound, from(make(&file, "AIFC".*, "ima4".*, 1, 8, rate48, 2, "ab", first)));
         try std.testing.expectError(error.NotASound, from(make(&file, "AIFF".*, null, 1, 40, rate48, 1, "abcde", first)));
         try std.testing.expectError(error.NotASound, from(make(&file, "AIFF".*, null, 0, 16, rate48, 1, "ab", first)));
         try std.testing.expectError(error.NotASound, from(make(&file, "AIFC".*, "fl32".*, 1, 16, rate48, 1, "ab", first)));

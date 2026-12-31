@@ -38,6 +38,11 @@ fn player(w: Way) Session.Item {
         .hits => .drums,
     } };
 }
+/// The synthesizer with one voice sounds an octave below its keys, as the old one did. Who
+/// gives it notes that were heard or written wants them where they are.
+pub fn pitched(m: *Module) void {
+    if (m.kind == .sh101) std.debug.assert(m.setNamed("RANGE", 2));
+}
 /// How much of what might be a note is one, from 0 to 1.
 pub const usual = 0.5;
 /// So many semitones the wheel of an instrument reaches, if nobody has changed that.
@@ -257,7 +262,7 @@ pub fn trackName(j: *const Ear) []const u8 {
     return names.get(j.way);
 }
 pub fn equip(j: *const Ear, s: *Session, track: usize) !void {
-    _ = try s.load(track, player(j.way), null);
+    pitched(try s.load(track, player(j.way), null));
     if (j.muted) s.strips.items[track].channel.set(2, 1);
 }
 pub fn write(j: *const Ear, c: *Track.Clip) !void {

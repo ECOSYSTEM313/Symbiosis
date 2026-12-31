@@ -35,7 +35,15 @@ pub fn add(c: *Clock, t0: u64, t1: u64, t2: u64, t3: u64) void {
     if (t3 < t0 or t2 < t1 or t3 - t0 > 500 * ms) return;
     const trip = (t3 - t0) -| (t2 - t1);
     const twice = @as(i128, t1) - t0 + t2 - t3;
-    c.samples[c.next] = .{ .at = t3, .offset = std.math.cast(i64, @divFloor(twice, 2)) orelse return, .trip = trip };
+    const new = Sample{ .at = t3, .offset = std.math.cast(i64, @divFloor(twice, 2)) orelse return, .trip = trip };
+    // An answer is off by half of its way at most. If it is off by more, one of the two
+    // clocks has stood still, as when a computer sleeps, and all from before is worthless.
+    if (c.count > 0) {
+        const expected = c.offset + c.rate * @as(f64, @floatFromInt(t3 -| c.at));
+        const room: f64 = @floatFromInt((trip + c.trip) / 2 + 5 * ms);
+        if (@abs(@as(f64, @floatFromInt(new.offset)) - expected) > room) c.* = .{};
+    }
+    c.samples[c.next] = new;
     c.next = (c.next + 1) % c.samples.len;
     c.count = @min(c.count + 1, c.samples.len);
     c.watch(c.samples[(c.next + c.samples.len - 1) % c.samples.len]);
@@ -49,7 +57,8 @@ pub fn add(c: *Clock, t0: u64, t1: u64, t2: u64, t3: u64) void {
     const to = @as(f64, @floatFromInt(best.offset)) + c.rate * @as(f64, @floatFromInt(t3 -| best.at));
     const passed: f64 = @floatFromInt(t3 -| c.at);
     c.at = t3;
-    // At first, and after somebody has slept, it jumps. Else the song would hear it.
+    // At first it jumps, which is also what somebody who has slept begins with. Else the
+    // song would hear it.
     c.offset = if (!c.ready() or @abs(to - c.offset) > 5 * ms) to else c.offset + c.rate * passed + std.math.clamp(to - c.offset - c.rate * passed, -slew * passed, slew * passed);
 }
 /// Fits a line through the quick answers of the last minute. Its slope is the drift.
@@ -129,4 +138,31 @@ test "the drift between two crystals is found and allowed for" {
     try std.testing.expectApproxEqAbs(80e-6, with.rate, 25e-6);
     try std.testing.expect(with.worst < without.worst);
     try std.testing.expect(with.worst < ms);
+}
+test "a computer that has slept is right at once, and its drift is not made up" {
+    var c = Clock{};
+    var random = std.Random.DefaultPrng.init(3);
+    const r = random.random();
+    var now: u64 = 0;
+    // A minute, then its clock stands still for ten seconds, or for a twentieth of one.
+    for ([_]u64{ 10_000 * ms, 50 * ms }) |sleep| {
+        c = .{};
+        now = 0;
+        var behind: u64 = 0;
+        for (0..8 * 90) |i| {
+            now += 125 * ms;
+            if (i == 8 * 60) behind = sleep;
+            // The quickest answers are from before.
+            const out = (if (i < 8 * 60) @as(u64, 100_000) else ms) + r.uintLessThan(u64, ms);
+            const back = (if (i < 8 * 60) @as(u64, 100_000) else ms) + r.uintLessThan(u64, ms);
+            const theirs = now + out + 60_000 * ms - behind;
+            c.add(now, theirs, theirs, now + out + back);
+            if (i == 8 * 60 + 5) try std.testing.expect(c.ready());
+            if (i < 8 * 30 or i >= 8 * 60 and i < 8 * 60 + 5) continue;
+            errdefer std.debug.print("answer {d}: rate {d}\n", .{ i, c.rate });
+            const off = @as(f64, @floatFromInt(c.ours(now + 60_000 * ms - behind))) - @as(f64, @floatFromInt(now));
+            try std.testing.expect(@abs(off) < 2 * ms);
+            try std.testing.expect(@abs(c.rate) < 60e-6);
+        }
+    }
 }

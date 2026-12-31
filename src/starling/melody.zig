@@ -14,7 +14,7 @@ const Point = root.Point;
 const alloc_t = std.mem.Allocator;
 
 /// Seconds between two looks.
-const hop = 0.005;
+pub const hop = 0.005;
 /// What is listened for.
 const Range = struct {
     /// The pitches that it can have, in hertz.
@@ -24,11 +24,14 @@ const Range = struct {
     least: f64,
     /// What it costs to be an octave lower.
     octave: f32,
+    /// So many times the power within fifteen milliseconds is another strike. In a room a
+    /// melody beats against its own echo, and a bass hardly does.
+    strike: f32,
 };
-const voice = Range{ .lowest = 30, .highest = 2200, .least = 0.010, .octave = 0.047 };
+const voice = Range{ .lowest = 30, .highest = 2200, .least = 0.010, .octave = 0.047, .strike = 3 };
 /// A bass goes deeper and never high, and its waves are long, so more of it is
 /// compared.
-const deep = Range{ .lowest = 27, .highest = 500, .least = 0.020, .octave = 0.02 };
+const deep = Range{ .lowest = 27, .highest = 500, .least = 0.020, .octave = 0.02, .strike = 2 };
 const choices = 9;
 /// What it costs to find nothing, to jump by an octave, and to begin or to end.
 const nothing = 0.56;
@@ -72,6 +75,15 @@ fn slides(line: []const Point, a: Note, b: Note) bool {
     }
     return between >= 4;
 }
+/// The pitch every `hop` seconds, for whoever wants the voice itself and not its notes.
+pub fn trail(alloc: alloc_t, sound: []const root.Frame, rate: f64, watch: *root.Watch) ![]Moment {
+    const factor = tone.factorOf(rate, 11000);
+    const x = try tone.single(alloc, sound, factor);
+    defer alloc.free(x);
+    const slow = rate / @as(f64, @floatFromInt(factor));
+    steady(x, slow);
+    return follow(alloc, x, slow, voice, watch);
+}
 fn listen(alloc: alloc_t, sound: []const root.Frame, rate: f64, range: Range, watch: *root.Watch) !root.Found {
     const factor = tone.factorOf(rate, 11000);
     const x = try tone.single(alloc, sound, factor);
@@ -80,7 +92,7 @@ fn listen(alloc: alloc_t, sound: []const root.Frame, rate: f64, range: Range, wa
     steady(x, slow);
     const moments = try follow(alloc, x, slow, range, watch);
     defer alloc.free(moments);
-    return segment(alloc, moments, x, slow);
+    return segment(alloc, moments, x, slow, range.strike);
 }
 /// Takes out what is slower than any voice.
 fn steady(x: []f32, rate: f64) void {
@@ -228,7 +240,7 @@ fn tuningOf(moments: []const Moment) f32 {
 /// What it costs to go to another key, in semitones times moments.
 const step = 7.0;
 const keys = 128;
-fn segment(alloc: alloc_t, moments: []const Moment, x: []const f32, rate: f64) !root.Found {
+fn segment(alloc: alloc_t, moments: []const Moment, x: []const f32, rate: f64, strike: f32) !root.Found {
     const tuning = tuningOf(moments);
     var notes: std.ArrayList(Note) = .empty;
     errdefer notes.deinit(alloc);
@@ -255,7 +267,7 @@ fn segment(alloc: alloc_t, moments: []const Moment, x: []const f32, rate: f64) !
             end = k + 1;
         };
         try press(alloc, moments, i, end, tuning, on, back);
-        try cut(alloc, moments, i, end, on, x, rate, loudest, &notes);
+        try cut(alloc, moments, i, end, on, x, rate, loudest, strike, &notes);
         for (moments[i..end], i..) |m, j| if (m.pitch > 0) {
             try line.append(alloc, .{ .at = @as(f64, @floatFromInt(j)) * hop, .pitch = m.pitch - tuning });
         };
@@ -292,11 +304,11 @@ fn press(alloc: alloc_t, moments: []const Moment, from: usize, to: usize, tuning
     }
 }
 /// The notes of one run. The same key can be struck again while it sounds.
-fn cut(alloc: alloc_t, moments: []const Moment, from: usize, to: usize, on: []const u8, x: []const f32, rate: f64, loudest: f64, notes: *std.ArrayList(Note)) !void {
+fn cut(alloc: alloc_t, moments: []const Moment, from: usize, to: usize, on: []const u8, x: []const f32, rate: f64, loudest: f64, strike: f32, notes: *std.ArrayList(Note)) !void {
     var a = from;
     while (a < to) {
         var b = a + 1;
-        while (b < to and on[b] == on[a] and !struck(moments, a, b)) b += 1;
+        while (b < to and on[b] == on[a] and !struck(moments, a, b, strike)) b += 1;
         defer a = b;
         var power: f64 = 0;
         var like: f64 = 0;
@@ -316,11 +328,9 @@ fn cut(alloc: alloc_t, moments: []const Moment, from: usize, to: usize, on: []co
         try notes.append(alloc, .{ .start = begins, .end = @as(f64, @floatFromInt(b)) * hop, .pitch = @intCast(on[a]), .velocity = tone.velocityOf(-under), .sure = @floatCast(sure) });
     }
 }
-/// So many times the power within fifteen milliseconds is another strike.
-const strike = 4.0;
 /// Whether the sound jumps up here, and not only as voices do that beat against each
 /// other.
-fn struck(moments: []const Moment, a: usize, i: usize) bool {
+fn struck(moments: []const Moment, a: usize, i: usize, strike: f32) bool {
     if (i < a + 10 or i + 3 >= moments.len) return false;
     var before: f32 = std.math.inf(f32);
     for (moments[i - 4 .. i + 1]) |m| before = @min(before, m.power);

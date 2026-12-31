@@ -99,6 +99,23 @@ const Peer = struct {
     asked: u64 = 0,
     /// We know its clock and have heard what it has.
     counts: bool = false,
+    /// The questions that have no answer yet. An answer may take longer than the time
+    /// until the next question.
+    open: [32]u64 = @splat(0),
+    turn: usize = 0,
+
+    fn ask(p: *Peer, at: u64) void {
+        p.asked = at;
+        p.open[p.turn] = at;
+        p.turn = (p.turn + 1) % p.open.len;
+    }
+    /// Whether this was asked. Each question has one answer.
+    fn answers(p: *Peer, at: u64) bool {
+        if (at == 0) return false;
+        const i = std.mem.findScalar(u64, &p.open, at) orelse return false;
+        p.open[i] = 0;
+        return true;
+    }
 };
 pub const Options = struct {
     /// Where to listen for those who call out. Tests take any free port.
@@ -296,9 +313,10 @@ fn tick(j: *Session, now: u64) void {
         // Many questions at first, so that somebody new soon belongs.
         const every: u64 = if (p.clock.ready()) 125 * ms else 20 * ms;
         if (now -| p.asked < every) continue;
-        p.asked = now;
+        const at = net.now();
+        p.ask(at);
         var w = Writer.init(&buf, .ping, j.id);
-        w.int(u64, net.now());
+        w.int(u64, at);
         j.post(p.to, w.said());
     }
     if (j.news or now -| j.told >= 100 * ms) {
@@ -386,8 +404,7 @@ fn hear(j: *Session, bytes: []const u8, from: net.Address, now: u64) void {
             const t0 = r.int(u64) orelse return;
             const t1 = r.int(u64) orelse return;
             const t2 = r.int(u64) orelse return;
-            // Only the answer to our last question.
-            if (t0 < p.asked or t0 > now) return;
+            if (t0 > now or !p.answers(t0)) return;
             p.clock.add(t0, t1, t2, now);
         },
         .state => {
@@ -557,6 +574,37 @@ test "the newest change wins, and among those without one the oldest" {
     try testing.expect(changed.over(old) and !old.over(changed));
     const also = Stamp{ .rev = 1, .author = 3, .born = 1_000_000 };
     try testing.expect(also.over(changed) and !changed.over(also));
+}
+test "answers that take longer than the time between two questions still count, once each" {
+    var j = Session{ .id = 5 };
+    const from = net.Address{ .ip = .{ 127, 0, 0, 1 }, .port = 9 };
+    const now = net.now();
+    const p = j.meet(9, from, now).?;
+    // As on a slow Wi-Fi: a question every 20 ms, and each answer takes 60.
+    var asked: [10]u64 = undefined;
+    for (&asked, 0..) |*t, i| {
+        t.* = now + i * 20 * ms;
+        p.ask(t.*);
+    }
+    const answer = struct {
+        fn f(x: *Session, to: net.Address, t0: u64, at: u64) void {
+            var buf: [64]u8 = undefined;
+            var w = Writer.init(&buf, .pong, 9);
+            for ([_]u64{ t0, t0 + 7 * second, t0 + 7 * second }) |v| w.int(u64, v);
+            x.hear(w.said(), to, at);
+        }
+    }.f;
+    for (asked[0..3]) |t| answer(&j, from, t, t + 60 * ms);
+    // The same one again, one that nobody asked for, and one from the future.
+    answer(&j, from, asked[2], asked[2] + 61 * ms);
+    answer(&j, from, asked[2] + 1, asked[2] + 62 * ms);
+    answer(&j, from, asked[9] + 20 * ms, asked[9]);
+    try testing.expectEqual(3, p.clock.count);
+    try testing.expect(!p.clock.ready());
+    answer(&j, from, asked[3], asked[3] + 60 * ms);
+    try testing.expect(p.clock.ready());
+    // On average half of the way there and back is what it cannot know.
+    try testing.expect(@abs(p.clock.offset - 7 * second + 30 * ms) < ms);
 }
 test "what is cut short or nonsense changes nothing" {
     var j = Session{ .id = 5 };

@@ -741,3 +741,20 @@ test "time code from a device starts the song, and its silence stops it" {
     m.watch(at + @as(u64, @intFromFloat(second / 2)));
     try std.testing.expectEqual(.halt, engine.pulses.pop().?.what);
 }
+
+test "time code finds its place in a song whose tempo changes" {
+    const desk = try Desk.init();
+    defer desk.deinit();
+    const m = desk.m;
+    const engine = desk.engine;
+    engine.tempo.store(120, .release);
+    // One bar at 120 takes two seconds, and after it the song goes twice as fast.
+    m.chart(&.{.{ .at = 3840, .bpm = 240 }});
+    const second = Midi.second();
+    const at: u64 = @intFromFloat(second);
+    // Three seconds after the hour: a bar and a whole bar more, 32 sixteenths.
+    m.parse(Desk.keys, at, &.{ 0xf0, 0x7f, 0x7f, 1, 1, 3 << 5 | 1, 0, 3, 0, 0xf7 });
+    const p = engine.pulses.pop() orelse return error.Nothing;
+    try std.testing.expectEqual(.place, p.what);
+    try std.testing.expectEqual(32, p.place);
+}

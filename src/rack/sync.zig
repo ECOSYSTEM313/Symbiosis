@@ -46,6 +46,10 @@ spread: f64 = 0,
 strange: u32 = 0,
 /// When the last tick came, and the ones before it.
 last: f64 = 0,
+/// A tick that came as late as if some before it were missing. Whether they are, only the
+/// next one tells: if it comes in time after this one, they are. If it comes at once, this
+/// one was only held up.
+doubtful: ?struct { time: f64, steps: f64 } = null,
 recent: [4]f64 = @splat(0),
 /// Which tick of the song it was.
 beat: i64 = 0,
@@ -69,7 +73,7 @@ pub fn init(second: f64, song: f64) Follower {
 }
 /// The clock has ticked not long ago.
 pub fn alive(f: *const Follower, now: f64) bool {
-    return f.slow.n > 1 and now - f.last < f.pause();
+    return f.slow.n > 1 and now - (if (f.doubtful) |d| d.time else f.last) < f.pause();
 }
 fn pause(f: *const Follower) f64 {
     return @max(4 * f.slow.long, 0.2 * f.second);
@@ -107,6 +111,7 @@ pub fn take(f: *Follower, p: Pulse, here: ?Here) bool {
         // It plays already, and has not moved.
         .go_on => if (f.told != null or !f.rolling) f.cue(f.told orelse 0, time) else return false,
         .halt => {
+            f.leave();
             if (f.rolling) f.told = f.beat + 1;
             f.begin = null;
             f.unknown = false;
@@ -122,12 +127,46 @@ pub fn take(f: *Follower, p: Pulse, here: ?Here) bool {
 /// The next tick will be this one of the song. If the clock runs, its time is
 /// known already.
 fn cue(f: *Follower, beat: i64, time: f64) void {
+    f.leave();
     f.begin = beat;
     f.first = true;
     f.unknown = !f.alive(time);
     f.beat = beat - 1;
 }
+/// The song is somewhere else now, or stands. Nothing will tell any more about the last
+/// tick, so it was one.
+fn leave(f: *Follower) void {
+    if (f.doubtful == null) return;
+    f.doubtful = null;
+    f.beat += 1;
+    f.slow.at += f.slow.long;
+    f.quick.at += f.quick.long;
+}
 fn tick(f: *Follower, time: f64, here: ?Here) void {
+    const long = f.slow.long;
+    if (f.doubtful) |d| {
+        f.doubtful = null;
+        if (@abs(time - d.time - long) < 0.3 * long) {
+            // Some were lost. The song has gone on meanwhile, as it should.
+            const more = (d.steps - 1) * long;
+            f.slow.at += more;
+            f.quick.at += more;
+            f.last += more;
+            for (&f.recent) |*r| r.* += more;
+            f.beat += @intFromFloat(d.steps - 1);
+        }
+        f.count(d.time, here);
+    } else if (f.quick.n > 3 and !f.first and f.slow.n > 0) {
+        const gap = time - f.last;
+        const steps = @round(gap / long);
+        if (steps >= 2 and gap <= f.pause() and @abs(gap - steps * long) < 0.3 * long) {
+            f.doubtful = .{ .time = time, .steps = steps };
+            return;
+        }
+    }
+    f.count(time, here);
+}
+fn count(f: *Follower, time: f64, here: ?Here) void {
     const gap = time - f.last;
     const new = f.slow.n == 0;
     const lost = new or gap > f.pause();
@@ -318,4 +357,59 @@ test "a leader that winds up its clock at the start is followed at once" {
     try near(0, l.beats(0), 1e-6);
     l.ticks(3, 120);
     try near(3.0 / 24.0, l.beats(0), 0.01);
+}
+test "ticks that never arrive leave neither the place nor the tempo wrong" {
+    for ([_]usize{ 1, 2 }) |lost| for ([_]f64{ 0, 0.001 }) |late| for ([_]f64{ 74, 120, 171 }) |bpm| {
+        // Later they would be a whole clock that was gone.
+        if (lost == 2 and bpm < 100) continue;
+        var l = Leader{ .late = late };
+        _ = l.say(.{ .time = 0, .what = .start });
+        l.ticks(200, bpm);
+        const gone = fl(lost) * 60 / (24 * bpm);
+        l.now += gone;
+        for (0..60) |i| {
+            l.ticks(1, bpm);
+            errdefer std.debug.print("{d} lost at {d}, tick {d}: {d:.2} bpm, {d:.4} beats\n", .{ lost, bpm, i, l.f.tempo(), l.beats(0) });
+            try near(bpm, l.f.tempo(), 0.02 + 900 * late);
+            try near(fl(200 + lost + i) / 24.0, l.beats(0), 0.002 + late * bpm / 60);
+        }
+        try std.testing.expectEqual(@as(i64, @intCast(259 + lost)), l.f.beat);
+    };
+}
+test "a tick that comes late, with those behind it at its heels, is counted once" {
+    for ([_]f64{ 0.012, 0.0208, 0.04, 0.07 }) |by| {
+        var l = Leader{};
+        _ = l.say(.{ .time = 0, .what = .start });
+        l.ticks(100, 120);
+        const long = 60.0 / 24.0 / 120.0;
+        const from = l.now;
+        for (1..11) |i| {
+            const due = from + fl(i) * long;
+            // Nothing gets past the late one.
+            const comes = @max(due, from + long + by);
+            _ = l.f.take(.{ .time = @intFromFloat(comes * 1e9) }, null);
+        }
+        l.now = from + 10 * long;
+        l.ticks(20, 120);
+        try std.testing.expectEqual(129, l.f.beat);
+        try near(120, l.f.tempo(), 1);
+        try near(129.0 / 24.0, l.beats(0), 0.004);
+    }
+}
+test "a leader that stops or begins right after a gap is where it says" {
+    const long = 60.0 / 24.0 / 120.0;
+    var l = Leader{};
+    _ = l.say(.{ .time = 0, .what = .start });
+    l.ticks(100, 120);
+    l.now += long;
+    l.ticks(1, 120);
+    _ = l.say(.{ .time = 0, .what = .halt });
+    // One tick came, however late it was.
+    try std.testing.expectEqual(101, l.f.told.?);
+    l.ticks(5, 120);
+    _ = l.say(.{ .time = 0, .what = .start });
+    l.ticks(1, 120);
+    try near(0, l.beats(0), 1e-3);
+    l.ticks(24, 120);
+    try near(1, l.beats(0), 1e-3);
 }

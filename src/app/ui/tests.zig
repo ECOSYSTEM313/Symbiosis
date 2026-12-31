@@ -384,7 +384,7 @@ test "our devices have names of their own, and are found by what they are" {
         .{ "frankenstein", .twin_buttes },          .{ "biamp", .two_whales },               .{ "scanned synthesis", .opal },     .{ "xenakis", .ruby },
         .{ "waveset", .garnet },                    .{ "binaural", .sapphire },              .{ "cross synthesis", .amethyst },   .{ "vp-330", .vox330 },
         .{ "talk box", .howler },                   .{ "autotune", .nightingale },           .{ "harmony singers", .dawn },       .{ "voice changer", .kelpie },
-        .{ "speak and spell", .utterance },         .{ "text to speech", .narrator },        .{ "de-esser", .still_water },       .{ "megaphone", .foghorn },
+        .{ "speak and spell", .utterance },         .{ "text to speech", .narrator },        .{ "de-esser", .still_water }, .{ "noise reduction", .denoiser },       .{ "megaphone", .foghorn },
         .{ "distressor", .procyon },                .{ "all buttons", .sirius },             .{ "ssl g bus", .polaris },          .{ "api 2500", .regulus },
         .{ "t4b", .scorpius },                      .{ "dbx 160", .altair },                 .{ "pro-c", .spica },                .{ "manley", .algol },
         .{ "33609", .capella },                     .{ "el34", .canopus },                   .{ "sixties console", .deneb },      .{ "zener", .arcturus },
@@ -1563,6 +1563,44 @@ test "a sound clip is turned, cut and moved" {
     // A MIDI track does not take it.
     try t.pull(.{ .cell = spot }, .{ .cell = .{ .strip = 0, .scene = 7 } });
     try expect(s.at(spot) != null and t.ui.status.len > 0);
+}
+test "normalize sets the gain from what the clip plays, and from nothing else" {
+    const t = try Test.init();
+    defer t.deinit();
+    const s = t.s;
+    s.engine.tempo.store(120, .monotonic);
+    const spot = Session.Spot{ .strip = try s.addTrack(.audio), .scene = 0 };
+    const frames = try std.testing.allocator.alloc(Pair, 48000 * 4);
+    @memset(frames, @splat(0));
+    // A quarter of full scale on one side, and something far louder after the first bar.
+    frames[48000 - 7] = .{ 0.01, -0.25 };
+    frames[48000 * 3] = @splat(1.6);
+    try s.addSound(spot, try .init(std.testing.allocator, "Quiet.wav", 48000, frames));
+    t.ui.tab = .clip;
+    const c = s.sound().?;
+    c.warp = .off;
+    s.setLength(16);
+    try s.history.mark(s);
+    try t.click(.normalize_clip);
+    try equal(12, c.gain);
+    t.ui.command(s, .undo);
+    try equal(0, s.sound().?.gain);
+    // The loud place is over full scale, which the outline does not know.
+    s.setLength(32);
+    t.ui.command(s, .normalize);
+    try equal(-5, s.sound().?.gain);
+    // It counts from the sound, so asking again changes nothing.
+    t.ui.command(s, .normalize);
+    try equal(-5, s.sound().?.gain);
+    // Silence and a clip without a sound say so.
+    s.sound().?.comp.takes[0].muted = true;
+    t.ui.status = "";
+    t.ui.command(s, .normalize);
+    try equal(-5, s.sound().?.gain);
+    try expect(t.ui.status.len > 0);
+    s.show(.{ .strip = 0, .scene = 0 });
+    t.ui.command(s, .normalize);
+    try expect(t.ui.status.len > 0);
 }
 test "a track listens to the audio input, and says what is in the way" {
     const t = try Test.init();

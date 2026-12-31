@@ -11,6 +11,7 @@ const Ring = @import("../rack/ring.zig").Ring;
 const Stream = @import("../rack/ring.zig").Stream;
 const Follower = @import("../rack/sync.zig");
 const Mtc = @import("mtc.zig");
+const Tempo = @import("../rack/tempo.zig");
 const Remote = @import("remote.zig");
 const Project = @import("project.zig");
 const Midi = @This();
@@ -191,6 +192,9 @@ tale: [most]struct { bytes: [longest]u8 = undefined, count: usize = 0, on: bool 
 /// Time code that comes in, from which device, and when each one ticked a clock
 /// of its own, which counts for more.
 reader: Mtc.Reader = .{},
+/// Where the tempo of the song changes, for time code. The main thread writes it.
+bends: [Tempo.most]Tempo.Step = undefined,
+bend_count: usize = 0,
 reads: u8 = nobody,
 clocked: [most]u64 = @splat(0),
 /// Whether the thread that writes has to watch for the end of it.
@@ -638,7 +642,7 @@ fn finish(m: *Midi, port: u8, time: u64) void {
     const all = x.bytes[0..@min(x.count, x.bytes.len)];
     if (x.count == 10 and all[1] == 0x7f and all[3] == 1 and all[4] == 1 and m.heeds(port, time)) {
         m.reads = port;
-        for (m.reader.whole(all, time, m.engine.tempo.load(.monotonic)).slice()) |p| m.follow(port, p);
+        for (m.reader.whole(all, time, m.course()).slice()) |p| m.follow(port, p);
         m.reading.store(false, .release);
     }
     if (x.count > longest or m.heard.free() == 0 or !m.tales.push(x.bytes[0..x.count])) return;
@@ -690,9 +694,27 @@ fn timecode(m: *Midi, port: u8, time: u64, byte: u7) void {
     if (!m.heeds(port, time)) return;
     m.reads = port;
     const was = m.reader.rolling;
-    for (m.reader.quarter(byte, time, m.engine.tempo.load(.monotonic), second()).slice()) |p| m.follow(port, p);
+    for (m.reader.quarter(byte, time, m.course(), second()).slice()) |p| m.follow(port, p);
     m.reading.store(m.reader.rolling, .release);
     if (m.reader.rolling and !was) m.wake();
+}
+fn course(m: *const Midi) Tempo.Course {
+    return .{ .base = Tempo.clean(m.engine.tempo.load(.monotonic)), .steps = m.bends[0..m.bend_count] };
+}
+/// Main thread, again and again: the tempo of the song changes at these places. While time
+/// code runs, the song goes by what was there when it began.
+pub fn chart(m: *Midi, steps: []const Tempo.Step) void {
+    const new = steps[0..@min(steps.len, m.bends.len)];
+    // Only this thread writes, so it may look without the lock.
+    const same = new.len == m.bend_count and for (new, m.bends[0..new.len]) |a, b| {
+        if (!std.meta.eql(a, b)) break false;
+    } else true;
+    if (same) return;
+    std.c.os_unfair_lock_lock(&m.lock);
+    defer std.c.os_unfair_lock_unlock(&m.lock);
+    if (m.reader.rolling) return;
+    @memcpy(m.bends[0..new.len], new);
+    m.bend_count = new.len;
 }
 /// Any thread: stops the song once the time code has stopped coming.
 pub fn watch(m: *Midi, at: u64) void {
@@ -935,10 +957,9 @@ fn deliver(m: *Midi) void {
             }
             if (s.message[0] >= 0xf0) {
                 m.give(&s);
-                // Those who have just come are told the place again. It goes on as it was.
-                if (!s.late or writer.next == null) {
+                if (s.message[0] == 0xf8) {
                     var quarters: [16]Mtc.Writer.Quarter = undefined;
-                    for (writer.clock(s.message, time, m.engine.tempo.load(.monotonic), second(), &quarters)) |q| {
+                    for (writer.tick(s.seconds, s.long, time, second(), &quarters)) |q| {
                         for (&mouths, m.ports.getPtr(.out)) |*x, *p| if (x.endpoint != 0 and x.use.code) {
                             const by: i64 = @intFromFloat(@as(f64, @floatFromInt(p.offset.load(.monotonic))) / 1000 * second());
                             m.put(x.endpoint, @intCast(@max(1, @as(i64, @intCast(q.time)) + by)), .{ 0xf1, q.byte, 0 });

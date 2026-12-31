@@ -30,7 +30,7 @@ Ordered by what they give for the work they take. The list was checked against t
 
 | | Feature | What it gives | What is there today | Size |
 | --- | --- | --- | --- | --- |
-| 1 | **MP3 on Windows and Linux** | Songs that contain MP3 files play there too | macOS reads them with Apple's decoder. The players read WAV, AIFF and FLAC | Small |
+| 1 | **MP3 on Windows and Linux** | Songs that contain MP3 files play there too | macOS reads them with Apple's decoder. The players read WAV, Wave64, AIFF, AU, CAF, FLAC and Apple Lossless | Medium: start and length have to match Apple's |
 | 2 | **Tunings**. Done since | Scala files for the whole song, a pitch for A4, followed by our own instruments and by plug-ins with MTS-ESP | The [TUNING page](GUIDE.md#tuning). Synths outside do not follow yet, which would work over MPE | Done |
 | 3 | **Clips as spectrograms** | Finds a click or a wrong note inside a clip | Emerald has the analysis and the drawing | Small |
 | 4 | **Clean rates for clips** | Files at another rate than the song keep their highs | Sixteen points for every speed. See the measurement below | Medium |
@@ -68,7 +68,7 @@ Ordered by what they give for the work they take. The list was checked against t
 | --- | --- | --- |
 | **MOD, XM, S3M and IT files** | [libopenmpt](https://lib.openmpt.org) | The tracker opens old songs with their samples. It has no slides and arpeggios yet, so a renderer for MOD comes first and shows what the import should sound like |
 | **MP3 export** | The encoder of zig-mp3 | For sending a sketch. Off until its quality has been compared |
-| **M4A, CAF, Ogg and Opus on Windows and Linux** | | Many recordings from phones. An AAC decoder is a large piece of work. The players take these names but cannot read the files |
+| **AAC, Ogg Vorbis and Opus on Windows and Linux** | | Many recordings from phones. An AAC decoder is a large piece of work. CAF and Apple Lossless are read since 31 December 2026 |
 | **MIDI 2.0** | The specification | Finer values and per-note control, once more devices speak it |
 
 ## Measured

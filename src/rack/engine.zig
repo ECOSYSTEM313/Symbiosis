@@ -39,7 +39,16 @@ pub const Played = struct {
 };
 /// `late` is only for devices that follow the song since a moment ago. A message is for
 /// all devices that play what the tracks play, or for a single one.
-pub const Sent = struct { time: u64, message: [3]u8, late: bool = false, to: u8 = everybody };
+pub const Sent = struct {
+    time: u64,
+    message: [3]u8,
+    late: bool = false,
+    to: u8 = everybody,
+    /// With a tick of the clock while the song plays: the seconds of the song by then, and
+    /// those until the next tick. They pass as they do on a wall, whatever the tempo does.
+    seconds: ?f64 = null,
+    long: f32 = 0,
+};
 /// A complete control gesture, directed at one particular connected endpoint.
 pub const Control = struct { time: u64, port: u8, endpoint: u32 = 0, bytes: [96]u8, len: u8 };
 pub const everybody = 255;

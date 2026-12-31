@@ -101,6 +101,31 @@ pub fn fill(s: *Session) void {
     const c = s.sound() orelse return;
     s.setLength(@intFromFloat(@min(Tape.Clip.max_steps, @max(1, @round(c.whole(c.comp.open(), tempoOf(s)))))));
 }
+/// Turns the clip up or down so that its loudest place comes as near to full scale as
+/// whole decibels allow, and never over it. The sound itself stays as it is.
+pub fn normalize(ui: *Ui, s: *Session) void {
+    const c = s.sound() orelse {
+        ui.status = "Open an audio clip first.";
+        return;
+    };
+    if (s.opened().?.recording()) {
+        ui.status = "The clip is still being recorded.";
+        return;
+    }
+    // At a slower tempo a clip without warping covers more of its sound.
+    const peak = c.loudest(if (s.time.open) |id| Session.Timeline.slowestOf(s, id) else tempoOf(s));
+    if (!(peak > 0)) {
+        ui.status = "This clip is silent. There is nothing to normalize.";
+        return;
+    }
+    const want: i32 = @intFromFloat(std.math.clamp(@floor(0.001 - 20 * @log10(peak)), -70, 24));
+    if (c.gain == want) {
+        ui.status = "This clip is as loud as it can be without clipping.";
+        return;
+    }
+    set(s, .gain, want);
+    ui.status = if (want == 24) "The gain is at its limit of 24 dB. The clip is still below full scale." else "The loudest place of this clip is now just below full scale. Only its gain has changed.";
+}
 /// Moves the place where the clip begins in the chosen take.
 pub fn slip(s: *Session, to: i64) void {
     const c = s.sound() orelse return;
@@ -188,11 +213,31 @@ pub fn equip(t: *Tools, ui: *const Ui, s: *const Session, entry: *const Session.
                 t.add(.{ .group = .tools, .least = 84, .label = t.print("GRID {s}", .{notes.stepName(ui)}), .action = .next_step, .apart = true });
                 t.add(.{ .group = .tools, .least = 38, .label = "LEN-", .color = style.bright, .action = .{ .note_tool = .shorter } });
                 t.add(.{ .group = .tools, .least = 38, .label = "LEN+", .color = style.bright, .action = .{ .note_tool = .longer } });
-                t.add(.{ .group = .tools, .least = 42, .label = "STABS", .color = style.cv, .sort = .words, .apart = true });
-                t.add(.{ .group = .tools, .least = 32, .label = "1/4", .color = style.cv, .action = .{ .note_tool = .quarters } });
-                t.add(.{ .group = .tools, .least = 54, .label = "OFFBEAT", .color = style.cv, .action = .{ .note_tool = .offbeats } });
-                t.add(.{ .group = .tools, .least = 42, .label = "3+3+2", .color = style.cv, .action = .{ .note_tool = .tresillo } });
-                t.add(.{ .group = .tools, .least = 42, .label = "CLAVE", .color = style.cv, .action = .{ .note_tool = .clave } });
+                // Unless there is room for all of them, a click on the first word turns to
+                // the next ones. They are no wider, so that the rest stays where it is.
+                const all = ui.areas().detail.w - 32 >= notes.all_tools;
+                for (std.enums.values(notes.Page), [_][]const u8{ "STABS", "EDIT", "ADD" }) |page, name| {
+                    if (!all and ui.roll.page != page) continue;
+                    t.add(.{ .group = .tools, .least = 42, .label = name, .color = if (page == .edit) style.bright else style.cv, .sort = if (all) .words else .button, .lit = !all, .action = if (all) null else .next_tools, .apart = true });
+                    switch (page) {
+                        .stabs => {
+                            t.add(.{ .group = .tools, .least = 32, .label = "1/4", .color = style.cv, .action = .{ .note_tool = .quarters } });
+                            t.add(.{ .group = .tools, .least = 54, .label = "OFFBEAT", .color = style.cv, .action = .{ .note_tool = .offbeats } });
+                            t.add(.{ .group = .tools, .least = 42, .label = "3+3+2", .color = style.cv, .action = .{ .note_tool = .tresillo } });
+                            t.add(.{ .group = .tools, .least = 42, .label = "CLAVE", .color = style.cv, .action = .{ .note_tool = .clave } });
+                        },
+                        .edit => {
+                            t.add(.{ .group = .tools, .least = 52, .label = "LEGATO", .color = style.bright, .action = .{ .note_tool = .legato } });
+                            t.add(.{ .group = .tools, .least = 58, .label = "REVERSE", .color = style.bright, .action = .{ .note_tool = .reverse } });
+                            t.add(.{ .group = .tools, .least = 66, .label = "HUMANIZE", .color = style.bright, .action = .{ .note_tool = .humanize } });
+                        },
+                        .add => {
+                            t.add(.{ .group = .tools, .least = 34, .label = "3RD", .color = style.cv, .action = .{ .note_tool = .third } });
+                            t.add(.{ .group = .tools, .least = 34, .label = "5TH", .color = style.cv, .action = .{ .note_tool = .fifth } });
+                            t.add(.{ .group = .tools, .least = 34, .label = "OCT", .color = style.cv, .action = .{ .note_tool = .octave } });
+                        },
+                    }
+                }
                 t.add(.{ .group = .tools, .least = 54, .label = "PADS", .color = style.teal, .lit = ui.favorites.open == c.id, .action = .{ .favorites = .toggle } });
                 return t.add(freeze);
             }
@@ -267,6 +312,9 @@ pub fn equip(t: *Tools, ui: *const Ui, s: *const Session, entry: *const Session.
             t.add(.{ .group = .tools, .least = 88, .label = "WHOLE SOUND", .action = .fill_clip, .apart = true });
             t.add(.{ .group = .tools, .least = 64, .label = "TO GRID", .action = .{ .pins = .fit } });
             t.add(.{ .group = .tools, .least = 64, .label = "NO PINS", .color = style.cv, .action = if (c.comp.open().pins != null) .{ .pins = .clear } else null });
+            // A narrow window leaves this one to the menu.
+            t.add(.{ .group = .tools, .least = 74, .label = "NORMALIZE", .color = style.audio, .action = .normalize_clip });
+            if (!t.fits(ui.areas().detail.w - 32)) t.count -= 1;
         },
     }
 }

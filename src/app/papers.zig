@@ -552,7 +552,7 @@ fn bring(ui: *Ui, s: *Session, song: *Song, to: Ui.Target) !void {
             const i = try s.addTrack(.midi);
             modules[made] = s.strips.items[i].module.id;
             made += 1;
-            _ = try s.load(i, instrument(p), null);
+            @import("starling.zig").pitched(try s.load(i, instrument(p), null));
             s.strips.items[i].name = .from(if (p.name.len > 0) p.name else if (song.title.len > 0) song.title else "Notes");
             break :blk i;
         };

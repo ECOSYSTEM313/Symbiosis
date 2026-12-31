@@ -7,7 +7,7 @@ State on 30 December 2026.
 | Where | MP3 | How |
 | --- | --- | --- |
 | macOS app: tracks, sampler, DJ decks | Plays | Apple's decoder, through `ExtAudioFile` in [sound.zig](../src/app/sound.zig). The whole file is decoded into memory |
-| Windows and Linux players | Silent | They read WAV, AIFF and FLAC with readers of our own |
+| Windows and Linux players | Silent | They read lossless formats with readers of our own ([PLATFORMS.md](PLATFORMS.md)) |
 
 So there is no MP3 player to write for the Mac. What is missing is a decoder for the other players, and it has to start on the same sample as Apple's, or a song shifts when it changes computers.
 

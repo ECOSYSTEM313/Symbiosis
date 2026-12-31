@@ -75,10 +75,14 @@ fn needs(t: *const Tools, order: Order) [2]i32 {
     }
     return .{ buttons, gaps };
 }
+/// The room that everything needs side by side.
+pub fn whole(t: *const Tools) i32 {
+    const n = t.needs(one_row);
+    return n[0] + n[1];
+}
 /// How many rows there are when so much room is given.
 pub fn rows(t: *const Tools, w: i32) i32 {
-    const n = t.needs(one_row);
-    return if (n[0] + n[1] <= w) 1 else 2;
+    return if (t.whole() <= w) 1 else 2;
 }
 /// Whether nothing has to reach past the end of its row.
 pub fn fits(t: *const Tools, w: i32) bool {

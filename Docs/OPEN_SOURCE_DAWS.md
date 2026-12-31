@@ -53,7 +53,7 @@ In Ardour and [Qtractor](https://github.com/rncbc/qtractor), copies can share th
 - **Notes of other tracks** stand faintly behind the open clip, as in [Ardour 9.5](https://ardour.org/news/9.5.html). Symbiosis shows the other lanes of the same clip, but no other track.
 - **Chance for a group:** openDAW can let a whole chord play or rest together, or pick one of its notes each time round.
 
-The tools are independent of each other, so they can come a few at a time.
+The tools are independent of each other, so they can come a few at a time. **Built** by 31 December 2026: legato, reverse, humanize, added intervals and the notes of the other clips in the row.
 
 ### 5. A key that the editors follow
 

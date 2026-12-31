@@ -31,6 +31,8 @@ pub const Press = union(enum) {
     knob: i32,
     fader: i32,
     meter: i32,
+    face: i32,
+    edge: i32,
     copy,
     remove,
     text: Field,
@@ -124,6 +126,8 @@ fn act(ui: *Ui, s: *Session, what: Press) !void {
         .knob => |by| try parts(ui, s, d.target, .{ .knob = by }),
         .fader => |by| try parts(ui, s, d.target, .{ .fader = by }),
         .meter => |by| try parts(ui, s, d.target, .{ .meter = by }),
+        .face => |by| try parts(ui, s, d.target, .{ .face = by }),
+        .edge => |by| try parts(ui, s, d.target, .{ .edge = by }),
         .copy => {
             const from = skinNow(ui, s).*;
             const i = try w.add(&from, from.name.text());
@@ -185,7 +189,7 @@ pub fn give(ui: *Ui, s: *Session, m: *Module, skin: ?*const Skin) !void {
         ui.status = "This device names a skin in its text. Take the line “# skin” out of it in the lab.";
     }
 }
-const Part = union(enum) { kit: Kit, knob: i32, fader: i32, meter: i32 };
+const Part = union(enum) { kit: Kit, knob: i32, fader: i32, meter: i32, face: i32, edge: i32 };
 fn parts(ui: *Ui, s: *Session, target: Target, what: Part) !void {
     const d = &ui.dresser;
     const kept = d.target;
@@ -505,18 +509,22 @@ pub fn draw(ui: *Ui, s: *const Session) void {
     const before = ui.look.dress(g, s, if (d.target == .window) "" else skin.name.text());
     sample(ui, .{ .x = r.x, .y = p.show, .w = r.w, .h = p.kits - p.show - 12 });
     ui.look.back(g, before);
-    at = r.x;
-    for (std.enums.values(Kit), Kit.names) |k, label| {
-        ui.small(at, p.kits, 62, 22, label, style.teal, skin.kit == k and std.meta.eql(skin.parts, k.parts()), .{ .look = .{ .kit = k } });
-        at += 66;
+    // The kits in two rows, and what the parts are like above the picture.
+    const half = (std.enums.values(Kit).len + 1) / 2;
+    const step = @divTrunc(r.w + 4, @as(i32, @intCast(half)));
+    for (std.enums.values(Kit), Kit.names, 0..) |k, label, i| {
+        const cx = r.x + @as(i32, @intCast(i % half)) * step;
+        const cy = p.kits + @as(i32, @intCast(i / half)) * 22;
+        ui.small(cx, cy, step - 4, 20, label, style.teal, skin.kit == k and std.meta.eql(skin.parts, k.parts()), .{ .look = .{ .kit = k } });
     }
-    g.text(.small, at + 8, p.kits + 6, style.dim, style.fit(if (std.meta.eql(skin.parts, skin.kit.parts())) Kit.about[@backingInt(skin.kit)] else "Parts from more than one time", style.small(r.x + r.w - at - 8)));
+    g.text(.small, r.x, 164, style.dim, style.fit(if (std.meta.eql(skin.parts, skin.kit.parts())) Kit.about[@backingInt(skin.kit)] else "Parts from more than one time", style.small(r.w)));
     at = r.x - 4;
-    inline for (.{ "knob", "fader", "meter" }, .{ "KNOBS", "FADERS", "METERS" }) |f, label| {
-        const w = 150;
+    inline for (.{ "knob", "fader", "meter", "face", "edge" }, .{ "KNOBS", "FADERS", "METERS", "SESSION", "OUTLINE" }) |f, label| {
+        // Five of them go into the smallest window too.
+        const w: i32 = @min(150, @divTrunc(r.w - 4 * 6, 5));
         const part = @field(skin.parts, f);
-        panel.pick(ui, at, p.kits + 26, w, label, @TypeOf(part).names[@backingInt(part)], style.bright);
-        for ([_]i32{ -1, 1 }, 0..) |by, i| ui.hit(at + @as(i32, @intCast(i)) * (w / 2), p.kits + 26, w / 2, 44, .{ .look = @unionInit(Press, f, by) });
+        panel.pick(ui, at, p.kits + 48, w, label, @TypeOf(part).names[@backingInt(part)], style.bright);
+        for ([_]i32{ -1, 1 }, 0..) |by, i| ui.hit(at + @as(i32, @intCast(i)) * @divTrunc(w, 2), p.kits + 48, @divTrunc(w, 2), 44, .{ .look = @unionInit(Press, f, by) });
         at += w + 6;
     }
     swatches(ui, &skin, p);

@@ -169,7 +169,7 @@ An Xbox controller, or another that macOS knows, writes and edits notes in the o
 
 ## 6. Audio
 
-An audio track plays WAV, AIFF, FLAC, MP3, AAC and what else macOS reads, up to twelve minutes per file.
+An audio track plays WAV, AIFF, FLAC, MP3, AAC and what else macOS reads, up to twelve minutes per file. The Windows and Linux players read WAV, Wave64, AIFF, AU, CAF, FLAC and Apple Lossless.
 
 ### Tempo and warping
 
@@ -315,7 +315,7 @@ Drag an effect onto a track, a return, a group or the master. Order matters: the
 
 | Shelf | Examples |
 | --- | --- |
-| Dynamics | Boa D01 (compressor), Vintage D02, Airlock D08 (gate), Firmament D09 (limiter), Tidemark D14 (loudness meter), the star compressors |
+| Dynamics | Boa D01 (compressor), Vintage D02, Airlock D08 (gate), Firmament D09 (limiter), Tidemark D14 (loudness meter), Hush D18 (noise reduction), the star compressors |
 | EQ and filters | Peaks E08 (8 bands), Rivers E03 (3 bands), Passive E12, Moon Tide E14 (moving filter) |
 | Drive | Glowworm X02 (preamp), Lodestone X03 (tape), Hearth X04, Pedals X06 (pedals), Buttes X18 (guitar amps), Whales X19 (bass amps) |
 | Modulation | Flock M01 (chorus), Jetstream M03 (flanger), Twin Jets M09, Mercury M04 (phaser), Vane M05, Maple M06 (rotary speaker) |

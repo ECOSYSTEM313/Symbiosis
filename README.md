@@ -70,7 +70,7 @@ The [user manual](Docs/USER_MANUAL.md) goes on from here.
 | Middle | The grid, the timeline, the rack, the lab or the DJ decks |
 | Lower part | The open clip, the devices of the track, and tabs for chords, lyrics, mix, MIDI, audio, export and versions |
 
-Drag from the browser to where a sound should play, or double-click it. **⌘P** finds any command, track, clip or device by name. **⌘,** opens the settings: audio, MIDI, DJ music, plug-in folders, drum sample folders and the look. There are 32 skins, and you can make your own or give one to a single track or device. **⌥⌘L** locks the view so that a slip of the hand cannot change it on stage.
+Drag from the browser to where a sound should play, or double-click it. **⌘P** finds any command, track, clip or device by name. **⌘,** opens the settings: audio, MIDI, DJ music, plug-in folders, drum sample folders and the look. There are 58 skins, and you can make your own or give one to a single track or device. **⌥⌘L** locks the view so that a slip of the hand cannot change it on stage.
 
 ### Settings
 
@@ -145,7 +145,7 @@ In the piano roll, **KEY** holds notes to the key of the song, and **ROW** lets 
 
 ## Audio clips
 
-An audio track plays WAV, AIFF, FLAC, MP3, AAC and whatever else macOS reads, up to twelve minutes per file.
+An audio track plays WAV, AIFF, FLAC, MP3, AAC and whatever else macOS reads, up to twelve minutes per file. The Windows and Linux players read WAV, Wave64, AIFF, AU, CAF, FLAC and Apple Lossless.
 
 - **Warping.** Drop a song on a track and it plays in time with yours. **AUTO WARP** finds the beats, also when the drummer speeds up. **/2** and **×2** correct a wrong guess. Modes for drums, voices, pads and whole mixes, or tape-like re-pitch.
 - **Pins and Warp edit.** Hold single beats in place with pins. **⇧Q** on a sound opens **Warp edit**, which shows old and new timing before you keep it.
@@ -301,7 +301,7 @@ The menus and the [manual](Docs/USER_MANUAL.md#19-keyboard-shortcuts) have the r
 
 The main ones. The [guide](Docs/GUIDE.md#limits) has the full list.
 
-- The editor is for macOS only. Windows plays songs; Linux also records and takes MIDI. The players read WAV, AIFF and FLAC, omit plug-ins and do not run Pure Data.
+- The editor is for macOS only. Windows plays songs; Linux also records and takes MIDI. The players read WAV, Wave64, AIFF, AU, CAF, FLAC and Apple Lossless, omit plug-ins and do not run Pure Data.
 - **Untried with real hardware:** control surfaces, Bluetooth instruments, a second computer, large audio interfaces, CV, the game controller, the tablet app, the MPC builds, and the [project export and controller profile for the Behringer KICK](Docs/GROOVEBOX.md).
 - **Not judged by ear:** much of the newest work, including the drum modules, the star compressors, DICE, the voice effects and the eight new polysynths.
 - Models of hardware follow published circuits and figures, or were set by ear. None was measured from a real unit.

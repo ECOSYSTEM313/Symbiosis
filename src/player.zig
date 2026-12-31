@@ -284,7 +284,11 @@ fn run(b: *Bridge, state: *const drivers.State, ports: ?*Ports, o: Options, s: *
 /// What the song asks for and this computer does not have. Its tracks stay silent, or play
 /// without the plug-in.
 fn absent(a: std.mem.Allocator, s: *const Session) !void {
-    for (try @import("app/lost.zig").missing(a, s)) |path| std.debug.print("Not found: {s}\n", .{path});
+    for (try @import("app/lost.zig").missing(a, s)) |path| {
+        // A file that is there and silent says why.
+        const kind = @import("app/reader.zig").look(a, std.Io.Threaded.global_single_threaded.io(), path);
+        if (kind) |k| std.debug.print("Silent: {s} ({s}{s})\n", .{ path, k.word(), if (k == .protected) "" else ", which this player cannot read" }) else std.debug.print("Not found: {s}\n", .{path});
+    }
     for (s.patch.modules.items) |m| if (m.state == .plugin and m.state.plugin.core == null) {
         if (m.state.plugin.entry) |*e| std.debug.print("Plug-in not on this computer: {s}\n", .{e.name.text()});
     };
