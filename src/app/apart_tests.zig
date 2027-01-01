@@ -755,3 +755,45 @@ test "a part can be taken apart as well, and all of it is still cut at the same 
     defer alloc.free(later);
     try expect(apart(want, later) < -110);
 }
+
+test "CL1 selected region, recombination, cache and saved project preserve both stems" {
+    var r = try Rig.init(120_000);
+    defer r.deinit();
+    const s = r.s;
+    const c = r.clip(1, 0);
+    c.comp.takes[0].from = 15000;
+    c.comp.takes[0].tempo = 12000;
+    c.steps = 4;
+    c.warp = .beats;
+    try s.history.mark(s);
+    const source = c.comp.first().?;
+    const j = try r.take(0, .drums, "nowhere");
+    defer j.destroy();
+    try expect(!j.known and j.from == 15000 and j.to == 39000);
+    try equal(1000, j.share());
+    const drums = j.parts.get(.drums).?;
+    const rest = j.parts.get(.rest).?;
+    try expect(power(drums.frames) > 0 and power(rest.frames) > 0);
+    try equal(j.to - j.from, drums.frames.len);
+    for (drums.frames, rest.frames, source.frames[j.from..j.to]) |d, v, x| {
+        try expect(@reduce(.Max, @abs((d + v) - x)) < 1e-6);
+    }
+    try j.insert(s);
+    const text = try Project.write(alloc, s);
+    defer alloc.free(text);
+    const back = try Project.read(alloc, 48000, text);
+    defer back.destroy();
+    for ([_]Sound.Stream{ .drums, .rest }, 2..) |role, i| {
+        const t = back.at(.{ .strip = i, .scene = 0 }).?.body.sound.comp.first().?;
+        try equal(role, t.origin.?.stream);
+        try equal(15000, t.origin.?.from);
+        try equal(Session.bit(1), back.leads(i));
+    }
+    try expect(try s.history.undo(s));
+    const cached = try r.take(0, .drums, "different");
+    defer cached.destroy();
+    try expect(cached.known);
+    try expect(try r.folders() == 1);
+    cached.stop();
+    try std.testing.expectError(error.Enough, cached.insert(s));
+}

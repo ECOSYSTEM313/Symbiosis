@@ -7,6 +7,7 @@
 //! found again if somebody wants the same once more.
 const std = @import("std");
 const Watershed = @import("watershed");
+const CL1 = @import("cl1_analysis.zig");
 const Session = @import("session.zig");
 const Recorder = @import("recorder.zig");
 const Bounce = @import("bounce.zig");
@@ -36,10 +37,12 @@ comptime {
 pub const Want = enum {
     all,
     voice,
+    drums,
     fn streams(w: Want) Set {
         return switch (w) {
             .all => .full,
             .voice => .init(.{ .voice = true, .rest = true }),
+            .drums => .init(.{ .drums = true, .rest = true }),
         };
     }
 };
@@ -127,7 +130,7 @@ pub fn create(io: std.Io, s: *Session, clip: ?u32, want: Want, network: Network)
     if (j.take) |t| {
         const x = &j.was.comp.takes[t];
         const slow = Timeline.slowestOf(s, id);
-        j.from, j.to = around(&j.was, x, slow);
+        j.from, j.to = if (want == .drums) heard(&j.was, x, slow) else around(&j.was, x, slow);
         if (j.to <= heard(&j.was, x, slow)[0]) return error.NothingHeard;
     }
     j.network.folder = try a.dupe(u8, network.folder);
@@ -233,7 +236,7 @@ fn make(j: *Apart) !void {
         j.to = mixed.?.len;
     }
     const sound = Part{ .whole = mixed orelse j.whole.?.frames, .rate = rate, .from = j.from };
-    const digest = try j.network.look(j.io, j.alloc, j.network.folder);
+    const digest = if (j.want == .drums) CL1.drumsDigest() else try j.network.look(j.io, j.alloc, j.network.folder);
     const home = if (j.folder.len > 0) try j.homeOf(&sound, &digest) else null;
     if (home) |h| for (1..100) |i| {
         const path = try j.numbered(h, i);
@@ -249,8 +252,15 @@ fn make(j: *Apart) !void {
     };
     var to: [count][]Pair = @splat(&.{});
     defer for (to) |x| j.alloc.free(x);
-    for (&to) |*x| x.* = try j.alloc.alloc(Pair, j.to - j.from);
-    const got = try j.network.run(j.io, j.alloc, j.network.folder, sound, &to, j.want.streams(), &j.watch);
+    const wanted = j.want.streams();
+    for (&to, std.enums.values(Watershed.Stream)) |*x, stream| {
+        if (j.want == .drums and !wanted.contains(stream)) continue;
+        x.* = try j.alloc.alloc(Pair, j.to - j.from);
+    }
+    const got = if (j.want == .drums) blk: {
+        try CL1.split(j.alloc, sound.whole[j.from..j.to], rate, to[@backingInt(Watershed.Stream.drums)], to[@backingInt(Watershed.Stream.rest)], &j.watch);
+        break :blk wanted;
+    } else try j.network.run(j.io, j.alloc, j.network.folder, sound, &to, wanted, &j.watch);
     if (got.count() == 0) return error.NothingHeard;
     if (got.count() == 1) {
         var it = got.iterator();
@@ -275,7 +285,7 @@ fn make(j: *Apart) !void {
 /// The folder of what comes out of the same frames in the same way.
 fn homeOf(j: *Apart, sound: *const Part, digest: *const [32]u8) ![]const u8 {
     var hash = std.crypto.hash.sha2.Sha256.init(.{});
-    hash.update(edition);
+    hash.update(if (j.want == .drums) "CL1 Drums 1" else edition);
     hash.update(digest);
     hash.update(@tagName(j.want));
     for ([_]u64{ @intFromFloat(sound.rate), sound.from, j.to, sound.whole.len }) |x| hash.update(std.mem.asBytes(&x));
@@ -304,6 +314,11 @@ fn fetch(j: *Apart, folder: []const u8, sound: *const Part, mixed: bool) !bool {
         const x = (try j.open(try j.fileOf(folder, stream))) orelse continue;
         j.parts.set(stream, x);
         if (x.rate != sound.rate or x.frames.len != j.to - j.from) return false;
+    }
+    if (j.want == .drums) {
+        for (std.enums.values(Stream)) |stream| {
+            if ((j.parts.get(stream) != null) != (stream == .drums or stream == .rest)) return false;
+        }
     }
     if (mixed) {
         const x = (try j.open(try j.fileOf(folder, null))) orelse return false;
@@ -429,6 +444,7 @@ fn missing(s: *const Session, p: Place, want: Want) usize {
 /// Main thread, once the work is over: the parts come into the song, and the clip
 /// falls silent. All of that is one thing to take back.
 pub fn insert(j: *Apart, s: *Session) !void {
+    if (j.stopped()) return error.Enough;
     const alloc = s.engine.alloc;
     Timeline.seal(s);
     const slot = s.clipBy(j.clip) orelse return error.ClipGone;

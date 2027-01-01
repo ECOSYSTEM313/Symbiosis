@@ -55,8 +55,9 @@ pub const Host = struct {
     /// The sound comes out later or earlier than before.
     late: *const fn (*anyopaque) void,
 };
-/// Where the song of the host is as a buffer begins. The place is in beats.
-pub const Song = struct { playing: bool = false, beat: f64 = 0, tempo: f64 = 120 };
+/// A host can supply playback and tempo without a position. A reported beat
+/// of zero is meaningful, including when a loop jumps back to the start.
+pub const Song = struct { playing: bool = false, beat: ?f64 = null, tempo: f64 = 120 };
 
 alloc: std.mem.Allocator,
 device: *const Device,
@@ -620,8 +621,21 @@ pub fn lift(c: *Core, frame: usize, channel: ?u4, pitch: ?u7) void {
         if (pitch) |p| c.note(frame, false, @intCast(i), p, 0) else c.hush(frame, @intCast(i));
     };
 }
+fn hasRepeatMemory(c: *const Core) bool {
+    return c.device.part(0) == .cl1_repeat or c.device.part(0) == .cl1_memory;
+}
 /// Lets go of everything.
 pub fn silence(c: *Core) void {
+    // CLAP resets here directly. Audio Unit resets arrive via the mailbox
+    // before the next render. Touch only the audio thread's current plan.
+    if (c.hasRepeatMemory()) {
+        if (c.session.engine.plan) |plan| {
+            if (plan.moduleOf(c.parts[0].load(.acquire))) |m| {
+                if (m.kind == .cl1_repeat) m.state.fx.fx.cl1_repeat.state.reset();
+                if (m.kind == .cl1_memory) m.state.fx.fx.cl1_memory.state.reset();
+            }
+        }
+    }
     for (0..16) |i| {
         c.hush(0, @intCast(i));
         c.move(0, @intCast(i), 64, 0, null);
@@ -696,13 +710,16 @@ pub fn run(c: *Core, frames: usize, song: Song, input: []const ?[*]const f32, ou
     }.before);
     g.tempo = song.tempo;
     const speed = g.pace() * 960 / 60 / c.rate;
+    // With a tempo-only transport, restart at zero once and continue the
+    // repeat grid from the last rendered tick across host buffer boundaries.
+    const start = if (song.beat) |beat| beat * 960 else if (e.running and c.hasRepeatMemory()) e.position else 0;
     var turns: []Engine.Host.Turn = c.turns[0..c.turned];
     var heard: usize = 0;
     var done: usize = 0;
     while (done < frames) {
         const n = @min(chunk, frames - done);
         g.playing = song.playing;
-        g.position = song.beat * 960 + @as(f64, @floatFromInt(done)) * speed;
+        g.position = start + @as(f64, @floatFromInt(done)) * speed;
         g.count = @min(2, input.len);
         for (0..ways) |i| {
             const x = if (i < input.len) input[i] else null;

@@ -1,0 +1,26 @@
+{
+  "symbiosis": 5,
+  "tempo": 120,
+  "open": [0, 0],
+  "output": 6,
+  "modules": [
+    {"id": 1, "kind": "tape", "row": 0, "track": 1, "settings": []},
+    {"id": 2, "kind": "channel", "row": 0, "track": 1, "settings": []},
+    {"id": 3, "kind": "track", "row": 1, "track": 3, "settings": []},
+    {"id": 4, "kind": "cl1_morph", "row": 1, "track": 3, "settings": [
+      {"name": "MORPH", "value": 42},
+      {"name": "DRIVE", "value": 26},
+      {"name": "BODY", "value": 56},
+      {"name": "STRING", "value": 32}
+    ]},
+    {"id": 5, "kind": "channel", "row": 1, "track": 3, "settings": []},
+    {"id": 6, "kind": "out", "row": 0, "settings": [{"name": "LEVEL", "value": 80}]}
+  ],
+  "cables": [[1, 0, 2, 0], [2, 0, 6, 0], [3, 1, 4, 0], [4, 0, 5, 0], [5, 0, 6, 0]],
+  "tracks": [
+    {"module": 1, "channel": 2, "number": 0, "name": "S5 audio", "clips": [
+      {"name": "A3 test", "steps": 48, "sound": {"warp": "beats", "path": "Preview/S5-A3.wav", "tempo": 12000}}
+    ]},
+    {"module": 3, "channel": 5, "number": 1, "name": "CL1 Morph", "clips": []}
+  ]
+}

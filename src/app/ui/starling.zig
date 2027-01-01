@@ -17,13 +17,16 @@ pub const Press = enum {
     bass,
     chords,
     hits,
+    cl1,
+    cl1_pitch,
+    cl1_voice,
     fewer,
     more,
     bends,
     stop,
     fn way(p: Press) ?Ear.Way {
         return switch (p) {
-            .melody => .melody,
+            .melody, .cl1_pitch, .cl1_voice => .melody,
             .bass => .bass,
             .chords => .chords,
             .hits => .hits,
@@ -34,6 +37,7 @@ pub const Press = enum {
 /// Under way, and what was heard last.
 job: ?*Ear = null,
 last: ?*Ear = null,
+cl1: bool = false,
 /// Another project is open by now.
 left: bool = false,
 title: Label = .{},
@@ -66,7 +70,16 @@ pub fn part(ui: *Ui) void {
 }
 pub fn press(ui: *Ui, s: *Session, what: Press) void {
     const x = &ui.birds;
-    if (what.way()) |way| return ui.say(begin(ui, s, way));
+    if (what == .cl1) {
+        x.cl1 = !x.cl1;
+        ui.status = if (x.cl1) "CL1 preview · Pitch for a solo instrument, Voice for a solo singer. Both create MIDI." else "Starling · Choose melody, bass, chords or drums.";
+        return;
+    }
+    if (what.way()) |way| return ui.say(begin(ui, s, way, switch (what) {
+        .cl1_pitch => .cl1_pitch,
+        .cl1_voice => .cl1_voice,
+        else => .starling,
+    }));
     if (what == .stop) {
         x.waiting = 0;
         if (x.job) |j| j.watch.enough.store(true, .monotonic);
@@ -81,13 +94,15 @@ pub fn press(ui: *Ui, s: *Session, what: Press) void {
     j.again(s, j.sense + by, if (what == .bends) !j.bends else j.bends) catch |e| return ui.say(e);
     x.tell(ui, s, j);
 }
-fn begin(ui: *Ui, s: *Session, way: Ear.Way) !void {
+fn begin(ui: *Ui, s: *Session, way: Ear.Way, method: Ear.Method) !void {
     const x = &ui.birds;
     if (x.job != null) return error.StillListening;
     // What comes out of it goes into the song, and this is not the song.
     if (s.looking) return error.EarlierVersion;
     const j = try Ear.create(s, if (s.opened()) |c| c.id() else null, way);
     errdefer j.destroy();
+    j.method = method;
+    j.bends = method != .starling;
     var buf: [32]u8 = undefined;
     x.title = .from(grid.clipName(s.clipBy(j.clip).?, &buf));
     try j.start();
@@ -95,7 +110,7 @@ fn begin(ui: *Ui, s: *Session, way: Ear.Way) !void {
     x.queued = false;
     x.left = false;
     x.seen = 0;
-    ui.status = style.print(&x.words, "STARLING listens to {s}.", .{style.fit(x.title.text(), 40)});
+    ui.status = style.print(&x.words, "{s} listens to {s}.", .{ if (method == .starling) "STARLING" else j.trackName(), style.fit(x.title.text(), 40) });
 }
 /// Hears these as soon as it has time, in this order.
 pub fn later(ui: *Ui, all: []const Next) void {
@@ -158,6 +173,8 @@ pub fn tick(ui: *Ui, s: *Session) bool {
         defer x.seen = now;
         return x.seen != now;
     }
+    // A late cancel still takes precedence while the UI is waiting to insert.
+    if (j.watch.enough.load(.monotonic)) j.trouble = error.Enough;
     // The song stays as it is while somebody holds something.
     if (!x.left and j.trouble == null and (s.looking or s.hands.writing() or ui.drag != .none or ui.typing == .track or ui.typing == .clip or Recorder.runOf(s, j.clip) != null)) return false;
     x.job = null;
@@ -187,10 +204,9 @@ fn tell(x: *Birds, ui: *Ui, s: *const Session, j: *const Ear) void {
     const spot = s.spotOf(j.made);
     var buf: [48]u8 = undefined;
     const after = if (spot) |k| if (s.strips.items[k.strip].launched != k.scene) style.print(&buf, " Launch scene {d} to hear both.", .{k.scene + 1}) else "" else "";
-    ui.status = style.print(&x.words, "{d} {s} of {s} on the track {s}.{s}", .{ n, if (n == 1) "note" else "notes", style.fit(x.title.text(), 30), Ear.names.get(j.way), after });
+    ui.status = style.print(&x.words, "{d} {s} of {s} on the track {s}.{s}", .{ n, if (n == 1) "note" else "notes", style.fit(x.title.text(), 30), j.trackName(), after });
 }
 
-const wide = 47;
 /// Below what takes a sound apart. Fewer, more and the wheel are beside the heading,
 /// so they need the room for it.
 pub fn draw(ui: *Ui, s: *const Session, c: *const Tape.Clip, x: i32, y: i32, heading: bool) void {
@@ -200,7 +216,7 @@ pub fn draw(ui: *Ui, s: *const Session, c: *const Tape.Clip, x: i32, y: i32, hea
     var buf: [64]u8 = undefined;
     if (mine) {
         const j = b.job.?;
-        if (heading) g.text(.small, x, y, style.dim, "STARLING listens");
+        if (heading) g.text(.small, x, y, style.dim, if (j.method == .starling) "STARLING listens" else j.trackName());
         g.rect(x, y + 14, 132, 20, style.deep);
         g.tint(x + 1, y + 15, @intCast(130 * j.share() / 1000), 18, style.teal, 110);
         g.frame(x, y + 14, 132, 20, style.teal);
@@ -213,12 +229,22 @@ pub fn draw(ui: *Ui, s: *const Session, c: *const Tape.Clip, x: i32, y: i32, hea
         g.text(.small, x, y, style.dim, style.print(&buf, "Heard {d} {s}", .{ n, if (n == 1) "note" else "notes" }));
         const there = j.state(s) == .there;
         const color: u32 = if (there) style.teal else style.off;
-        ui.small(x + 90, y - 5, 36, 16, "FEWER", color, false, .{ .bird_job = .fewer });
-        ui.small(x + 129, y - 5, 32, 16, "MORE", color, false, .{ .bird_job = .more });
+        if (j.method == .starling) {
+            ui.small(x + 90, y - 5, 36, 16, "FEWER", color, false, .{ .bird_job = .fewer });
+            ui.small(x + 129, y - 5, 32, 16, "MORE", color, false, .{ .bird_job = .more });
+        }
         if (j.way == .melody or j.way == .bass) ui.small(x + 164, y - 5, 36, 16, "BENDS", color, j.bends, .{ .bird_job = .bends });
-    } else g.text(.small, x, y, style.dim, "STARLING hears its notes as");
+    } else g.text(.small, x, y, style.dim, if (b.cl1) "CL1 PREVIEW · SOLO AUDIO TO MIDI" else "STARLING · AUDIO TO MIDI");
     const color: u32 = if (b.job == null) style.teal else style.off;
-    for ([_][]const u8{ "MELODY", "BASS", "CHORDS", "DRUMS" }, [_]Press{ .melody, .bass, .chords, .hits }, 0..) |label, way, i| {
-        ui.small(x + @as(i32, @intCast(i)) * (wide + 4), y + 14, wide, 20, label, color, false, .{ .bird_job = way });
+    if (b.cl1) {
+        ui.small(x, y + 14, 64, 20, "CL1 PITCH", color, false, .{ .bird_job = .cl1_pitch });
+        ui.small(x + 68, y + 14, 64, 20, "CL1 VOICE", color, false, .{ .bird_job = .cl1_voice });
+        ui.small(x + 136, y + 14, 64, 20, "STARLING", style.dim, false, .{ .bird_job = .cl1 });
+    } else {
+        ui.small(x, y + 14, 42, 20, "MELODY", color, false, .{ .bird_job = .melody });
+        ui.small(x + 46, y + 14, 32, 20, "BASS", color, false, .{ .bird_job = .bass });
+        ui.small(x + 82, y + 14, 42, 20, "CHORDS", color, false, .{ .bird_job = .chords });
+        ui.small(x + 128, y + 14, 36, 20, "DRUMS", color, false, .{ .bird_job = .hits });
+        ui.small(x + 168, y + 14, 32, 20, "CL1", style.audio, false, .{ .bird_job = .cl1 });
     }
 }

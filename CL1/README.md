@@ -1,6 +1,14 @@
 # CL1 for Symbiosis
 
+[CL1 Memory · R2](Memory/README.md) loops lows, mids and highs on separate beat grids. [Open the wired starter](Memory/Open%20CL1%20Memory.command), [try the offline editor](Memory/R2.html) or [listen to the comparison](Memory/R2.wav).
+
 [CL1 Repeat · R1](Repeater/README.md) captures recent audio and repeats individual frequency bands. [Launch its starter](Repeater/Open%20CL1%20Repeat.command) for the synth and effect together.
+
+## Clip analysis
+
+**Double-click [Open CL1 Analysis.command](Open%20CL1%20Analysis.command)** for a six-second A3 test clip and an empty CL1 Morph track. The [starter](CL1%20Analysis.symbiosis) uses the existing S5 comparison recording. Use Save As to keep the starter unchanged.
+
+Open an audio clip and choose **CL1 DRUMS** to split out drums. For editable MIDI, choose **CL1** in the audio-to-MIDI row, then **CL1 PITCH** for one instrument or **CL1 VOICE** for one singer. [Read the workflow and model review](Guides/Analysis.md).
 
 ## CL1 Morph
 

@@ -20,9 +20,9 @@ pub fn nameOf(role: Session.Stem) []const u8 {
     return Apart.names.get(role);
 }
 
-/// What somebody asks for: the open clip in one of two ways, the end of that, or
+/// What somebody asks for: the open clip in one of three ways, the end of that, or
 /// to see the clip that it is about.
-pub const Press = enum { all, voice, stop, show, notes };
+pub const Press = enum { all, voice, drums, stop, show, notes };
 
 /// Under way, or done and waiting for a good moment.
 job: ?*Apart = null,
@@ -69,8 +69,13 @@ fn current(ui: *const Ui) ?*Apart {
 pub fn press(ui: *Ui, s: *Session, what: Press) void {
     const x = &ui.streams;
     switch (what) {
-        .all, .voice => {
-            const want: Want = if (what == .all) .all else .voice;
+        .all, .voice, .drums => {
+            const want: Want = switch (what) {
+                .all => .all,
+                .voice => .voice,
+                .drums => .drums,
+                else => unreachable,
+            };
             const open = if (s.opened()) |c| c.id() else null;
             const j = x.job orelse return ui.say(begin(ui, s, open, want));
             const mine = open == j.clip;
@@ -103,7 +108,8 @@ fn begin(ui: *Ui, s: *Session, clip: ?u32, want: Want) !void {
     const io = ui.io orelse return error.NoNetwork;
     // What comes out of it goes into the song, and this is not the song.
     if (s.looking) return error.EarlierVersion;
-    const here = for ([_][]const u8{ x.chosen, x.bundled, x.usual }) |folder| {
+    // CL1 has a pinned, embedded model and needs no Core ML installation.
+    const here = if (want == .drums) true else for ([_][]const u8{ x.chosen, x.bundled, x.usual }) |folder| {
         x.network.folder = folder;
         if (try x.network.here(io, folder)) break true;
     } else false;
@@ -123,7 +129,7 @@ fn begin(ui: *Ui, s: *Session, clip: ?u32, want: Want) !void {
     x.told = false;
     x.seen = 0;
     s.parting = want;
-    ui.status = style.print(&x.words, "{s} is being taken apart. You can play on.", .{style.fit(x.title.text(), 40)});
+    ui.status = if (want == .drums) "CL1 is separating drums and the remainder on this Mac." else style.print(&x.words, "{s} is being taken apart. You can play on.", .{style.fit(x.title.text(), 40)});
 }
 /// Somebody has said where the network is, and the clip that waited for it is
 /// taken apart.
@@ -282,12 +288,13 @@ pub fn draw(ui: *Ui, c: *const Tape.Clip, x: i32, y: i32, heading: bool) void {
     const g = &ui.screen;
     const j = current(ui);
     const mine = j != null and j.?.clip == c.id;
-    if (heading) g.text(.small, x, y, style.dim, if (mine) "WATERSHED takes it apart" else "WATERSHED splits it into");
+    if (heading) g.text(.small, x, y, style.dim, if (!mine) "SPLIT AUDIO" else if (j.?.want == .drums) "CL1 · DRUMS + REST" else "WATERSHED takes it apart");
     if (heading and !mine) ui.small(x + 150, y - 5, 50, 16, "+ NOTES", style.audio, ui.streams.notes, .{ .apart = .notes });
     if (!mine) {
         const color: u32 = if (j == null) style.audio else style.off;
-        ui.small(x, y + 14, wide, 20, "VOICE DRUMS BASS REST", color, false, .{ .apart = .all });
-        ui.small(x + wide + 4, y + 14, narrow, 20, "VOICE REST", color, false, .{ .apart = .voice });
+        ui.small(x, y + 14, 54, 20, "4 STEMS", color, false, .{ .apart = .all });
+        ui.small(x + 58, y + 14, 68, 20, "VOICE+REST", color, false, .{ .apart = .voice });
+        ui.small(x + 130, y + 14, 70, 20, "CL1 DRUMS", color, false, .{ .apart = .drums });
         return;
     }
     var buf: [8]u8 = undefined;

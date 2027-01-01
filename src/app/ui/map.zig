@@ -119,6 +119,7 @@ pub fn targetOf(s: *const Session, action: Ui.Action) ?Target {
         .apart => |what| switch (what) {
             .all => .{ .apart = .all },
             .voice => .{ .apart = .voice },
+            .drums => .{ .apart = .drums },
             else => return null,
         },
         .option => |o| .{ .option = @backingInt(o.id) },
@@ -485,7 +486,11 @@ fn turn(ui: *Ui, s: *Session, to: Target, want: bool) void {
         .lane => |i| s.toggleLane(i),
         .takes => |deed| if (deed == .record) ui.recordTakes(s) else ui.say(Session.Takes.do(s, deed)),
         .bounce => Ui.Exports.press(ui, s),
-        .apart => |way| Ui.Streams.press(ui, s, if (!want) .stop else if (way == .all) .all else .voice),
+        .apart => |way| Ui.Streams.press(ui, s, if (!want) .stop else switch (way) {
+            .all => .all,
+            .voice => .voice,
+            .drums => .drums,
+        }),
         .version => if (want) Ui.Past.act(ui, s, .look) else Ui.Past.back(ui, s),
         .arm => |id| if (stripOf(s, id)) |i| ui.arm(s, i),
         .power => |id| if (s.patch.find(id)) |m| m.off.store(!want, .monotonic),
@@ -619,7 +624,11 @@ pub fn nameOf(s: *const Session, to: Target, buf: *[64]u8) []const u8 {
         .use => |number| if (number == 0) "Silence in the section" else style.print(buf, "Use take {d}", .{number}),
         .handle => |h| Ui.clip.handles.getPtrConst(h).name,
         .bounce => "Export or record",
-        .apart => |way| if (way == .all) "Voice, drums, bass, rest" else "Voice and rest",
+        .apart => |way| switch (way) {
+            .all => "Voice, drums, bass, rest",
+            .voice => "Voice and rest",
+            .drums => "CL1 drums and rest",
+        },
         .option => |i| Options.about(@fromBackingInt(@intCast(i))).name,
         .version => |deed| switch (deed) {
             .keep => "Keep a version",
@@ -667,7 +676,7 @@ pub fn placeOf(s: *const Session, to: Target, buf: *[96]u8) []const u8 {
         .left, .right, .up, .down => "The grid or the timeline",
         .time => |deed| if (deed == .click or deed == .count) "The song" else "The timeline",
         .bounce, .option => "The export",
-        .apart => "Watershed, the open clip",
+        .apart => |way| if (way == .drums) "CL1, the open clip" else "Watershed, the open clip",
         .version => "The versions of the song",
         else => "The song",
     };

@@ -371,6 +371,7 @@ test "in a low window the buttons are there without their headings, and nothing 
             if (h.action != .bird_job) continue;
             switch (h.action.bird_job) {
                 .melody, .bass, .chords, .hits => ways += 1,
+                .cl1 => {},
                 else => more += 1,
             }
             try expect(h.at.x >= 0 and h.at.y + h.at.h <= size[1]);
@@ -398,4 +399,115 @@ test "the copy of a track that listens to a Starling listens to it as well" {
     try expect(Session.Ears.plugged(s, i).?.from == bird.id);
     var room: [512]Pair = undefined;
     for (0..20) |_| s.engine.render(&room);
+}
+
+test "CL1 instrument and singer actions create editable notes and preserve the source" {
+    for ([_]Ui.Birds.Press{ .cl1_pitch, .cl1_voice }) |method| {
+        var r = try Rig.init();
+        defer r.deinit();
+        const s = r.t.s;
+        const ui = r.t.ui;
+        const source = r.sound().id;
+        ui.tall.set(.clip, 396);
+        try r.t.click(.{ .bird_job = .cl1 });
+        try expect(ui.birds.cl1);
+        try r.hear(method);
+        const job = ui.birds.last orelse {
+            std.debug.print("CL1 action failed: {s}\n", .{ui.status});
+            return error.NoMidi;
+        };
+        try expect(job.bends);
+        try equal(source, r.sound().id);
+        try expect(!r.sound().comp.takes[0].muted);
+        try equal(3, s.strips.items.len);
+        try same(if (method == .cl1_pitch) "CL1 Pitch" else "CL1 Voice", s.strips.items[2].name.text());
+        const found = r.made();
+        try expect(found.count > 0);
+        try equal(57, found.notes()[0].pitch);
+        for (found.notes()) |n| try expect(n.length > 0 and n.start + n.length <= found.length());
+        const w = Curves.Wheel.of(0, midi.bend, null);
+        try expect(found.curves.of(w).len > 0);
+        try r.t.click(.{ .bird_job = .bends });
+        try equal(0, r.made().curves.of(w).len);
+        ui.command(s, .undo);
+        try expect(r.made().curves.of(w).len > 0);
+        ui.command(s, .undo);
+        try equal(2, s.strips.items.len);
+        try equal(source, r.sound().id);
+        try r.t.click(.{ .bird_job = .cl1 });
+        try expect(!ui.birds.cl1);
+    }
+}
+
+test "CL1 cancellation after analysis still prevents MIDI insertion" {
+    var r = try Rig.init();
+    defer r.deinit();
+    const ui = r.t.ui;
+    try r.t.click(.{ .bird_job = .cl1 });
+    try r.t.click(.{ .bird_job = .cl1_pitch });
+    const j = ui.birds.job.?;
+    while (!j.over()) try io.sleep(.fromMilliseconds(1), .awake);
+    Ui.Birds.press(ui, r.t.s, .stop);
+    try r.wait();
+    try equal(2, r.t.s.strips.items.len);
+    try expect(ui.birds.last == null);
+}
+
+test "CL1 Pitch follows reversed repitched clips and saves the pitch wheel with the notes" {
+    var r = try Rig.init();
+    defer r.deinit();
+    const s = r.t.s;
+    r.sound().reverse = true;
+    r.sound().warp = .repitch;
+    s.engine.tempo.store(240, .monotonic);
+    try r.t.click(.{ .bird_job = .cl1 });
+    try r.hear(.cl1_pitch);
+    const c = r.made();
+    const notes = c.notes();
+    try expect(notes.len >= 4);
+    try equal(74, notes[0].pitch);
+    try equal(69, notes[notes.len - 1].pitch);
+    const w = Curves.Wheel.of(0, midi.bend, null);
+    const wheel = c.curves.of(w);
+    try expect(wheel.len > 2);
+    // The original rising slide at the end of note three is now falling in note two.
+    try near(0.45, Curves.at(wheel, 1140) / 8192 * 2, 0.1);
+    try near(0, Curves.at(wheel, 1740) / 8192 * 2, 0.1);
+    const text = try Project.write(alloc, s);
+    defer alloc.free(text);
+    const back = try Project.read(alloc, 48000, text);
+    defer back.destroy();
+    const saved = &back.strips.items[2].clips[2].?.body.notes.clip;
+    try equal(notes.len, saved.notes().len);
+    try std.testing.expectEqualDeep(wheel, saved.curves.of(w));
+}
+
+test "CL1 Analysis starter opens the bundled S5 audio, tracks A3 and keeps the Morph instrument" {
+    const s = try Project.load(io, alloc, 48000, "CL1/CL1 Analysis.symbiosis");
+    defer s.destroy();
+    try equal(2, s.strips.items.len);
+    const source = s.opened().?.id();
+    // Each one-second stage of the S5 comparison has the same A3 attack.
+    for ([_]Ear.Method{ .cl1_pitch, .cl1_voice }) |method| {
+        const job = try Ear.create(s, source, .melody);
+        defer job.destroy();
+        try equal(288000, job.lead.sound.?.frames.len);
+        job.method = method;
+        job.bends = true;
+        try job.start();
+        while (!job.over()) try io.sleep(.fromMilliseconds(1), .awake);
+        if (job.trouble) |err| return err;
+        try job.insert(s);
+        const notes = s.clipBy(job.made).?.body.notes.clip.notes();
+        try equal(6, notes.len);
+        for (notes, 0..) |n, i| {
+            try equal(57, n.pitch);
+            try near(@as(f64, @floatFromInt(i * 1920)), @as(f64, @floatFromInt(n.start)), 40);
+        }
+    }
+    try equal(4, s.strips.items.len);
+    try same("CL1 Morph", s.strips.items[3].name.text());
+    try expect(s.clipBy(source).?.body == .sound);
+    for (s.patch.modules.items) |m| if (m.kind == .cl1_morph) return;
+    return error.MissingMorph;
 }

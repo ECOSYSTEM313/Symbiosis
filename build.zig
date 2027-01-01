@@ -86,6 +86,7 @@ pub fn build(b: *std.Build) !void {
     for ([_][2][]const u8{
         .{ "Info.plist", "Info.plist" },
         .{ "LICENSE", "Resources/LICENSE.txt" },
+        .{ "src/cl1/LICENSE.txt", "Resources/CL1-LICENSE.txt" },
         .{ "src/fm1/felucca/LICENSE", "Resources/FELUCCA-LICENSE.txt" },
         .{ "src/grain/LICENSE", "Resources/GRAIN-LICENSE.txt" },
         .{ "src/app/assets/FONT-LICENSE.txt", "Resources/FONT-LICENSE.txt" },

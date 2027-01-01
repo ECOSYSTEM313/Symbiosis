@@ -1137,7 +1137,9 @@ Nothing here changes a recording, and the files stay on the disk even if you del
 
 ### Taking a sound apart
 
-**Watershed** splits the sound of an audio clip into streams: its voice, its drums, its bass and the rest. Click **VOICE DRUMS BASS REST** below the knobs of the clip, or **VOICE REST** if you only want the voice by itself.
+Under **SPLIT AUDIO**, choose **4 STEMS** for Watershed to separate voice, drums, bass and the rest. Choose **VOICE+REST** to isolate just the voice.
+
+**CL1 DRUMS** makes two stereo tracks, the estimated drums and everything left over. The [CL1 preview](../CL1/Guides/Analysis.md) works without the Watershed download. Try it on a short section and solo each track to check for bleed.
 
 ![A song that was taken apart. Its four streams have tracks of their own beside it, and the voice is open below](../src/app/assets/apart.png)
 
@@ -1145,14 +1147,14 @@ Nothing here changes a recording, and the files stay on the disk even if you del
 - Every stream gets a track of its own beside the old one, and **goes through the old track**. So the effects, the fader and the automation there still work on all of them. **S** on a stream plays it alone, and **S** on the old track plays them together. The triangle in the head of the old track hides them, as in a [group](#groups).
 - The old clip falls silent and stays where it is. Undo brings back what was there before.
 - If the clip plays, its streams go on in the middle of it. If not, launch the whole row to hear them. The streams of a clip on the timeline lie there, below it.
-- Together, the streams are the sound of before. What is not in the sound gets no track, and a clip with nothing but drums stays as it is.
+- The streams add up to the original sound. Watershed skips empty streams and leaves a clip with nothing but drums as it is.
 - Other clips of the same track share the new tracks. The same clip once more gets new streams in the place of the old ones.
 - Several takes become one sound first.
 - The streams are 32-bit WAV files, in a folder of their own beside your recordings. Whoever wants the same once more gets them from there. **File > Collect Sounds** takes them along.
 
 **Notes come with the sounds.** Once the streams are there, [Starling](#notes-from-a-sound) writes down the notes of each one, on a muted MIDI track beside it: the bass as **BASS**, the drums as **DRUMS**, the rest as **CHORDS** and the voice as **MELODY**. Unmute a track to hear its notes, or mute the sound and keep them. Undo takes the note tracks back one at a time, then the streams. Switch **+ NOTES** off if you only want the sounds. A stream without notes gets no track. A piano is in the rest, with whatever else is neither voice, bass nor drums.
 
-This needs macOS 15. The work is done by a network, [SubRoFormer](https://huggingface.co/archimickey/SubRoformer), on your Mac: no sound leaves it. An M3 Pro needs about 13 seconds for a minute of music, and much longer if its battery is almost empty.
+Watershed needs macOS 15. Its [SubRoFormer](https://huggingface.co/archimickey/SubRoformer) network runs locally on your Mac. An M3 Pro needs about 13 seconds for a minute of music, and much longer if its battery is almost empty.
 
 **If you build Symbiosis yourself,** get the network once, about 220 MB, before you build. The app then carries it:
 
@@ -1192,7 +1194,7 @@ A tempo that you change later moves the loops of the grid along, but not what li
 
 ### Notes from a sound
 
-**Starling** listens to a sound clip and writes down its notes. Click what it should listen for, below the buttons of Watershed:
+**Starling** listens to a sound clip and writes down its notes. Choose what to listen for below **SPLIT AUDIO**.
 
 | Button | For | The new track plays |
 | --- | --- | --- |
@@ -1201,11 +1203,13 @@ A tempo that you change later moves the loops of the grid along, but not what li
 | **CHORDS** | Several notes at once: a piano, a guitar, bells, pads | Coral Reef |
 | **DRUMS** | A beat. It tells kick, snare and hats apart | The drum rack |
 
+Choose **CL1** to see two more ways to write MIDI. **CL1 PITCH** follows a solo instrument. **CL1 VOICE** follows a solo singer and uses the singer's phrasing to place notes. For vocal audio from a full mix, use **VOICE+REST** first. Choose **STARLING** to bring back the four buttons above.
+
 ![A flute with the melody that Starling heard in it, on a track of its own beside it](../src/app/assets/starling.png)
 
 - The notes lie on a new MIDI track beside the sound, in a clip of the same length, and are notes like any others. Launch the row to hear both, or mute the sound and keep the notes.
 - It hears the clip as it plays: transposed, backwards, warped, with its takes and in time with the song.
-- **FEWER** and **MORE** decide how sure it has to be of a note. They work at once and do not listen again.
+- Starling's **FEWER** and **MORE** decide how sure it has to be of a note. They work at once and do not listen again. CL1 starts with **BENDS** on and has no confidence adjustment.
 - **BENDS** writes how a melody or a bass slides and shakes into the pitch wheel. Without it, every note is straight.
 - As soon as you change one of the notes, the buttons above them rest and leave your work alone.
 - A song with everything in it is hard to hear. [Take it apart](#taking-a-sound-apart) first and let Starling listen to the streams.

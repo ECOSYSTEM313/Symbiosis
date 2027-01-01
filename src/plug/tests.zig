@@ -9,7 +9,7 @@ const equal = std.testing.expectEqual;
 fn plays(c: *Core, song: Core.Song, frames: usize, in: ?*const [2][512]f32) !f32 {
     var out: [2][512]f32 = undefined;
     var peak: f32 = 0;
-    var beat = song.beat;
+    var beat = song.beat orelse 0;
     var left = frames;
     while (left > 0) {
         const n = @min(left, 512);
@@ -493,4 +493,76 @@ test "CL1 Repeat host recalls controls without restoring captured audio" {
     try equal(@as(f32, 0), try plays(restored, .{ .playing = true }, 12000, &in));
     c.set(mode.?, 0);
     try equal(@as(f32, 0), try plays(c, .{ .playing = true, .beat = 1 }, 12000, &in));
+}
+
+test "CL1 Repeat keeps a tempo-only host moving and respects an explicit seek to zero" {
+    const c = try Core.create(alloc, Shelf.byWord("cl1_repeat").?, 48000);
+    defer c.destroy();
+    var in: [2][120]f32 = @splat(@splat(0.25));
+    var out: [2][120]f32 = undefined;
+    // The host reports playback and tempo but no position. At 120 BPM, one
+    // sixteenth note is 50 of these buffers. Simulate the effect's All band.
+    for (c.params, 0..) |p, k| {
+        if (std.mem.eql(u8, p.about.name, "BAND")) c.turn(0, k, 0.2);
+    }
+    for (0..50) |_| c.run(120, .{ .playing = true }, &.{ &in[0], &in[1] }, &.{ &out[0], &out[1] });
+    for (c.params, 0..) |p, k| {
+        if (std.mem.eql(u8, p.about.name, "MODE")) c.turn(0, k, 2.0 / 3.0);
+    }
+    in = @splat(@splat(0));
+    for (0..4) |_| c.run(120, .{ .playing = true }, &.{ &in[0], &in[1] }, &.{ &out[0], &out[1] });
+    try expect(out[0][60] > 0.1);
+    try equal(@as(f32, 0), try plays(c, .{ .playing = true, .beat = 0 }, 6000, null));
+}
+
+test "CL1 Repeat CLAP and Audio Unit resets clear a frozen slice without changing Hold" {
+    for ([_]bool{ false, true }) |queued| {
+        const c = try Core.create(alloc, Shelf.byWord("cl1_repeat").?, 48000);
+        defer c.destroy();
+        var in: [2][512]f32 = @splat(@splat(0.25));
+        var mode: ?usize = null;
+        for (c.params, 0..) |p, k| {
+            if (std.mem.eql(u8, p.about.name, "BAND")) c.turn(0, k, 0.2);
+            if (std.mem.eql(u8, p.about.name, "MODE")) mode = k;
+        }
+        _ = try plays(c, .{ .playing = true, .beat = 0 }, 6000, &in);
+        c.turn(0, mode.?, 2.0 / 3.0);
+        in = @splat(@splat(0));
+        try expect(try plays(c, .{ .playing = true, .beat = 0.25 }, 6000, &in) > 0.1);
+        if (queued) c.calm() else c.silence();
+        try equal(@as(f32, 0), try plays(c, .{ .playing = true, .beat = 0.5 }, 6000, &in));
+        try equal(@as(i32, 2), c.module(0).?.get(c.params[mode.?].index));
+    }
+}
+
+test "CL1 Memory tempo-only host advances all lanes and reset keeps controls without samples" {
+    for ([_]bool{ false, true }) |queued| {
+        const c = try Core.create(alloc, Shelf.byWord("cl1_memory").?, 48000);
+        defer c.destroy();
+        var in: [2][120]f32 = @splat(@splat(0.2));
+        var out: [2][120]f32 = undefined;
+        var mode: ?usize = null;
+        for (c.params, 0..) |p, i| {
+            if (std.mem.eql(u8, p.about.name, "MODE")) mode = i;
+        }
+        const song = Core.Song{ .playing = true };
+        for (0..201) |_| c.run(120, song, &.{ &in[0], &in[1] }, &.{ &out[0], &out[1] });
+        c.turn(0, mode.?, 0.5);
+        in = @splat(@splat(0));
+        for (0..5) |_| c.run(120, song, &.{ &in[0], &in[1] }, &.{ &out[0], &out[1] });
+        try expect(out[0][60] > 0.06);
+        const state = &c.module(0).?.state.fx.fx.cl1_memory.state;
+        for (state.lanes, [_]usize{ 24000, 8000, 6000 }) |l, n| try equal(n, l.length);
+        const bytes = try c.save(alloc);
+        defer alloc.free(bytes);
+        const other = try Core.create(alloc, Shelf.byWord("cl1_memory").?, 44100);
+        defer other.destroy();
+        try other.load(bytes);
+        try equal(@as(f32, 0), try plays(other, song, 30000, null));
+        if (queued) c.calm() else c.silence();
+        c.run(120, song, &.{ &in[0], &in[1] }, &.{ &out[0], &out[1] });
+        for (state.lanes) |l| try expect(l.valid <= 120 and l.length == 0);
+        try equal(@as(i32, 2), c.module(0).?.get(c.params[mode.?].index));
+        try equal(@as(f32, 0), out[0][80]);
+    }
 }

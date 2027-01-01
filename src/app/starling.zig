@@ -6,6 +6,7 @@
 //! ask for more of it or for less.
 const std = @import("std");
 const starling = @import("starling");
+const CL1 = @import("cl1_analysis.zig");
 const midi = @import("midi");
 const Session = @import("session.zig");
 const Recorder = @import("recorder.zig");
@@ -19,6 +20,7 @@ const Tape = Module.Tape;
 const Comp = Tape.Comp;
 const Ear = @This();
 pub const Way = starling.Way;
+pub const Method = enum { starling, cl1_pitch, cl1_voice };
 
 /// What the new track is called.
 pub const names = std.EnumArray(Way, []const u8).init(.{ .melody = "Melody", .bass = "Bass", .chords = "Chords", .hits = "Drums" });
@@ -52,6 +54,7 @@ const near = 0.04;
 
 alloc: std.mem.Allocator,
 way: Way,
+method: Method = .starling,
 clip: u32,
 was: Tape.Clip,
 lead: Comp.Take,
@@ -115,8 +118,14 @@ fn listen(j: *Ear) !void {
     // Exactly what the clip plays, with its sections and its pins.
     const frames = try Takes.render(j.alloc, &j.was, j.lead, j.song);
     defer j.alloc.free(frames);
-    j.found = try starling.listen(j.alloc, frames, j.lead.sound.?.rate, j.way, &j.watch);
+    try j.watch.pass(0, 1);
+    const rate = j.lead.sound.?.rate;
+    j.found = switch (j.method) {
+        .starling => try starling.listen(j.alloc, frames, rate, j.way, &j.watch),
+        .cl1_pitch, .cl1_voice => try CL1.listen(j.alloc, frames, rate, j.method == .cl1_voice, &j.watch),
+    };
     if (j.found.notes.len == 0) return error.NoNotes;
+    if (j.method != .starling and j.found.notes.len > Track.Clip.max_played) return error.TooManyDetectedNotes;
 }
 
 /// Ticks in a second of what was listened to.
@@ -144,7 +153,10 @@ fn fill(j: *const Ear, c: *Track.Clip) !void {
     const up: i32 = if (j.way == .hits) 0 else @intFromFloat(@round(j.shift() + j.found.tuning));
     // The surest ones, if there are more than fit.
     var sense = j.sense;
-    while (j.count(sense) > Track.Clip.max_played) sense -= 0.02;
+    while (j.count(sense) > Track.Clip.max_played) {
+        if (sense <= 0) return error.TooManyDetectedNotes;
+        sense -= 0.02;
+    }
     c.count = 0;
     for (j.found.notes) |*n| {
         if (!starling.counts(n, sense)) continue;
@@ -170,16 +182,24 @@ fn bend(j: *const Ear, c: *Track.Clip, up: i32) !void {
     defer all.deinit(j.alloc);
     const long = c.length();
     const per = j.pace();
+    // Both sets of events are ordered. Visit the points only once for
+    // non-overlapping notes, including long CL1 performances.
+    var next: usize = 0;
     for (c.notes()) |n| {
         const first = all.items.len;
-        for (0..j.found.line.len) |i| {
+        for (next..j.found.line.len) |i| {
             // In the order of the clip.
             const p = &j.found.line[if (j.was.reverse) j.found.line.len - 1 - i else i];
             const at = if (j.was.reverse) long - @as(i64, @intFromFloat(@round(p.at * per))) else @as(i64, @intFromFloat(@round(p.at * per)));
-            if (at < n.start or at >= n.start + n.length) continue;
+            if (at < n.start) {
+                next = i + 1;
+                continue;
+            }
+            if (at >= n.start + n.length) break;
             const off = p.pitch + @as(f32, @floatFromInt(up)) - @as(f32, @floatFromInt(n.pitch));
             // Where it comes from another note, that is not a bend of this one.
-            const value = Curves.valueOf(std.math.clamp(off, -1.2, 1.2) / reach);
+            const limit: f32 = if (j.method == .starling) 1.2 else reach;
+            const value = Curves.valueOf(std.math.clamp(off, -limit, limit) / reach);
             if (all.items.len > first and all.items[all.items.len - 1].at == at) continue;
             // The note begins where the voice already is.
             if (all.items.len == first and at > n.start) try all.append(j.alloc, .{ .at = n.start, .value = value, .wheel = w });
@@ -248,6 +268,7 @@ fn sealOf(c: *const Track.Clip) u64 {
 /// Main thread, once the work is over: a new track with the notes, right behind that
 /// of the sound. All of it is one thing to take back.
 pub fn insert(j: *Ear, s: *Session) !void {
+    if (j.watch.enough.load(.monotonic)) return error.Enough;
     Timeline.seal(s);
     const old = s.clipBy(j.clip) orelse return error.ClipGone;
     if (old.body != .sound) return error.ClipGone;
@@ -259,7 +280,11 @@ pub fn insert(j: *Ear, s: *Session) !void {
 }
 // What `Beside` asks for.
 pub fn trackName(j: *const Ear) []const u8 {
-    return names.get(j.way);
+    return switch (j.method) {
+        .starling => names.get(j.way),
+        .cl1_pitch => "CL1 Pitch",
+        .cl1_voice => "CL1 Voice",
+    };
 }
 pub fn equip(j: *const Ear, s: *Session, track: usize) !void {
     pitched(try s.load(track, player(j.way), null));

@@ -2,7 +2,10 @@
 # Open a new instance so existing projects in an older build stay open.
 set -eu
 cd "$(dirname "$0")"
-bundle="$PWD/../zig-out/cl1-preview/Symbiosis.app"
+bundle="$PWD/../zig-out/cl1/Symbiosis.app"
+if [ ! -x "$bundle/Contents/MacOS/Symbiosis" ]; then
+    bundle="$PWD/../zig-out/cl1-preview/Symbiosis.app"
+fi
 if [ ! -x "$bundle/Contents/MacOS/Symbiosis" ]; then
     printf '%s\n' 'Build the preview first using the instructions in CL1/Guides/Integration.md.'
     exit 1

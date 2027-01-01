@@ -529,3 +529,55 @@ test "the streams also become notes, on tracks that keep still" {
     ui.command(s, .undo);
     try expect(r.tracks() == 2 and !r.quiet());
 }
+
+test "CL1 drums works offline without the external network and undoes as a pair" {
+    var r = try Rig.init("old system");
+    defer r.deinit();
+    const s = r.t.s;
+    const ui = r.t.ui;
+    const action = Ui.Action{ .apart = .drums };
+    try r.t.click(action);
+    try expect(ui.wants == null and r.job() != null and s.parting == .drums);
+    try r.wait();
+    try equal(4, r.tracks());
+    try expect(r.quiet() and s.parting == null);
+    try expect(s.strips.items[2].stem == .drums and s.strips.items[3].stem == .rest);
+    for (2..4) |i| try equal(Session.bit(1), s.leads(i));
+    ui.command(s, .undo);
+    try equal(2, r.tracks());
+    try expect(!r.quiet());
+    try r.t.click(action);
+    try r.t.click(stop);
+    try r.wait();
+    try equal(2, r.tracks());
+    try expect(!r.quiet());
+}
+
+test "CL1 Drums MIDI mapping runs offline and survives a project reload" {
+    var r = try Rig.init("old system");
+    defer r.deinit();
+    const s = r.t.s;
+    const ui = r.t.ui;
+    const d = try Desk.init(r.t);
+    defer d.deinit();
+    const target = Session.Remote.Target{ .apart = .drums };
+    ui.command(s, .map);
+    try r.t.click(.{ .apart = .drums });
+    try std.testing.expectEqualDeep(target, ui.map.chosen.?);
+    d.tick();
+    const pad = &[_]u8{ 0x95, 22, 100, 0x85, 22, 0 };
+    d.say(Desk.knobs, pad);
+    ui.command(s, .map);
+    try equal(null, r.job());
+    const text = try Project.write(alloc, s);
+    defer alloc.free(text);
+    const back = try Project.read(alloc, 48000, text);
+    defer back.destroy();
+    try equal(22, back.remote.find(target).?.from.number);
+    d.say(Desk.knobs, pad);
+    try equal(127, Session.Remote.lamp(s, s.remote.find(target).?, 0));
+    try r.wait();
+    try equal(0, Session.Remote.lamp(s, s.remote.find(target).?, 0));
+    try equal(4, r.tracks());
+    try expect(r.quiet() and ui.wants == null);
+}

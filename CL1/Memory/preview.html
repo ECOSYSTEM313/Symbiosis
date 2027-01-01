@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval' data:; worker-src data:; style-src 'unsafe-inline'">
+<title>CL1 Memory • R2</title>
+<style>
+*{box-sizing:border-box}body{background:#0f1217;color:#f5f2ec;font:15px system-ui;margin:0}main{max-width:1050px;margin:auto;padding:4vw 24px}
+header,nav,.controls,footer{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+header,footer{justify-content:space-between}h1{font-size:clamp(38px,6vw,64px);margin:4px 0 24px;letter-spacing:-.05em}
+small,output,.phase{font:12px monospace;color:var(--accent,#91dfd0)}small{letter-spacing:.12em}
+button,select,input[type=number]{font:inherit;padding:10px 12px;background:#242b34;color:inherit;border:1px solid #424953;border-radius:6px;max-width:100%}
+button,select{cursor:pointer}button:hover{border-color:#91dfd0}button.active,#play{background:#91dfd0;color:#0e2421}
+nav{border-block:1px solid #333b45;padding:17px 0;margin-bottom:18px}nav select{margin-left:auto}
+#lanes{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin:22px 0}
+article{background:#191f27;border-top:3px solid var(--accent);padding:18px;border-radius:6px}
+h2{color:var(--accent);font-size:23px;margin:0 0 6px}
+label{display:grid;gap:8px;font-size:13px;color:#bdc6d0;margin:14px 0 0;position:relative}
+output{position:absolute;right:0}input[type=range]{width:100%;margin:0;accent-color:var(--accent,#91dfd0)}
+.controls label{flex:1;min-width:118px} .rail{height:12px;background:repeating-linear-gradient(90deg,#394350 0 calc(6.25% - 2px),transparent calc(6.25% - 2px) 6.25%);margin:18px 0 8px}
+.rail i{background:var(--accent);display:block;height:100%;width:0}p{color:#bbc5d0;line-height:1.5;margin:12px 0}
+footer{margin-top:24px;border-top:1px solid #333b45;padding-top:16px}#status{overflow-wrap:anywhere}
+@media(max-width:700px){#lanes{grid-template-columns:1fr}nav select{margin:0}main{padding:24px 14px}nav{gap:6px}button{padding:10px}}
+</style>
+<main>
+<header><div><small>CL1 / R2　 •　 STEREO</small><h1>Memory</h1></div>
+<div class="controls"><button id="play">▶ Play</button><button id="stop">■ Stop</button><button id="file">Open audio</button><input hidden id="upload" type="file" accept="audio/*"><button id="demo">Use demo</button></div></header>
+<nav id="modes"><select aria-label="Preset" id="preset"></select></nav>
+<p id="hint"></p>
+<div id="lanes"></div>
+<div class="controls" id="knobs"></div>
+<footer><span id="status" role="status">Four-second test loop</span><label style="display:flex;align-items:center;margin:0">BPM <input id="bpm" type="number" min="30" max="300" value="120"></label></footer>
+<p>Space stops playback. Dry clears all captures while the source keeps playing. Tempo sets the repeat grids. Match it to your file. Audio stays in this tab.</p>
+</main>
+<script>
+'use strict';
+const bank=@@BANK@@;
+const $=id=>document.getElementById(id), decode=x=>Uint8Array.from(atob(x),c=>c.charCodeAt(0));
+const code=decode('@@DSP@@'),test=new Int16Array(decode('@@DRY@@').buffer);
+const modes=['Dry','Listen','Hold','Auto','Weave'],grids=['Live','1/4','1/8 dotted','1/8','1/8 triplet','1/16','1/32','1/64'];
+const hints=['Play the original with all three buffers cleared.','Fill the buffers, then switch to Hold.','Loop each band until you change mode.','Catch accents independently in each frequency range. Raise Sense for more triggers.','Repeat on every grid even when the input has no obvious attack.'];
+const processor=`
+class Memory extends AudioWorkletProcessor{
+ constructor(opts){
+  super();
+  this.e=new WebAssembly.Instance(opts.processorOptions.module).exports;this.e.start();
+  this.data=new Float32Array(this.e.memory.buffer,this.e.audio(),2048);
+  this.p=new Float32Array(this.e.memory.buffer,this.e.controls(),15);
+  this.bpm=120;this.frames=0;
+  this.port.onmessage=({data})=>{if(data.clear)this.e.start();else{this.p.set(data.p);this.bpm=data.bpm}}
+ }
+ process(input,output){
+  if(!input[0].length)return true;
+  const n=output[0][0].length;
+  for(let i=0;i<2;i++){const ch=input[0][i]||input[0][0];if(ch)this.data.set(ch,i*1024);else this.data.fill(0,i*1024,i*1024+n)}
+  this.e.render(n,this.bpm);
+  for(let i=0;i<2;i++)output[0][i].set(this.data.subarray(i*1024,i*1024+n));
+  if((this.frames+=n)>=1600){this.frames=0;this.port.postMessage([this.e.cursor(0),this.e.cursor(1),this.e.cursor(2)])}
+  return true;
+ }
+}
+registerProcessor('memory',Memory)`;
+let p,ctx,fx,source,selected,opening,version=0;
+function send(){fx?.port.postMessage({p,bpm:Math.min(300,Math.max(30,+$('bpm').value||120))})}
+function control(el,title,k,list){
+ const label=document.createElement('label');label.textContent=title;el.append(label);
+ const input=document.createElement(list?'select':'input');input.id='c'+k;label.append(input);
+ if(list)list.forEach((x,i)=>input.add(new Option(x,i)));
+ else{input.type='range';input.min=k===10?1:0;input.max=k===10?8:100;const o=document.createElement('output');o.id='v'+k;label.append(o)}
+ input.oninput=()=>{p[k]=+input.value;$('preset').selectedIndex=-1;draw()}
+}
+modes.forEach((x,i)=>{const b=document.createElement('button');b.textContent=x;b.onclick=()=>{p[0]=i;$('preset').selectedIndex=-1;draw()};$('modes').insertBefore(b,$('preset'))});
+['Low','Mid','High'].forEach((name,i)=>{
+ const box=document.createElement('article');box.style.setProperty('--accent',['#f8b57e','#95e0cd','#bca5ff'][i]);
+ box.innerHTML='<h2>'+name+'</h2><small>'+['BELOW 240 HZ','240 HZ – 3.4 KHZ','ABOVE 3.4 KHZ'][i]+'</small><div class="rail"><i id="bar'+i+'"></i></div><span class="phase" id="state'+i+'">Ready</span>';
+ $('lanes').append(box);control(box,'Grid',1+i,grids);control(box,'Playback',4+i,['Forward','Reverse','Bounce','Half speed']);control(box,'Band mix',7+i)
+});
+['Repeats','Sense','Decay','Swap','Mix'].forEach((x,i)=>control($('knobs'),x,10+i));
+function draw(){
+ $('hint').textContent=hints[p[0]];
+ document.querySelectorAll('nav button').forEach((el,i)=>{el.classList.toggle('active',p[0]===i);el.setAttribute('aria-pressed',p[0]===i)});
+ for(let i=1;i<15;i++){$('c'+i).value=p[i];if(i>=7)$('v'+i).textContent=p[i]+(i===10?'':'%')}
+ send()
+}
+Object.keys(bank).forEach(name=>$('preset').add(new Option(name,name)));
+$('preset').onchange=()=>{p=bank[$('preset').value].slice();draw()};
+$('preset').value='Three Clocks';$('preset').onchange();$('bpm').oninput=send;
+function meters(heads){
+ heads.forEach((x,i)=>{$('bar'+i).style.width=(source?Math.max(0,x)*100:0)+'%';$('state'+i).textContent=!source?'Ready':!p[0]||!p[i+1]?'Live':x<0?'Listening':'Repeating'})
+}
+async function init(){
+ ctx=new AudioContext({sampleRate:48000});
+ if(ctx.sampleRate!==48000)throw Error('48 kHz playback required');
+ await ctx.audioWorklet.addModule('data:text/javascript;charset=utf-8,'+encodeURIComponent(processor))
+ fx=new AudioWorkletNode(ctx,'memory',{outputChannelCount:[2],processorOptions:{module:new WebAssembly.Module(code)}});
+ fx.port.onmessage=e=>meters(e.data);const level=ctx.createGain();level.gain.value=.68;fx.connect(level).connect(ctx.destination);send()
+}
+function stop(){version++;if(source){source.stop();source.disconnect();source=null}fx?.port.postMessage({clear:true});meters([-1,-1,-1]);$('play').textContent='▶ Play'}
+function error(e){stop();$('status').textContent=e.message}
+async function play(){
+ stop();const ticket=version;
+ opening??=init();await ctx.resume();await opening;if(ticket!==version)return;
+ if(!selected){selected=ctx.createBuffer(2,test.length/2,48000);for(let ch=0;ch<2;ch++){const a=selected.getChannelData(ch);for(let i=0;i<a.length;i++)a[i]=test[i*2+ch]/32768}}
+ source=ctx.createBufferSource();source.buffer=selected;source.loop=true;source.connect(fx);source.start();$('play').textContent='↻ Restart'
+}
+$('play').onclick=()=>play().catch(error);$('stop').onclick=stop;
+$('file').onclick=()=>$('upload').click();
+$('upload').onchange=async e=>{
+ const file=e.target.files[0];if(!file)return;stop();const ticket=version;
+ try{opening??=init();await ctx.resume();await opening;const audio=await ctx.decodeAudioData(await file.arrayBuffer());if(ticket!==version)return;selected=audio;$('status').textContent=file.name;await play()}catch(e){error(e)}
+};
+$('demo').onclick=()=>{selected=null;$('status').textContent='Four-second test loop';play().catch(error)};
+window.addEventListener('keydown',e=>{if(e.code==='Space'){e.preventDefault();stop()}});
+</script></html>

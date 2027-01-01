@@ -20,13 +20,14 @@ The DAW source tree contains everything CL1 Morph needs. The application embeds 
 Run from the Symbiosis repository root on macOS. The helper finds Zig 0.17.1 on PATH or the local Apple Silicon VS Code Zig extension. The standard Symbiosis build needs its usual macOS development tools and dependencies. The separate prefix leaves the regular build in place.
 
 ```sh
-CL1/Tools/zig build -p zig-out/cl1-preview
+CL1/Tools/zig build -p zig-out/cl1
+CL1/Tools/zig build test-app -Doptimize=Debug -- CL1
 CL1/Tools/verify.sh
 CL1/Tools/install_presets.sh
-"./CL1/Open CL1 Morph.command"
+"./CL1/Open CL1 Analysis.command"
 ```
 
-The launcher opens the preview bundle with the blank project. The preset installer adds missing files under `~/Music/Symbiosis/Presets/CL1 Morph/CL1/` and keeps edited copies. The files in [Presets](../Presets) are the original exports.
+The analysis launcher opens the [clip analysis starter](Analysis.md). For the blank instrument project, run `"./CL1/Open CL1 Morph.command"`. If the current build is missing, only the Morph launcher falls back to the older preview in `zig-out/cl1-preview`. The preset installer adds missing files under `~/Music/Symbiosis/Presets/CL1 Morph/CL1/` and keeps edited copies. The files in [Presets](../Presets) are the original exports.
 
 For a focused host test, run `TIMES=1 CL1/Tools/zig build test-app -- 'CL1 S5'`. The rack test checks note offset and stereo width. For a new panel picture use the [host picture instructions](../../tools/pictures/README.md). To regenerate the example files in a disposable checkout, follow the same test import procedure with `CL1/Tools/starter_test.zig` in place of devices.zig and filter for `CL1 S5`. It writes the starter and six presets in the test working directory.
 

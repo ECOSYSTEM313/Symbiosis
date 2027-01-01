@@ -104,6 +104,7 @@ Added on 30 December: [**THEN** on clips](GUIDE.md#what-comes-after-a-clip), [ei
 | Failure tests | Lost workers, damaged songs, unplugged devices, random gestures with saving and opening | Faults on purpose in memory, disk and audio device, in every place |
 | Notation | Eight signatures on the timeline | A change of meter within one clip or one MusicXML file, printed pages |
 | Watershed | Separation, cancelling, reuse of finished work | Several clips at once, going on after a stop, measured quality with real recordings |
+| [CL1 clip analysis](../CL1/Guides/Analysis.md) | Offline Drums and Rest split, Pitch and Voice to MIDI, bends, cancellation, undo and project recall | Preview. Compare with Watershed and Starling on unrelated songs, isolated vocals and instruments. Check drum bleed and count MIDI corrections per minute. |
 | Sync | MIDI Clock and MIDI time code in and out, SynQ, which shares tempo and beat with optional Start/Stop | Machine control; time code was never tried with a tape or video program |
 | Song lanes | Follow the song through empty bars | Editing several lanes at once, and gaps that give control back to the clip |
 | [Cables to controls](GUIDE.md#cv-on-device-controls) | Each of the first 128 controls of a device takes a cable, and a test keeps their order so that saved cables stay where they were | Later controls, as most settings of pads 17 to 32 on DRUM CANYON, only by way of a macro |

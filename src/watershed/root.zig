@@ -7,7 +7,7 @@
 //! where one ends.
 const std = @import("std");
 const Bank = @import("bank.zig");
-const Rate = @import("rate.zig");
+pub const Rate = @import("rate.zig");
 const Net = @import("net.zig");
 const Watershed = @This();
 const Io = std.Io;

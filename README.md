@@ -2,7 +2,7 @@
 
 A music workstation built around clips, a timeline and a modular rack. The full editor runs on macOS. Players for Windows, Linux and handhelds, a tablet app and builds for custom hardware go with it.
 
-You set the timing, the dynamics and the arrangement. The sequencers and modulation devices follow rules that you set. Optional stem separation and the [CL1 Morph instrument](CL1/README.md) run locally on your Mac.
+You set the timing, the dynamics and the arrangement. The sequencers and modulation devices follow rules that you set. Stem separation, [CL1 clip analysis](CL1/Guides/Analysis.md) and the [CL1 Morph instrument](CL1/README.md#cl1-morph) run locally on your Mac.
 
 ![The desktop grid with eight tracks, a mixer, Drum Canyon and buttons for Touch Grid and Quick Mix](src/app/assets/grid-desktop.png)
 
@@ -156,6 +156,7 @@ An audio track plays WAV, AIFF, FLAC, MP3, AAC and whatever else macOS reads, up
 - **Recording.** Choose a source with **FROM**, arm the track and click an empty place in the grid. **● TAKE** records take after take, and you draw which one is heard where.
 - **Watershed** splits a sound into voice, drums, bass and rest, or voice and rest. It then writes down the notes of each part. It needs macOS 15 or later. Run `tools/watershed.sh` once before building, and the app carries its 220 MB network.
 - **Starling** writes down the notes of a sound as melody, bass, chords or drums, or plays a synth with them while you sing.
+- **[CL1 preview](CL1/Guides/Analysis.md)** separates drums from a mix or turns one singer or instrument into MIDI with pitch bends. All three models come with the app. [Try the A3 test clip](CL1/CL1%20Analysis.symbiosis).
 - **Freeze** (**⇧⌘F**) turns a track's sound into audio and rests its devices. **⌥⌘F** keeps only the sound.
 
 ![A song played by hand, warped as it came in, with pins on its bars](src/app/assets/warp.png)

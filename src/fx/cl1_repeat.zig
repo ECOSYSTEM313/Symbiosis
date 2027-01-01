@@ -20,7 +20,7 @@ pub const info = d.Info{ .name = "CL1 Repeat", .what = "Spectral repeat", .words
 } };
 
 /// Logistic accent detector fitted in CL1/Repeater/fit.py. Eight RMS cells.
-fn probability(cells: [8]f32) f32 {
+pub fn probability(cells: [8]f32) f32 {
     var peak: f32 = 0;
     var least: f32 = std.math.inf(f32);
     var sum: f32 = 0;
@@ -79,12 +79,14 @@ pub fn init(a: std.mem.Allocator, rate: f32) !Self {
 pub fn deinit(s: *Self, a: std.mem.Allocator) void {
     a.free(s.line);
 }
-fn reset(s: *Self) void {
+/// Invalidate the slice in constant time. Retain the selected controls.
+pub fn reset(s: *Self) void {
     s.lastBand = 0;
     s.write = 0;
     s.valid = 0;
     s.active = false;
     s.manual = false;
+    s.expected = null;
     s.low = both(0);
     s.upper = both(0);
     s.until = 0;
@@ -103,7 +105,9 @@ pub fn begin(s: *Self, p: d.Reader(info.params), c: *const d.Clock) void {
     const running = c.playing and std.math.isFinite(c.position) and c.step > 0 and std.math.isFinite(c.step);
     const seek = running and s.expected != null and @abs(c.position - s.expected.?) > 0.002;
     if (c.playing or mode != s.mode) s.paused = false;
-    if (!c.playing and s.playing) s.paused = true;
+    // A transport stop drops the old take. Listen can immediately record
+    // another one from live input. An existing Hold or Auto stays disarmed.
+    if (!c.playing and s.playing) s.paused = mode != .listen;
     if (mode == .stop or c.playing != s.playing or seek) s.reset();
     if (mode != s.mode or grid != s.grid) {
         s.until = 0;
@@ -284,6 +288,22 @@ test "CL1 Repeat high capture preserves the live low component and releases on C
     try T.expect(s.active);
     try T.expectEqual(both(0.5), s.tick(both(0.5), both(0), 0));
     try T.expect(!s.active);
+}
+test "CL1 Repeat Listen starts fresh at transport stop and records for a manual grab" {
+    var s = try init(T.allocator, 48000);
+    defer s.deinit(T.allocator);
+    var v = defaults;
+    var c = d.Clock{ .rate = 48000, .playing = true, .step = 1.0 / 24000.0, .frames = 6000 };
+    s.begin(.{ .v = &v }, &c);
+    for (0..6000) |_| _ = s.tick(both(0.5), both(0), 0);
+    c.playing = false;
+    s.begin(.{ .v = &v }, &c);
+    try T.expectEqual(0, s.valid);
+    for (0..6000) |_| try T.expectEqual(both(-0.25), s.tick(both(-0.25), both(0), 0));
+    v[0] = 2;
+    s.begin(.{ .v = &v }, &c);
+    for (0..1000) |_| _ = s.tick(both(0), both(0), 0);
+    try T.expectApproxEqAbs(@as(f32, -0.25), s.tick(both(0), both(0), 0)[0], 0.0001);
 }
 test "CL1 Repeat detects one high burst, exhausts rounds and clears on transport stop" {
     try T.expect(probability(@splat(0.4)) < 0.01);
