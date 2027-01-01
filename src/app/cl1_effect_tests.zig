@@ -245,7 +245,9 @@ test "S5 Studio member gestures survive routing and the full rack recalls all co
     const source = try Project.load(T.io, a, 48000, "CL1/CL1 Morph.symbiosis");
     defer source.destroy();
     const m = try find(source, .cl1_morph);
-    try T.expectEqual(268, m.params.len);
+    try T.expectEqual(269, m.params.len);
+    try T.expectEqual(268, m.settingIndex("VOICES").?);
+    try T.expect(m.setNamed("VOICES", 4));
     try T.expect(m.setNamed("FINE PIPE", -11) and m.setNamed("FAN CENTS", 4));
     try T.expect(m.setNamed("WAVE 2", 31) and m.setNamed("DUAL CUTOFF", 44));
     try T.expect(m.setNamed("STEP 8", -60) and m.setNamed("VOWEL", 90));
