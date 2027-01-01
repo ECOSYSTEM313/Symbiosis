@@ -1,24 +1,8 @@
 # CL1 for Symbiosis
 
-[Open Vulcan1](Open%20Vulcan1.command) · [Nine-module guide](Guides/Vulcan1.md) · [Rack](Preview/Vulcan1.png) · [Listen to all five patches](Preview/Vulcan1-A3.wav)
+[Modular instruments, panels and presets](../Rack/README.md)
 
 [Studio and Live monitoring · latency inspector](Guides/PDC.md)
-
-[Open Consus7](Open%20Consus7.command) · [Module guide](Guides/Consus7.md) · [Panels](Preview/Consus7-Panels.png) · [Listen](Preview/Consus7-A3.wav)
-
-[Open Fons4](Open%20Fons4.command) · [Fons4 pinboard guide](Guides/Fons4.md) · [See the panel](Preview/Fons4.png) · [Hear four patches](Preview/Fons4-A3.wav)
-
-[Cardea6 Matrix](Open%20Cardea6%20Matrix.command) · [Cardea6 Wire](Open%20Cardea6%20Wire.command) · [Two front panels and eight presets](Guides/Cardea6.md) · [Compare the filters](Preview/Cardea6-A3.wav)
-
-[Open Pales3](Open%20Pales3.command) · [West Coast modular guide](Guides/Pales3.md) · [Listen to A3](Preview/Pales3-A3.wav)
-
-[Pluto1 and Vesta1 panels](Guides/Classic%20Panels.md) · [Pluto1 close-up](Preview/Pluto1-Panels.png) · [Vesta1 close-up](Preview/Vesta1-Panels.png)
-
-[Open Pluto1](Open%20Pluto1.command) · [Six mono patches and two switchable circuit modules](Guides/Pluto1.md)
-
-[Open Vesta1 Orbit](Open%20Vesta1%20Orbit.command) · [Six oscillators, sequencing and spring routing](Guides/Vesta1%20Orbit.md)
-
-[Open Vesta1 Brass](Open%20Vesta1%20Brass.command) · [Modular cabinet patch and controls](Guides/Vesta1%20Brass.md)
 
 [Launch the S5 → C4 → D1 rack](Open%20CL1%20Signal%20Chain.command) · [Signal chain guide](Guides/Signal%20Chain.md)
 

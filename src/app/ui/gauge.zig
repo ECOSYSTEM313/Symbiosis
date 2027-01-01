@@ -46,7 +46,7 @@ pub fn width(kind: Module.Kind) i32 {
         .filter_cube => 178,
         .five_band_comp => 140,
         .whirlpool => 130,
-        .mesa960 => 184,
+        .vesta1_steps => 184,
         .trident, .geyser, .spillway, .headwaters, .twin_lag, .prism_cv => 118,
         else => 0,
     };
@@ -94,8 +94,8 @@ pub fn draw(ui: *Ui, m: *const Module, x: i32, y: i32, lines: i32) void {
         .works => whirl(ui, m, x, y + 2, w, h),
         .bench => |b| if (b.state == .dual_scope) screen(ui, m, b, x, y + 2, w, h),
         .cabinet => switch (Module.cabinetOf(m.kind).?) {
-            .mesa960 => stages(ui, m, x, y + 2, w, h),
-            .relay962 => {},
+            .vesta1_steps => stages(ui, m, x, y + 2, w, h),
+            .vesta1_relay => {},
             .trident => pitches(ui, m, x, y + 2, w, h),
             .geyser => contour(ui, m, x, y + 2, w, h),
             .spillway => saturation(ui, m, x, y + 2, w, h),

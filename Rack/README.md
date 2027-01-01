@@ -1,0 +1,31 @@
+# Symbiosis modular rack
+
+Follow the [macOS setup](../README.md) for Zig 0.17.1. Build from the Symbiosis repository root with `zig build install`. Open a family below and double-click its **Open** launcher, or open a `.symbiosis` file directly. Select **Rack → 3U** to use the panels.
+
+[Open Vulcan1](Vulcan1/Open%20Vulcan1.command) · [Nine-module guide](Vulcan1/README.md) · [Rack](Vulcan1/Preview/Vulcan1.png) · [Listen to all five patches](Vulcan1/Preview/Vulcan1-A3.wav)
+
+[Open Consus7](Consus7/Open%20Consus7.command) · [Module guide](Consus7/README.md) · [Panels](Consus7/Preview/Consus7-Panels.png) · [Listen](Consus7/Preview/Consus7-A3.wav)
+
+[Open Fons4](Fons4/Open%20Fons4.command) · [Fons4 pinboard guide](Fons4/README.md) · [See the panel](Fons4/Preview/Fons4.png) · [Hear four patches](Fons4/Preview/Fons4-A3.wav)
+
+[Cardea6 Matrix](Cardea6/Open%20Cardea6%20Matrix.command) · [Cardea6 Wire](Cardea6/Open%20Cardea6%20Wire.command) · [Two front panels and eight presets](Cardea6/README.md) · [Compare the filters](Cardea6/Preview/Cardea6-A3.wav)
+
+[Open Pales3](Pales3/Open%20Pales3.command) · [West Coast modular guide](Pales3/README.md) · [Listen to A3](Pales3/Preview/Pales3-A3.wav)
+
+[Pluto1 and Vesta1 panels](Panels.md) · [Pluto1 close-up](Pluto1/Preview/Pluto1-Panels.png) · [Vesta1 close-up](Vesta1/Preview/Vesta1-Panels.png)
+
+[Open Pluto1](Pluto1/Open%20Pluto1.command) · [Six mono patches and two switchable circuit modules](Pluto1/README.md)
+
+[Open Vesta1 Orbit](Vesta1/Open%20Vesta1%20Orbit.command) · [Six oscillators, sequencing and spring routing](Vesta1/Vesta1%20Orbit.md)
+
+[Open Vesta1 Brass](Vesta1/Open%20Vesta1%20Brass.command) · [Modular cabinet patch and controls](Vesta1/Vesta1%20Brass.md)
+
+## Presets
+
+Run `Rack/install_presets.sh` from the repository root on macOS. The installer places each preset under `~/Music/Symbiosis/Presets/<device>/Rack/` and keeps local edits. The starter projects already contain their wiring and settings.
+
+## Source
+
+Each [device folder](../src/rack/devices/) contains the family’s synthesis code and patches. Vesta1 and Pluto1 share [panel controls](../src/rack/devices/classic_panel.zig). Vesta1 also uses the [analog circuit library](../src/analog/vesta1/). The [rack module registry](../src/rack/module.zig) connects the devices to the app.
+
+Run `zig build test-app -- rack.devices` and `zig build test-analog` from the repository root. Verify the bundled content with `(cd Rack && shasum -a 256 -c SHA256SUMS)`.

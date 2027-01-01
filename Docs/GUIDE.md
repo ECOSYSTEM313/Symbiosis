@@ -1377,17 +1377,17 @@ To try them side by side, open [Celestial](Celestial.symbiosis). Each track has 
 
 ### Vulcan1
 
-Search Instruments for **[Vulcan1](../CL1/Guides/Vulcan1.md)**. It cables three sound sources, probability lanes, a four-corner mixer, folding, a dual filter, an optical gate and a stereo ensemble into one six-voice patch. Open Rack → 3U to edit the individual panels.
+Search Instruments for **[Vulcan1](../Rack/Vulcan1/README.md)**. It cables three sound sources, probability lanes, a four-corner mixer, folding, a dual filter, an optical gate and a stereo ensemble into one six-voice patch. Open Rack → 3U to edit the individual panels.
 
 ### Pluto1
 
-[Open six Pluto1 monos](../CL1/Pluto1.symbiosis) and play the selected Wire track. In **Modules → Vintage circuits**, the Pluto1 VCO and VCF each offer independent Glass, Wire, Reed, Weight, Ember and Flick settings. See the [patch guide](../CL1/Guides/Pluto1.md) for CV routing and model limits.
+[Open six Pluto1 monos](../Rack/Pluto1/Pluto1.symbiosis) and play the selected Wire track. In **Modules → Vintage circuits**, the Pluto1 VCO and VCF each offer independent Glass, Wire, Reed, Weight, Ember and Flick settings. See the [patch guide](../Rack/Pluto1/README.md) for CV routing and model limits.
 
 ### Cabinets
 
 Open [Cabinets.symbiosis](Cabinets.symbiosis), select a track and play. To use a patch in another project, open **Instruments → Cabinets** on a MIDI track. Search by family name with **⌘F**.
 
-The first three instruments pair separate envelopes with two gain paths. The other five use a shared pitch controller with a bank of Vesta1 oscillators. **Rack → Cables** lets you trace, mute and replace the connections. See the [Vesta1 and Pluto1 panel guide](../CL1/Guides/Classic%20Panels.md) for the new layouts.
+The first three instruments pair separate envelopes with two gain paths. The other five use a shared pitch controller with a bank of Vesta1 oscillators. **Rack → Cables** lets you trace, mute and replace the connections. See the [Vesta1 and Pluto1 panel guide](../Rack/Panels.md) for the new layouts.
 
 | Instrument | How it works | Play it |
 | --- | --- | --- |
@@ -1397,16 +1397,16 @@ The first three instruments pair separate envelopes with two gain paths. The oth
 | **Vesta1 Flare** | Two Vesta1 oscillators at concert pitch and one an octave below feed a Vesta1 VCF ladder. Two Vesta1 Env envelopes shape the filter and loudness. | Slide between notes. The wheel moves the two pulse widths in opposite directions. Press for vibrato and a brighter tone. |
 | **Vesta1 Tine** | Two oscillators modulate a third through its linear FM jack. One is an octave above it, the other a twelfth. | Play softly for round tines. Strike harder for a sharp hammer, press to sustain the octave modulation and lift the wheel to introduce the twelfth. |
 | **Vesta1 Choir** | Two reeds pass through a moving notch. A high flute takes a separate path around the filter. | Hold a chord for the flute to come in. Raise the wheel to narrow the notch and speed up the pulse movement. Pressure moves the notch higher. |
-| **[Vesta1 Brass](../CL1/Guides/Vesta1%20Brass.md)** | Three oscillators through a driven mixer and ladder. Vesta1 Lag staggers three envelopes. Vesta1 Prism combines them with pressure. | Play short notes, then hold a chord to hear the delayed filter sweep. |
-| **[Vesta1 Orbit](../CL1/Guides/Vesta1%20Orbit.md)** | Six oscillators, three rows of sequenced modulation, fixed filters and a parallel spring return. | Hold a note for three cycles. Change Relay Depth to hear how much movement comes from the sequencer. |
+| **[Vesta1 Brass](../Rack/Vesta1/Vesta1%20Brass.md)** | Three oscillators through a driven mixer and ladder. Vesta1 Lag staggers three envelopes. Vesta1 Prism combines them with pressure. | Play short notes, then hold a chord to hear the delayed filter sweep. |
+| **[Vesta1 Orbit](../Rack/Vesta1/Vesta1%20Orbit.md)** | Six oscillators, three rows of sequenced modulation, fixed filters and a parallel spring return. | Hold a note for three cycles. Change Relay Depth to hear how much movement comes from the sequencer. |
 
-Choose **[Consus7](../CL1/Guides/Consus7.md)** in Instruments for a four-voice modular patch. Hold a chord and change the Stage controls to move the parallel formant filter.
+Choose **[Consus7](../Rack/Consus7/README.md)** in Instruments for a four-voice modular patch. Hold a chord and change the Stage controls to move the parallel formant filter.
 
-Search **Instruments** for **[Fons4](../CL1/Guides/Fons4.md)** to play the pin matrix. Open **Rack → 3U**, hold a note and drag the joystick. Add a green pin at N6 for a slow filter sweep.
+Search **Instruments** for **[Fons4](../Rack/Fons4/README.md)** to play the pin matrix. Open **Rack → 3U**, hold a note and drag the joystick. Add a green pin at N6 for a slow filter sweep.
 
-For live switching between two analog circuits, search **Instruments** for **[Cardea6](../CL1/Guides/Cardea6.md)**. In **Rack → 3U**, hold a note and click **Matrix** or **Wire** on the panel. The switch preserves the note and the modulation assignments.
+For live switching between two analog circuits, search **Instruments** for **[Cardea6](../Rack/Cardea6/README.md)**. In **Rack → 3U**, hold a note and click **Matrix** or **Wire** on the panel. The switch preserves the note and the modulation assignments.
 
-For a West Coast cabinet, search **Instruments** for **[Pales3](../CL1/Guides/Pales3.md)**. Its separate project puts four low-pass gates, five stages of timbre modulation and a 16-band spectral processor under keyboard control. Hold a key and move the wheel. Switch to **Rack → 3U** for the silver panels.
+For a West Coast cabinet, search **Instruments** for **[Pales3](../Rack/Pales3/README.md)**. Its separate project puts four low-pass gates, five stages of timbre modulation and a 16-band spectral processor under keyboard control. Hold a key and move the wheel. Switch to **Rack → 3U** for the silver panels.
 
 #### Eight modules to reuse
 
@@ -1425,9 +1425,9 @@ Try a change on **Cardea6 Tide**. Mute the cable from Vesta1 Cycle’s **End** t
 
 #### Building another factory patch
 
-[Enceladus](../src/app/cabinet_arp.zig) and [Pleiades](../src/app/cabinet_moog.zig) are working examples. Give each part a local name, set its knobs by their panel names and list the cables by their jack names. The first part receives notes, the last supplies audio and `.under = true` puts a part on the second row. [Voice.build](../src/app/voice.zig) checks the settings, jack types and duplicate cables at compile time. Adding a patch needs no changes to the audio callback.
+[Enceladus](../src/rack/devices/cardea6/patches.zig) and [Pleiades](../src/rack/devices/vesta1/patches.zig) are working examples. Give each part a local name, set its knobs by their panel names and list the cables by their jack names. The first part receives notes, the last supplies audio and `.under = true` puts a part on the second row. [Voice.build](../src/app/voice.zig) checks the settings, jack types and duplicate cables at compile time. Adding a patch needs no changes to the audio callback.
 
-The [device definitions](../src/rack/cabinet.zig) and [panels](../src/app/ui/gauge.zig) share the same curve calculations. Run `zig build test-app -- cabinet` to exercise the controls, routing, browser and saved projects. Set `SYMBIOSIS_WRITE_CABINETS=1` for the showcase test to regenerate the example project.
+The [device definitions](../src/rack/devices/vesta1/utilities.zig) and [panels](../src/app/ui/gauge.zig) share the same curve calculations. Run `zig build test-app -- cabinet` to exercise the controls, routing, browser and saved projects. Set `SYMBIOSIS_WRITE_CABINETS=1` for the showcase test to regenerate the example project.
 
 ### Coral Reef
 

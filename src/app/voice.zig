@@ -59,17 +59,17 @@ fn recipe(osc: Module.Kind) Recipe {
         .model_d => .{
             .osc = &.{.{ "LEVEL", 80 }},
             .filters = &.{.{ .kind = .ladder, .set = &.{ .{ "CUTOFF", 330 }, .{ "RESO", 34 }, .{ "CV AMT", 44 }, .{ "KEY", 33 }, .{ "DRIVE DB", 7 }, .{ "AGE", 25 } } }},
-            .envelope = .{ .kind = .moog911, .set = &.{ .{ "ATTACK", 3 }, .{ "DECAY", 650 }, .{ "SUSTAIN", 30 }, .{ "RELEASE", 280 }, .{ "VELO", 35 } } },
-            .second = .{ .kind = .moog911, .set = &.{ .{ "ATTACK", 2 }, .{ "DECAY", 1200 }, .{ "SUSTAIN", 75 }, .{ "RELEASE", 250 } } },
+            .envelope = .{ .kind = .vesta1_env, .set = &.{ .{ "ATTACK", 3 }, .{ "DECAY", 650 }, .{ "SUSTAIN", 30 }, .{ "RELEASE", 280 }, .{ "VELO", 35 } } },
+            .second = .{ .kind = .vesta1_env, .set = &.{ .{ "ATTACK", 2 }, .{ "DECAY", 1200 }, .{ "SUSTAIN", 75 }, .{ "RELEASE", 250 } } },
             .amp = .{ .kind = .cem3360, .set = &.{.{ "LEVEL", 38 }} },
         },
         // The modules of the modular system. Every note starts the wave at the
         // same place.
-        .moog921 => .{
+        .vesta1_vco => .{
             .osc = &.{ .{ "SINE", 45 }, .{ "SAW", 55 } },
-            .filters = &.{.{ .kind = .moog904, .set = &.{ .{ "MODE", 2 }, .{ "CUTOFF", 420 }, .{ "WIDTH", 45 }, .{ "RESO", 40 }, .{ "CV AMT", 38 }, .{ "KEY", 50 }, .{ "DRIVE DB", 4 } } }},
-            .envelope = .{ .kind = .moog911, .set = &.{ .{ "ATTACK", 5 }, .{ "DECAY", 900 }, .{ "SUSTAIN", 35 }, .{ "RELEASE", 400 }, .{ "VELO", 30 } } },
-            .second = .{ .kind = .moog911, .set = &.{ .{ "ATTACK", 3 }, .{ "DECAY", 1500 }, .{ "SUSTAIN", 75 }, .{ "RELEASE", 350 } } },
+            .filters = &.{.{ .kind = .vesta1_vcf, .set = &.{ .{ "MODE", 2 }, .{ "CUTOFF", 420 }, .{ "WIDTH", 45 }, .{ "RESO", 40 }, .{ "CV AMT", 38 }, .{ "KEY", 50 }, .{ "DRIVE DB", 4 } } }},
+            .envelope = .{ .kind = .vesta1_env, .set = &.{ .{ "ATTACK", 5 }, .{ "DECAY", 900 }, .{ "SUSTAIN", 35 }, .{ "RELEASE", 400 }, .{ "VELO", 30 } } },
+            .second = .{ .kind = .vesta1_env, .set = &.{ .{ "ATTACK", 3 }, .{ "DECAY", 1500 }, .{ "SUSTAIN", 75 }, .{ "RELEASE", 350 } } },
             .amp = .{ .kind = .cem3360, .set = &.{.{ "LEVEL", 60 }} },
         },
         // What the first Prophet-5 was made of.
@@ -129,17 +129,17 @@ fn recipe(osc: Module.Kind) Recipe {
             .envelope = .{ .kind = .rc_envelope, .set = &.{ .{ "ATTACK", 12 }, .{ "DECAY", 900 }, .{ "SUSTAIN", 45 }, .{ "RELEASE", 300 } } },
             .amp = .{ .kind = .ba662, .set = &.{.{ "LEVEL", 40 }} },
         },
-        .vu_core, .vu_phase, .vu_wave, .pf2004, .pf2002 => .{
+        .vu_core, .vu_phase, .vu_wave, .consus7_vco, .consus7_random => .{
             .envelope = .{ .kind = .rc_envelope },
             .amp = .{ .kind = .ba662, .set = &.{.{ "LEVEL", 45 }} },
         },
-        .dual258 => .{
+        .pales3_tide => .{
             .osc = &.{ .{ "B Fine", 8 }, .{ "B Shape", 68 } },
             .envelope = .{ .kind = .rc_envelope },
             .amp = .{ .kind = .ba662, .set = &.{.{ "LEVEL", 45 }} },
         },
-        .r_vco => .{
-            .filters = &.{.{ .kind = .r_vcf }},
+        .pluto1_vco => .{
+            .filters = &.{.{ .kind = .pluto1_vcf }},
             .envelope = .{ .kind = .rc_envelope },
             .amp = .{ .kind = .ba662, .set = &.{.{ "LEVEL", 55 }} },
         },
@@ -256,8 +256,8 @@ fn around(comptime osc: Module.Kind) Patch {
         if (r.amp) |x| {
             const amp = lay.put(&parts, x, true);
             const output = switch (parts[last].kind) {
-                .pf2004 => "Saw",
-                .pf2002 => "Pink",
+                .consus7_vco => "Saw",
+                .consus7_random => "Pink",
                 else => "Out",
             };
             lay.wire(&cables, parts, last, output, amp, "In");
@@ -343,46 +343,26 @@ pub const Ready = enum {
     umbriel,
     slide_m3,
     drift_v8,
-    atlas55,
-    atlas_six,
-    r_system1,
-    r_system100,
-    r_sh1,
-    r_sh2,
-    r_sh5,
-    r_sh101,
-    pacific200,
-    meridian,
-    putney,
-    polyfusion,
+    vesta1_brass,
+    vesta1_orbit,
+    pluto1_glass,
+    pluto1_wire,
+    pluto1_reed,
+    pluto1_weight,
+    pluto1_ember,
+    pluto1_flick,
+    pales3,
+    cardea6,
+    fons4,
+    consus7,
     vulcan1,
 };
-pub const r_series = &[_]Ready{ .r_system1, .r_system100, .r_sh1, .r_sh2, .r_sh5, .r_sh101 };
-pub const cabinets = &[_]Ready{ .enceladus, .miranda, .nereid, .pleiades, .rigel, .hyperion, .atlas55, .atlas_six };
+pub const pluto1_patches = &[_]Ready{ .pluto1_glass, .pluto1_wire, .pluto1_reed, .pluto1_weight, .pluto1_ember, .pluto1_flick };
+pub const cabinets = &[_]Ready{ .enceladus, .miranda, .nereid, .pleiades, .rigel, .hyperion, .vesta1_brass, .vesta1_orbit };
 pub const celestial = std.enums.values(Ready)[@backingInt(Ready.io) .. @backingInt(Ready.andromeda) + 1];
 pub const About = struct { name: []const u8, what: []const u8, words: []const u8, patch: Patch };
 pub fn legacyReadyName(x: Ready) []const u8 {
-    return switch (x) {
-        .atlas55 => "Atlas 55",
-        .atlas_six => "Atlas Six",
-        .pacific200 => "Pacific 200",
-        .meridian => "Meridian",
-        .putney => "Putney",
-        .polyfusion => "Polyfusion 2000",
-        .r_system1 => "R System 1 Glass",
-        .r_system100 => "R System 100 Wire",
-        .r_sh1 => "R SH-1 Reed",
-        .r_sh2 => "R SH-2 Weight",
-        .r_sh5 => "R SH-5 Ember",
-        .r_sh101 => "R SH-101 Flick",
-        .enceladus => "Enceladus",
-        .miranda => "Miranda",
-        .nereid => "Nereid",
-        .pleiades => "Pleiades",
-        .rigel => "Rigel",
-        .hyperion => "Hyperion",
-        else => ready.getPtrConst(x).name,
-    };
+    return ready.getPtrConst(x).name;
 }
 const catalog = blk: {
     @setEvalBranchQuota(100_000);
@@ -424,7 +404,7 @@ const catalog = blk: {
             .neptune => "66",
             .europa => "67",
             .vega => "68",
-            .kepler_16b, .slide_m3, .drift_v8, .atlas55, .atlas_six, .r_system1, .r_system100, .r_sh1, .r_sh2, .r_sh5, .r_sh101, .pacific200, .meridian, .putney, .polyfusion, .vulcan1 => continue,
+            .kepler_16b, .slide_m3, .drift_v8, .vesta1_brass, .vesta1_orbit, .pluto1_glass, .pluto1_wire, .pluto1_reed, .pluto1_weight, .pluto1_ember, .pluto1_flick, .pales3, .cardea6, .fons4, .consus7, .vulcan1 => continue,
             .oberon => "70",
             .helix => "71",
             .andromeda => "72",
@@ -503,8 +483,8 @@ pub fn build(comptime parts: anytype, comptime cables: anytype) Patch {
 }
 const ready = blk: {
     @setEvalBranchQuota(4_000_000);
-    const arp = @import("cabinet_arp.zig");
-    const moog = @import("cabinet_moog.zig");
+    const arp = @import("../rack/devices/cardea6/patches.zig");
+    const vesta = @import("../rack/devices/vesta1/patches.zig");
     const bass = @import("celestial_bass.zig");
     const poly = @import("celestial_poly.zig");
     const stars = @import("celestial.zig");
@@ -529,35 +509,22 @@ const ready = blk: {
         .enceladus = arp.enceladus,
         .miranda = arp.miranda,
         .nereid = arp.nereid,
-        .pleiades = moog.pleiades,
-        .rigel = moog.rigel,
-        .hyperion = moog.hyperion,
-        .atlas55 = moog.atlas55,
-        .atlas_six = moog.atlas_six,
-        .r_system1 = @import("r_patches.zig").make(.system1),
-        .r_system100 = @import("r_patches.zig").make(.system100),
-        .r_sh1 = @import("r_patches.zig").make(.sh1),
-        .r_sh2 = @import("r_patches.zig").make(.sh2),
-        .r_sh5 = @import("r_patches.zig").make(.sh5),
-        .r_sh101 = @import("r_patches.zig").make(.sh101),
-        .pacific200 = @import("pacific_patch.zig").patch,
-        .vulcan1 = @import("vulcan_patch.zig").patch,
-        .polyfusion = @import("fusion_patch.zig").patch,
-        .putney = .{ .name = "Fons4", .what = "Pin matrix synth", .words = "ems vcs3 vcs 3 vc3 synthi pinboard joystick", .patch = build(.{
-            .keys = Part{ .kind = .voices, .set = &.{.{ "VOICES", 1 }} },
-            .core = Part{ .kind = .putney, .under = true },
-        }, .{
-            .{ .keys, "Pitch", .core, "Pitch" }, .{ .keys, "Gate", .core, "Gate" }, .{ .keys, "Velo", .core, "Velo" },
-        }) },
-        .meridian = .{ .name = "Cardea6", .what = "Matrix / Wire", .words = "arp 2500 2600 matrix semi modular analog 1047 4012 4072", .patch = build(.{
-            .keys = Part{ .kind = .voices, .set = &.{ .{ "VOICES", 4 }, .{ "GLIDE MS", 16 } } },
-            .core = Part{ .kind = .meridian, .under = true },
-            .spring = Part{ .kind = .hot_spring, .under = true, .set = &.{ .{ "MIX", 100 }, .{ "DECAY S", 16 }, .{ "TONE HZ", 5100 } } },
-            .mix = Part{ .kind = .mix, .under = true, .set = &.{ .{ "A", 88 }, .{ "B", 22 } } },
-        }, .{
-            .{ .keys, "Pitch", .core, "Pitch" }, .{ .keys, "Gate", .core, "Gate" }, .{ .keys, "Velo", .core, "Velo" }, .{ .keys, "Mod", .core, "Wheel" }, .{ .keys, "Press", .core, "Press" },
-            .{ .core, "Out", .spring, "In" },    .{ .core, "Out", .mix, "A" },      .{ .spring, "Out", .mix, "B" },
-        }) },
+        .pleiades = vesta.pleiades,
+        .rigel = vesta.rigel,
+        .hyperion = vesta.hyperion,
+        .vesta1_brass = vesta.vesta1_brass,
+        .vesta1_orbit = vesta.vesta1_orbit,
+        .pluto1_glass = @import("../rack/devices/pluto1/patches.zig").make(.system1),
+        .pluto1_wire = @import("../rack/devices/pluto1/patches.zig").make(.system100),
+        .pluto1_reed = @import("../rack/devices/pluto1/patches.zig").make(.sh1),
+        .pluto1_weight = @import("../rack/devices/pluto1/patches.zig").make(.sh2),
+        .pluto1_ember = @import("../rack/devices/pluto1/patches.zig").make(.sh5),
+        .pluto1_flick = @import("../rack/devices/pluto1/patches.zig").make(.sh101),
+        .pales3 = @import("../rack/devices/pales3/patches.zig").patch,
+        .vulcan1 = @import("../rack/devices/vulcan1/patches.zig").patch,
+        .consus7 = @import("../rack/devices/consus7/patches.zig").patch,
+        .fons4 = @import("../rack/devices/fons4/patches.zig").patch,
+        .cardea6 = @import("../rack/devices/cardea6/patches.zig").patch,
 
         .vostok = odd.vostok,
         .mimas = odd.mimas,
@@ -659,8 +626,8 @@ const ready = blk: {
             .three = Part{ .kind = .model_d, .set = &.{ .{ "OCTAVE", -1 }, .{ "FINE", -5 }, .{ "WAVE", 4 }, .{ "LEVEL", 55 }, .{ "SYNC", 0 } } },
             .two = Part{ .kind = .model_d, .set = &.{ .{ "FINE", 6 }, .{ "LEVEL", 58 }, .{ "SYNC", 0 } } },
             .one = Part{ .kind = .model_d, .set = &.{ .{ "LEVEL", 62 }, .{ "SYNC", 0 } } },
-            .sweep = Part{ .kind = .moog911, .set = &.{ .{ "ATTACK", 2 }, .{ "DECAY", 620 }, .{ "SUSTAIN", 28 }, .{ "RELEASE", 200 }, .{ "VELO", 45 } } },
-            .swell = Part{ .kind = .moog911, .set = &.{ .{ "ATTACK", 2 }, .{ "DECAY", 1000 }, .{ "SUSTAIN", 80 }, .{ "RELEASE", 130 } } },
+            .sweep = Part{ .kind = .vesta1_env, .set = &.{ .{ "ATTACK", 2 }, .{ "DECAY", 620 }, .{ "SUSTAIN", 28 }, .{ "RELEASE", 200 }, .{ "VELO", 45 } } },
+            .swell = Part{ .kind = .vesta1_env, .set = &.{ .{ "ATTACK", 2 }, .{ "DECAY", 1000 }, .{ "SUSTAIN", 80 }, .{ "RELEASE", 130 } } },
             .wheel = Part{ .kind = .poly_mod, .under = true, .set = &.{ .{ "OSC B", 0 }, .{ "AUX", 50 }, .{ "FREQ", 1 }, .{ "FILTER", 15 } } },
             .filter = Part{ .kind = .ladder, .under = true, .set = &.{ .{ "CUTOFF", 280 }, .{ "RESO", 34 }, .{ "CV AMT", 54 }, .{ "KEY", 33 }, .{ "DRIVE DB", 9 }, .{ "BASS", 15 }, .{ "AGE", 20 } } },
             .amp = Part{ .kind = .cem3360, .under = true, .set = &.{ .{ "LEVEL", 26 }, .{ "VELO", 40 }, .{ "PAN AMT", 0 } } },
@@ -695,8 +662,8 @@ const ready = blk: {
             .voices = Part{ .kind = .voices, .set = &.{ .{ "VOICES", 1 }, .{ "GLIDE MS", 80 }, .{ "LEGATO", 1 } } },
             .b = Part{ .kind = .model_d, .set = &.{ .{ "OCTAVE", -1 }, .{ "FINE", 8 }, .{ "LEVEL", 70 }, .{ "SYNC", 0 } } },
             .a = Part{ .kind = .model_d, .set = &.{ .{ "OCTAVE", -1 }, .{ "LEVEL", 75 }, .{ "SYNC", 0 } } },
-            .sweep = Part{ .kind = .moog911, .set = &.{ .{ "ATTACK", 14 }, .{ "DECAY", 4300 }, .{ "SUSTAIN", 100 }, .{ "RELEASE", 1500 }, .{ "VELO", 30 } } },
-            .swell = Part{ .kind = .moog911, .set = &.{ .{ "ATTACK", 90 }, .{ "DECAY", 1000 }, .{ "SUSTAIN", 100 }, .{ "RELEASE", 450 } } },
+            .sweep = Part{ .kind = .vesta1_env, .set = &.{ .{ "ATTACK", 14 }, .{ "DECAY", 4300 }, .{ "SUSTAIN", 100 }, .{ "RELEASE", 1500 }, .{ "VELO", 30 } } },
+            .swell = Part{ .kind = .vesta1_env, .set = &.{ .{ "ATTACK", 90 }, .{ "DECAY", 1000 }, .{ "SUSTAIN", 100 }, .{ "RELEASE", 450 } } },
             .filter = Part{ .kind = .ladder, .under = true, .set = &.{ .{ "CUTOFF", 150 }, .{ "RESO", 32 }, .{ "CV AMT", 30 }, .{ "KEY", 20 }, .{ "DRIVE DB", 10 }, .{ "BASS", 40 }, .{ "AGE", 20 } } },
             .amp = Part{ .kind = .cem3360, .under = true, .set = &.{ .{ "LEVEL", 22 }, .{ "VELO", 30 }, .{ "PAN AMT", 0 } } },
         }, .{

@@ -18,7 +18,7 @@ pub const cells = @import("cells.zig");
 pub const strays = @import("strays.zig");
 pub const Tubes = @import("tubes.zig");
 pub const prophet = @import("prophet.zig");
-pub const moog = @import("moog.zig");
+pub const vesta1 = @import("vesta1/circuits.zig");
 pub const small = @import("small.zig");
 test {
     _ = @import("tests.zig");
@@ -26,6 +26,6 @@ test {
     _ = @import("cells_tests.zig");
     _ = @import("strays_tests.zig");
     _ = @import("prophet_tests.zig");
-    _ = @import("moog_tests.zig");
+    _ = @import("vesta1/circuits_tests.zig");
     _ = @import("divider_tests.zig");
 }

@@ -1152,7 +1152,8 @@ test {
     _ = @import("rack/retro.zig");
     _ = @import("rack/vintage_tests.zig");
     _ = @import("rack/celestial_tests.zig");
-    _ = @import("rack/cabinet_tests.zig");
+    _ = @import("rack/devices/pluto1/preset_tests.zig");
+    _ = @import("rack/devices/cabinet_tests.zig");
     _ = @import("performance/control.zig");
     _ = @import("performance/outgoing.zig");
     _ = @import("performance/panel.zig");
@@ -1164,7 +1165,7 @@ test {
     _ = @import("app/recall_tests.zig");
     _ = @import("app/retrace_tests.zig");
     _ = @import("rack/prophet_tests.zig");
-    _ = @import("rack/moog_tests.zig");
+    _ = @import("rack/devices/vesta1/circuits_tests.zig");
     _ = @import("rack/late_tests.zig");
     _ = @import("rack/timeline_tests.zig");
     _ = @import("rack/tempo_tests.zig");

@@ -681,8 +681,8 @@ test "PDC independent offline groups sum exactly like the serial renderer" {
         defer r.deinit();
         r.patch.offline = true;
         const source = try r.noise(57);
-        const a = try r.add(.pf2020);
-        const b = try r.add(.pf2020);
+        const a = try r.add(.consus7_lpf);
+        const b = try r.add(.consus7_lpf);
         b.set(0, 61);
         for ([_]*Module{ a, b }) |m| {
             try r.join(source, 0, m, 0);

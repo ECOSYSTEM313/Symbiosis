@@ -237,6 +237,8 @@ Open the **MIX** tab, or the mixer window with **⌥⌘5**.
 
 ## Rack, patches and plug-ins
 
+[Open the modular rack library](Rack/README.md) for wired instruments, device presets, panel guides and audio previews.
+
 Press **⌘6** to open [the rack](Docs/GUIDE.md#the-rack). Choose **WIDE** or **3U** to patch cables, **CORE** to see the main controls in one row per channel, or **STRIPS** to mix. Click a device title in **CORE** to open its full **3U** panel. Pinch or hold **⌘** and scroll to zoom.
 
 Drag from jack to jack, or drag an LFO’s CV output onto a knob to move it. The rack includes oscillators, filters, vintage circuits, envelopes, sequencers, logic, mixers and motion sources built on physics and chaos. **Premade modules** put several modules behind one panel, and you can make your own.

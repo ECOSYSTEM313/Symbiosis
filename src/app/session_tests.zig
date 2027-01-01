@@ -165,14 +165,14 @@ test "a track is called after its synthesizer for as long as all of it is there"
         // Some cabinets integrate their oscillators and envelopes. The
         // first Consus7 source is noise and has no modulation inputs.
         errdefer std.debug.print("factory patch {t}\n", .{x});
-        const integrated = x == .meridian or x == .putney;
+        const integrated = x == .cardea6 or x == .fons4;
         const osc = for (all) |id| {
             const part = s.patch.find(id).?;
-            if (Module.oscillates(part.kind) or part.kind == .meridian or part.kind == .putney) break part;
+            if (Module.oscillates(part.kind) or part.kind == .cardea6 or part.kind == .fons4) break part;
         } else return error.NoOscillator;
-        const target = if (osc.kind == .pf2002) for (all) |id| {
+        const target = if (osc.kind == .consus7_random) for (all) |id| {
             const part = s.patch.find(id).?;
-            if (part.kind == .pf2004) break part;
+            if (part.kind == .consus7_vco) break part;
         } else return error.NoPitchInput else osc;
         try s.connect(.{ .from = more.id, .output = 0, .to = target.id, .input = 2 });
         try equal(all.len + 1, s.instrument(0, &room).len);
@@ -194,7 +194,7 @@ test "a track is called after its synthesizer for as long as all of it is there"
         }
         for (s.instrument(0, &room)) |id| {
             const kind = s.patch.find(id).?.kind;
-            if (kind != .cem3310 and kind != .moog911 and kind != .adsr and kind != .rc_envelope and kind != .geyser and kind != .switchback and kind != .pf2046 and kind != .vu_motion) continue;
+            if (kind != .cem3310 and kind != .vesta1_env and kind != .adsr and kind != .rc_envelope and kind != .geyser and kind != .switchback and kind != .consus7_contour and kind != .vu_motion) continue;
             try s.removeModule(id);
             break;
         } else return error.NoEnvelope;

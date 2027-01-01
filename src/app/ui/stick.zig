@@ -56,7 +56,7 @@ pub fn down(ui: *Ui, s: *Session, p: Point, area: style.Area, x: i32, y: i32, tw
     const g = &ui.drag.stick;
     if (twice) {
         for (&g.at, p.first..) |*a, i| a.* = m.shareAt(i, @floatFromInt(m.about.params[i].initial));
-    } else if (m.kind == .vector_mixer or m.kind == .putney or m.kind == .plugin) {
+    } else if (m.kind == .vector_mixer or m.kind == .fons4 or m.kind == .plugin) {
         g.at = .{ part(x - area.x, p.size), 1 - part(y - area.y, p.size) };
     } else return;
     turn(ui, s);

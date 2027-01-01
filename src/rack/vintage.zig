@@ -14,7 +14,7 @@ const small = analog.small;
 const cells = analog.cells;
 const strays = analog.strays;
 const Prophet = @import("prophet.zig");
-const Moog = @import("moog.zig");
+const Vesta = @import("devices/vesta1/circuits.zig");
 const Vco = analog.Vco;
 const V = w.V;
 const all = w.all;
@@ -24,7 +24,7 @@ comptime {
 }
 const Lanes = [w.lanes]f32;
 
-pub const Kind = enum { model_d, moog921, cem3340, ssm2030, discrete_vco, juno_dco, acid_vco, ms_vco, cem3394, ladder, moog904, ssm2040, cem3320, sem_vcf, pole_vcf, ir3109, diode_ladder, korg35, rc_envelope, cem3310, moog911, swoop, ba662, cem3360, poly_mod, vector_mixer, vector_path, noise, ring_mod, bare_vcf, logic_vcf, bridge_vcf, gas_tubes };
+pub const Kind = enum { model_d, vesta1_vco, cem3340, ssm2030, discrete_vco, juno_dco, acid_vco, ms_vco, cem3394, ladder, vesta1_vcf, ssm2040, cem3320, sem_vcf, pole_vcf, ir3109, diode_ladder, korg35, rc_envelope, cem3310, vesta1_env, swoop, ba662, cem3360, poly_mod, vector_mixer, vector_path, noise, ring_mod, bare_vcf, logic_vcf, bridge_vcf, gas_tubes };
 pub const count = std.enums.values(Kind).len;
 /// Oscillators and filters, which are worth skipping when nobody listens. Those
 /// that only hand something on do so for the sake of what is in front of them.
@@ -33,13 +33,13 @@ pub fn heavy(kind: Kind) bool {
 }
 pub fn oscillates(kind: Kind) bool {
     return switch (kind) {
-        .model_d, .moog921, .cem3340, .ssm2030, .discrete_vco, .juno_dco, .acid_vco, .ms_vco, .cem3394, .gas_tubes => true,
+        .model_d, .vesta1_vco, .cem3340, .ssm2030, .discrete_vco, .juno_dco, .acid_vco, .ms_vco, .cem3394, .gas_tubes => true,
         else => false,
     };
 }
 pub fn filters(kind: Kind) bool {
     return switch (kind) {
-        .ladder, .moog904, .ssm2040, .cem3320, .sem_vcf, .pole_vcf, .ir3109, .diode_ladder, .korg35, .bare_vcf, .logic_vcf, .bridge_vcf => true,
+        .ladder, .vesta1_vcf, .ssm2040, .cem3320, .sem_vcf, .pole_vcf, .ir3109, .diode_ladder, .korg35, .bare_vcf, .logic_vcf, .bridge_vcf => true,
         else => false,
     };
 }
@@ -82,8 +82,8 @@ const stray = [_]Param{places} ++ cutoff ++ [_]Param{knob("AGE", 25)};
 
 pub fn describe(kind: Kind) *const Module.Descriptor {
     const table = comptime std.enums.EnumArray(Kind, Module.Descriptor).init(.{
-        .model_d = .{ .name = "Model D VCO", .what = "Discrete analog", .words = "moog voyager prodigy taurus shark tooth oscillator", .in = &linear_in, .out = &.{ audio("Out"), audio("Saw") }, .params = &(Moog.pitch ++ [_]Param{ choice("WAVE", &Moog.wave_names, 2), knob("LEVEL", 100), knob("ROUND", 0), range("PWM AMT", -100, 100, 50), knob("AGE", 40) } ++ gentle[0..1].* ++ [_]Param{choice("SYNC", &.{ "Off", "Hard", "Soft" }, 1)}) },
-        .moog921 = .{ .name = "921 VCO", .what = "Vesta1 modular", .words = "901 921b sine clamp oscillator", .in = &(linear_in ++ [_]Port{cv("Start")}), .out = &.{ audio("Out"), audio("Sine"), audio("Triangle"), audio("Saw"), audio("Pulse") }, .params = &(Moog.pitch ++ width ++ [_]Param{ knob("SINE", 100), knob("TRIANGLE", 0), knob("SAW", 0), knob("PULSE", 0), .{ .name = "START AT", .max = 99, .initial = 0 }, knob("AGE", 25) } ++ gentle[0..1].* ++ [_]Param{choice("SYNC", &.{ "Off", "Hard", "Soft" }, 1)}) },
+        .model_d = .{ .name = "Model D VCO", .what = "Discrete analog", .words = "moog voyager prodigy taurus shark tooth oscillator", .in = &linear_in, .out = &.{ audio("Out"), audio("Saw") }, .params = &(Vesta.pitch ++ [_]Param{ choice("WAVE", &Vesta.wave_names, 2), knob("LEVEL", 100), knob("ROUND", 0), range("PWM AMT", -100, 100, 50), knob("AGE", 40) } ++ gentle[0..1].* ++ [_]Param{choice("SYNC", &.{ "Off", "Hard", "Soft" }, 1)}) },
+        .vesta1_vco = .{ .name = "Vesta1 VCO", .what = "Vesta1 modular", .words = "901 921b sine clamp oscillator", .in = &(linear_in ++ [_]Port{cv("Start")}), .out = &.{ audio("Out"), audio("Sine"), audio("Triangle"), audio("Saw"), audio("Pulse") }, .params = &(Vesta.pitch ++ width ++ [_]Param{ knob("SINE", 100), knob("TRIANGLE", 0), knob("SAW", 0), knob("PULSE", 0), .{ .name = "START AT", .max = 99, .initial = 0 }, knob("AGE", 25) } ++ gentle[0..1].* ++ [_]Param{choice("SYNC", &.{ "Off", "Hard", "Soft" }, 1)}) },
         .cem3340 = .{ .name = "CEM3340 VCO", .what = "Later Prophet-5", .words = "sequential curtis pro-one oberheim roland sh-101 jupiter-6 oscillator", .in = &linear_in, .out = &.{ audio("Out"), audio("Saw"), audio("Pulse"), audio("Triangle"), audio("Sub") }, .params = &(pitch ++ width ++ [_]Param{ knob("SAW", 100), knob("PULSE", 0), knob("TRIANGLE", 0), knob("SUB", 0), subs, knob("AGE", 25) } ++ gentle) },
         .ssm2030 = .{ .name = "SSM2030 VCO", .what = "First Prophet-5", .words = "sequential solid state music rossum e-mu oscillator", .in = &linear_in, .out = &.{ audio("Out"), audio("Saw"), audio("Pulse"), audio("Triangle") }, .params = &(pitch ++ width ++ [_]Param{ knob("SAW", 100), knob("PULSE", 0), knob("TRIANGLE", 0), knob("AGE", 40) } ++ gentle[0..1].* ++ [_]Param{choice("SYNC", &.{ "Off", "Hard", "Soft" }, 1)}) },
         .discrete_vco = .{ .name = "Discrete VCO", .what = "Glides between waves", .words = "sequential prophet-6 ob-6 trigon morph shape oscillator", .in = &(linear_in ++ [_]Port{cv("Shape")}), .out = &.{ audio("Out"), audio("Saw"), audio("Pulse"), audio("Triangle") }, .params = &(pitch ++ width ++ [_]Param{ range("SHAPE", 0, 200, 100), range("SHAPE AMT", -100, 100, 50), knob("LEVEL", 100), knob("SUB", 0), knob("AGE", 25) } ++ gentle) },
@@ -93,8 +93,8 @@ pub fn describe(kind: Kind) *const Module.Descriptor {
         .sem_vcf = .{ .name = "SEM VCF", .what = "Low, notch, high", .words = "oberheim ob-6 state variable expander filter", .in = &(filter_in ++ [_]Port{cv("Morph")}), .out = &.{ audio("Out"), audio("Low"), audio("Band"), audio("High") }, .params = &(cutoff ++ [_]Param{ knob("MORPH", 0), knob("BAND", 0), knob("AGE", 25) }) },
         .pole_vcf = .{ .name = "Pole-mix VCF", .what = "Fifteen shapes", .words = "oberheim xpander matrix-12 multimode highpass bandpass notch phase allpass filter", .in = &filter_in, .out = &.{audio("Out")}, .params = &([_]Param{choice("MODE", &cells.shape_names, 3)} ++ cutoff ++ cell_ends) },
         .cem3310 = Prophet.Adsr.about,
-        .moog904 = Moog.Coupler.about,
-        .moog911 = Moog.Contour.about,
+        .vesta1_vcf = Vesta.Coupler.about,
+        .vesta1_env = Vesta.Contour.about,
         .cem3360 = Prophet.Vca.about,
         .poly_mod = Prophet.PolyMod.about,
         .vector_mixer = Prophet.Mixer.about,
@@ -158,9 +158,9 @@ const State = union(enum) {
     logic: Filter(strays.Logic),
     bridge: Filter(strays.Bridge),
     tubes: Tubes,
-    coupler: Moog.Coupler,
+    coupler: Vesta.Coupler,
     adsr: Prophet.Adsr,
-    contour: Moog.Contour,
+    contour: Vesta.Contour,
     vca: Prophet.Vca,
     poly_mod: Prophet.PolyMod,
     mixer: Prophet.Mixer,
@@ -180,7 +180,7 @@ pub fn create(alloc: std.mem.Allocator, kind: Kind, seed: u32) !*Vintage {
     const x = try alloc.create(Vintage);
     x.kind = kind;
     x.state = switch (kind) {
-        .model_d, .moog921, .cem3340, .ssm2030, .discrete_vco, .juno_dco, .acid_vco, .ms_vco => blk: {
+        .model_d, .vesta1_vco, .cem3340, .ssm2030, .discrete_vco, .juno_dco, .acid_vco, .ms_vco => blk: {
             Vco.prepare();
             var voices: [w.lanes]Vco = undefined;
             for (&voices, 0..) |*v, i| v.* = .init(seed *% 8 +% @as(u32, @intCast(i)));
@@ -189,7 +189,7 @@ pub fn create(alloc: std.mem.Allocator, kind: Kind, seed: u32) !*Vintage {
         .ir3109 => .{ .stages = .{} },
         .diode_ladder => .{ .diodes = .{} },
         .ladder => .{ .ladder = .{ .own = chances(6, seed) } },
-        .moog904 => .{ .coupler = .{ .own = chances(7, seed) } },
+        .vesta1_vcf => .{ .coupler = .{ .own = chances(7, seed) } },
         .korg35 => blk: {
             vcf.Sallen.prepare();
             break :blk .{ .sallen = .{} };
@@ -208,7 +208,7 @@ pub fn create(alloc: std.mem.Allocator, kind: Kind, seed: u32) !*Vintage {
             break :blk .{ .tubes = .{ .voices = voices } };
         },
         .cem3310 => .{ .adsr = .{ .own = chances(3, seed) } },
-        .moog911 => .{ .contour = .{ .own = chances(3, seed) } },
+        .vesta1_env => .{ .contour = .{ .own = chances(3, seed) } },
         .cem3360 => .{ .vca = .{} },
         .poly_mod => .{ .poly_mod = .{} },
         .vector_mixer => .{ .mixer = .{} },
@@ -440,13 +440,13 @@ fn oscillate(x: *const Vintage, o: *Waves, m: *Module, in: *const Module.Inputs,
             setup = .{ .model = .moog, .round = s[6] / 100, .age = s[8] / 100 };
             octaves = s[0];
             fm = s[3];
-            const wave = &Moog.waves[@intCast(m.nearest(4))];
+            const wave = &Vesta.waves[@intCast(m.nearest(4))];
             wide = .{ wave.width * 100, s[7] };
             for ([_]usize{ saw, pulse, triangle }, wave.mix) |k, part| mix[k] = part * s[5];
             linear = s[9];
             sync = m.nearest(10);
         },
-        .moog921 => {
+        .vesta1_vco => {
             setup = .{ .model = .moog, .age = s[11] / 100 };
             octaves = s[0];
             fm = s[3];
@@ -574,7 +574,7 @@ fn oscillate(x: *const Vintage, o: *Waves, m: *Module, in: *const Module.Inputs,
             for (y, mix[0..4]) |a, b| sum += a * b;
             if (mix[4] > 0) sum += @as(f32, @floatCast(voice.random.bipolar())) * mix[4];
             const jacks: [4]f32 = switch (x.kind) {
-                .moog921 => .{ y[sine], y[triangle], y[saw], y[pulse] },
+                .vesta1_vco => .{ y[sine], y[triangle], y[saw], y[pulse] },
                 .cem3340 => .{ y[saw], y[pulse], y[triangle], y[sub] },
                 .juno_dco => .{ y[saw], y[pulse], y[sub], 0 },
                 .acid_vco => .{ y[saw], y[pulse], 0, 0 },

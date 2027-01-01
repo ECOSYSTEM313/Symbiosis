@@ -367,7 +367,7 @@ pub const Group = struct {
         if (n.module.parent != 0 or Module.heavy(n.module.kind)) return false;
         // No shared destinations, transport writes, demand traversal or host calls.
         return switch (n.module.kind) {
-            .pf2020, .pf2030, .pf2012, .pf2010, .limiter, .delay => true,
+            .consus7_lpf, .consus7_formant, .consus7_ring, .consus7_vca, .limiter, .delay => true,
             else => false,
         };
     }
@@ -1398,5 +1398,5 @@ fn arrange(a: std.mem.Allocator, scratch: std.mem.Allocator, groups: []Group) !v
 }
 test {
     _ = @import("fanout_tests.zig");
-    _ = @import("cabinet_sleep_tests.zig");
+    _ = @import("devices/cabinet_sleep_tests.zig");
 }

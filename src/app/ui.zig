@@ -1600,8 +1600,8 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
             if (twice) ui.dial(s, m.shareAt(k.index, @floatFromInt(m.begins(k.index))));
         },
         .putney_pin => |p| if (s.patch.find(p.id)) |m| {
-            if (m.kind == .putney) {
-                const board = @import("../rack/putney.zig");
+            if (m.kind == .fons4) {
+                const board = @import("../rack/devices/fons4/dsp.zig");
                 const k = knobOf(.{ .id = p.id, .index = @intCast(board.slot(p.row, p.col)) });
                 Hands.pick(s, k, board.toggle(m, p.row, p.col));
                 ui.owns(s, k);

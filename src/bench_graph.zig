@@ -261,9 +261,9 @@ fn comparePdc(io: std.Io, w: *Writer, o: Options) !void {
         defer patch.deinit();
         var engine = Engine{ .alloc = alloc, .rate = @floatFromInt(o.rate) };
         defer engine.deinit();
-        const source = try patch.add(.pf2002);
-        const a = try patch.add(.pf2020);
-        const b = try patch.add(.pf2020);
+        const source = try patch.add(.consus7_random);
+        const a = try patch.add(.consus7_lpf);
+        const b = try patch.add(.consus7_lpf);
         const late = try patch.add(.limiter);
         const out = try patch.add(.out);
         try patch.connect(source, 0, a, 0);
