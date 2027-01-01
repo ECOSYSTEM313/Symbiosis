@@ -1,5 +1,7 @@
 # Keys
 
+[Full panel · Keys](../../../Docs/PolyPanels.md#keys)
+
 [Open Keys on macOS](Open%20Keys.command) · [Eight projects](Sounds) · [Compact panel](Panel.png) · [Source](../../../src/instruments/poly/keys.zig)
 
 Choose **Instruments → Poly → Keys** for the instrument, or **Poly → Pianos** for a sound. Click **Expand** in Devices. Choose a program along the top and play the keyboard at the bottom. Each project opens with an empty clip for your own performance.

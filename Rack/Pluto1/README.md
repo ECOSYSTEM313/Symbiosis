@@ -1,5 +1,7 @@
 # Pluto1 · six mono racks
 
+[Full panel · Pluto1](../../Docs/RackPanels.md#pluto1)
+
 ![Pluto1 Wire in the rack](Preview/Pluto1.png)
 
 [Open the Wire patch alone](Variations/Pluto1%20Wire.symbiosis) or try all six below.

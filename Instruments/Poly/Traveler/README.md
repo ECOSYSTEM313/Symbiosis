@@ -1,5 +1,7 @@
 # Traveler 01
 
+[Full panel · Traveler 01](../../../Docs/PolyPanels.md#traveler-01)
+
 [Open Transit](Open%20Traveler.command) · [Compact](Panel.png) · [Full panel](Expanded.png) · [Poly hub](../README.md)
 
 Search **Traveler** under Instruments or double-click **Traveler Transit** in **Poly → Pad**. Click **Expand** at the top left of the device. Hold a chord and move the four Orchestra faders. Turn Violin and Cello down to hear the oscillator pair in isolation. Press Escape to return to the compact device.

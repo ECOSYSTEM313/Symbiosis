@@ -1,0 +1,622 @@
+# Effects panels
+
+[Back to the device index](../README.md#audio-devices) · [Device reference](DEVICE_REFERENCE.md) · [Poly panels](PolyPanels.md) · [Rack panels](RackPanels.md)
+
+Choose a family, then select a panel to open its full-resolution image. To see the same controls in Symbiosis, open **Audio effects** in the browser, add the device to a track and select **Rack → Wide**.
+
+| [Compressors](#compressors) | [Preamps](#preamps) | [Delays](#delays) | [Reverbs](#reverbs) |
+| :---: | :---: | :---: | :---: |
+| <a href="#compressors"><img src="EffectPanels/sirius.png" width="192" alt="Compressors"></a> | <a href="#preamps"><img src="EffectPanels/preamp-1073.png" width="192" alt="Preamps"></a> | <a href="#delays"><img src="EffectPanels/cricket.png" width="192" alt="Delays"></a> | <a href="#reverbs"><img src="EffectPanels/frozen_lake.png" width="192" alt="Reverbs"></a> |
+
+These screenshots show 67 native devices. The rack views are cropped to the panel edges. A test note drives the meters, so the readings and selected settings are examples. For exact ranges, defaults and jack types, see the [device reference](DEVICE_REFERENCE.md).
+
+## Compressors
+
+[Gain cells](#gain-cells) · [Star compressors](#star-compressors) · [Bands and detection](#bands-and-detection) · [Level and metering](#level-and-metering)
+
+Find these in **Audio effects → Dynamics**. The gain plots show input level across the bottom and output level up the side. On the star compressors the dotted diagonal marks unity gain. The yellow bar shows how much gain the compressor is taking off.
+
+### Gain cells
+
+<a id="vintage_comp"></a>
+
+#### Vintage D02
+
+Change `CELL` to compare the five gain elements at the same threshold and ratio. Watch the timing readout change with the circuit. The main view shows Transistor.
+
+[![Vintage D02 rack panel](EffectPanels/vintage_comp.png)](EffectPanels/vintage_comp.png)
+
+| Optical | Tube | VCA | Diodes |
+| :---: | :---: | :---: | :---: |
+| <a href="EffectPanels/vintage-optical.png"><img src="EffectPanels/vintage-optical.png" width="190" alt="Vintage D02 with Optical cell"></a> | <a href="EffectPanels/vintage-tube.png"><img src="EffectPanels/vintage-tube.png" width="190" alt="Vintage D02 with Tube cell"></a> | <a href="EffectPanels/vintage-vca.png"><img src="EffectPanels/vintage-vca.png" width="190" alt="Vintage D02 with VCA cell"></a> | <a href="EffectPanels/vintage-diodes.png"><img src="EffectPanels/vintage-diodes.png" width="190" alt="Vintage D02 with Diodes cell"></a> |
+
+<a id="dual_compressor"></a>
+
+#### Dual Comp D03
+
+Start with Transistor on A and Optical on B. Switch `ROUTE` from A into B to Side by side to hear the difference between serial and parallel compression.
+
+[![Dual Comp D03 rack panel](EffectPanels/dual_compressor.png)](EffectPanels/dual_compressor.png)
+
+<a id="d1_pressure"></a>
+
+#### D1 Pressure
+
+The 10 Opto example uses feedback detection, a high-pass filter in the detector and Dist 2 harmonics. `AUDIO HP` filters the signal you hear separately.
+
+[![D1 Pressure rack panel](EffectPanels/d1_pressure.png)](EffectPanels/d1_pressure.png)
+
+<a id="compressor"></a>
+
+#### Boa D01
+
+Use `DOES` to decide whether loud or quiet passages change level. `DETECT` switches between peak and RMS.
+
+[![Boa D01 rack panel](EffectPanels/compressor.png)](EffectPanels/compressor.png)
+
+### Star compressors
+
+The first twelve each use a different gain or detector design. Perseids and Almanac combine those models with drum and instrument settings. [Read the circuit notes](compressors.md).
+
+<a id="procyon"></a>
+
+#### X_01 Procyon
+
+Set the VCA response with `CURVE`. Use `HARM` to compare second and third harmonics without changing that curve.
+
+[![X_01 Procyon rack panel](EffectPanels/procyon.png)](EffectPanels/procyon.png)
+
+<a id="sirius"></a>
+
+#### X_02 Sirius
+
+Push `INPUT DB` into the feedback FET circuit. Compare 4 and All in under `BUTTONS` while watching gain reduction.
+
+[![X_02 Sirius rack panel](EffectPanels/sirius.png)](EffectPanels/sirius.png)
+
+<a id="polaris"></a>
+
+#### X_03 Polaris
+
+Try 2:1 on a group. Lengthen `ATTACK` until the front of each hit comes through.
+
+[![X_03 Polaris rack panel](EffectPanels/polaris.png)](EffectPanels/polaris.png)
+
+<a id="regulus"></a>
+
+#### X_04 Regulus
+
+Switch `LISTENS` between Before and After to change where the detector taps the signal. Adjust `KEY TILT` to weight the detector by frequency.
+
+[![X_04 Regulus rack panel](EffectPanels/regulus.png)](EffectPanels/regulus.png)
+
+<a id="scorpius"></a>
+
+#### X_05 Scorpius
+
+Bring up `REDUCE` and watch the optical cell recover after a sustained sound. Compare Compress and Limit.
+
+[![X_05 Scorpius rack panel](EffectPanels/scorpius.png)](EffectPanels/scorpius.png)
+
+<a id="altair"></a>
+
+#### X_06 Altair
+
+Set the RMS detector’s threshold, then adjust `KNEE` to soften the transition into compression.
+
+[![X_06 Altair rack panel](EffectPanels/altair.png)](EffectPanels/altair.png)
+
+<a id="spica"></a>
+
+#### X_07 Spica
+
+Use `LOOK MS` to catch short peaks and `RANGE DB` to limit how far the gain can fall.
+
+[![X_07 Spica rack panel](EffectPanels/spica.png)](EffectPanels/spica.png)
+
+<a id="algol"></a>
+
+#### X_08 Algol
+
+Select one of six timing combinations with `TIMES`, or choose Free to set attack and release yourself. `UNEVEN` changes the balance of the tube pair.
+
+[![X_08 Algol rack panel](EffectPanels/algol.png)](EffectPanels/algol.png)
+
+<a id="capella"></a>
+
+#### X_09 Capella
+
+Toggle `AUTO` to compare release behavior in the diode bridge. Raise `KEY CUT` if bass hits pull the whole group down.
+
+[![X_09 Capella rack panel](EffectPanels/capella.png)](EffectPanels/capella.png)
+
+<a id="canopus"></a>
+
+#### X_10 Canopus
+
+Increase `SAG` on sustained bass and compare the recovery between notes with the compressor’s own release.
+
+[![X_10 Canopus rack panel](EffectPanels/canopus.png)](EffectPanels/canopus.png)
+
+<a id="deneb"></a>
+
+#### X_11 Deneb
+
+Vary `COLOR` to hear the germanium stage. Compare the output with `IRON` set to Nickel and Steel.
+
+[![X_11 Deneb rack panel](EffectPanels/deneb.png)](EffectPanels/deneb.png)
+
+<a id="arcturus"></a>
+
+#### X_12 Arcturus
+
+Choose Compress or Limit, then set how hard the signal enters the Zener circuit with `INPUT DB`.
+
+[![X_12 Arcturus rack panel](EffectPanels/arcturus.png)](EffectPanels/arcturus.png)
+
+<a id="perseids"></a>
+
+#### X_13 Perseids
+
+Select a drum under `HARNESS`. This Snare example automatically chooses Sirius. Override `MODEL` to keep the drum settings and try another compressor.
+
+[![X_13 Perseids rack panel](EffectPanels/perseids.png)](EffectPanels/perseids.png)
+
+<a id="almanac"></a>
+
+#### X_14 Almanac
+
+The Electric bass setting selects Altair. Use `HEAR` to check what drives the detector before adjusting `SQUEEZE`.
+
+[![X_14 Almanac rack panel](EffectPanels/almanac.png)](EffectPanels/almanac.png)
+
+### Bands and detection
+
+<a id="five_band_comp"></a>
+
+#### 5-Band D04
+
+Set four crossover edges and use `HEAR` to isolate a band. Each band has its own gain cell, threshold, ratio and trim.
+
+[![5-Band D04 rack panel](EffectPanels/five_band_comp.png)](EffectPanels/five_band_comp.png)
+
+<a id="spectral_comp"></a>
+
+#### Spectral D05
+
+Set `FROM HZ` and `TO HZ` to confine the spectral processing. Try Own balance to learn from the source.
+
+[![Spectral D05 rack panel](EffectPanels/spectral_comp.png)](EffectPanels/spectral_comp.png)
+
+<a id="multiband"></a>
+
+#### Chimera D12
+
+Use `LOW HZ` and `HIGH HZ` to split three bands. Adjust the upward and downward amounts separately.
+
+[![Chimera D12 rack panel](EffectPanels/multiband.png)](EffectPanels/multiband.png)
+
+<a id="river_stone"></a>
+
+#### Pebble D06
+
+Choose Resonances and switch `HEAR` to What goes to audition the peaks being removed.
+
+[![Pebble D06 rack panel](EffectPanels/river_stone.png)](EffectPanels/river_stone.png)
+
+<a id="drawn_ducker"></a>
+
+#### Ducker D07
+
+Draw a recovery curve, then choose a beat, side input or gate under `START` to trigger it.
+
+[![Ducker D07 rack panel](EffectPanels/drawn_ducker.png)](EffectPanels/drawn_ducker.png)
+
+<a id="gate"></a>
+
+#### Airlock D08
+
+Set `THRESH` for opening, then use `RETURN` and `HOLD` to keep the gate from chattering on a fading sound.
+
+[![Airlock D08 rack panel](EffectPanels/gate.png)](EffectPanels/gate.png)
+
+<a id="denoiser"></a>
+
+#### Hush D18
+
+Use `HEAR` to audition Taken away. Lower `CUT DB` if the removed sound includes details you want to keep.
+
+[![Hush D18 rack panel](EffectPanels/denoiser.png)](EffectPanels/denoiser.png)
+
+### Level and metering
+
+<a id="limiter"></a>
+
+#### Firmament D09
+
+Choose Between under `PEAKS` to check peaks between sample frames. Set `CEILING` and choose a lookahead time.
+
+[![Firmament D09 rack panel](EffectPanels/limiter.png)](EffectPanels/limiter.png)
+
+<a id="microdynamics"></a>
+
+#### Finch D10
+
+Adjust attack and sustain, then switch on `DELTA` to hear what the processing changed.
+
+[![Finch D10 rack panel](EffectPanels/microdynamics.png)](EffectPanels/microdynamics.png)
+
+<a id="clipper"></a>
+
+#### Timber D11
+
+Increase `DRIVE DB` into the ceiling and compare harder and softer clipping with `SOFT`.
+
+[![Timber D11 rack panel](EffectPanels/clipper.png)](EffectPanels/clipper.png)
+
+<a id="drum_bus"></a>
+
+#### Stampede D13
+
+Tune the extra low resonance with `BOOM HZ`, then shorten `BOOM MS` if it overlaps the next kick.
+
+[![Stampede D13 rack panel](EffectPanels/drum_bus.png)](EffectPanels/drum_bus.png)
+
+<a id="loudness"></a>
+
+#### Tidemark D14
+
+Compare integrated loudness with the three-second and 0.4-second readings. `MEASURE` selects when the meter starts counting.
+
+[![Tidemark D14 rack panel](EffectPanels/loudness.png)](EffectPanels/loudness.png)
+
+<a id="transient"></a>
+
+#### Transient D15
+
+Use `AMOUNT` for a fast adjustment to the attack. Patch a control signal into the panel to vary it over time.
+
+[![Transient D15 rack panel](EffectPanels/transient.png)](EffectPanels/transient.png)
+
+<a id="utility"></a>
+
+#### Compass D16
+
+Adjust level and width. Turn on `BASS MONO` and choose the crossover with `BASS HZ`.
+
+[![Compass D16 rack panel](EffectPanels/utility.png)](EffectPanels/utility.png)
+
+<a id="macros"></a>
+
+#### Macros · Shared controls
+
+Open `LINKS` to assign several parameters to one knob. The lower row sets the depth of each CV input.
+
+[![Macros rack panel](EffectPanels/macros.png)](EffectPanels/macros.png)
+
+[Back to all effects](#effects-panels) · [Dynamics settings](DEVICE_REFERENCE.md#dynamics)
+
+## Preamps
+
+Open **Audio effects → Drive** for the full Glowworm device. In the mixer, select a track and open **Tone** for the channel preamp, input drive and transformer. The screenshot shows six channels with different preamps and EQs.
+
+[![Mixer with six channel preamps and the selected 1073 Class-A Tone panel](EffectPanels/mixer.png)](EffectPanels/mixer.png)
+
+<a id="preamp"></a>
+
+#### Glowworm X02
+
+The `CIRCUIT` selector holds thirteen models. All thirteen captures use one stage, +9 dB drive, nickel input and steel output. Compare the wave and overtone plots at the left. The main view shows Class A.
+
+[![Glowworm X02 rack panel](EffectPanels/preamp.png)](EffectPanels/preamp.png)
+
+The plots show a modeled test waveform and its harmonics. Yellow bars are even harmonics and teal bars are odd harmonics. Some long circuit names are shortened on the rack. Select any preview to inspect its settings.
+
+| Circuit | Panel | Modeled stage |
+| --- | --- | --- |
+| **1073 Class-A** | <a href="EffectPanels/preamp-1073.png"><img src="EffectPanels/preamp-1073.png" width="338" alt="Glowworm 1073 Class-A"></a> | Three-stage Class A transistor amplifier |
+| **2520 DOA** | <a href="EffectPanels/preamp-2520.png"><img src="EffectPanels/preamp-2520.png" width="338" alt="Glowworm 2520 DOA"></a> | Discrete op-amp with a bipolar differential pair |
+| **Vari-Mu Tube** | <a href="EffectPanels/preamp-vari-mu.png"><img src="EffectPanels/preamp-vari-mu.png" width="338" alt="Glowworm Vari-Mu Tube"></a> | Remote-cutoff tube pair |
+| **Triode** | <a href="EffectPanels/preamp-triode.png"><img src="EffectPanels/preamp-triode.png" width="338" alt="Glowworm Triode"></a> | Common-cathode tube |
+| **Pentode** | <a href="EffectPanels/preamp-pentode.png"><img src="EffectPanels/preamp-pentode.png" width="338" alt="Glowworm Pentode"></a> | Pentode with a steady screen voltage |
+| **Germanium** | <a href="EffectPanels/preamp-germanium.png"><img src="EffectPanels/preamp-germanium.png" width="338" alt="Glowworm Germanium"></a> | Bipolar transistor with leakage |
+| **JFET** | <a href="EffectPanels/preamp-jfet.png"><img src="EffectPanels/preamp-jfet.png" width="338" alt="Glowworm JFET"></a> | Self-biased junction FET |
+| **Op-amp** | <a href="EffectPanels/preamp-op-amp.png"><img src="EffectPanels/preamp-op-amp.png" width="338" alt="Glowworm Op-amp"></a> | High-gain integrated op-amp |
+| **Push-pull** | <a href="EffectPanels/preamp-push-pull.png"><img src="EffectPanels/preamp-push-pull.png" width="338" alt="Glowworm Push-pull"></a> | Balanced pair of triodes |
+| **Class AB** | <a href="EffectPanels/preamp-class-ab.png"><img src="EffectPanels/preamp-class-ab.png" width="338" alt="Glowworm Class AB"></a> | Complementary output pair |
+| **Discrete** | <a href="EffectPanels/preamp-discrete.png"><img src="EffectPanels/preamp-discrete.png" width="338" alt="Glowworm Discrete"></a> | Asymmetric discrete gain stage |
+| **Cascode** | <a href="EffectPanels/preamp-cascode.png"><img src="EffectPanels/preamp-cascode.png" width="338" alt="Glowworm Cascode"></a> | Stacked triodes |
+
+<a id="console"></a>
+
+#### Conflux X01
+
+Choose the console type and set `BLEED` and `SAG`. Place it first on a group or master to model a channel for each incoming track.
+
+[![Conflux X01 rack panel](EffectPanels/console.png)](EffectPanels/console.png)
+
+<a id="color"></a>
+
+#### Color X13
+
+Choose a tube or transistor model, raise `DRIVE DB` and blend the result with `MIX`.
+
+[![Color X13 rack panel](EffectPanels/color.png)](EffectPanels/color.png)
+
+[Back to all effects](#effects-panels) · [Drive settings](DEVICE_REFERENCE.md#drive) · [Preamp research](vintage_preamps.md)
+
+## Delays
+
+[Echo and taps](#echo-and-taps) · [Repeats and slices](#repeats-and-slices) · [Reverbs](#reverbs)
+
+Find these in **Audio effects → Delay and reverb**. For an echo you can play in time, set `SYNC` to a note division. Where both controls appear, switch sync off to set `TIME MS` directly.
+
+### Echo and taps
+
+<a id="horizon80"></a>
+
+#### Horizon T14
+
+The pictured setup uses PCM 42, the 1983 era, 16-bit resolution and 2520 DOA color. Change `MODE` first, then compare the same delay time at different bit depths.
+
+[![Horizon T14 rack panel](EffectPanels/horizon80.png)](EffectPanels/horizon80.png)
+
+<a id="echo_canyon"></a>
+
+#### Canyon T04
+
+The two lit bars are active playback heads. Change `HEADS` to hear other combinations, then change the delay time with `INERTIA` raised.
+
+[![Canyon T04 rack panel](EffectPanels/echo_canyon.png)](EffectPanels/echo_canyon.png)
+
+<a id="oil_can"></a>
+
+#### Oil Can T13
+
+Start in Dual mode. Adjust `VISCOSITY` and `WOBBLE` to change the motion of the repeats.
+
+[![Oil Can T13 rack panel](EffectPanels/oil_can.png)](EffectPanels/oil_can.png)
+
+<a id="echo"></a>
+
+#### Valley T01
+
+Switch `MODE` from Stereo to Ping pong. Raise `DUCK` to tuck the repeats behind the dry sound.
+
+[![Valley T01 rack panel](EffectPanels/echo.png)](EffectPanels/echo.png)
+
+<a id="twin_delay"></a>
+
+#### Binary T02
+
+Choose a machine, set the left and right timings, then raise `CROSS` to feed repeats between sides.
+
+[![Binary T02 rack panel](EffectPanels/twin_delay.png)](EffectPanels/twin_delay.png)
+
+<a id="cricket"></a>
+
+#### Cricket T05
+
+The example places 14 taps across one bar using Euclid. The plot shows left and right taps above and below the center line.
+
+[![Cricket T05 rack panel](EffectPanels/cricket.png)](EffectPanels/cricket.png)
+
+<a id="mockingbird"></a>
+
+#### Mimic T06
+
+In Chord mode use `CHORD` to choose the harmony. Switch to Climb for a repeating pitch interval.
+
+[![Mimic T06 rack panel](EffectPanels/mockingbird.png)](EffectPanels/mockingbird.png)
+
+<a id="pollen"></a>
+
+#### Pollen T03
+
+Increase `SPRAY` to spread grain timing. Adjust `SIZE MS` and `DENSITY` together to change how much the grains overlap.
+
+[![Pollen T03 rack panel](EffectPanels/pollen.png)](EffectPanels/pollen.png)
+
+<a id="rainfall"></a>
+
+#### Rainfall T12
+
+Choose Rising or Falling to change the order of the sixteen delayed bands. `SMEAR` changes their separation.
+
+[![Rainfall T12 rack panel](EffectPanels/rainfall.png)](EffectPanels/rainfall.png)
+
+<a id="ricochet"></a>
+
+#### Ricochet T15
+
+Set the number of bounces and listen to how `REBOUND` changes the spacing between them.
+
+[![Ricochet T15 rack panel](EffectPanels/ricochet.png)](EffectPanels/ricochet.png)
+
+### Repeats and slices
+
+<a id="beat_repeat"></a>
+
+#### Rattle T07
+
+Choose how often a repeat starts with `INTERVAL` and how finely it cuts the audio with `GRID`.
+
+[![Rattle T07 rack panel](EffectPanels/beat_repeat.png)](EffectPanels/beat_repeat.png)
+
+<a id="dice"></a>
+
+#### DICE T11
+
+Start with `CHANCE` and `GRID`, then use `SKIPS` and `BACKS` to introduce gaps and reversals.
+
+[![DICE T11 rack panel](EffectPanels/dice.png)](EffectPanels/dice.png)
+
+<a id="memory_scramble"></a>
+
+#### Scramble T08
+
+Choose Shuffle under `DOES`. Vary `PARTS` and `SEED` to change the order of slices in the captured audio.
+
+[![Scramble T08 rack panel](EffectPanels/memory_scramble.png)](EffectPanels/memory_scramble.png)
+
+<a id="time_bender"></a>
+
+#### Bender T09
+
+Switch between Speed, Backwards, Stop and Scratch. Use `FADE MS` to smooth transitions.
+
+[![Bender T09 rack panel](EffectPanels/time_bender.png)](EffectPanels/time_bender.png)
+
+<a id="flecks"></a>
+
+#### Flecks T16
+
+Trigger a splice from the grid, the incoming signal or a jack. Use `BACK MS` to reach further into the recent audio.
+
+[![Flecks T16 rack panel](EffectPanels/flecks.png)](EffectPanels/flecks.png)
+
+<a id="cl1_repeat"></a>
+
+#### CL1 Repeat
+
+Start in Listen, pick a band and switch to Hold to repeat it. `PLAY` changes direction or speed.
+
+[![CL1 Repeat rack panel](EffectPanels/cl1_repeat.png)](EffectPanels/cl1_repeat.png)
+
+<a id="cl1_memory"></a>
+
+#### CL1 Memory
+
+The low, middle and high bands have separate grids, playback directions and mix levels. Leave one grid on Live while the other bands repeat.
+
+[![CL1 Memory rack panel](EffectPanels/cl1_memory.png)](EffectPanels/cl1_memory.png)
+
+<a id="slice_x4"></a>
+
+#### Slice X4
+
+Select **Expand** to edit four lanes of slice triggers, filtering, spectral changes and reverb. The expanded view shows a captured 16-step buffer.
+
+[![Slice X4 rack panel](EffectPanels/slice_x4.png)](EffectPanels/slice_x4.png)
+
+[![Expanded Slice X4 with a 16-slice buffer, four sequencer lanes and parameter locks](EffectPanels/slice-editor.png)](EffectPanels/slice-editor.png)
+
+[Back to all effects](#effects-panels) · [Delay settings](DEVICE_REFERENCE.md#delay-and-reverb) · [Delay research](delays.md)
+
+## Reverbs
+
+[Rooms and halls](#rooms-and-halls) · [Plates, springs and chambers](#plates-springs-and-chambers) · [Convolution and spatial effects](#convolution-and-spatial-effects)
+
+These devices share **Audio effects → Delay and reverb**. For a room you can build surface by surface, start with Rev. For a hall whose low, middle and high frequencies decay at different rates, start with Basin.
+
+### Rooms and halls
+
+<a id="vesper80"></a>
+
+#### Vesper R12
+
+The pictured Hall 480 setting combines the 1984 era with 16-bit resolution and Vari-Mu color. Try Gated RMX for a shorter envelope or Bloom II for stronger diffusion.
+
+[![Vesper R12 rack panel](EffectPanels/vesper80.png)](EffectPanels/vesper80.png)
+
+<a id="rev"></a>
+
+#### Rev · Neural room
+
+Set the width, depth and height, then choose the walls, floor and ceiling independently. This example uses wood walls, a concrete floor and a glass ceiling.
+
+[![Rev rack panel](EffectPanels/rev.png)](EffectPanels/rev.png)
+
+<a id="great_basin"></a>
+
+#### Basin R03
+
+The plot shows decay time across frequency. Set the two crossover points, then shorten `HIGH S` while leaving `LOW S` unchanged.
+
+[![Basin R03 rack panel](EffectPanels/great_basin.png)](EffectPanels/great_basin.png)
+
+<a id="reverb"></a>
+
+#### Temple R01
+
+Set `PRE MS` to leave space around the attack. Use `EARLY` to adjust the contribution of early reflections.
+
+[![Temple R01 rack panel](EffectPanels/reverb.png)](EffectPanels/reverb.png)
+
+<a id="crystal_caves"></a>
+
+#### Caves R02
+
+Choose a space under `MODEL`. Try the gate or reverse setting and use `DUCK` to clear the tail while a new sound plays.
+
+[![Caves R02 rack panel](EffectPanels/crystal_caves.png)](EffectPanels/crystal_caves.png)
+
+<a id="cistern"></a>
+
+#### Cistern R04
+
+Switch `ERA` between 1970s, 1980s and Modern. Compare input bandwidth and damping while keeping the same decay time.
+
+[![Cistern R04 rack panel](EffectPanels/cistern.png)](EffectPanels/cistern.png)
+
+### Plates, springs and chambers
+
+<a id="frozen_lake"></a>
+
+#### Glacier R05
+
+This plate is brass. Change the metal and thickness, then move the drive and pickup positions while watching the dots on the plate.
+
+[![Glacier R05 rack panel](EffectPanels/frozen_lake.png)](EffectPanels/frozen_lake.png)
+
+<a id="hot_spring"></a>
+
+#### Spring R06
+
+Select the tank and adjust `TENSION`. Send a CV pulse to the Kick jack and use `KICK` to set its strength.
+
+[![Spring R06 rack panel](EffectPanels/hot_spring.png)](EffectPanels/hot_spring.png)
+
+<a id="chamber"></a>
+
+#### Chamber R11
+
+Choose the chamber and speaker, then change `DISTANCE` to compare the reflected sound at different positions.
+
+[![Chamber R11 rack panel](EffectPanels/chamber.png)](EffectPanels/chamber.png)
+
+### Convolution and spatial effects
+
+<a id="fossil"></a>
+
+#### Fossil R07
+
+The impulse display shows the built-in Stone hall. Choose another response under `SPACE` or select **Load** to open your own impulse.
+
+[![Fossil R07 rack panel](EffectPanels/fossil.png)](EffectPanels/fossil.png)
+
+<a id="wolf_space"></a>
+
+#### Wolf Echo R08
+
+Balance `ECHO` and `REVERB` around the dry signal. Try a smaller `MEMORY` setting while listening to the repeats.
+
+[![Wolf Echo R08 rack panel](EffectPanels/wolf_space.png)](EffectPanels/wolf_space.png)
+
+<a id="spectral_freeze"></a>
+
+#### Freeze R09
+
+Hold the current spectrum with `FREEZE`, then vary `BLUR` and `DRIFT` to move the sustained sound.
+
+[![Freeze R09 rack panel](EffectPanels/spectral_freeze.png)](EffectPanels/spectral_freeze.png)
+
+<a id="sapphire"></a>
+
+#### Sapphire R10
+
+Set `ANGLE`, `HEIGHT` and `AWAY M` to position the source. Add movement and compare the effect with headphones.
+
+[![Sapphire R10 rack panel](EffectPanels/sapphire.png)](EffectPanels/sapphire.png)
+
+[Back to all effects](#effects-panels) · [Reverb settings](DEVICE_REFERENCE.md#delay-and-reverb) · [Reverb research](reverb.md)

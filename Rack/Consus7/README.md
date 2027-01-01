@@ -1,5 +1,7 @@
 # Consus7
 
+[Full panel · Consus7](../../Docs/RackPanels.md#consus7)
+
 [Open the instrument](Open%20Consus7.command) · [Panel view](Preview/Consus7-Panels.png) · [Cabling](Preview/Consus7-Rack.png) · [A3 test](Preview/Consus7-A3.wav)
 
 Choose **Instruments → Modular → Consus7** on a MIDI track, open **Rack → 3U**, select the track and play a sustained chord. The starter has four voices and an empty clip. The top row shapes the sound over time. The lower row carries audio. Search for Consus7 to add individual units. Use the rack zoom controls to see both rows.

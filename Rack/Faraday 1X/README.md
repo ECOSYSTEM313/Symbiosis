@@ -1,5 +1,7 @@
 # Faraday 1X
 
+[Full panel · Faraday 1X](../../Docs/RackPanels.md#faraday-1x)
+
 [Open on macOS](Open%20Faraday%201X.command) · [Project](Faraday%201X.symbiosis) · [Track chain](Faraday%201X.symbiosis-chain) · [Vowel Ladder module](Vowel%20Ladder.premade)
 
 ![Faraday 1X fully wired in the rack](Preview/Faraday%201X.png)

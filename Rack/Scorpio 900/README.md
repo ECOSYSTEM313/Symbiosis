@@ -1,5 +1,7 @@
 # Scorpio 900
 
+[Full panel · Scorpio 900](../../Docs/RackPanels.md#scorpio-900)
+
 [Open on macOS](Open%20Scorpio%20900.command) · [Project](Scorpio%20900.symbiosis) · [Track chain](Scorpio%20900.symbiosis-chain) · [Stellar Cross panel](Stellar%20Cross.premade)
 
 ![Scorpio 900 cabinet](Preview/Scorpio%20900.png)

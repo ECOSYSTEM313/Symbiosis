@@ -1,5 +1,7 @@
 # Vesta1 Brass
 
+[Full panel · Vesta1 Brass](../../Docs/RackPanels.md#vesta1-brass)
+
 ![Vesta1 Brass in the native 3U rack](Preview/Vesta1-Brass.png)
 
 [Open the assembled rack](Open%20Vesta1%20Brass.command) or double-click **Instruments → Cabinets → Vesta1 Brass** on a MIDI track. Select the track, then play a MIDI keyboard or press **M**. The project has an empty clip for your own playing. Open **Rack → Cables** to trace or replace any connection.

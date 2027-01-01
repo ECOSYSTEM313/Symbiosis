@@ -1,5 +1,7 @@
 # Vulcan1 · a six-voice vector instrument
 
+[Full panel · Vulcan1](../../Docs/RackPanels.md#vulcan1)
+
 [Open Vulcan1](Open%20Vulcan1.command) · [Project](Vulcan1.symbiosis) · [Wired rack](Preview/Vulcan1-Rack.png)
 
 Choose **Instruments → Vulcan1** on a MIDI track or open the project. Press **M** for computer keyboard input. Choose **Rack → 3U** to expose the panels. The starter clip is empty so you can play your own part.

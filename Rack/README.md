@@ -1,5 +1,7 @@
 # Symbiosis modular rack
 
+[Browse full panels](../Docs/RackPanels.md)
+
 Follow the [macOS setup](../README.md) for Zig 0.17.1. Build from the Symbiosis repository root with `zig build install`. Open a family below and double-click its **Open** launcher, or open a `.symbiosis` file directly. Select **Rack → 3U** to use the panels.
 
 [Dark Lord](Dark%20Lord/README.md) · [Open mono bass](Dark%20Lord/Open%20Dark%20Lord.command) · [Circuit Bench](../Docs/CircuitBench.md)

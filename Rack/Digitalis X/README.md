@@ -1,5 +1,7 @@
 # Digitalis X
 
+[Full panel · Digitalis X](../../Docs/RackPanels.md#digitalis-x)
+
 [Open on macOS](Open%20Digitalis%20X.command) · [Project](Digitalis%20X.symbiosis) · [Track chain](Digitalis%20X.symbiosis-chain) · [Iris Stack panel](Iris%20Stack.premade)
 
 ![Digitalis X cabinet](Preview/Digitalis%20X.png)

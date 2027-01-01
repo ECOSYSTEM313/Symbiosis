@@ -1,5 +1,7 @@
 # Vesta1 Orbit
 
+[Full panel · Vesta1 Orbit](../../Docs/RackPanels.md#vesta1-orbit)
+
 ![Vesta1 Orbit in the native 3U rack](Preview/Vesta1-Orbit.png)
 
 [Open the assembled cabinet](Open%20Vesta1%20Orbit.command) or double-click **Instruments → Cabinets → Vesta1 Orbit** in Symbiosis. Select the MIDI track, press **M** for keyboard input or connect a controller. The clip is empty. Hold a note for at least six seconds and listen to the changes in brightness. The wheel speeds up the LFO and shortens the envelope delays on the next note. Pressure opens the ladder.

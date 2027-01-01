@@ -1,5 +1,7 @@
 # VIDAR E1
 
+[Full panel · VIDAR E1](../../Docs/RackPanels.md#vidar-e1)
+
 [Open on macOS](Open%20VIDAR%20E1.command) · [Project](VIDAR%20E1.symbiosis) · [Track chain](VIDAR%20E1.symbiosis-chain) · [Folded Halo](Folded%20Halo.premade) · [Folded Ramp](Folded%20Ramp.premade)
 
 ![VIDAR E1 fully wired in the rack](Preview/VIDAR%20E1.png)

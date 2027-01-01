@@ -1,5 +1,7 @@
 # **MEGA Master & MEGA Preamp — Vintage Studio Electronics in Native Zig**
 
+[View the native preamp panels in Symbiosis](EffectPanels.md#preamps)
+
 We should now build the recording, mixing and mastering electronics that complement our synthesizer collection. This means going beyond conventional saturation plugins and modeling the actual behavior of transformers, vacuum tubes, discrete transistor amplifiers, inductive equalizers, gain stages, mixing consoles and mastering processors.
 
 The goal is to recreate the engineering principles behind classic recording studios while developing a modern, precision mastering environment inside our native Zig DAW.

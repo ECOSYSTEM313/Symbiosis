@@ -1,5 +1,7 @@
 # **MEGA Dynamics — Vintage & Modern Compressor Library in Zig**
 
+[View the native compressor panels in Symbiosis](EffectPanels.md#compressors)
+
 For our native Zig DAW, we should build an entire **dynamics processing and analog compressor modeling library**, rather than a single general-purpose compressor.
 
 Compressors have dramatically different sonic characteristics depending on their gain-control element, detector circuit, feedback topology, timing network, transformers and amplifier stages.

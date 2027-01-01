@@ -1,5 +1,7 @@
 # Romulus1
 
+[Full panel · Romulus1](../../Docs/RackPanels.md#romulus1)
+
 [Open the cabinet](Open%20Romulus1.command) · [Project](Romulus1.symbiosis) · [Strings](Strings.md) · [All instruments](../README.md)
 
 Choose **Instruments → Modular → Romulus1** and switch to **Rack → 3U**. Hold a chord, move the wheel, then press harder. The two filters run in parallel. **Cell → Blend** moves between the four-pole low-pass on A and the state-variable filter on B. Set Mix CV to zero to audition each filter in isolation.

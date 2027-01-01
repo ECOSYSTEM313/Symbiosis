@@ -1,5 +1,7 @@
 # Artemis 16
 
+[Full panel · Artemis 16](../../../Docs/PolyPanels.md#artemis-16)
+
 [Open Opal](Open%20Artemis.command) · [Compact panel](Panel.png) · [Expanded panel](Expanded.png) · [Browser card](Card.png) · [Poly collection](../README.md)
 
 Start in **Instruments → Poly → Pad → Artemis Opal**. Click **Expand** in Devices. Hold a chord and move **DCW** to change the wave shape. Reduce **Analog** to hear the digital source. On the **Pairs** page turn down B, C and D and switch Pair A between Mix, Phase and Ring. Bring the other pairs back one by one. Press **Esc** to close the keyboard.

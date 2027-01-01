@@ -1,5 +1,7 @@
 # Minerva1
 
+[Full panel · Minerva1](../../Docs/RackPanels.md#minerva1)
+
 [Open the cabinet](Open%20Minerva1.command) · [Project](Minerva1.symbiosis) · [All instruments](../README.md)
 
 Select **Rack → 3U**. Hold a chord, turn the wheel slowly and listen as the two oscillator pitches turn into sidebands. Raise pressure to open the filter. For a gentler sound, turn Relay’s Ring and Switch down and move each Arc’s Color toward zero.

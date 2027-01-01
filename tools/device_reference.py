@@ -19,7 +19,7 @@ for kinds, shelf in re.findall(r"^\s*((?:\.\w+,\s*)*\.\w+)\s*=>\s*\.(\w+),", bod
         shelf_of[kind] = shelf
 titles = dict(re.findall(r'^\s*\.(\w+) => "([^"]+)",', browser, re.M))
 
-order = ["instruments", "drums", "midi", "dynamics", "tone", "drive", "motion", "space",
+order = ["instruments", "poly", "mono", "drums", "midi", "dynamics", "tone", "drive", "motion", "space",
          "pitch", "voice", "strips", "sources", "filters", "vintage", "control",
          "generators", "nature", "chaos", "life", "processors", "tools", "proteins"]
 
@@ -73,7 +73,34 @@ def anchor(title):
     return re.sub(r"[^\w\- ]", "", title.lower()).replace(" ", "-")
 
 
+# The section names double as stable links back from the small README panels.
+def headings(file):
+    return re.findall(r"^## (.+)$", (root / "Docs" / file).read_text(), re.M)
+
+
+racks = headings("RackPanels.md")
+poly = dict(zip(
+    "keys mallet artemis octavia traveler leto ceres mega_parsec nimbus ion_p8 wave16 cl1_morph reef".split(),
+    ["Keys", "Mallet", "Artemis 16", "Octavia 12", "Traveler 01", "LETO X Poly",
+     "CERES 01", "MegaParsec", "Nimbus", "Ion P8", "Wave 16", "CL1 Morph", "Coral Reef 12"]))
+poly.update({k: "Felucca" for k in shelf_of if k.startswith("fm1_")})
+
+
+def panel(device):
+    kind = device["kind"]
+    if (root / "Docs" / "EffectPanels" / (kind + ".png")).is_file():
+        return "EffectPanels.md#" + kind
+    if kind in poly:
+        return "PolyPanels.md#" + anchor(poly[kind])
+    title = device["title"].split(",")[0]
+    for name in ("Vesta1", *racks):
+        if title == name or title.startswith(name + " "):
+            return "RackPanels.md#" + anchor("Vesta1 Orbit" if name == "Vesta1" else name)
+    return None
+
+
 out = ["# Symbiosis Device Reference", "",
+       "[Effects gallery](EffectPanels.md) · [Poly gallery](PolyPanels.md) · [Modular gallery](RackPanels.md)", "",
        "Every built-in device with its jacks and settings, grouped as in the browser. "
        "A `*` marks the value a choice starts at. For ranges, the last number is the starting value. "
        "See the [user manual](USER_MANUAL.md) for how to use them.", "",
@@ -83,11 +110,15 @@ out += [f"- [{titles[s]}](#{anchor(titles[s])})" for s in order if s in shelves]
 for shelf in order:
     if shelf not in shelves:
         continue
+    if shelf == "poly":
+        out += ['', '<a id="instruments"></a>']
     out += ["", f"## {titles[shelf]}"]
     for d in shelves[shelf]:
         out += ["", f"### {d['title']}", ""]
+        if picture := panel(d):
+            out += [f"[View full panel]({picture})", ""]
         if d["in"]:
-            out.append(f"**In:** {d['in']}  ")
+            out.append(f"**In:** {d['in']}<br>")
         if d["out"]:
             out.append(f"**Out:** {d['out']}")
         if d["settings"]:

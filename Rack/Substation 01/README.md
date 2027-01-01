@@ -1,5 +1,7 @@
 # Substation 01
 
+[Full panel · Substation 01](../../Docs/RackPanels.md#substation-01)
+
 [Open on macOS](Open%20Substation%2001.command) · [Project](Substation%2001.symbiosis) · [Track chain](Substation%2001.symbiosis-chain) · [Copper Sub panel](Copper%20Sub.premade)
 
 ![Substation 01 cabinet](Preview/Substation%2001.png)

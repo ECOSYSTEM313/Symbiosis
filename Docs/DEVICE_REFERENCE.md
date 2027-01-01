@@ -1,12 +1,15 @@
 # Symbiosis Device Reference
 
+[Effects gallery](EffectPanels.md) · [Poly gallery](PolyPanels.md) · [Modular gallery](RackPanels.md)
+
 Every built-in device with its jacks and settings, grouped as in the browser. A `*` marks the value a choice starts at. For ranges, the last number is the starting value. See the [user manual](USER_MANUAL.md) for how to use them.
 
 This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ## Contents
 
-- [Instruments](#instruments)
+- [Poly](#poly)
+- [Mono](#mono)
 - [Drums](#drums)
 - [MIDI effects](#midi-effects)
 - [Dynamics](#dynamics)
@@ -29,54 +32,15 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 - [Utilities](#utilities)
 - [Proteins](#proteins)
 
-## Instruments
+<a id="instruments"></a>
 
-### Vela 08, Analog synth
-
-**In:** Notes (notes), Pitch (cv), Cutoff (cv)  
-**Out:** Out (audio), Env (cv)
-
-| Setting | Values |
-| --- | --- |
-| LFO HZ | 0.1 to 30, 5 |
-| SYNC | Off*, 1/64, 1/32, 1/16, 1/8, 1/4, 1/2, 1 bar, 2 bars, 4 bars, 8 bars |
-| LFO | Triangle*, Square, Random, Noise |
-| VCO MOD | 0 to 100, 0 |
-| RANGE | 16', 8'*, 4', 2' |
-| TUNE | -50 to 50, 0 |
-| WIDTH | 0 to 100, 0 |
-| PWM | LFO, Manual*, Env |
-| PULSE | 0 to 100, 0 |
-| SAW | 0 to 100, 80 |
-| SUB | 0 to 100, 50 |
-| SUB TYPE | 1 oct*, 2 oct, 2 oct 25% |
-| NOISE | 0 to 100, 0 |
-| CUTOFF | 10 to 20000, 220 |
-| RESO | 0 to 100, 35 |
-| VCF ENV | 0 to 100, 38 |
-| VCF MOD | 0 to 100, 0 |
-| KEY | 0 to 100, 40 |
-| CV AMT | -100 to 100, 50 |
-| VCA | Env*, Gate |
-| TRIGGER | Gate+Trig*, Gate, LFO |
-| ATTACK | 1.5 to 4000, 1.5 |
-| DECAY | 2 to 10000, 400 |
-| SUSTAIN | 0 to 100, 30 |
-| RELEASE | 2 to 10000, 150 |
-| GLIDE MS | 0 to 5000, 60 |
-| GLIDE | Off*, Auto, On |
-| VOLUME | 0 to 100, 80 |
-| VELO | 0 to 100, 0 |
-| AGE | 0 to 100, 25 |
-| BEND VCO | 0 to 12, 2 |
-| BEND VCF | 0 to 100, 0 |
-| MOD LFO | 0 to 100, 30 |
-| PRESS | 0 to 100, 25 |
-| VOICES | 1 to 8, 1 |
+## Poly
 
 ### Coral Reef 12, Divide-down synth
 
-**In:** Notes (notes), Cutoff (cv)  
+[View full panel](PolyPanels.md#coral-reef-12)
+
+**In:** Notes (notes), Cutoff (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -108,7 +72,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Grain 24, Granular synth
 
-**In:** Notes (notes), Position (cv)  
+**In:** Notes (notes), Position (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -151,7 +115,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Wolf 16, Sampler
 
-**In:** Notes (notes), Gate (cv), Velo (cv)  
+**In:** Notes (notes), Gate (cv), Velo (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -187,7 +151,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Homing Pigeon, Synth outside
 
-**In:** Notes (notes)  
+**In:** Notes (notes)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -203,7 +167,9 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Pulsar 8, FM-1 acid bass
 
-**In:** Notes (notes)  
+[View full panel](PolyPanels.md#felucca)
+
+**In:** Notes (notes)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -220,7 +186,9 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Felucca Analog, FM-1 synth
 
-**In:** Notes (notes)  
+[View full panel](PolyPanels.md#felucca)
+
+**In:** Notes (notes)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -237,7 +205,9 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Felucca Lofi, FM-1 synth
 
-**In:** Notes (notes)  
+[View full panel](PolyPanels.md#felucca)
+
+**In:** Notes (notes)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -254,7 +224,9 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Felucca Noise, FM-1 synth
 
-**In:** Notes (notes)  
+[View full panel](PolyPanels.md#felucca)
+
+**In:** Notes (notes)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -271,7 +243,9 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Felucca Phase, FM-1 synth
 
-**In:** Notes (notes)  
+[View full panel](PolyPanels.md#felucca)
+
+**In:** Notes (notes)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -288,7 +262,9 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Felucca Trio, FM-1 synth
 
-**In:** Notes (notes)  
+[View full panel](PolyPanels.md#felucca)
+
+**In:** Notes (notes)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -305,7 +281,9 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Felucca Wheel, FM-1 synth
 
-**In:** Notes (notes)  
+[View full panel](PolyPanels.md#felucca)
+
+**In:** Notes (notes)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -322,7 +300,9 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### MegaParsec, Eight-slot hybrid synth
 
-**In:** Notes (notes), Pitch (cv), Cutoff (cv), X (cv), Y (cv), Excite (audio)  
+[View full panel](PolyPanels.md#megaparsec)
+
+**In:** Notes (notes), Pitch (cv), Cutoff (cv), X (cv), Y (cv), Excite (audio)<br>
 **Out:** Out (audio), Env (cv), LFO 1 (cv), Step 1 (cv)
 
 | Setting | Values |
@@ -1178,7 +1158,9 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Nimbus, Giant vector pad synth
 
-**In:** Notes (notes), Pitch (cv), Cutoff (cv), X (cv), Y (cv), Vowel (cv)  
+[View full panel](PolyPanels.md#nimbus)
+
+**In:** Notes (notes), Pitch (cv), Cutoff (cv), X (cv), Y (cv), Vowel (cv)<br>
 **Out:** Out (audio), Env (cv)
 
 | Setting | Values |
@@ -1223,7 +1205,9 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### CL1 Morph, S5 neural morph instrument
 
-**In:** Notes (notes)  
+[View full panel](PolyPanels.md#cl1-morph)
+
+**In:** Notes (notes)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -1430,10 +1414,13 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | ASYMMETRY | -100 to 100, 0 |
 | HF SOFTEN | 0 to 100, 0 |
 | TRIM DB | -18 to 6, 0 |
+| VOICES | 1 to 6, 6 |
 
 ### Wave 16, Spectral wavetable synth
 
-**In:** Notes (notes), Pitch (cv), Cutoff (cv), X (cv), Y (cv)  
+[View full panel](PolyPanels.md#wave-16)
+
+**In:** Notes (notes), Pitch (cv), Cutoff (cv), X (cv), Y (cv)<br>
 **Out:** Out (audio), Env (cv), LFO (cv)
 
 | Setting | Values |
@@ -1580,7 +1567,9 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Ion P8, Four dual-oscillator cards
 
-**In:** Notes (notes), Pitch (cv), Cutoff (cv), X (cv), Y (cv)  
+[View full panel](PolyPanels.md#ion-p8)
+
+**In:** Notes (notes), Pitch (cv), Cutoff (cv), X (cv), Y (cv)<br>
 **Out:** Out (audio), Env (cv), LFO (cv), Motion (cv)
 
 | Setting | Values |
@@ -1777,7 +1766,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Sample Keys E1, Plays your own sounds
 
-**In:** Notes (notes), Pitch (cv), Cutoff (cv), Sample in (audio)  
+**In:** Notes (notes), Pitch (cv), Cutoff (cv), Sample in (audio)<br>
 **Out:** Out (audio), Env (cv)
 
 | Setting | Values |
@@ -1824,11 +1813,522 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | BEND | 0 to 24, 2 |
 | VOLUME | 0 to 100, 70 |
 
+### LETO X Poly, Touch polysynth
+
+[View full panel](PolyPanels.md#leto-x-poly)
+
+**In:** Notes (notes), Pitch (cv), Cutoff (cv)<br>
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| VOICES | 1 to 8, 8 |
+| ASSIGN | Poly*, Quad, Dual, Chord, Solo, Unison |
+| ENGINE | Ladder, OTA*, Chip |
+| GLIDE | 0 to 2000, 0 |
+| STEPS | Smooth*, Gliss |
+| DETUNE | 0 to 100, 18 |
+| SPREAD | 0 to 100, 48 |
+| DRIFT | 0 to 100, 21 |
+| CHORD1 | -24 to 24, 4 |
+| CHORD2 | -24 to 24, 7 |
+| CHORD3 | -24 to 24, 11 |
+| VOLUME | 0 to 100, 72 |
+| SAW1 | 0 to 100, 76 |
+| PULSE1 | 0 to 100, 30 |
+| WIDTH1 | 8 to 92, 42 |
+| SUB | 0 to 100, 22 |
+| SAW2 | 0 to 100, 62 |
+| PULSE2 | 0 to 100, 25 |
+| WIDTH2 | 8 to 92, 56 |
+| SEMI | -24 to 24, 0 |
+| FINE | -100 to 100, 8 |
+| TRI | 0 to 100, 19 |
+| RING | 0 to 100, 3 |
+| NOISE | 0 to 100, 2 |
+| CUTOFF | 20 to 18000, 900 |
+| RES | 0 to 100, 32 |
+| DRIVE | 0 to 100, 38 |
+| TRACK | 0 to 100, 54 |
+| SWEEP | -100 to 100, 47 |
+| FATT | 1 to 7000, 28 |
+| FDEC | 2 to 9000, 660 |
+| FSUS | 0 to 100, 31 |
+| FREL | 3 to 9000, 640 |
+| TOUCH | -100 to 100, 61 |
+| VELOCITY | 0 to 100, 35 |
+| PWM | 0 to 100, 33 |
+| ATTACK | 1 to 7000, 24 |
+| DECAY | 2 to 9000, 590 |
+| SUSTAIN | 0 to 100, 71 |
+| RELEASE | 3 to 10000, 580 |
+| RATE | 1 to 250, 46 |
+| VIB | 0 to 100, 5 |
+| MOTION | 0 to 100, 18 |
+| ENSEMBLE | Off, Slow, Dual* |
+| DEPTH | 0 to 100, 61 |
+| WET | 0 to 100, 27 |
+| ARP | Off*, Up, Down, Bounce |
+| CLOCK | Quarter, Eighth, 16th*, 32nd |
+
+### CERES 01, Hybrid polysynth
+
+[View full panel](PolyPanels.md#ceres-01)
+
+**In:** Notes (notes), Pitch (cv), Cutoff (cv)<br>
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| VOICES | 1 to 8, 8 |
+| ASSIGN | Poly*, Quad, Dual, Chord, Solo, Unison |
+| ENGINE | DCO, VCO, Layer* |
+| GLIDE | 0 to 2000, 0 |
+| STEPS | Smooth*, Gliss |
+| DETUNE | 0 to 100, 18 |
+| SPREAD | 0 to 100, 48 |
+| DRIFT | 0 to 100, 21 |
+| CHORD1 | -24 to 24, 4 |
+| CHORD2 | -24 to 24, 7 |
+| CHORD3 | -24 to 24, 11 |
+| VOLUME | 0 to 100, 72 |
+| SAW1 | 0 to 100, 76 |
+| PULSE1 | 0 to 100, 30 |
+| WIDTH1 | 8 to 92, 42 |
+| SUB | 0 to 100, 22 |
+| SAW2 | 0 to 100, 62 |
+| PULSE2 | 0 to 100, 25 |
+| WIDTH2 | 8 to 92, 56 |
+| SEMI | -24 to 24, 0 |
+| FINE | -100 to 100, 8 |
+| TRI | 0 to 100, 19 |
+| BLEND | 0 to 100, 43 |
+| VCF FM | 0 to 100, 17 |
+| CUTOFF | 20 to 18000, 1150 |
+| RES | 0 to 100, 32 |
+| DRIVE | 0 to 100, 38 |
+| TRACK | 0 to 100, 54 |
+| SWEEP | -100 to 100, 47 |
+| FATT | 1 to 7000, 28 |
+| FDEC | 2 to 9000, 660 |
+| FSUS | 0 to 100, 31 |
+| FREL | 3 to 9000, 640 |
+| TOUCH | -100 to 100, 61 |
+| VELOCITY | 0 to 100, 35 |
+| PWM | 0 to 100, 33 |
+| ATTACK | 1 to 7000, 6 |
+| DECAY | 2 to 9000, 590 |
+| SUSTAIN | 0 to 100, 71 |
+| RELEASE | 3 to 10000, 580 |
+| RATE | 1 to 250, 46 |
+| VIB | 0 to 100, 5 |
+| DAC | Smooth, 600, 1200*, 2400 |
+| ENSEMBLE | Off, Slow, Dual* |
+| DEPTH | 0 to 100, 61 |
+| WET | 0 to 100, 27 |
+| ARP | Off*, Up, Down, Bounce |
+| CLOCK | Quarter, Eighth, 16th*, 32nd |
+
+### Traveler 01, Orchestral polysynth
+
+[View full panel](PolyPanels.md#traveler-01)
+
+**In:** Notes (notes), Pitch (cv), Cutoff (cv)<br>
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| VOICES | 1 to 8, 8 |
+| ASSIGN | Poly*, Quad, Dual, Chord, Solo, Unison |
+| ENGINE | Bit*, Steps, Analog |
+| GLIDE | 0 to 2000, 0 |
+| STEPS | Smooth*, Gliss |
+| DETUNE | 0 to 100, 18 |
+| SPREAD | 0 to 100, 48 |
+| DRIFT | 0 to 100, 21 |
+| CHORD1 | -24 to 24, 4 |
+| CHORD2 | -24 to 24, 7 |
+| CHORD3 | -24 to 24, 11 |
+| VOLUME | 0 to 100, 72 |
+| SAW1 | 0 to 100, 48 |
+| PULSE1 | 0 to 100, 30 |
+| WIDTH1 | 8 to 92, 42 |
+| SUB | 0 to 100, 22 |
+| SAW2 | 0 to 100, 39 |
+| PULSE2 | 0 to 100, 25 |
+| WIDTH2 | 8 to 92, 56 |
+| SEMI | -24 to 24, 0 |
+| FINE | -100 to 100, 8 |
+| TRI | 0 to 100, 19 |
+| RING | 0 to 100, 3 |
+| CHIP | Warm*, Clear |
+| CUTOFF | 20 to 18000, 900 |
+| RES | 0 to 100, 32 |
+| DRIVE | 0 to 100, 38 |
+| TRACK | 0 to 100, 54 |
+| SWEEP | -100 to 100, 47 |
+| FATT | 1 to 7000, 28 |
+| FDEC | 2 to 9000, 660 |
+| FSUS | 0 to 100, 31 |
+| FREL | 3 to 9000, 640 |
+| TOUCH | -100 to 100, 61 |
+| VELOCITY | 0 to 100, 35 |
+| PWM | 0 to 100, 33 |
+| ATTACK | 1 to 7000, 24 |
+| DECAY | 2 to 9000, 590 |
+| SUSTAIN | 0 to 100, 71 |
+| RELEASE | 3 to 10000, 580 |
+| RATE | 1 to 250, 46 |
+| VIB | 0 to 100, 5 |
+| MOTION | 0 to 100, 18 |
+| ENSEMBLE | Off, Slow, Dual* |
+| DEPTH | 0 to 100, 61 |
+| WET | 0 to 100, 38 |
+| ARP | Off*, Up, Down, Bounce |
+| CLOCK | Quarter, Eighth, 16th*, 32nd |
+| TIMER | Free, Count* |
+| ROUTE | Bit*, LP > X, X > LP, Split |
+| LOWER | 20 to 13000, 360 |
+| MODE | HP*, BP, Hot BP |
+| Q | 0 to 100, 36 |
+| SLOPE | 12 dB, 24 dB* |
+| VIOLIN | 0 to 100, 34 |
+| CELLO | 0 to 100, 23 |
+| PIANO | 0 to 100, 20 |
+| BRASS | 0 to 100, 12 |
+| STRIKE | 50 to 8000, 970 |
+| SHADE | 0 to 100, 56 |
+
+### Octavia 12, Dual VCO polysynth
+
+[View full panel](PolyPanels.md#octavia-12)
+
+**In:** Notes (notes), Pitch (cv), Cutoff (cv)<br>
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| VOICES | 1 to 16, 16 |
+| ASSIGN | Poly*, Quad, Dual, Chord, Solo, Unison |
+| ENGINE | Curtis, State*, Ladder |
+| GLIDE | 0 to 2000, 0 |
+| STEPS | Smooth*, Gliss |
+| DETUNE | 0 to 100, 18 |
+| SPREAD | 0 to 100, 48 |
+| DRIFT | 0 to 100, 21 |
+| CHORD1 | -24 to 24, 4 |
+| CHORD2 | -24 to 24, 7 |
+| CHORD3 | -24 to 24, 11 |
+| VOLUME | 0 to 100, 72 |
+| SAW1 | 0 to 100, 76 |
+| PULSE1 | 0 to 100, 30 |
+| WIDTH1 | 8 to 92, 42 |
+| SUB | 0 to 100, 22 |
+| SAW2 | 0 to 100, 62 |
+| PULSE2 | 0 to 100, 25 |
+| WIDTH2 | 8 to 92, 56 |
+| SEMI | -24 to 24, 0 |
+| FINE | -100 to 100, 8 |
+| TRI | 0 to 100, 19 |
+| RING | 0 to 100, 3 |
+| NOISE | 0 to 100, 2 |
+| CUTOFF | 20 to 18000, 900 |
+| RES | 0 to 100, 32 |
+| DRIVE | 0 to 100, 38 |
+| TRACK | 0 to 100, 54 |
+| SWEEP | -100 to 100, 47 |
+| FATT | 1 to 7000, 28 |
+| FDEC | 2 to 9000, 660 |
+| FSUS | 0 to 100, 31 |
+| FREL | 3 to 9000, 640 |
+| TOUCH | -100 to 100, 61 |
+| VELOCITY | 0 to 100, 35 |
+| PWM | 0 to 100, 33 |
+| ATTACK | 1 to 7000, 24 |
+| DECAY | 2 to 9000, 590 |
+| SUSTAIN | 0 to 100, 71 |
+| RELEASE | 3 to 10000, 580 |
+| RATE | 1 to 250, 46 |
+| VIB | 0 to 100, 5 |
+| MOTION | 0 to 100, 18 |
+| ENSEMBLE | Off, Slow, Dual, Trio* |
+| DEPTH | 0 to 100, 61 |
+| WET | 0 to 100, 27 |
+| ARP | Off*, Up, Down, Bounce |
+| CLOCK | Quarter, Eighth, 16th*, 32nd |
+| SYNC | Free*, Hard |
+| VCF FM | 0 to 100, 0 |
+| FAST | Off, On* |
+| SLEW | 0 to 40, 8 |
+| SVF A | LP*, HP, BP, Notch |
+| ROUTE | Single, Series*, Split |
+| OFFSET | -36 to 36, 7 |
+| Q B | 0 to 100, 23 |
+| SVF B | LP*, HP, BP, Notch |
+| Q STEP | Free, Eight* |
+| TAIL | Stock*, Wide |
+| CROSS | 0 to 100, 0 |
+
+### Artemis 16, Phase distortion poly
+
+[View full panel](PolyPanels.md#artemis-16)
+
+**In:** Notes (notes), Pitch (cv), Cutoff (cv)<br>
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| VOICES | 1 to 16, 16 |
+| ASSIGN | Poly*, Quad, Dual, Chord, Solo, Unison |
+| ENGINE | Classic*, Hybrid, Matrix |
+| GLIDE | 0 to 2000, 0 |
+| STEPS | Smooth*, Gliss |
+| DETUNE | 0 to 100, 18 |
+| SPREAD | 0 to 100, 48 |
+| DRIFT | 0 to 100, 21 |
+| CHORD1 | -24 to 24, 4 |
+| CHORD2 | -24 to 24, 7 |
+| CHORD3 | -24 to 24, 11 |
+| VOLUME | 0 to 100, 72 |
+| WAVE A | Saw*, Square, Pulse, Double, Half, Res saw, Res tri, Res trap |
+| WAVE B | Saw, Square*, Pulse, Double, Half, Res saw, Res tri, Res trap |
+| DCW | 0 to 100, 39 |
+| DCW ENV | -100 to 100, 34 |
+| ALT | Off*, Cycle |
+| JUMP | 0 to 100, 0 |
+| CHIP | Host, 40 kHz* |
+| FINE | -100 to 100, 5 |
+| STAGES | 0 to 100, 21 |
+| CASCADE | 0 to 100, 16 |
+| DAC | Clean, 12 bit* |
+| ANALOG | 0 to 100, 42 |
+| CUTOFF | 20 to 18000, 900 |
+| RES | 0 to 100, 32 |
+| DRIVE | 0 to 100, 38 |
+| TRACK | 0 to 100, 54 |
+| SWEEP | -100 to 100, 47 |
+| FATT | 1 to 7000, 28 |
+| FDEC | 2 to 9000, 660 |
+| FSUS | 0 to 100, 31 |
+| FREL | 3 to 9000, 640 |
+| TOUCH | -100 to 100, 61 |
+| VELOCITY | 0 to 100, 35 |
+| DCW LFO | 0 to 100, 14 |
+| ATTACK | 1 to 7000, 24 |
+| DECAY | 2 to 9000, 590 |
+| SUSTAIN | 0 to 100, 71 |
+| RELEASE | 3 to 10000, 580 |
+| RATE | 1 to 250, 46 |
+| VIB | 0 to 100, 5 |
+| MOTION | 0 to 100, 18 |
+| ENSEMBLE | Off, Slow, Dual, Trio* |
+| DEPTH | 0 to 100, 61 |
+| WET | 0 to 100, 27 |
+| ARP | Off*, Up, Down, Bounce |
+| CLOCK | Quarter, Eighth, 16th*, 32nd |
+| PAIR A | Mix*, Phase, Ring |
+| RATIO A | 25 to 1600, 100 |
+| GAIN A | 0 to 100, 82 |
+| PAIR B | Mix, Phase*, Ring |
+| RATIO B | 25 to 1600, 200 |
+| GAIN B | 0 to 100, 34 |
+| PAIR C | Mix*, Phase, Ring |
+| RATIO C | 25 to 1600, 301 |
+| GAIN C | 0 to 100, 18 |
+| PAIR D | Mix, Phase, Ring* |
+| RATIO D | 25 to 1600, 500 |
+| GAIN D | 0 to 100, 0 |
+
+### Keys, Acoustic and electric pianos
+
+[View full panel](PolyPanels.md#keys)
+
+**In:** Notes (notes), Pitch (cv), Cutoff (cv)<br>
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| VOICES | 1 to 16, 16 |
+| ASSIGN | Poly*, Quad, Dual, Chord, Solo, Unison |
+| ENGINE | Grand*, Upright, Tine, Reed, Stage CP, FM DX, Analog |
+| GLIDE | 0 to 2000, 0 |
+| STEPS | Smooth*, Gliss |
+| DETUNE | 0 to 100, 12 |
+| SPREAD | 0 to 100, 25 |
+| DRIFT | 0 to 100, 0 |
+| CHORD1 | -24 to 24, 4 |
+| CHORD2 | -24 to 24, 7 |
+| CHORD3 | -24 to 24, 11 |
+| VOLUME | 0 to 100, 74 |
+| HARDNESS | 0 to 100, 50 |
+| STRIKE | 0 to 100, 40 |
+| UNISON | 0 to 100, 38 |
+| STIFF | 0 to 100, 46 |
+| LIFE | 0 to 100, 55 |
+| DAMP | 0 to 100, 46 |
+| BODY | 0 to 100, 56 |
+| PICKUP | 0 to 100, 48 |
+| BARK | 0 to 100, 42 |
+| NOISE | 0 to 100, 24 |
+| KEY OFF | 0 to 100, 24 |
+| DYNAMICS | 0 to 100, 72 |
+| CUTOFF | 20 to 18000, 4800 |
+| RES | 0 to 100, 15 |
+| DRIVE | 0 to 100, 14 |
+| TRACK | 0 to 100, 40 |
+| SWEEP | -100 to 100, 12 |
+| FATT | 1 to 7000, 2 |
+| FDEC | 2 to 9000, 430 |
+| FSUS | 0 to 100, 0 |
+| FREL | 3 to 9000, 290 |
+| TOUCH | -100 to 100, 41 |
+| VELOCITY | 0 to 100, 62 |
+| LFO TONE | 0 to 100, 0 |
+| ATTACK | 1 to 7000, 1 |
+| DECAY | 2 to 9000, 840 |
+| SUSTAIN | 0 to 100, 100 |
+| RELEASE | 3 to 10000, 380 |
+| RATE | 1 to 250, 48 |
+| VIB | 0 to 100, 0 |
+| TREM | 0 to 100, 0 |
+| ENSEMBLE | Off*, Slow, Dual, Trio |
+| DEPTH | 0 to 100, 51 |
+| WET | 0 to 100, 24 |
+| ARP | Off*, Up, Down, Bounce |
+| CLOCK | Quarter, Eighth, 16th*, 32nd |
+| FILTER | Off*, Low, Band, High, Notch, Ladder, OTA, Diode |
+| BODY R | 1 to 16, 1 |
+| BELL R | 1 to 24, 14 |
+| BODY FM | 0 to 100, 34 |
+| BELL FM | 0 to 100, 52 |
+| BELL MIX | 0 to 100, 42 |
+| BELL DEC | 0 to 100, 36 |
+| FINE | -50 to 50, 3 |
+| FEEDBACK | 0 to 100, 16 |
+| SAW | 0 to 100, 62 |
+| PULSE | 0 to 100, 43 |
+| WIDTH | 5 to 95, 22 |
+
+### Mallet, Two modal resonators
+
+[View full panel](PolyPanels.md#mallet)
+
+**In:** Notes (notes), Pitch (cv), Cutoff (cv)<br>
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| VOICES | 1 to 16, 16 |
+| ASSIGN | Poly*, Quad, Dual, Chord, Solo, Unison |
+| BODY A | Beam, Marimba*, String, Skin, Plate, Tube, Bell, Tine |
+| GLIDE | 0 to 2000, 0 |
+| STEPS | Smooth*, Gliss |
+| DETUNE | 0 to 100, 12 |
+| SPREAD | 0 to 100, 25 |
+| DRIFT | 0 to 100, 0 |
+| CHORD1 | -24 to 24, 4 |
+| CHORD2 | -24 to 24, 7 |
+| CHORD3 | -24 to 24, 11 |
+| VOLUME | 0 to 100, 74 |
+| STRIKE | 0 to 100, 92 |
+| HARDNESS | 0 to 100, 63 |
+| GRAIN | 0 to 100, 18 |
+| COLOR | 100 to 18000, 4800 |
+| BRUSH | 0 to 100, 0 |
+| CENTER | 60 to 16000, 1600 |
+| FOCUS | 0 to 100, 33 |
+| RISE | 1 to 4000, 35 |
+| FALL | 2 to 5000, 120 |
+| A LIFE | 40 to 15000, 1700 |
+| A MAT | -100 to 100, -33 |
+| A HIT | 2 to 98, 38 |
+| CUTOFF | 20 to 18000, 4800 |
+| RES | 0 to 100, 15 |
+| DRIVE | 0 to 100, 14 |
+| TRACK | 0 to 100, 40 |
+| SWEEP | -100 to 100, 12 |
+| FATT | 1 to 7000, 2 |
+| FDEC | 2 to 9000, 430 |
+| FSUS | 0 to 100, 0 |
+| FREL | 3 to 9000, 290 |
+| TOUCH | -100 to 100, 41 |
+| VELOCITY | 0 to 100, 62 |
+| HIT LFO | 0 to 100, 0 |
+| ATTACK | 1 to 7000, 1 |
+| DECAY | 2 to 9000, 840 |
+| SUSTAIN | 0 to 100, 100 |
+| RELEASE | 3 to 10000, 1150 |
+| RATE | 1 to 250, 48 |
+| VIB | 0 to 100, 0 |
+| TREM | 0 to 100, 0 |
+| ENSEMBLE | Off*, Slow, Dual, Trio |
+| DEPTH | 0 to 100, 51 |
+| WET | 0 to 100, 24 |
+| ARP | Off*, Up, Down, Bounce |
+| CLOCK | Quarter, Eighth, 16th*, 32nd |
+| FILTER | Off*, Low, Band, High, Notch, Ladder, OTA, Diode |
+| A WARP | -100 to 100, 0 |
+| BODY B | Beam, Marimba, String, Skin, Plate, Tube*, Bell, Tine |
+| B TUNE | -24 to 24, 0 |
+| B LIFE | 40 to 15000, 850 |
+| B MAT | -100 to 100, 15 |
+| B HIT | 2 to 98, 31 |
+| B WARP | -100 to 100, 0 |
+| ROUTE | Parallel*, Series |
+| MIX | 0 to 100, 28 |
+| OPEN | 0 to 100, 80 |
+| BRIGHT | 0 to 100, 68 |
+
+## Mono
+
+### Vela 08, Analog synth
+
+**In:** Notes (notes), Pitch (cv), Cutoff (cv)<br>
+**Out:** Out (audio), Env (cv)
+
+| Setting | Values |
+| --- | --- |
+| LFO HZ | 0.1 to 30, 5 |
+| SYNC | Off*, 1/64, 1/32, 1/16, 1/8, 1/4, 1/2, 1 bar, 2 bars, 4 bars, 8 bars |
+| LFO | Triangle*, Square, Random, Noise |
+| VCO MOD | 0 to 100, 0 |
+| RANGE | 16', 8'*, 4', 2' |
+| TUNE | -50 to 50, 0 |
+| WIDTH | 0 to 100, 0 |
+| PWM | LFO, Manual*, Env |
+| PULSE | 0 to 100, 0 |
+| SAW | 0 to 100, 80 |
+| SUB | 0 to 100, 50 |
+| SUB TYPE | 1 oct*, 2 oct, 2 oct 25% |
+| NOISE | 0 to 100, 0 |
+| CUTOFF | 10 to 20000, 220 |
+| RESO | 0 to 100, 35 |
+| VCF ENV | 0 to 100, 38 |
+| VCF MOD | 0 to 100, 0 |
+| KEY | 0 to 100, 40 |
+| CV AMT | -100 to 100, 50 |
+| VCA | Env*, Gate |
+| TRIGGER | Gate+Trig*, Gate, LFO |
+| ATTACK | 1.5 to 4000, 1.5 |
+| DECAY | 2 to 10000, 400 |
+| SUSTAIN | 0 to 100, 30 |
+| RELEASE | 2 to 10000, 150 |
+| GLIDE MS | 0 to 5000, 60 |
+| GLIDE | Off*, Auto, On |
+| VOLUME | 0 to 100, 80 |
+| VELO | 0 to 100, 0 |
+| AGE | 0 to 100, 25 |
+| BEND VCO | 0 to 12, 2 |
+| BEND VCF | 0 to 100, 0 |
+| MOD LFO | 0 to 100, 30 |
+| PRESS | 0 to 100, 25 |
+| VOICES | 1 to 8, 1 |
+
 ## Drums
 
 ### DRUM CANYON, 48 drum pads
 
-**In:** Notes (notes)  
+**In:** Notes (notes)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -1857,7 +2357,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Vampyre K01, Kick
 
-**In:** Notes (notes), Gate (cv), Velo (cv)  
+**In:** Notes (notes), Gate (cv), Velo (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -1891,7 +2391,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Mutant K02, Snare
 
-**In:** Notes (notes), Gate (cv), Velo (cv)  
+**In:** Notes (notes), Gate (cv), Velo (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -1926,7 +2426,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Wizard K03, Snare
 
-**In:** Notes (notes), Gate (cv), Velo (cv)  
+**In:** Notes (notes), Gate (cv), Velo (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -1960,7 +2460,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Clap K04, Analog clap
 
-**In:** Notes (notes), Gate (cv), Velo (cv)  
+**In:** Notes (notes), Gate (cv), Velo (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -1992,7 +2492,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Hat K05, Metallic hat
 
-**In:** Notes (notes), Gate (cv), Velo (cv)  
+**In:** Notes (notes), Gate (cv), Velo (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -2012,7 +2512,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Cambria K06, Chip drums
 
-**In:** Notes (notes), Gate (cv), Velo (cv)  
+**In:** Notes (notes), Gate (cv), Velo (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -2037,7 +2537,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Moth FM K07, FM drums
 
-**In:** Notes (notes), Gate (cv), Velo (cv)  
+**In:** Notes (notes), Gate (cv), Velo (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -2063,7 +2563,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Moth FX K08, Arcade effects
 
-**In:** Notes (notes), Gate (cv), Velo (cv)  
+**In:** Notes (notes), Gate (cv), Velo (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -2096,7 +2596,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### TON 618, Impacts
 
-**In:** Notes (notes), Gate (cv), Velo (cv)  
+**In:** Notes (notes), Gate (cv), Velo (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -2131,7 +2631,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Sylva K09, Animal voices
 
-**In:** Notes (notes), Gate (cv), Velo (cv)  
+**In:** Notes (notes), Gate (cv), Velo (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -2152,7 +2652,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Tide K10, Water
 
-**In:** Notes (notes), Gate (cv), Velo (cv)  
+**In:** Notes (notes), Gate (cv), Velo (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -2181,7 +2681,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Basalt K11, Struck stone
 
-**In:** Notes (notes), Gate (cv), Velo (cv)  
+**In:** Notes (notes), Gate (cv), Velo (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -2205,7 +2705,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Neutron K12, Impacts
 
-**In:** Notes (notes), Gate (cv), Velo (cv)  
+**In:** Notes (notes), Gate (cv), Velo (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -2238,7 +2738,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Nest K13, 28 drums
 
-**In:** Notes (notes), Gate (cv), Velo (cv)  
+**In:** Notes (notes), Gate (cv), Velo (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -2263,7 +2763,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Bullfrog K14, Drum skin
 
-**In:** Notes (notes), Gate (cv), Velo (cv)  
+**In:** Notes (notes), Gate (cv), Velo (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -2285,7 +2785,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Comet K15, Cymbals, gongs
 
-**In:** Notes (notes), Gate (cv), Velo (cv)  
+**In:** Notes (notes), Gate (cv), Velo (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -2305,7 +2805,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Pine Cone K16, Shakers, bells
 
-**In:** Notes (notes), Gate (cv), Velo (cv)  
+**In:** Notes (notes), Gate (cv), Velo (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -2324,7 +2824,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Scorpion K17, Added tones
 
-**In:** Notes (notes), Gate (cv), Velo (cv)  
+**In:** Notes (notes), Gate (cv), Velo (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -2347,7 +2847,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Dust Kick K18, Analog kick
 
-**In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)  
+**In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -2361,7 +2861,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Dust SD K19, Analog snare
 
-**In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)  
+**In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -2375,7 +2875,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Dust Hat K20, Metallic hat
 
-**In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)  
+**In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -2388,7 +2888,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Pulsar BD K21, Tuned FM kick
 
-**In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)  
+**In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -2407,7 +2907,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Pulsar SD K22, Tuned FM snare
 
-**In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)  
+**In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -2426,7 +2926,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Drumskin K23, Acoustic drum
 
-**In:** Notes (notes), Gate (cv), Velo (cv)  
+**In:** Notes (notes), Gate (cv), Velo (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -2441,7 +2941,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Hammerhead K24, Three kicks
 
-**In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)  
+**In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -2460,7 +2960,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Cowbird K25, Bell, rim, snare
 
-**In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)  
+**In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -2478,7 +2978,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Razorbill K26, Folded FM drum
 
-**In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)  
+**In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -2500,7 +3000,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Hailstone K27, Swept tom
 
-**In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)  
+**In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -2520,7 +3020,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Starfall K28, Disco tom
 
-**In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)  
+**In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -2542,7 +3042,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Taiga K29, Howling drum
 
-**In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)  
+**In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -2561,7 +3061,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Gale K30, Windy tone
 
-**In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)  
+**In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -2579,7 +3079,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Cinder K31, Starved tube drum
 
-**In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)  
+**In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -2599,7 +3099,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Mantis K32, Chip FM drums
 
-**In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)  
+**In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -2618,7 +3118,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Locust K33, Chip cymbals
 
-**In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)  
+**In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -2637,7 +3137,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Coyote K34, Stiff looped skin
 
-**In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)  
+**In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -2655,7 +3155,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Boar K35, Six-tone drum
 
-**In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)  
+**In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -2674,7 +3174,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Millipede, Drum sequencer
 
-**In:** Clock (cv), Reset (cv)  
+**In:** Clock (cv), Reset (cv)<br>
 **Out:** Notes (notes), 1 (cv), 2 (cv), 3 (cv), 4 (cv), 5 (cv), 6 (cv), 7 (cv), 8 (cv), Accent (cv)
 
 | Setting | Values |
@@ -2695,7 +3195,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Ibex N01, Arpeggiator
 
-**In:** Notes (notes)  
+**In:** Notes (notes)<br>
 **Out:** All (notes), Melody (notes), Bass (notes), Chords (notes), Drums (notes)
 
 | Setting | Values |
@@ -2711,7 +3211,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Orion N02, Chords
 
-**In:** Notes (notes)  
+**In:** Notes (notes)<br>
 **Out:** All (notes), Melody (notes), Bass (notes), Chords (notes), Drums (notes)
 
 | Setting | Values |
@@ -2724,7 +3224,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Sheepdog N03, Scale
 
-**In:** Notes (notes)  
+**In:** Notes (notes)<br>
 **Out:** All (notes), Melody (notes), Bass (notes), Chords (notes), Drums (notes)
 
 | Setting | Values |
@@ -2737,7 +3237,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Updraft N04, Transpose
 
-**In:** Notes (notes)  
+**In:** Notes (notes)<br>
 **Out:** All (notes), Melody (notes), Bass (notes), Chords (notes), Drums (notes)
 
 | Setting | Values |
@@ -2749,7 +3249,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Bear Paw N05, Velocity
 
-**In:** Notes (notes)  
+**In:** Notes (notes)<br>
 **Out:** All (notes), Melody (notes), Bass (notes), Chords (notes), Drums (notes)
 
 | Setting | Values |
@@ -2762,7 +3262,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Tumble N06, Random pitch
 
-**In:** Notes (notes)  
+**In:** Notes (notes)<br>
 **Out:** All (notes), Melody (notes), Bass (notes), Chords (notes), Drums (notes)
 
 | Setting | Values |
@@ -2774,7 +3274,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Wishbone N07, Chance
 
-**In:** Notes (notes)  
+**In:** Notes (notes)<br>
 **Out:** All (notes), Melody (notes), Bass (notes), Chords (notes), Drums (notes)
 
 | Setting | Values |
@@ -2786,7 +3286,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Hourglass N08, Note length
 
-**In:** Notes (notes)  
+**In:** Notes (notes)<br>
 **Out:** All (notes), Melody (notes), Bass (notes), Chords (notes), Drums (notes)
 
 | Setting | Values |
@@ -2797,7 +3297,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Cuckoo N09, Note echo
 
-**In:** Notes (notes)  
+**In:** Notes (notes)<br>
 **Out:** All (notes), Melody (notes), Bass (notes), Chords (notes), Drums (notes)
 
 | Setting | Values |
@@ -2811,7 +3311,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Hailstorm N10, Ratchet
 
-**In:** Notes (notes)  
+**In:** Notes (notes)<br>
 **Out:** All (notes), Melody (notes), Bass (notes), Chords (notes), Drums (notes)
 
 | Setting | Values |
@@ -2824,7 +3324,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Halo N11, Euclidean beat
 
-**In:** Notes (notes)  
+**In:** Notes (notes)<br>
 **Out:** All (notes), Melody (notes), Bass (notes), Chords (notes), Drums (notes)
 
 | Setting | Values |
@@ -2840,7 +3340,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Flyway N12, Follows the chords
 
-**In:** Notes (notes)  
+**In:** Notes (notes)<br>
 **Out:** All (notes), Melody (notes), Bass (notes), Chords (notes), Drums (notes)
 
 | Setting | Values |
@@ -2855,7 +3355,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Zones, Splits and layers
 
-**In:** Notes (notes)  
+**In:** Notes (notes)<br>
 **Out:** A (notes), B (notes), C (notes), D (notes)
 
 | Setting | Values |
@@ -2888,7 +3388,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Gravity Seq, Bouncing notes
 
-**In:** Notes (notes), Trigger (cv), Pitch (cv), Chance (cv)  
+**In:** Notes (notes), Trigger (cv), Pitch (cv), Chance (cv)<br>
 **Out:** All (notes), Melody (notes), Bass (notes), Chords (notes), Drums (notes)
 
 | Setting | Values |
@@ -2912,7 +3412,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Markov Seq, Weighted transitions
 
-**In:** Notes (notes), Trigger (cv), Pitch (cv), Chance (cv)  
+**In:** Notes (notes), Trigger (cv), Pitch (cv), Chance (cv)<br>
 **Out:** All (notes), Melody (notes), Bass (notes), Chords (notes), Drums (notes)
 
 | Setting | Values |
@@ -2934,7 +3434,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Memory Seq, Lockable mutations
 
-**In:** Notes (notes), Trigger (cv), Pitch (cv), Chance (cv)  
+**In:** Notes (notes), Trigger (cv), Pitch (cv), Chance (cv)<br>
 **Out:** All (notes), Melody (notes), Bass (notes), Chords (notes), Drums (notes)
 
 | Setting | Values |
@@ -2956,7 +3456,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Euclid Seq, Polymetric rhythms
 
-**In:** Notes (notes), Trigger (cv), Pitch (cv), Chance (cv)  
+**In:** Notes (notes), Trigger (cv), Pitch (cv), Chance (cv)<br>
 **Out:** All (notes), Melody (notes), Bass (notes), Chords (notes), Drums (notes)
 
 | Setting | Values |
@@ -2979,7 +3479,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Orbit Seq, Orbit crossings
 
-**In:** Notes (notes), Trigger (cv), Pitch (cv), Chance (cv)  
+**In:** Notes (notes), Trigger (cv), Pitch (cv), Chance (cv)<br>
 **Out:** All (notes), Melody (notes), Bass (notes), Chords (notes), Drums (notes)
 
 | Setting | Values |
@@ -3001,7 +3501,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Phase Seq, Phase coincidences
 
-**In:** Notes (notes), Trigger (cv), Pitch (cv), Chance (cv)  
+**In:** Notes (notes), Trigger (cv), Pitch (cv), Chance (cv)<br>
 **Out:** All (notes), Melody (notes), Bass (notes), Chords (notes), Drums (notes)
 
 | Setting | Values |
@@ -3023,7 +3523,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Cell Seq, Cellular notes
 
-**In:** Notes (notes), Trigger (cv), Pitch (cv), Chance (cv)  
+**In:** Notes (notes), Trigger (cv), Pitch (cv), Chance (cv)<br>
 **Out:** All (notes), Melody (notes), Bass (notes), Chords (notes), Drums (notes)
 
 | Setting | Values |
@@ -3044,7 +3544,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Phrase Seq, Harmonic phrases
 
-**In:** Notes (notes), Trigger (cv), Pitch (cv), Chance (cv)  
+**In:** Notes (notes), Trigger (cv), Pitch (cv), Chance (cv)<br>
 **Out:** All (notes), Melody (notes), Bass (notes), Chords (notes), Drums (notes)
 
 | Setting | Values |
@@ -3066,7 +3566,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### MIDI Control, Hardware knobs
 
-**In:** Notes (notes)  
+**In:** Notes (notes)<br>
 **Out:** All (notes), Melody (notes), Bass (notes), Chords (notes), Drums (notes)
 
 | Setting | Values |
@@ -3077,7 +3577,9 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Transient D15
 
-**In:** In (audio), Amount (cv)  
+[View full panel](EffectPanels.md#transient)
+
+**In:** In (audio), Amount (cv)<br>
 **Out:** Out (audio), Hit (cv)
 
 | Setting | Values |
@@ -3087,7 +3589,9 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Compass D16, Level and width
 
-**In:** In (audio), Gain (cv)  
+[View full panel](EffectPanels.md#utility)
+
+**In:** In (audio), Gain (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -3104,7 +3608,9 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Boa D01, Compressor
 
-**In:** In (audio), Side (audio), Thresh (cv)  
+[View full panel](EffectPanels.md#compressor)
+
+**In:** In (audio), Side (audio), Thresh (cv)<br>
 **Out:** Out (audio), Reduce (cv)
 
 | Setting | Values |
@@ -3130,7 +3636,9 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Vintage D02, Vintage comp
 
-**In:** In (audio), Side (audio), Thresh (cv)  
+[View full panel](EffectPanels.md#vintage_comp)
+
+**In:** In (audio), Side (audio), Thresh (cv)<br>
 **Out:** Out (audio), Reduce (cv)
 
 | Setting | Values |
@@ -3154,7 +3662,9 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Dual Comp D03, Two compressors
 
-**In:** In (audio), Side (audio), Thresh (cv)  
+[View full panel](EffectPanels.md#dual_compressor)
+
+**In:** In (audio), Side (audio), Thresh (cv)<br>
 **Out:** Out (audio), Reduce (cv)
 
 | Setting | Values |
@@ -3185,7 +3695,9 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### 5-Band D04, 5-band comp
 
-**In:** In (audio), Thresh (cv)  
+[View full panel](EffectPanels.md#five_band_comp)
+
+**In:** In (audio), Thresh (cv)<br>
 **Out:** Out (audio), Reduce (cv)
 
 | Setting | Values |
@@ -3225,7 +3737,9 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Spectral D05, Spectral comp
 
-**In:** In (audio), Side (audio)  
+[View full panel](EffectPanels.md#spectral_comp)
+
+**In:** In (audio), Side (audio)<br>
 **Out:** Out (audio), Reduce (cv)
 
 | Setting | Values |
@@ -3249,7 +3763,9 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Pebble D06, Peak smoother
 
-**In:** In (audio), Side (audio)  
+[View full panel](EffectPanels.md#river_stone)
+
+**In:** In (audio), Side (audio)<br>
 **Out:** Out (audio), Reduce (cv)
 
 | Setting | Values |
@@ -3268,7 +3784,9 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Ducker D07, Drawn ducking
 
-**In:** In (audio), Side (audio), Gate (cv)  
+[View full panel](EffectPanels.md#drawn_ducker)
+
+**In:** In (audio), Side (audio), Gate (cv)<br>
 **Out:** Out (audio), Curve (cv)
 
 | Setting | Values |
@@ -3288,7 +3806,9 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### X_01 Procyon, Many-curve VCA
 
-**In:** In (audio), Side (audio), Thresh (cv)  
+[View full panel](EffectPanels.md#procyon)
+
+**In:** In (audio), Side (audio), Thresh (cv)<br>
 **Out:** Out (audio), Reduce (cv)
 
 | Setting | Values |
@@ -3311,7 +3831,9 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### X_02 Sirius, Feedback FET
 
-**In:** In (audio), Side (audio), Thresh (cv)  
+[View full panel](EffectPanels.md#sirius)
+
+**In:** In (audio), Side (audio), Thresh (cv)<br>
 **Out:** Out (audio), Reduce (cv)
 
 | Setting | Values |
@@ -3332,7 +3854,9 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### X_03 Polaris, Bus glue VCA
 
-**In:** In (audio), Side (audio), Thresh (cv)  
+[View full panel](EffectPanels.md#polaris)
+
+**In:** In (audio), Side (audio), Thresh (cv)<br>
 **Out:** Out (audio), Reduce (cv)
 
 | Setting | Values |
@@ -3353,7 +3877,9 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### X_04 Regulus, Tilted-key VCA
 
-**In:** In (audio), Side (audio), Thresh (cv)  
+[View full panel](EffectPanels.md#regulus)
+
+**In:** In (audio), Side (audio), Thresh (cv)<br>
 **Out:** Out (audio), Reduce (cv)
 
 | Setting | Values |
@@ -3377,7 +3903,9 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### X_05 Scorpius, Optical tube
 
-**In:** In (audio), Side (audio), Thresh (cv)  
+[View full panel](EffectPanels.md#scorpius)
+
+**In:** In (audio), Side (audio), Thresh (cv)<br>
 **Out:** Out (audio), Reduce (cv)
 
 | Setting | Values |
@@ -3399,7 +3927,9 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### X_06 Altair, RMS VCA
 
-**In:** In (audio), Side (audio), Thresh (cv)  
+[View full panel](EffectPanels.md#altair)
+
+**In:** In (audio), Side (audio), Thresh (cv)<br>
 **Out:** Out (audio), Reduce (cv)
 
 | Setting | Values |
@@ -3421,7 +3951,9 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### X_07 Spica, Lookahead clean
 
-**In:** In (audio), Side (audio), Thresh (cv)  
+[View full panel](EffectPanels.md#spica)
+
+**In:** In (audio), Side (audio), Thresh (cv)<br>
 **Out:** Out (audio), Reduce (cv)
 
 | Setting | Values |
@@ -3444,7 +3976,9 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### X_08 Algol, Variable tube
 
-**In:** In (audio), Side (audio), Thresh (cv)  
+[View full panel](EffectPanels.md#algol)
+
+**In:** In (audio), Side (audio), Thresh (cv)<br>
 **Out:** Out (audio), Reduce (cv)
 
 | Setting | Values |
@@ -3468,7 +4002,9 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### X_09 Capella, Diode bridge
 
-**In:** In (audio), Side (audio), Thresh (cv)  
+[View full panel](EffectPanels.md#capella)
+
+**In:** In (audio), Side (audio), Thresh (cv)<br>
 **Out:** Out (audio), Reduce (cv)
 
 | Setting | Values |
@@ -3490,7 +4026,9 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### X_10 Canopus, Power tube sag
 
-**In:** In (audio), Side (audio), Thresh (cv)  
+[View full panel](EffectPanels.md#canopus)
+
+**In:** In (audio), Side (audio), Thresh (cv)<br>
 **Out:** Out (audio), Reduce (cv)
 
 | Setting | Values |
@@ -3513,7 +4051,9 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### X_11 Deneb, Germanium
 
-**In:** In (audio), Side (audio), Thresh (cv)  
+[View full panel](EffectPanels.md#deneb)
+
+**In:** In (audio), Side (audio), Thresh (cv)<br>
 **Out:** Out (audio), Reduce (cv)
 
 | Setting | Values |
@@ -3534,7 +4074,9 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### X_12 Arcturus, Zener limiter
 
-**In:** In (audio), Side (audio), Thresh (cv)  
+[View full panel](EffectPanels.md#arcturus)
+
+**In:** In (audio), Side (audio), Thresh (cv)<br>
 **Out:** Out (audio), Reduce (cv)
 
 | Setting | Values |
@@ -3555,7 +4097,9 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### X_13 Perseids, Drum compressor
 
-**In:** In (audio), Side (audio), Thresh (cv)  
+[View full panel](EffectPanels.md#perseids)
+
+**In:** In (audio), Side (audio), Thresh (cv)<br>
 **Out:** Out (audio), Reduce (cv)
 
 | Setting | Values |
@@ -3587,7 +4131,9 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### X_14 Almanac, Instrument comp
 
-**In:** In (audio), Side (audio), Thresh (cv)  
+[View full panel](EffectPanels.md#almanac)
+
+**In:** In (audio), Side (audio), Thresh (cv)<br>
 **Out:** Out (audio), Reduce (cv)
 
 | Setting | Values |
@@ -3619,7 +4165,9 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Airlock D08, Gate
 
-**In:** In (audio), Side (audio), Thresh (cv)  
+[View full panel](EffectPanels.md#gate)
+
+**In:** In (audio), Side (audio), Thresh (cv)<br>
 **Out:** Out (audio), Open (cv)
 
 | Setting | Values |
@@ -3636,7 +4184,9 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Firmament D09, Limiter
 
-**In:** In (audio)  
+[View full panel](EffectPanels.md#limiter)
+
+**In:** In (audio)<br>
 **Out:** Out (audio), Reduce (cv)
 
 | Setting | Values |
@@ -3651,7 +4201,9 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Finch D10, Microdynamics
 
-**In:** In (audio)  
+[View full panel](EffectPanels.md#microdynamics)
+
+**In:** In (audio)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -3668,7 +4220,9 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Timber D11, Clipper
 
-**In:** In (audio)  
+[View full panel](EffectPanels.md#clipper)
+
+**In:** In (audio)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -3683,7 +4237,9 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Chimera D12, 3-band compressor
 
-**In:** In (audio), Amount (cv)  
+[View full panel](EffectPanels.md#multiband)
+
+**In:** In (audio), Amount (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -3709,7 +4265,9 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Stampede D13, Drum punch
 
-**In:** In (audio), Boom (cv)  
+[View full panel](EffectPanels.md#drum_bus)
+
+**In:** In (audio), Boom (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -3728,7 +4286,9 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Tidemark D14, Loudness meter
 
-**In:** In (audio)  
+[View full panel](EffectPanels.md#loudness)
+
+**In:** In (audio)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -3738,7 +4298,9 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Hush D18, Noise reduction
 
-**In:** In (audio), Amount (cv)  
+[View full panel](EffectPanels.md#denoiser)
+
+**In:** In (audio), Amount (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -3755,7 +4317,9 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Macros, Eight knobs for many
 
-**In:** In (audio), CV 1 (cv), CV 2 (cv), CV 3 (cv), CV 4 (cv), CV 5 (cv), CV 6 (cv), CV 7 (cv), CV 8 (cv)  
+[View full panel](EffectPanels.md#macros)
+
+**In:** In (audio), CV 1 (cv), CV 2 (cv), CV 3 (cv), CV 4 (cv), CV 5 (cv), CV 6 (cv), CV 7 (cv), CV 8 (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -3765,7 +4329,9 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### D1 Pressure, Curve compressor
 
-**In:** In (audio), Key (audio)  
+[View full panel](EffectPanels.md#d1_pressure)
+
+**In:** In (audio), Key (audio)<br>
 **Out:** Out (audio), GR (cv)
 
 | Setting | Values |
@@ -3789,7 +4355,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Lumen E19, Low-pass gate
 
-**In:** In (audio), CV (cv), Strike (cv), Velo (cv)  
+**In:** In (audio), CV (cv), Strike (cv), Velo (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -3805,7 +4371,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Icicle F55, Experimental filter
 
-**In:** In (audio), CV (cv)  
+**In:** In (audio), CV (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -3819,7 +4385,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Resin F56, Coil and bells
 
-**In:** In (audio), CV (cv)  
+**In:** In (audio), CV (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -3835,7 +4401,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Mangrove F57, Variable-Q filter
 
-**In:** In (audio), CV (cv)  
+**In:** In (audio), CV (cv)<br>
 **Out:** Low (audio), Band (audio), High (audio), Notch (audio)
 
 | Setting | Values |
@@ -3848,7 +4414,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Toad F58, Resonant gate
 
-**In:** In (audio), CV (cv), Strike (cv)  
+**In:** In (audio), CV (cv), Strike (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -3861,7 +4427,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Walrus F59, Studio filter
 
-**In:** In (audio), CV (cv)  
+**In:** In (audio), CV (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -3877,7 +4443,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Shale F60, Early filters
 
-**In:** In (audio), CV (cv)  
+**In:** In (audio), CV (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -3894,7 +4460,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Lamprey F61, Diode ladder
 
-**In:** In (audio), CV (cv)  
+**In:** In (audio), CV (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -3908,7 +4474,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Peaks E08, 8-band EQ
 
-**In:** In (audio)  
+**In:** In (audio)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -3952,7 +4518,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Rivers E03, 3-band EQ
 
-**In:** In (audio)  
+**In:** In (audio)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -3971,7 +4537,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Passive E12, Passive EQ
 
-**In:** In (audio)  
+**In:** In (audio)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -3990,7 +4556,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Moon Tide E14, Moving filter
 
-**In:** In (audio), Side (audio), Cutoff (cv)  
+**In:** In (audio), Side (audio), Cutoff (cv)<br>
 **Out:** Out (audio), Env (cv)
 
 | Setting | Values |
@@ -4013,7 +4579,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Causeway E15, Fixed filters
 
-**In:** In (audio), Shift (cv)  
+**In:** In (audio), Shift (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -4046,7 +4612,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Cube E16, Filter cube
 
-**In:** In (audio), Morph (cv)  
+**In:** In (audio), Morph (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -4067,7 +4633,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Bands E17, Tuned bands
 
-**In:** In (audio), Side (audio), Shift (cv)  
+**In:** In (audio), Side (audio), Shift (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -4089,7 +4655,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Bedrock E18, Bass management
 
-**In:** In (audio)  
+**In:** In (audio)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -4106,7 +4672,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Fold X15, Wave folder
 
-**In:** In (audio), Fold (cv)  
+**In:** In (audio), Fold (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -4120,7 +4686,9 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Color X13, Tubes and iron
 
-**In:** In (audio), Drive (cv)  
+[View full panel](EffectPanels.md#color)
+
+**In:** In (audio), Drive (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -4134,7 +4702,9 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Conflux X01, Console
 
-**In:** In (audio)  
+[View full panel](EffectPanels.md#console)
+
+**In:** In (audio)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -4150,7 +4720,9 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Glowworm X02, Preamp
 
-**In:** In (audio), Drive (cv)  
+[View full panel](EffectPanels.md#preamp)
+
+**In:** In (audio), Drive (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -4177,7 +4749,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Lodestone X03, Tape machine
 
-**In:** In (audio)  
+**In:** In (audio)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -4196,7 +4768,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Hearth X04, Saturation
 
-**In:** In (audio), Drive (cv)  
+**In:** In (audio), Drive (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -4213,7 +4785,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Kiln X22, Clean saturator
 
-**In:** In (audio), Drive (cv)  
+**In:** In (audio), Drive (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -4236,7 +4808,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Dragon X05, Drive and fuzz
 
-**In:** In (audio), Gain (cv)  
+**In:** In (audio), Gain (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -4254,7 +4826,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Pedals X06, Circuit pedals
 
-**In:** In (audio), Gain (cv)  
+**In:** In (audio), Gain (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -4268,7 +4840,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Tube Amp X07, Amplifier
 
-**In:** In (audio), Gain (cv)  
+**In:** In (audio), Gain (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -4287,7 +4859,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Cabinet X08, Speaker cabinet
 
-**In:** In (audio)  
+**In:** In (audio)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -4304,7 +4876,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Buttes X18, Two guitar amps
 
-**In:** In (audio), Gain (cv)  
+**In:** In (audio), Gain (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -4363,7 +4935,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Whales X19, Two bass amps
 
-**In:** In (audio), Gain (cv)  
+**In:** In (audio), Gain (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -4422,7 +4994,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Wildfire X09, 3-band drive
 
-**In:** In (audio), Drive (cv)  
+**In:** In (audio), Drive (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -4443,7 +5015,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Crusher X10, Fewer bits
 
-**In:** In (audio), Rate (cv)  
+**In:** In (audio), Rate (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -4459,7 +5031,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Bit Logic X11, Bit logic
 
-**In:** In (audio), Side (audio), Amount (cv)  
+**In:** In (audio), Side (audio), Amount (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -4480,7 +5052,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Garnet X20, Wave grinder
 
-**In:** In (audio), Chance (cv)  
+**In:** In (audio), Chance (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -4496,7 +5068,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Regolith X12, Noise and grit
 
-**In:** In (audio), Amount (cv)  
+**In:** In (audio), Amount (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -4510,7 +5082,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Compand C8, Compander
 
-**In:** In (audio), Curve (cv)  
+**In:** In (audio), Curve (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -4523,7 +5095,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### C2 Saturation, Junction drive
 
-**In:** In (audio)  
+**In:** In (audio)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -4540,7 +5112,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### C3 Dynamics, Dynamic drive
 
-**In:** In (audio)  
+**In:** In (audio)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -4560,7 +5132,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### C4 Forge, 3-band drive
 
-**In:** In (audio)  
+**In:** In (audio)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -4586,7 +5158,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Flock M01, Chorus
 
-**In:** In (audio), Depth (cv)  
+**In:** In (audio), Depth (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -4604,7 +5176,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Binary M02, BBD chorus
 
-**In:** In (audio), Clock (cv)  
+**In:** In (audio), Clock (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -4621,7 +5193,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Grass M08, Modular chorus
 
-**In:** In (audio), Sway (cv)  
+**In:** In (audio), Sway (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -4658,7 +5230,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Jetstream M03, Flanger
 
-**In:** In (audio), Sweep (cv)  
+**In:** In (audio), Sweep (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -4679,7 +5251,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Twin Jets M09, Dual vintage flanger
 
-**In:** In (audio), Manual (cv)  
+**In:** In (audio), Manual (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -4710,7 +5282,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Warble M10, Tape transport
 
-**In:** In (audio), Speed (cv)  
+**In:** In (audio), Speed (cv)<br>
 **Out:** Out (audio), Pitch (cv)
 
 | Setting | Values |
@@ -4736,7 +5308,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Mercury M04, Phaser
 
-**In:** In (audio), Sweep (cv)  
+**In:** In (audio), Sweep (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -4758,7 +5330,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Vane M05, Pan and tremolo
 
-**In:** In (audio), Amount (cv)  
+**In:** In (audio), Amount (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -4773,7 +5345,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Maple M06, Turning speaker
 
-**In:** In (audio), Fast (cv)  
+**In:** In (audio), Fast (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -4792,7 +5364,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Steps M07, Drawn steps
 
-**In:** In (audio), Amount (cv)  
+**In:** In (audio), Amount (cv)<br>
 **Out:** Out (audio), Steps (cv)
 
 | Setting | Values |
@@ -4811,7 +5383,9 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Rainfall T12, 16-band delay
 
-**In:** In (audio)  
+[View full panel](EffectPanels.md#rainfall)
+
+**In:** In (audio)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -4827,7 +5401,9 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Valley T01, Echo
 
-**In:** In (audio), Time (cv)  
+[View full panel](EffectPanels.md#echo)
+
+**In:** In (audio), Time (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -4850,7 +5426,9 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Binary T02, Twin delay
 
-**In:** In (audio), Time (cv)  
+[View full panel](EffectPanels.md#twin_delay)
+
+**In:** In (audio), Time (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -4879,7 +5457,9 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Pollen T03, Grain echo
 
-**In:** In (audio), Time (cv)  
+[View full panel](EffectPanels.md#pollen)
+
+**In:** In (audio), Time (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -4906,7 +5486,9 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Canyon T04, Tape head echo
 
-**In:** In (audio), Speed (cv)  
+[View full panel](EffectPanels.md#echo_canyon)
+
+**In:** In (audio), Speed (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -4929,7 +5511,9 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Oil Can T13, Oil-can drum delay
 
-**In:** In (audio), Speed (cv)  
+[View full panel](EffectPanels.md#oil_can)
+
+**In:** In (audio), Speed (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -4948,7 +5532,9 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Horizon T14, 80s & modern delay
 
-**In:** In (audio), Time (cv)  
+[View full panel](EffectPanels.md#horizon80)
+
+**In:** In (audio), Time (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -4972,7 +5558,9 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Cricket T05, Multitap echo
 
-**In:** In (audio), Stretch (cv)  
+[View full panel](EffectPanels.md#cricket)
+
+**In:** In (audio), Stretch (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -4993,7 +5581,9 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Mimic T06, Pitch echo
 
-**In:** In (audio), Pitch (cv)  
+[View full panel](EffectPanels.md#mockingbird)
+
+**In:** In (audio), Pitch (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -5013,7 +5603,9 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Temple R01, Reverb
 
-**In:** In (audio)  
+[View full panel](EffectPanels.md#reverb)
+
+**In:** In (audio)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -5033,7 +5625,9 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Caves R02, Reverb
 
-**In:** In (audio), Decay (cv)  
+[View full panel](EffectPanels.md#crystal_caves)
+
+**In:** In (audio), Decay (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -5072,7 +5666,9 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Basin R03, Decay EQ hall
 
-**In:** In (audio), Decay (cv)  
+[View full panel](EffectPanels.md#great_basin)
+
+**In:** In (audio), Decay (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -5101,7 +5697,9 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Cistern R04, Vintage tank
 
-**In:** In (audio), Decay (cv)  
+[View full panel](EffectPanels.md#cistern)
+
+**In:** In (audio), Decay (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -5124,7 +5722,9 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Glacier R05, Metal plate
 
-**In:** In (audio), Damper (cv)  
+[View full panel](EffectPanels.md#frozen_lake)
+
+**In:** In (audio), Damper (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -5148,7 +5748,9 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Spring R06, Spring tank
 
-**In:** In (audio), Kick (cv)  
+[View full panel](EffectPanels.md#hot_spring)
+
+**In:** In (audio), Kick (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -5167,7 +5769,9 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Chamber R11, Acoustic tile chamber
 
-**In:** In (audio), Decay (cv)  
+[View full panel](EffectPanels.md#chamber)
+
+**In:** In (audio), Decay (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -5186,7 +5790,9 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Vesper R12, 80s & modern reverb
 
-**In:** In (audio), Decay (cv)  
+[View full panel](EffectPanels.md#vesper80)
+
+**In:** In (audio), Decay (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -5208,7 +5814,9 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Fossil R07, Convolution
 
-**In:** In (audio)  
+[View full panel](EffectPanels.md#fossil)
+
+**In:** In (audio)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -5226,7 +5834,9 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Sapphire R10, Around the head
 
-**In:** In (audio), Turn (cv)  
+[View full panel](EffectPanels.md#sapphire)
+
+**In:** In (audio), Turn (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -5250,7 +5860,9 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Freeze R09, Spectral freeze
 
-**In:** In (audio), Freeze (cv)  
+[View full panel](EffectPanels.md#spectral_freeze)
+
+**In:** In (audio), Freeze (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -5270,7 +5882,9 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Rattle T07, Stutter
 
-**In:** In (audio), Hold (cv)  
+[View full panel](EffectPanels.md#beat_repeat)
+
+**In:** In (audio), Hold (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -5290,7 +5904,9 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### DICE T11, Modular stutter
 
-**In:** In (audio), Throw (cv), Hold (cv), Grid (cv), Pitch (cv), Place (cv), Luck (cv)  
+[View full panel](EffectPanels.md#dice)
+
+**In:** In (audio), Throw (cv), Hold (cv), Grid (cv), Pitch (cv), Place (cv), Luck (cv)<br>
 **Out:** Out (audio), Repeats (audio), Gate (cv), Hit (cv), Step (cv), Dice (cv)
 
 | Setting | Values |
@@ -5321,7 +5937,9 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Scramble T08, Memory scrambler
 
-**In:** In (audio), Chance (cv)  
+[View full panel](EffectPanels.md#memory_scramble)
+
+**In:** In (audio), Chance (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -5341,7 +5959,9 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Bender T09, Time bender
 
-**In:** In (audio), Hold (cv)  
+[View full panel](EffectPanels.md#time_bender)
+
+**In:** In (audio), Hold (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -5358,7 +5978,9 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Wolf Echo R08, Echo and reverb
 
-**In:** In (audio), Space (cv)  
+[View full panel](EffectPanels.md#wolf_space)
+
+**In:** In (audio), Space (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -5375,7 +5997,9 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Ricochet T15, Bouncing echo
 
-**In:** In (audio)  
+[View full panel](EffectPanels.md#ricochet)
+
+**In:** In (audio)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -5391,7 +6015,9 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Flecks T16, Micro splicer
 
-**In:** In (audio), Strike (cv)  
+[View full panel](EffectPanels.md#flecks)
+
+**In:** In (audio), Strike (cv)<br>
 **Out:** Out (audio), Position (cv)
 
 | Setting | Values |
@@ -5413,7 +6039,9 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### CL1 Repeat, Spectral repeat
 
-**In:** In (audio), Hold (cv)  
+[View full panel](EffectPanels.md#cl1_repeat)
+
+**In:** In (audio), Hold (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -5430,7 +6058,9 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### CL1 Memory, R2 spectral loops
 
-**In:** In (audio), Hold (cv)  
+[View full panel](EffectPanels.md#cl1_memory)
+
+**In:** In (audio), Hold (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -5453,7 +6083,9 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Rev, Neural room
 
-**In:** In (audio)  
+[View full panel](EffectPanels.md#rev)
+
+**In:** In (audio)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -5474,7 +6106,9 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Slice X4, Four-lane clip reslicer
 
-**In:** In (audio), Hold (cv)  
+[View full panel](EffectPanels.md#slice_x4)
+
+**In:** In (audio), Hold (cv)<br>
 **Out:** Out (audio), Hit (cv), Step (cv), Slice (cv)
 
 | Setting | Values |
@@ -5539,7 +6173,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Doppler P01, Frequency shift
 
-**In:** In (audio), Freq (cv)  
+**In:** In (audio), Freq (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -5555,7 +6189,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Wind Harp P02, Tuned strings
 
-**In:** In (audio), Pitch (cv)  
+**In:** In (audio), Pitch (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -5579,7 +6213,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Cobweb P03, Singing strings
 
-**In:** In (audio), Damper (cv)  
+**In:** In (audio), Damper (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -5602,7 +6236,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Shell P04, Resonant body
 
-**In:** In (audio), Pitch (cv)  
+**In:** In (audio), Pitch (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -5620,7 +6254,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Concord P16, Pitch mapping
 
-**In:** In (audio), Notes (audio), Shift (cv)  
+**In:** In (audio), Notes (audio), Shift (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -5643,7 +6277,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Starling P06, Sound to notes
 
-**In:** In (audio)  
+**In:** In (audio)<br>
 **Out:** Out (audio), Notes (notes), Pitch (cv), Gate (cv), Level (cv), Bright (cv)
 
 | Setting | Values |
@@ -5658,7 +6292,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### North P07, Chromatic tuner
 
-**In:** In (audio)  
+**In:** In (audio)<br>
 **Out:** Out (audio), Pitch (cv), Gate (cv), Error (cv)
 
 | Setting | Values |
@@ -5674,7 +6308,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Larynx P05, Vocoder
 
-**In:** In (audio), Voice (audio), Pitch (cv)  
+**In:** In (audio), Voice (audio), Pitch (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -5695,7 +6329,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Magpie P09, Vintage vocoder
 
-**In:** In (audio), Carrier (audio), Pitch (cv)  
+**In:** In (audio), Carrier (audio), Pitch (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -5720,7 +6354,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Howler P10, Modular talk box
 
-**In:** In (audio), Voice (audio), Mouth (cv)  
+**In:** In (audio), Voice (audio), Mouth (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -5751,7 +6385,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Philomel P11, Voice tuning
 
-**In:** In (audio), Note (cv)  
+**In:** In (audio), Note (cv)<br>
 **Out:** Out (audio), Pitch (cv)
 
 | Setting | Values |
@@ -5774,7 +6408,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Chorale P12, Harmony singers
 
-**In:** In (audio), Transpose (cv)  
+**In:** In (audio), Transpose (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -5808,7 +6442,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Kelpie P13, Voice disguise
 
-**In:** In (audio), Pitch (cv)  
+**In:** In (audio), Pitch (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -5831,7 +6465,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Still D17, Voice care
 
-**In:** In (audio)  
+**In:** In (audio)<br>
 **Out:** Out (audio), Gain (cv)
 
 | Setting | Values |
@@ -5852,7 +6486,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Foghorn X21, Voice from afar
 
-**In:** In (audio), Tone (cv)  
+**In:** In (audio), Tone (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -5872,7 +6506,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Utterance P14, Talking toy
 
-**In:** In (audio), Buzz (audio), Pitch (cv)  
+**In:** In (audio), Buzz (audio), Pitch (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -5892,7 +6526,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Narrator P15, Spoken voice
 
-**In:** In (audio), Pitch (cv)  
+**In:** In (audio), Pitch (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -5904,7 +6538,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Amethyst P08, Spectral cross
 
-**In:** In (audio), Other (audio), Blend (cv)  
+**In:** In (audio), Other (audio), Blend (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -5924,7 +6558,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Box Elder X16, Delay, reverb
 
-**In:** In (audio), Cutoff (cv)  
+**In:** In (audio), Cutoff (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -5946,7 +6580,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Flux X14, Chorus to reverb
 
-**In:** In (audio), Send (cv)  
+**In:** In (audio), Send (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -5973,7 +6607,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Sol 01 osc, Analog
 
-**In:** Pitch (cv), Gate (cv), FM (cv), Shape (cv)  
+**In:** Pitch (cv), Gate (cv), FM (cv), Shape (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -5994,7 +6628,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Ion 02 osc, FM
 
-**In:** Pitch (cv), Gate (cv), FM (cv), Index (cv)  
+**In:** Pitch (cv), Gate (cv), FM (cv), Index (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -6028,7 +6662,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Axis 03 osc, 3D field
 
-**In:** Pitch (cv), Gate (cv), FM (cv), Morph (cv)  
+**In:** Pitch (cv), Gate (cv), FM (cv), Morph (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -6053,7 +6687,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Prism 04 osc, Wavetable
 
-**In:** Pitch (cv), Gate (cv), FM (cv), Scan (cv)  
+**In:** Pitch (cv), Gate (cv), FM (cv), Scan (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -6077,7 +6711,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Atlas 05 osc, Terrain
 
-**In:** Pitch (cv), Gate (cv), FM (cv), Morph (cv)  
+**In:** Pitch (cv), Gate (cv), FM (cv), Morph (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -6106,7 +6740,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Dust 06 osc, Granular
 
-**In:** Pitch (cv), Gate (cv), FM (cv), Position (cv)  
+**In:** Pitch (cv), Gate (cv), FM (cv), Position (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -6138,7 +6772,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Lyra 07 osc, String
 
-**In:** Pitch (cv), Gate (cv), FM (cv), Bright (cv)  
+**In:** Pitch (cv), Gate (cv), FM (cv), Bright (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -6156,7 +6790,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Bit 09 osc, Chip synth
 
-**In:** Pitch (cv), Gate (cv), FM (cv), Color (cv)  
+**In:** Pitch (cv), Gate (cv), FM (cv), Color (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -6185,7 +6819,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Arc 10 osc, Arcade FM
 
-**In:** Pitch (cv), Gate (cv), FM (cv), Index (cv)  
+**In:** Pitch (cv), Gate (cv), FM (cv), Index (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -6230,7 +6864,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Katydid 11, Pulsar osc
 
-**In:** Pitch (cv), Gate (cv), FM (cv), Formant (cv)  
+**In:** Pitch (cv), Gate (cv), FM (cv), Formant (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -6256,7 +6890,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Aspen Grove 13, Additive osc
 
-**In:** Pitch (cv), Gate (cv), FM (cv), Morph (cv)  
+**In:** Pitch (cv), Gate (cv), FM (cv), Morph (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -6284,7 +6918,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Opal 22, Scanned osc
 
-**In:** Pitch (cv), Gate (cv), FM (cv), Push (cv)  
+**In:** Pitch (cv), Gate (cv), FM (cv), Push (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -6309,7 +6943,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Ruby 23, Stochastic osc
 
-**In:** Pitch (cv), Gate (cv), FM (cv), Height (cv)  
+**In:** Pitch (cv), Gate (cv), FM (cv), Height (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -6335,7 +6969,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Tumbleweed 27, Chaos osc
 
-**In:** Pitch (cv), Gate (cv), FM (cv), Chaos (cv)  
+**In:** Pitch (cv), Gate (cv), FM (cv), Chaos (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -6353,7 +6987,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Lark 25, Choir voice
 
-**In:** Pitch (cv), Gate (cv), FM (cv), Vowel (cv)  
+**In:** Pitch (cv), Gate (cv), FM (cv), Vowel (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -6382,7 +7016,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Ammonite 26, Early osc
 
-**In:** Pitch (cv), Gate (cv), FM (cv), Shape (cv)  
+**In:** Pitch (cv), Gate (cv), FM (cv), Shape (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -6397,7 +7031,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Lyrebird 14, Complex osc
 
-**In:** Pitch (cv), Gate (cv), FM (cv), Fold (cv)  
+**In:** Pitch (cv), Gate (cv), FM (cv), Fold (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -6423,7 +7057,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Taproot 15, Subharmonic osc
 
-**In:** Pitch (cv), Gate (cv), FM (cv), Formant (cv)  
+**In:** Pitch (cv), Gate (cv), FM (cv), Formant (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -6448,7 +7082,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Driftwood 17, Struck and bowed
 
-**In:** Pitch (cv), Gate (cv), FM (cv), Hard (cv), Velo (cv)  
+**In:** Pitch (cv), Gate (cv), FM (cv), Hard (cv), Velo (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -6475,7 +7109,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Gossamer 18, Modelled string
 
-**In:** Pitch (cv), Gate (cv), FM (cv), Hard (cv), Velo (cv)  
+**In:** Pitch (cv), Gate (cv), FM (cv), Hard (cv), Velo (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -6506,7 +7140,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Bulrush 19, Blown pipe
 
-**In:** Pitch (cv), Gate (cv), FM (cv), Breath (cv), Velo (cv)  
+**In:** Pitch (cv), Gate (cv), FM (cv), Breath (cv), Velo (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -6532,7 +7166,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Chameleon 20, 18 sound engines
 
-**In:** Pitch (cv), Gate (cv), FM (cv), Timbre (cv), Velo (cv)  
+**In:** Pitch (cv), Gate (cv), FM (cv), Timbre (cv), Velo (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -6555,7 +7189,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Flux F01, Multimode filter
 
-**In:** In (audio), Cutoff (cv), Pitch (cv), Side (audio)  
+**In:** In (audio), Cutoff (cv), Pitch (cv), Side (audio)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -6574,7 +7208,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Flux F02, Hybrid filter
 
-**In:** In (audio), Cutoff (cv), Pitch (cv)  
+**In:** In (audio), Cutoff (cv), Pitch (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -6590,7 +7224,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Dragonfly F04, Six-way filter
 
-**In:** In (audio), Cutoff (cv), Pitch (cv), Reso (cv), Blend (cv)  
+**In:** In (audio), Cutoff (cv), Pitch (cv), Reso (cv), Blend (cv)<br>
 **Out:** Out (audio), Low (audio), Soft (audio), Band (audio), High (audio), Notch (audio)
 
 | Setting | Values |
@@ -6605,7 +7239,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Tied VCF F05, Two tied filters
 
-**In:** In (audio), Cutoff (cv), Pitch (cv), Apart (cv)  
+**In:** In (audio), Cutoff (cv), Pitch (cv), Apart (cv)<br>
 **Out:** Out (audio), A (audio), B (audio)
 
 | Setting | Values |
@@ -6625,9 +7259,11 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ## Vintage circuits
 
-### Hydra 41 VCO, Fat transistor core
+### Vesta1 Drift, Fat transistor core
 
-**In:** Pitch (cv), Sync (audio), FM (cv), PWM (cv), Lin FM (audio)  
+[View full panel](RackPanels.md#vesta1-orbit)
+
+**In:** Pitch (cv), Sync (audio), FM (cv), PWM (cv), Lin FM (audio)<br>
 **Out:** Out (audio), Saw (audio)
 
 | Setting | Values |
@@ -6644,9 +7280,11 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | LIN AMT | 0 to 100, 0 |
 | SYNC | Off, Hard*, Soft |
 
-### Hydra 42 VCO, Pure discrete core
+### Vesta1 VCO, Pure discrete core
 
-**In:** Pitch (cv), Sync (audio), FM (cv), PWM (cv), Lin FM (audio), Start (cv)  
+[View full panel](RackPanels.md#vesta1-orbit)
+
+**In:** Pitch (cv), Sync (audio), FM (cv), PWM (cv), Lin FM (audio), Start (cv)<br>
 **Out:** Out (audio), Sine (audio), Triangle (audio), Saw (audio), Pulse (audio)
 
 | Setting | Values |
@@ -6668,7 +7306,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Castor 43 VCO, Bright CEM3340
 
-**In:** Pitch (cv), Sync (audio), FM (cv), PWM (cv), Lin FM (audio)  
+**In:** Pitch (cv), Sync (audio), FM (cv), PWM (cv), Lin FM (audio)<br>
 **Out:** Out (audio), Saw (audio), Pulse (audio), Triangle (audio), Sub (audio)
 
 | Setting | Values |
@@ -6690,7 +7328,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Pollux 44 VCO, Raw SSM2030
 
-**In:** Pitch (cv), Sync (audio), FM (cv), PWM (cv), Lin FM (audio)  
+**In:** Pitch (cv), Sync (audio), FM (cv), PWM (cv), Lin FM (audio)<br>
 **Out:** Out (audio), Saw (audio), Pulse (audio), Triangle (audio)
 
 | Setting | Values |
@@ -6710,7 +7348,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Mira 45 VCO, Gliding transistors
 
-**In:** Pitch (cv), Sync (audio), FM (cv), PWM (cv), Lin FM (audio), Shape (cv)  
+**In:** Pitch (cv), Sync (audio), FM (cv), PWM (cv), Lin FM (audio), Shape (cv)<br>
 **Out:** Out (audio), Saw (audio), Pulse (audio), Triangle (audio)
 
 | Setting | Values |
@@ -6729,9 +7367,11 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | LIN AMT | 0 to 100, 0 |
 | SYNC | Off, Hard*, Soft, Turn |
 
-### Lyra 46 DCO, Steady clocked DCO
+### Pluto1 DCO, Steady clocked DCO
 
-**In:** Pitch (cv), Sync (audio), FM (cv), PWM (cv)  
+[View full panel](RackPanels.md#pluto1)
+
+**In:** Pitch (cv), Sync (audio), FM (cv), PWM (cv)<br>
 **Out:** Out (audio), Saw (audio), Pulse (audio), Sub (audio)
 
 | Setting | Values |
@@ -6747,9 +7387,11 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | SUB | 0 to 100, 40 |
 | NOISE | 0 to 100, 0 |
 
-### Ion 47 VCO, Rubbery transistors
+### Pluto1 Acid, Rubbery transistors
 
-**In:** Pitch (cv), FM (cv)  
+[View full panel](RackPanels.md#pluto1)
+
+**In:** Pitch (cv), FM (cv)<br>
 **Out:** Out (audio), Saw (audio), Square (audio)
 
 | Setting | Values |
@@ -6763,7 +7405,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Rhea 48 VCO, Gritty transistors
 
-**In:** Pitch (cv), Sync (audio), FM (cv), PWM (cv)  
+**In:** Pitch (cv), Sync (audio), FM (cv), PWM (cv)<br>
 **Out:** Out (audio), Saw (audio), Pulse (audio), Triangle (audio)
 
 | Setting | Values |
@@ -6782,7 +7424,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Nix 49, Glassy CEM3394
 
-**In:** Pitch (cv), FM (cv), PWM (cv), Cutoff (cv), Volume (cv), In (audio)  
+**In:** Pitch (cv), FM (cv), PWM (cv), Cutoff (cv), Volume (cv), In (audio)<br>
 **Out:** Out (audio), Osc (audio)
 
 | Setting | Values |
@@ -6804,9 +7446,11 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | LEVEL | 0 to 400, 100 |
 | AGE | 0 to 100, 25 |
 
-### Hydra F41, Fat transistor ladder
+### Vesta1 Ladder, Fat transistor ladder
 
-**In:** In (audio), Cutoff (cv), Pitch (cv), Reso (cv)  
+[View full panel](RackPanels.md#vesta1-orbit)
+
+**In:** In (audio), Cutoff (cv), Pitch (cv), Reso (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -6820,9 +7464,11 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | BASS | 0 to 100, 0 |
 | AGE | 0 to 100, 0 |
 
-### Hydra F42, Deep dual ladder
+### Vesta1 VCF, Deep dual ladder
 
-**In:** In (audio), Cutoff (cv), Pitch (cv), Reso (cv), Width (cv)  
+[View full panel](RackPanels.md#vesta1-orbit)
+
+**In:** In (audio), Cutoff (cv), Pitch (cv), Reso (cv), Width (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -6839,7 +7485,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Pollux F44, Open SSM2040
 
-**In:** In (audio), Cutoff (cv), Pitch (cv), Reso (cv)  
+**In:** In (audio), Cutoff (cv), Pitch (cv), Reso (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -6855,7 +7501,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Castor F43, Smooth CEM3320
 
-**In:** In (audio), Cutoff (cv), Pitch (cv), Reso (cv)  
+**In:** In (audio), Cutoff (cv), Pitch (cv), Reso (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -6871,7 +7517,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Mira F45, Airy CA3080 SVF
 
-**In:** In (audio), Cutoff (cv), Pitch (cv), Reso (cv), Morph (cv)  
+**In:** In (audio), Cutoff (cv), Pitch (cv), Reso (cv), Morph (cv)<br>
 **Out:** Out (audio), Low (audio), Band (audio), High (audio)
 
 | Setting | Values |
@@ -6887,7 +7533,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Mira F49, Shifting pole mix
 
-**In:** In (audio), Cutoff (cv), Pitch (cv), Reso (cv)  
+**In:** In (audio), Cutoff (cv), Pitch (cv), Reso (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -6901,9 +7547,11 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | BASS | 0 to 100, 0 |
 | AGE | 0 to 100, 25 |
 
-### Lyra F46, Silky IR3109
+### Pluto1 OTA, Silky OTA
 
-**In:** In (audio), Cutoff (cv), Pitch (cv), Reso (cv)  
+[View full panel](RackPanels.md#pluto1)
+
+**In:** In (audio), Cutoff (cv), Pitch (cv), Reso (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -6920,9 +7568,11 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | DIV BP | -2500 to 2500, -937 |
 | SEED | 0 to 65535, 7 |
 
-### Ion F47, Squelchy diodes
+### Pluto1 Diode, Squelchy diodes
 
-**In:** In (audio), Cutoff (cv), Pitch (cv), Reso (cv)  
+[View full panel](RackPanels.md#pluto1)
+
+**In:** In (audio), Cutoff (cv), Pitch (cv), Reso (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -6935,7 +7585,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Rhea F48, Screaming Korg35
 
-**In:** In (audio), Cutoff (cv), Pitch (cv), Reso (cv)  
+**In:** In (audio), Cutoff (cv), Pitch (cv), Reso (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -6948,9 +7598,11 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | KEY | 0 to 100, 30 |
 | DRIVE DB | -24 to 24, 0 |
 
-### RC envelope
+### Pluto1 ADSR
 
-**In:** Gate (cv), Velo (cv)  
+[View full panel](RackPanels.md#pluto1)
+
+**In:** Gate (cv), Velo (cv)<br>
 **Out:** Env (cv), Inverse (cv)
 
 | Setting | Values |
@@ -6963,7 +7615,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Castor A43, Snappy CEM3310
 
-**In:** Gate (cv), Trigger (cv), Velo (cv), Time (cv), Pitch (cv)  
+**In:** Gate (cv), Trigger (cv), Velo (cv), Time (cv), Pitch (cv)<br>
 **Out:** Env (cv), Inverse (cv)
 
 | Setting | Values |
@@ -6977,9 +7629,11 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | TIME AMT | -100 to 100, 50 |
 | AGE | 0 to 100, 25 |
 
-### Hydra A42, Soft looping EG
+### Vesta1 Env, Soft looping EG
 
-**In:** Gate (cv), Trigger (cv), Velo (cv), Time (cv), Pitch (cv)  
+[View full panel](RackPanels.md#vesta1-orbit)
+
+**In:** Gate (cv), Trigger (cv), Velo (cv), Time (cv), Pitch (cv)<br>
 **Out:** Env (cv), Inverse (cv)
 
 | Setting | Values |
@@ -6998,7 +7652,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Swoop A50, Dip envelope
 
-**In:** Gate (cv), Velo (cv)  
+**In:** Gate (cv), Velo (cv)<br>
 **Out:** Env (cv)
 
 | Setting | Values |
@@ -7010,9 +7664,11 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | PEAK | 0 to 100, 60 |
 | VELO | 0 to 100, 30 |
 
-### Lyra A46, Punchy BA662
+### Pluto1 Amp, Punchy amplifier
 
-**In:** In (audio), CV (cv), Velo (cv)  
+[View full panel](RackPanels.md#pluto1)
+
+**In:** In (audio), CV (cv), Velo (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -7024,7 +7680,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Castor A44, Clean CEM3360
 
-**In:** In (audio), CV (cv), Velo (cv), Pan (cv)  
+**In:** In (audio), CV (cv), Velo (cv), Pan (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -7039,7 +7695,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Phase A45, Voice modulation
 
-**In:** Env (cv), Osc B (audio), Aux (cv), Depth (cv)  
+**In:** Env (cv), Osc B (audio), Aux (cv), Depth (cv)<br>
 **Out:** Freq (cv), Width (cv), Filter (cv)
 
 | Setting | Values |
@@ -7053,7 +7709,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Vector mixer, Four sounds and a stick
 
-**In:** A (audio), B (audio), C (audio), D (audio), X (cv), Y (cv)  
+**In:** A (audio), B (audio), C (audio), D (audio), X (cv), Y (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -7071,7 +7727,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Vector path, Moves the stick
 
-**In:** Gate (cv), Time (cv)  
+**In:** Gate (cv), Time (cv)<br>
 **Out:** X (cv), Y (cv)
 
 | Setting | Values |
@@ -7097,7 +7753,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Noise + S&H
 
-**In:** In (audio), Clock (cv)  
+**In:** In (audio), Clock (cv)<br>
 **Out:** White (audio), Pink (audio), Held (cv)
 
 | Setting | Values |
@@ -7107,7 +7763,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Ring mod
 
-**In:** X (audio), Y (audio)  
+**In:** X (audio), Y (audio)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -7115,9 +7771,11 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | DRIVE DB | -24 to 24, 0 |
 | LEAK | 0 to 100, 5 |
 
-### Trident, Three pitches + PWM
+### Vesta1 Triad, Three pitches + PWM
 
-**In:** Pitch (cv), Bend (cv), Spread (cv), PWM (cv)  
+[View full panel](RackPanels.md#vesta1-orbit)
+
+**In:** Pitch (cv), Bend (cv), Spread (cv), PWM (cv)<br>
 **Out:** A (cv), B (cv), C (cv), Width (cv)
 
 | Setting | Values |
@@ -7129,9 +7787,11 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | PWM AMT | -100 to 100, 100 |
 | WIDTH | -100 to 100, 0 |
 
-### Spillway, Four into saturation
+### Vesta1 Mix, Four into saturation
 
-**In:** A (audio), B (audio), C (audio), D (audio), Drive (cv)  
+[View full panel](RackPanels.md#vesta1-orbit)
+
+**In:** A (audio), B (audio), C (audio), D (audio), Drive (cv)<br>
 **Out:** Out (audio), Inverse (audio), Clean (audio)
 
 | Setting | Values |
@@ -7144,9 +7804,11 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | BIAS | -100 to 100, 0 |
 | LEVEL | 0 to 100, 70 |
 
-### Headwaters, Linear + exponential VCA
+### Vesta1 VCA, Linear + exponential VCA
 
-**In:** A (audio), B (audio), Lin (cv), Exp (cv), Velo (cv), Pan (cv)  
+[View full panel](RackPanels.md#vesta1-orbit)
+
+**In:** A (audio), B (audio), Lin (cv), Exp (cv), Velo (cv), Pan (cv)<br>
 **Out:** Out (audio), Linear (audio), Curve (audio)
 
 | Setting | Values |
@@ -7159,7 +7821,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Zorya F51, Howling KR140UD12
 
-**In:** In (audio), Cutoff (cv), Pitch (cv), Reso (cv)  
+**In:** In (audio), Cutoff (cv), Pitch (cv), Reso (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -7174,7 +7836,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Mimosa F52, Dirty CD4069
 
-**In:** In (audio), Cutoff (cv), Pitch (cv), Reso (cv)  
+**In:** In (audio), Cutoff (cv), Pitch (cv), Reso (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -7189,7 +7851,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Nunki F53, Vocal diode bridge
 
-**In:** In (audio), Cutoff (cv), Pitch (cv), Reso (cv)  
+**In:** In (audio), Cutoff (cv), Pitch (cv), Reso (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -7204,7 +7866,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Kraz 54 osc, Buzzing gas tubes
 
-**In:** Pitch (cv), Sync (audio), FM (cv), Lock (cv)  
+**In:** Pitch (cv), Sync (audio), FM (cv), Lock (cv)<br>
 **Out:** Out (audio), Master (audio), Tube 1 (audio), Tube 2 (audio)
 
 | Setting | Values |
@@ -7222,14 +7884,16 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | CURVE | 0 to 100, 30 |
 | HAZE | 0 to 100, 10 |
 
-### R Series VCO, Six oscillator cores
+### Pluto1 VCO, Six oscillator cores
 
-**In:** Pitch (cv), Sync (audio), FM (cv), PWM (cv), Cross (audio)  
+[View full panel](RackPanels.md#pluto1)
+
+**In:** Pitch (cv), Sync (audio), FM (cv), PWM (cv), Cross (audio)<br>
 **Out:** Out (audio), Saw (audio), Pulse (audio), Triangle (audio), Sub (audio)
 
 | Setting | Values |
 | --- | --- |
-| MODEL | SYSTEM-1, System 100*, SH-1, SH-2, SH-5, SH-101 |
+| MODEL | Glass, Wire*, Reed, Weight, Ember, Flick |
 | OCTAVE | -4 to 4, 0 |
 | TUNE | -12 to 12, 0 |
 | FINE | -100 to 100, 0 |
@@ -7247,14 +7911,16 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | SYNC | Off*, Hard, Soft |
 | LEVEL | 0 to 100, 72 |
 
-### R Series VCF, Diode and OTA
+### Pluto1 VCF, Diode and OTA
 
-**In:** In (audio), Cutoff (cv), Pitch (cv), Reso (cv), Band (cv)  
+[View full panel](RackPanels.md#pluto1)
+
+**In:** In (audio), Cutoff (cv), Pitch (cv), Reso (cv), Band (cv)<br>
 **Out:** Out (audio), Low (audio), High (audio), Band (audio)
 
 | Setting | Values |
 | --- | --- |
-| MODEL | SYSTEM-1, System 100*, SH-1, SH-2, SH-5, SH-101 |
+| MODEL | Glass, Wire*, Reed, Weight, Ember, Flick |
 | CUTOFF | 20 to 20000, 780 |
 | RESO | 0 to 100, 32 |
 | CV AMT | -100 to 100, 42 |
@@ -7269,9 +7935,11 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | TOLERANCE | 0 to 100, 25 |
 | OUT DB | -24 to 12, 0 |
 
-### Tide 258, Dual oscillator
+### Pales3 Tide, Dual oscillator
 
-**In:** Pitch (cv), A FM (cv), B FM (cv), A Shape (cv), B Shape (cv)  
+[View full panel](RackPanels.md#pales3)
+
+**In:** Pitch (cv), A FM (cv), B FM (cv), A Shape (cv), B Shape (cv)<br>
 **Out:** Out (audio), A (audio), B (audio)
 
 | Setting | Values |
@@ -7287,9 +7955,11 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | B FM | -100 to 100, 20 |
 | B Level | 0 to 100, 55 |
 
-### Rise 281, Quad functions
+### Pales3 Rise, Quad functions
 
-**In:** A (cv), B (cv), C (cv), D (cv), Time (cv)  
+[View full panel](RackPanels.md#pales3)
+
+**In:** A (cv), B (cv), C (cv), D (cv), Time (cv)<br>
 **Out:** A (cv), B (cv), C (cv), D (cv), End A (cv), End B (cv), End C (cv), End D (cv), Max AB (cv), Max CD (cv)
 
 | Setting | Values |
@@ -7309,9 +7979,11 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | Pairs | Free*, AB, CD, Both |
 | Curve | -100 to 100, 36 |
 
-### Glow 292, Quad low-pass gate
+### Pales3 Glow, Quad low-pass gate
 
-**In:** A (audio), B (audio), C (audio), D (audio), CV A (cv), CV B (cv), CV C (cv), CV D (cv)  
+[View full panel](RackPanels.md#pales3)
+
+**In:** A (audio), B (audio), C (audio), D (audio), CV A (cv), CV B (cv), CV C (cv), CV D (cv)<br>
 **Out:** Out (audio), A (audio), B (audio), C (audio), D (audio)
 
 | Setting | Values |
@@ -7332,9 +8004,11 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | Reso | 0 to 100, 12 |
 | Cell | Light*, Diode |
 
-### Kite 257, Dual CV processor
+### Pales3 Kite, Dual CV processor
 
-**In:** A X (cv), A Y (cv), A Z (cv), A Fade (cv), B X (cv), B Y (cv), B Z (cv), B Fade (cv)  
+[View full panel](RackPanels.md#pales3)
+
+**In:** A X (cv), A Y (cv), A Z (cv), A Fade (cv), B X (cv), B Y (cv), B Z (cv), B Fade (cv)<br>
 **Out:** A (cv), B (cv), Sum (cv)
 
 | Setting | Values |
@@ -7346,9 +8020,11 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | B Fade | 0 to 100, 50 |
 | B Bias | -100 to 100, 0 |
 
-### Dune 245, Five-stage sequencer
+### Pales3 Dune, Five-stage sequencer
 
-**In:** Run (cv), Clock (cv), Reset (cv)  
+[View full panel](RackPanels.md#pales3)
+
+**In:** Run (cv), Clock (cv), Reset (cv)<br>
 **Out:** A (cv), B (cv), C (cv), Gate (cv), End (cv), 1 (cv), 2 (cv), 3 (cv), 4 (cv), 5 (cv)
 
 | Setting | Values |
@@ -7361,9 +8037,11 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | Width | 0 to 100, 45 |
 | Mode | Loop*, Once |
 
-### Orbit 227, Spatial mixer
+### Pales3 Orbit, Spatial mixer
 
-**In:** A (audio), B (audio), C (audio), D (audio), Pan (cv), Depth (cv)  
+[View full panel](RackPanels.md#pales3)
+
+**In:** A (audio), B (audio), C (audio), D (audio), Pan (cv), Depth (cv)<br>
 **Out:** Out (audio), Front (audio), Rear (audio), Send (audio)
 
 | Setting | Values |
@@ -7387,9 +8065,11 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | Spin | -100 to 100, 50 |
 | Master | 0 to 100, 75 |
 
-### Trace 230, Triple follower
+### Pales3 Trace, Triple follower
 
-**In:** A (audio), B (audio), C (audio)  
+[View full panel](RackPanels.md#pales3)
+
+**In:** A (audio), B (audio), C (audio)<br>
 **Out:** A (cv), B (cv), C (cv), Gate A (cv), Gate B (cv), Gate C (cv)
 
 | Setting | Values |
@@ -7407,9 +8087,11 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | C Gain | -24 to 36, 6 |
 | C Trip | 0 to 100, 28 |
 
-### Mirage 285, Balanced modulator
+### Pales3 Mirage, Balanced modulator
 
-**In:** In (audio), Carrier (audio), Shift (cv), Balance (cv)  
+[View full panel](RackPanels.md#pales3)
+
+**In:** In (audio), Carrier (audio), Shift (cv), Balance (cv)<br>
 **Out:** Out (audio), Ring (audio), Upper (audio), Lower (audio)
 
 | Setting | Values |
@@ -7420,9 +8102,11 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | Mix | 0 to 100, 70 |
 | Level | 0 to 100, 80 |
 
-### Prism 296, Spectral processor
+### Pales3 Prism, Spectral processor
 
-**In:** In (audio), Key (audio), Scan (cv), Width (cv)  
+[View full panel](RackPanels.md#pales3)
+
+**In:** In (audio), Key (audio), Scan (cv), Width (cv)<br>
 **Out:** Out (audio), Odd (audio), Even (audio), Low (cv), High (cv)
 
 | Setting | Values |
@@ -7450,14 +8134,16 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | Decay | 5 to 2000, 130 |
 | Mix | 0 to 100, 65 |
 
-### Meridian 25/26, Twin analog systems
+### Cardea6, Twin analog systems
 
-**In:** Pitch (cv), Gate (cv), Velo (cv), Wheel (cv), Press (cv), Ext (audio), B FM (cv), PWM (cv), Sweep (cv), Q (cv), Clock (cv), Trigger (cv)  
+[View full panel](RackPanels.md#cardea6)
+
+**In:** Pitch (cv), Gate (cv), Velo (cv), Wheel (cv), Press (cv), Ext (audio), B FM (cv), PWM (cv), Sweep (cv), Q (cv), Clock (cv), Trigger (cv)<br>
 **Out:** Out (audio), A (audio), B (audio), C (audio), Ring (audio), Filter (audio), Env (cv), LFO (cv), Hold (cv), Amp (cv)
 
 | Setting | Values |
 | --- | --- |
-| SYSTEM | 2500*, 2600 |
+| SYSTEM | Matrix*, Wire |
 | A TUNE | -36 to 36, 0 |
 | A FINE | -100 to 100, 0 |
 | A WAVE | Saw*, Pulse, Tri, Sine, Stack |
@@ -7483,7 +8169,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | TRACK | -100 to 100, 55 |
 | ENV AMT | -100 to 100, 46 |
 | 1047 | Low*, Band, High, Notch |
-| 2600 VCF | 4012*, 4072 |
+| 2600 VCF | Amber*, Silver |
 | PING | 0 to 100, 18 |
 | END Q | 0 to 100, 17 |
 | DRIFT | 0 to 100, 24 |
@@ -7514,9 +8200,11 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | SYNC | Free*, B to A |
 | BLEED | 0 to 100, 12 |
 
-### Putney, Pin matrix synth
+### Fons4, Pin matrix synth
 
-**In:** Pitch (cv), Gate (cv), Velo (cv), In 1 (audio), In 2 (audio), Strike (cv)  
+[View full panel](RackPanels.md#fons4)
+
+**In:** Pitch (cv), Gate (cv), Velo (cv), In 1 (audio), In 2 (audio), Strike (cv), Press (cv)<br>
 **Out:** Out (audio), Ch 1 (audio), Ch 2 (audio), Filter (audio), Ring (audio), Trap (cv)
 
 | Setting | Values |
@@ -7569,7 +8257,9 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | METER | Signal*, Control |
 | MANUAL | Up*, Down |
 
-### Random 2002, Random signal generator
+### Consus7 Random, Random signal generator
+
+[View full panel](RackPanels.md#consus7)
 
 **Out:** White (audio), Pink (audio), Infra (cv)
 
@@ -7579,9 +8269,11 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | Pink | 0 to 100, 64 |
 | Infra | 0 to 100, 35 |
 
-### VCO 2004, Voltage controlled oscillator
+### Consus7 VCO, Voltage controlled oscillator
 
-**In:** Pitch (cv), Volt (cv), PWM (cv), Lock (audio)  
+[View full panel](RackPanels.md#consus7)
+
+**In:** Pitch (cv), Volt (cv), PWM (cv), Lock (audio)<br>
 **Out:** Sine (audio), Tri (audio), Saw (audio), Pulse (audio)
 
 | Setting | Values |
@@ -7593,9 +8285,11 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | Core | A-B*, D |
 | Fine | -100 to 100, 79 |
 
-### VCA 2010, Dual amplifier
+### Consus7 VCA, Dual amplifier
 
-**In:** A (audio), CV1 (cv), B (audio), CV2 (cv)  
+[View full panel](RackPanels.md#consus7)
+
+**In:** A (audio), CV1 (cv), B (audio), CV2 (cv)<br>
 **Out:** Out (audio), A (audio), B (audio)
 
 | Setting | Values |
@@ -7603,9 +8297,11 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | Level A | 0 to 100, 76 |
 | Level B | 0 to 100, 62 |
 
-### Ring 2012, Dual ring modulator
+### Consus7 Ring, Dual ring modulator
 
-**In:** X1 (audio), Y1 (audio), X2 (audio), Y2 (audio)  
+[View full panel](RackPanels.md#consus7)
+
+**In:** X1 (audio), Y1 (audio), X2 (audio), Y2 (audio)<br>
 **Out:** A (audio), B (audio)
 
 | Setting | Values |
@@ -7614,9 +8310,11 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | Level B | 0 to 100, 75 |
 | Leak | 0 to 100, 4 |
 
-### LPF 2020, Voltage controlled low pass
+### Consus7 LPF, Voltage controlled low pass
 
-**In:** In (audio), Volt (cv), Res (cv)  
+[View full panel](RackPanels.md#consus7)
+
+**In:** In (audio), Volt (cv), Res (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -7624,9 +8322,11 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | Freq | 40 to 20000, 610 |
 | Reso | 0 to 100, 45 |
 
-### Formant 2030, Variable formant filter
+### Consus7 Formant, Variable formant filter
 
-**In:** In (audio), Sweep (cv)  
+[View full panel](RackPanels.md#consus7)
+
+**In:** In (audio), Sweep (cv)<br>
 **Out:** Out (audio), I (audio), II (audio), III (audio)
 
 | Setting | Values |
@@ -7641,9 +8341,11 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | Q 3 | 0 to 100, 47 |
 | Gain 3 | 0 to 100, 66 |
 
-### Stage 2040, Analog sequencer
+### Consus7 Stage, Analog sequencer
 
-**In:** Run (cv), Clock (cv), Reset (cv), Rate (cv)  
+[View full panel](RackPanels.md#consus7)
+
+**In:** Run (cv), Clock (cv), Reset (cv), Rate (cv)<br>
 **Out:** Value (cv), Gate (cv), Step (cv)
 
 | Setting | Values |
@@ -7683,9 +8385,11 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | V16 | -100 to 100, 0 |
 | S16 | Skip, Run*, Stop |
 
-### Contour 2046, Dual delayed envelope
+### Consus7 Contour, Dual delayed envelope
 
-**In:** Gate1 (cv), Gate2 (cv)  
+[View full panel](RackPanels.md#consus7)
+
+**In:** Gate1 (cv), Gate2 (cv)<br>
 **Out:** A (cv), B (cv)
 
 | Setting | Values |
@@ -7703,9 +8407,11 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | Rel B | 1 to 16000, 560 |
 | Gate B | Auto*, Hold |
 
-### Hold 2048, Dual sample and hold
+### Consus7 Hold, Dual sample and hold
 
-**In:** In1 (cv), Trig1 (cv), In2 (cv), Trig2 (cv)  
+[View full panel](RackPanels.md#consus7)
+
+**In:** In1 (cv), Trig1 (cv), In2 (cv), Trig2 (cv)<br>
 **Out:** A (cv), B (cv)
 
 | Setting | Values |
@@ -7713,9 +8419,11 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | Scale A | -100 to 100, 36 |
 | Scale B | -100 to 100, 36 |
 
-### Mixer 2080, Four input mixer
+### Consus7 Mixer, Four input mixer
 
-**In:** A (audio), B (audio), C (audio), D (audio)  
+[View full panel](RackPanels.md#consus7)
+
+**In:** A (audio), B (audio), C (audio), D (audio)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -7725,11 +8433,1856 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | C | 0 to 100, 13 |
 | D | 0 to 100, 4 |
 
+### Vulcan1 Core, Twin analog
+
+[View full panel](RackPanels.md#vulcan1)
+
+**In:** Pitch (cv), PWM (cv), FM (cv)<br>
+**Out:** Out (audio), Sub (audio), Pulse (audio)
+
+| Setting | Values |
+| --- | --- |
+| Tune | -24 to 24, 0 |
+| Fine | -100 to 100, -4 |
+| Spread | 0 to 100, 11 |
+| Pulse | 0 to 100, 40 |
+| Width | 0 to 100, 48 |
+| Sub | 0 to 100, 24 |
+| Drift | 0 to 100, 18 |
+| Level | 0 to 100, 69 |
+
+### Vulcan1 Phase, Four operators
+
+[View full panel](RackPanels.md#vulcan1)
+
+**In:** Pitch (cv), Index (cv), Mod (audio)<br>
+**Out:** Out (audio), Branch (audio)
+
+| Setting | Values |
+| --- | --- |
+| Ratio | 1 to 12, 2 |
+| Ratio B | 1 to 12, 3 |
+| Index | 0 to 100, 26 |
+| Index B | 0 to 100, 17 |
+| Feedback | 0 to 100, 7 |
+| Route | Pair*, Stack, Ring |
+| Fine | -100 to 100, 6 |
+| Level | 0 to 100, 61 |
+
+### Vulcan1 Wave, Wave sequence
+
+[View full panel](RackPanels.md#vulcan1)
+
+**In:** Pitch (cv), Step (cv), Scan (cv)<br>
+**Out:** Out (audio), Position (cv)
+
+| Setting | Values |
+| --- | --- |
+| Wave A | 0 to 100, 12 |
+| Wave B | 0 to 100, 76 |
+| Wave C | 0 to 100, 39 |
+| Wave D | 0 to 100, 94 |
+| Glide | 0 to 100, 62 |
+| Bright | 0 to 100, 67 |
+| Tune | -24 to 24, 12 |
+| Level | 0 to 100, 59 |
+
+### Vulcan1 Motion, Probability lanes
+
+[View full panel](RackPanels.md#vulcan1)
+
+**In:** Gate (cv), Clock (cv), Reset (cv)<br>
+**Out:** Step (cv), Orbit (cv), Chance (cv), Trig (cv)
+
+| Setting | Values |
+| --- | --- |
+| Speed | Half, Beat, 8th*, 16th, 32nd |
+| Length | 1 to 8, 4 |
+| Cycle | 1 to 16, 7 |
+| Chance | 0 to 100, 87 |
+| Slew | 0 to 100, 50 |
+| Swing | 0 to 100, 18 |
+| Depth | 0 to 100, 65 |
+| Order | Up*, Down, Scatter |
+
+### Vulcan1 Vector, Four corners
+
+[View full panel](RackPanels.md#vulcan1)
+
+**In:** A (audio), B (audio), C (audio), D (audio), X (cv), Y (cv)<br>
+**Out:** Out (audio), Ring (audio)
+
+| Setting | Values |
+| --- | --- |
+| X | 0 to 100, 35 |
+| Y | 0 to 100, 42 |
+| X CV | -100 to 100, 51 |
+| Y CV | -100 to 100, 35 |
+| A | 0 to 100, 78 |
+| B | 0 to 100, 72 |
+| C | 0 to 100, 82 |
+| D | 0 to 100, 57 |
+
+### Vulcan1 Fold, Fold and follow
+
+[View full panel](RackPanels.md#vulcan1)
+
+**In:** In (audio), Ring (audio), Drive (cv)<br>
+**Out:** Out (audio), Follow (cv), Gate (cv)
+
+| Setting | Values |
+| --- | --- |
+| Drive | 0 to 100, 17 |
+| Bias | -100 to 100, 0 |
+| Ring | 0 to 100, 12 |
+| Mix | 0 to 100, 27 |
+| Tone | 0 to 100, 79 |
+| Release | 0 to 100, 38 |
+| Thresh | 0 to 100, 20 |
+| Level | 0 to 100, 77 |
+
+### Vulcan1 Twin, Dual resonance
+
+[View full panel](RackPanels.md#vulcan1)
+
+**In:** In (audio), Sweep (cv), Edge (cv), Pitch (cv)<br>
+**Out:** Out (audio), High (audio), Low (audio)
+
+| Setting | Values |
+| --- | --- |
+| HP Hz | 20 to 6000, 85 |
+| HP Q | 0 to 100, 21 |
+| LP Hz | 60 to 18000, 2600 |
+| LP Q | 0 to 100, 39 |
+| Sweep | -100 to 100, 41 |
+| Drive | 0 to 100, 22 |
+| Track | 0 to 100, 26 |
+| Path | Series*, Parallel, Band |
+
+### Vulcan1 Bloom, Optical gate
+
+[View full panel](RackPanels.md#vulcan1)
+
+**In:** In (audio), Gate (cv), Velo (cv), Open (cv)<br>
+**Out:** Out (audio), Env (cv)
+
+| Setting | Values |
+| --- | --- |
+| Attack | 1 to 5000, 180 |
+| Decay | 1 to 5000, 760 |
+| Sustain | 0 to 100, 76 |
+| Release | 1 to 8000, 1050 |
+| Color | 0 to 100, 76 |
+| Memory | 0 to 100, 36 |
+| Velo | 0 to 100, 65 |
+| Level | 0 to 100, 74 |
+
+### Vulcan1 Halo, Stereo ensemble
+
+[View full panel](RackPanels.md#vulcan1)
+
+**In:** In (audio), Rate (cv), Width (cv)<br>
+**Out:** Out (audio), Wet (audio)
+
+| Setting | Values |
+| --- | --- |
+| Time ms | 1 to 26, 14 |
+| Rate | 0 to 100, 23 |
+| Depth | 0 to 100, 42 |
+| Width | 0 to 100, 80 |
+| Return | 0 to 100, 23 |
+| Damp | 0 to 100, 30 |
+| Mix | 0 to 100, 31 |
+| Level | 0 to 100, 85 |
+
+### Minerva1 Arc, Triangle core
+
+[View full panel](RackPanels.md#minerva1)
+
+**In:** Pitch (cv), Color (cv), FM (cv)<br>
+**Out:** Out (audio), Tri (audio), Saw (audio), Pulse (audio)
+
+| Setting | Values |
+| --- | --- |
+| Tune | -36 to 36, 0 |
+| Fine | -100 to 100, 0 |
+| Color | -100 to 100, -70 |
+| Skew | -40 to 40, 0 |
+| Color CV | 0 to 100, 50 |
+| FM depth | 0 to 100, 5 |
+| Age | 0 to 100, 15 |
+| Level | 0 to 100, 78 |
+
+### Minerva1 Relay, Switch and ring
+
+[View full panel](RackPanels.md#minerva1)
+
+**In:** A (audio), B (audio), Balance (cv), Ring (cv)<br>
+**Out:** Out (audio), Product (audio), Switch (audio)
+
+| Setting | Values |
+| --- | --- |
+| Balance | 0 to 100, 45 |
+| Ring | 0 to 100, 10 |
+| Switch | 0 to 100, 12 |
+| A ms | 1 to 4000, 380 |
+| B ms | 1 to 4000, 620 |
+| Bleed | 0 to 100, 4 |
+| Slew ms | 1 to 100, 8 |
+| Level | 0 to 100, 78 |
+
+### Minerva1 Memory, Stepped voltage
+
+[View full panel](RackPanels.md#minerva1)
+
+**In:** Gate (cv), Clock (cv), Source (cv)<br>
+**Out:** Held (cv), Step (cv), LFO (cv)
+
+| Setting | Values |
+| --- | --- |
+| Rate x10 | 1 to 300, 24 |
+| Mode | Sample*, Track |
+| Leak | 0 to 100, 9 |
+| Division | 12 to 60, 12 |
+| I | -12 to 12, 0 |
+| II | -12 to 12, 4 |
+| III | -12 to 12, 7 |
+| IV | -12 to 12, 2 |
+
+### Minerva1 Prism, Multimode VCF
+
+[View full panel](RackPanels.md#minerva1)
+
+**In:** In (audio), Cutoff (cv), Pitch (cv), Mode (cv)<br>
+**Out:** Out (audio), Low (audio), Band (audio), High (audio)
+
+| Setting | Values |
+| --- | --- |
+| Hz | 24 to 18000, 880 |
+| Reso | 0 to 100, 27 |
+| Mode | -100 to 100, -92 |
+| Drive | 0 to 100, 32 |
+| Sweep | -100 to 100, 43 |
+| Track | 0 to 100, 55 |
+| Morph | 0 to 100, 15 |
+| Level | 0 to 100, 72 |
+
+### Romulus1 Hammer, Contact exciter
+
+[View full panel](RackPanels.md#romulus1)
+
+**In:** Gate (cv), Velo (cv), Press (cv)<br>
+**Out:** Out (audio), Bow (audio), Impact (cv)
+
+| Setting | Values |
+| --- | --- |
+| Time ms | 1 to 80, 12 |
+| Hardness | 0 to 100, 50 |
+| Strike | 0 to 100, 75 |
+| Bow | 0 to 100, 6 |
+| Pressure | 0 to 100, 36 |
+| Grain | 0 to 100, 58 |
+| Velocity | 0 to 100, 72 |
+| Level | 0 to 100, 72 |
+
+### Romulus1 String, Waveguide
+
+[View full panel](RackPanels.md#romulus1)
+
+**In:** Pitch (cv), Gate (cv), Bend (cv), Force (audio)<br>
+**Out:** Out (audio), Bridge (audio)
+
+| Setting | Values |
+| --- | --- |
+| Tune | -24 to 24, 0 |
+| Fine | -100 to 100, 0 |
+| T60 ms | 100 to 15000, 3400 |
+| Loss | 0 to 100, 31 |
+| Pickup | 0 to 100, 32 |
+| Driver | 0 to 100, 15 |
+| Damp | 0 to 100, 65 |
+| Level | 0 to 100, 76 |
+
+### Romulus1 Bridge, Stereo coupling
+
+[View full panel](RackPanels.md#romulus1)
+
+**In:** A (audio), B (audio), Mix (cv)<br>
+**Out:** Out (audio), Side (audio)
+
+| Setting | Values |
+| --- | --- |
+| Blend | 0 to 100, 38 |
+| Width | 0 to 100, 74 |
+| Saturate | 0 to 100, 27 |
+| Contact | 0 to 100, 16 |
+| Focus | 0 to 100, 77 |
+| Balance | 0 to 100, 50 |
+| Mix CV | 0 to 100, 25 |
+| Level | 0 to 100, 75 |
+
+### Romulus1 Body, Six modes
+
+[View full panel](RackPanels.md#romulus1)
+
+**In:** In (audio), Size (cv), Mix (cv)<br>
+**Out:** Out (audio), Wet (audio)
+
+| Setting | Values |
+| --- | --- |
+| Material | Wood*, Brass, Clay |
+| Base Hz | 55 to 900, 196 |
+| Ring | 0 to 100, 48 |
+| Air | 0 to 100, 46 |
+| Spread | 0 to 100, 33 |
+| Size CV | 0 to 100, 18 |
+| Mix | 0 to 100, 34 |
+| Level | 0 to 100, 77 |
+
+### Romulus1 Ramp, Gated VCO
+
+[View full panel](RackPanels.md#romulus1)
+
+**In:** Pitch (cv), Gate (cv), FM (cv), PWM (cv)<br>
+**Out:** Out (audio), Saw (audio), Pulse (audio), Sine (audio), Tri (cv)
+
+| Setting | Values |
+| --- | --- |
+| Tune | -36 to 36, 0 |
+| Fine | -100 to 100, 0 |
+| Saw | 0 to 100, 82 |
+| Pulse | 0 to 100, 22 |
+| Triangle | 0 to 100, 0 |
+| Sine | 0 to 100, 0 |
+| Width | 2 to 98, 50 |
+| Gate | Free*, Cycle |
+
+### Romulus1 Contour, Delayed ADSR
+
+[View full panel](RackPanels.md#romulus1)
+
+**In:** Gate (cv), Velo (cv), Time (cv)<br>
+**Out:** Env (cv), Inverse (cv)
+
+| Setting | Values |
+| --- | --- |
+| Delay | 0 to 5000, 0 |
+| Attack | 1 to 12000, 10 |
+| Decay | 1 to 12000, 570 |
+| Sustain | 0 to 100, 69 |
+| Release | 1 to 15000, 520 |
+| Velocity | 0 to 100, 10 |
+| Time CV | -100 to 100, 0 |
+| Level | 0 to 100, 100 |
+
+### Romulus1 Cross, 4 x 2 CV matrix
+
+[View full panel](RackPanels.md#romulus1)
+
+**In:** A (cv), B (cv), C (cv), D (cv)<br>
+**Out:** X (cv), Y (cv)
+
+| Setting | Values |
+| --- | --- |
+| AX | -100 to 100, 50 |
+| BX | -100 to 100, 0 |
+| CX | -100 to 100, 0 |
+| DX | -100 to 100, 0 |
+| AY | -100 to 100, 0 |
+| BY | -100 to 100, 50 |
+| CY | -100 to 100, 0 |
+| DY | -100 to 100, 0 |
+
+### Romulus1 Sum, Voice mixer
+
+[View full panel](RackPanels.md#romulus1)
+
+**In:** A (audio), B (audio), C (audio), Ring (cv)<br>
+**Out:** Out (audio), Product (audio)
+
+| Setting | Values |
+| --- | --- |
+| A | 0 to 100, 60 |
+| B | 0 to 100, 48 |
+| C | 0 to 100, 0 |
+| Noise | 0 to 100, 1 |
+| Ring | 0 to 100, 3 |
+| Drive | 0 to 100, 17 |
+| Spread | 0 to 100, 32 |
+| Level | 0 to 100, 74 |
+
+### Romulus1 Pole, 4-pole lowpass
+
+[View full panel](RackPanels.md#romulus1)
+
+**In:** In (audio), Pitch (cv), Sweep (cv), Reso (cv)<br>
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| Hz | 18 to 20000, 610 |
+| Reso | 0 to 105, 37 |
+| Drive | 0 to 100, 36 |
+| Track | 0 to 100, 60 |
+| Sweep | -100 to 100, 65 |
+| Reso CV | 0 to 100, 21 |
+| Dry | 0 to 100, 0 |
+| Level | 0 to 100, 84 |
+
+### Romulus1 Mode, State variable
+
+[View full panel](RackPanels.md#romulus1)
+
+**In:** In (audio), Pitch (cv), Sweep (cv), Reso (cv)<br>
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| Hz | 18 to 20000, 1250 |
+| Reso | 0 to 100, 15 |
+| Low | 0 to 100, 65 |
+| Band | 0 to 100, 36 |
+| High | 0 to 100, 0 |
+| Track | 0 to 100, 51 |
+| Sweep | -100 to 100, 30 |
+| Level | 0 to 100, 70 |
+
+### Romulus1 Cell, OTA amplifier
+
+[View full panel](RackPanels.md#romulus1)
+
+**In:** A (audio), B (audio), Env (cv), Blend (cv), Gain (cv)<br>
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| Blend | 0 to 100, 30 |
+| Mix CV | 0 to 100, 65 |
+| Curve | Linear*, Exp |
+| Drive | 0 to 100, 37 |
+| Bias | 0 to 100, 0 |
+| Gain CV | 0 to 100, 22 |
+| Width | 0 to 100, 85 |
+| Level | 0 to 100, 62 |
+
+### Primo1 Flint, UJT oscillator
+
+[View full panel](RackPanels.md#primo1)
+
+**In:** Pitch (cv), PWM (cv), FM (cv)<br>
+**Out:** Out (audio), Saw (audio), Pulse (audio), Tri (audio)
+
+| Setting | Values |
+| --- | --- |
+| Tune | -36 to 36, 0 |
+| Fine | -100 to 100, 0 |
+| Shape | -100 to 100, 0 |
+| Width | 10 to 90, 47 |
+| Temp C | -10 to 65, 25 |
+| Reset | 10 to 200, 68 |
+| Scale | Trim*, Raw |
+| Level | 0 to 100, 78 |
+
+### Primo1 Forge, Stereo mixer
+
+[View full panel](RackPanels.md#primo1)
+
+**In:** A (audio), B (audio), Ring (cv)<br>
+**Out:** Out (audio), Product (audio)
+
+| Setting | Values |
+| --- | --- |
+| A | 0 to 100, 80 |
+| B | 0 to 100, 68 |
+| Spread | 0 to 100, 34 |
+| Ring | 0 to 100, 6 |
+| Noise | 0 to 100, 3 |
+| Color | 0 to 100, 56 |
+| Drive | 0 to 100, 25 |
+| Level | 0 to 100, 72 |
+
+### Primo1 Flux, State variable
+
+[View full panel](RackPanels.md#primo1)
+
+**In:** In (audio), Sweep (cv), Pitch (cv), Touch (cv)<br>
+**Out:** Out (audio), Low (audio), Band (audio), High (audio)
+
+| Setting | Values |
+| --- | --- |
+| Hz | 24 to 18000, 740 |
+| Reso | 0 to 100, 32 |
+| Mode | -100 to 100, -100 |
+| Drive | 0 to 100, 35 |
+| Sweep | -100 to 100, 58 |
+| Track | 0 to 100, 60 |
+| Wear | 0 to 100, 28 |
+| Level | 0 to 100, 75 |
+
+### Primo1 Charge, RC contour
+
+[View full panel](RackPanels.md#primo1)
+
+**In:** Gate (cv), Velo (cv), Touch (cv)<br>
+**Out:** Env (cv), Inv (cv), Gate (cv)
+
+| Setting | Values |
+| --- | --- |
+| Attack | 1 to 6000, 9 |
+| Decay | 2 to 8000, 390 |
+| Sustain | 0 to 100, 60 |
+| Release | 4 to 9000, 290 |
+| Velocity | 0 to 100, 35 |
+| Pressure | 0 to 100, 26 |
+| Curve | 0 to 100, 40 |
+| Depth | 0 to 100, 100 |
+
+### Primo1 Lift, Five volt VCA
+
+[View full panel](RackPanels.md#primo1)
+
+**In:** In (audio), CV (cv), Trim (cv)<br>
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| Law | Unity*, +3dB |
+| CV | 0 to 100, 100 |
+| Bias | 0 to 100, 0 |
+| Slew | 0 to 100, 4 |
+| Drive | 0 to 100, 17 |
+| Pan | -100 to 100, 0 |
+| Width | 0 to 160, 107 |
+| Level | 0 to 100, 59 |
+
+### Apollo1 Solar, Charge converter
+
+[View full panel](RackPanels.md#apollo1)
+
+**In:** Pitch (cv), PWM (cv), FM (cv)<br>
+**Out:** Out (audio), Sine (audio), Saw (audio), Pulse (audio)
+
+| Setting | Values |
+| --- | --- |
+| Tune | -36 to 36, 0 |
+| Fine | -100 to 100, 0 |
+| Pulse | 0 to 100, 34 |
+| Width | 10 to 90, 46 |
+| PWM | 0 to 100, 36 |
+| Noise | 0 to 100, 3 |
+| Drift | 0 to 100, 25 |
+| Level | 0 to 100, 78 |
+
+### Apollo1 Corona, Touch contour
+
+[View full panel](RackPanels.md#apollo1)
+
+**In:** Gate (cv), Velo (cv), Press (cv)<br>
+**Out:** Amp (cv), Sweep (cv), Touch (cv)
+
+| Setting | Values |
+| --- | --- |
+| Initial | -100 to 100, -45 |
+| Peak | -100 to 100, 76 |
+| Attack | 1 to 7000, 84 |
+| Decay | 3 to 9000, 770 |
+| Sustain | 0 to 100, 76 |
+| Release | 5 to 12000, 820 |
+| Impact | 0 to 100, 35 |
+| Pressure | 0 to 100, 65 |
+
+### Apollo1 Eclipse, Dual resonator
+
+[View full panel](RackPanels.md#apollo1)
+
+**In:** In (audio), Pitch (cv), Sweep (cv), Touch (cv), Open (cv)<br>
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| HP | 20 to 9000, 112 |
+| LP | 40 to 16000, 1400 |
+| HP Q | 0 to 100, 22 |
+| LP Q | 0 to 100, 39 |
+| Track | 0 to 100, 58 |
+| Width | -100 to 100, 54 |
+| Parallel | 0 to 100, 0 |
+| Drive | 0 to 100, 39 |
+
+### Apollo1 Meridian, Sine return
+
+[View full panel](RackPanels.md#apollo1)
+
+**In:** A (audio), SineA (audio), B (audio), SineB (audio), EnvA (cv), EnvB (cv)<br>
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| Blend | 0 to 100, 45 |
+| Sine A | 0 to 100, 18 |
+| Sine B | 0 to 100, 37 |
+| Pan A | -100 to 100, -41 |
+| Pan B | -100 to 100, 41 |
+| Drive | 0 to 100, 33 |
+| Offset | -100 to 100, 4 |
+| Level | 0 to 100, 74 |
+
+### Apollo1 Orbit, Voltage steps
+
+[View full panel](RackPanels.md#apollo1)
+
+**In:** Gate (cv), Clock (cv), Rate (cv)<br>
+**Out:** Step (cv), LFO (cv)
+
+| Setting | Values |
+| --- | --- |
+| I | -100 to 100, -41 |
+| II | -100 to 100, 12 |
+| III | -100 to 100, 36 |
+| IV | -100 to 100, 67 |
+| V | -100 to 100, 29 |
+| VI | -100 to 100, -12 |
+| VII | -100 to 100, 46 |
+| VIII | -100 to 100, -55 |
+
+### Apollo1 Halo, Ring and bucket
+
+[View full panel](RackPanels.md#apollo1)
+
+**In:** In (audio), Gate (cv), Mix (cv)<br>
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| Carrier | 2 to 2400, 36 |
+| Sweep | -60 to 60, 23 |
+| Ring | 0 to 100, 4 |
+| Rate x10 | 1 to 100, 6 |
+| Depth | 0 to 100, 65 |
+| Spread | 0 to 100, 52 |
+| Wet | 0 to 100, 27 |
+| Level | 0 to 100, 77 |
+
+### King Fly Hornet, Twin divider
+
+[View full panel](RackPanels.md#king-fly)
+
+**In:** Pitch (cv), Gate (cv), Shape (cv), Mod (cv), Touch (cv), Bus (audio), In (audio), Velo (cv)<br>
+**Out:** Out (audio), DCO (audio), Env (cv)
+
+| Setting | Values |
+| --- | --- |
+| Tune | -36 to 36, 0 |
+| Fine | -100 to 100, 0 |
+| DCO | Twin*, Logic, Morph, Sub, Fold, Ring, Input |
+| Shape | 0 to 100, 40 |
+| Glide | 0 to 1500, 12 |
+| Mode | LP*, BP, HP, Notch |
+| Cutoff | 25 to 18000, 860 |
+| Reso | 0 to 100, 58 |
+| Attack | 1 to 3000, 4 |
+| Release | 2 to 5000, 180 |
+| Loop | Hold*, Cycle, 8th, 16th |
+| Level | 0 to 100, 65 |
+
+### King Fly House Fly, Stepped logic
+
+[View full panel](RackPanels.md#king-fly)
+
+**In:** Pitch (cv), Gate (cv), Shape (cv), Mod (cv), Touch (cv), Bus (audio), In (audio), Velo (cv)<br>
+**Out:** Out (audio), DCO (audio), Env (cv)
+
+| Setting | Values |
+| --- | --- |
+| Tune | -36 to 36, 12 |
+| Fine | -100 to 100, 0 |
+| DCO | Twin, Logic*, Morph, Sub, Fold, Ring, Input |
+| Shape | 0 to 100, 25 |
+| Glide | 0 to 1500, 12 |
+| Mode | LP, BP*, HP, Notch |
+| Cutoff | 25 to 18000, 1600 |
+| Reso | 0 to 100, 43 |
+| Attack | 1 to 3000, 13 |
+| Release | 2 to 5000, 96 |
+| Loop | Hold, Cycle, 8th*, 16th |
+| Level | 0 to 100, 38 |
+
+### King Fly Bee, Fold and morph
+
+[View full panel](RackPanels.md#king-fly)
+
+**In:** Pitch (cv), Gate (cv), Shape (cv), Mod (cv), Touch (cv), Bus (audio), In (audio), Velo (cv)<br>
+**Out:** Out (audio), DCO (audio), Env (cv)
+
+| Setting | Values |
+| --- | --- |
+| Tune | -36 to 36, 0 |
+| Fine | -100 to 100, 6 |
+| DCO | Twin, Logic, Morph*, Sub, Fold, Ring, Input |
+| Shape | 0 to 100, 31 |
+| Glide | 0 to 1500, 12 |
+| Mode | LP, BP, HP, Notch* |
+| Cutoff | 25 to 18000, 1140 |
+| Reso | 0 to 100, 31 |
+| Attack | 1 to 3000, 65 |
+| Release | 2 to 5000, 420 |
+| Loop | Hold*, Cycle, 8th, 16th |
+| Level | 0 to 100, 65 |
+
+### King Fly Ant, Sub and pulse
+
+[View full panel](RackPanels.md#king-fly)
+
+**In:** Pitch (cv), Gate (cv), Shape (cv), Mod (cv), Touch (cv), Bus (audio), In (audio), Velo (cv)<br>
+**Out:** Out (audio), DCO (audio), Env (cv)
+
+| Setting | Values |
+| --- | --- |
+| Tune | -36 to 36, -12 |
+| Fine | -100 to 100, 0 |
+| DCO | Twin, Logic, Morph, Sub*, Fold, Ring, Input |
+| Shape | 0 to 100, 55 |
+| Glide | 0 to 1500, 72 |
+| Mode | LP*, BP, HP, Notch |
+| Cutoff | 25 to 18000, 440 |
+| Reso | 0 to 100, 25 |
+| Attack | 1 to 3000, 2 |
+| Release | 2 to 5000, 125 |
+| Loop | Hold*, Cycle, 8th, 16th |
+| Level | 0 to 100, 65 |
+
+### Faraday 1X Core, Heated ramp
+
+[View full panel](RackPanels.md#faraday-1x)
+
+**In:** Pitch (cv), FM (cv), PWM (cv)<br>
+**Out:** Mix (audio), Saw (audio), Pulse (audio), Tri (audio), Sine (audio)
+
+| Setting | Values |
+| --- | --- |
+| Tune | -36 to 36, 0 |
+| Fine | -100 to 100, 3 |
+| Width | 0 to 100, 49 |
+| FM | 0 to 100, 12 |
+| Saw | 0 to 100, 64 |
+| Pulse | 0 to 100, 28 |
+| Tri | 0 to 100, 21 |
+| Sine | 0 to 100, 12 |
+
+### Faraday 1X Air, Triple LFO + noise
+
+[View full panel](RackPanels.md#faraday-1x)
+
+**In:** Reset (cv)<br>
+**Out:** Slow (cv), Mid (cv), Fast (cv), White (audio), Pink (audio)
+
+| Setting | Values |
+| --- | --- |
+| Slow | 1 to 100, 7 |
+| Mid | 1 to 200, 36 |
+| Fast | 1 to 500, 84 |
+| Shape | Sine*, Tri, Pulse |
+
+### Faraday 1X Bridge, Balanced mixer
+
+[View full panel](RackPanels.md#faraday-1x)
+
+**In:** A (audio), B (audio), C (audio), Depth (cv)<br>
+**Out:** Sum (audio), Ring (audio)
+
+| Setting | Values |
+| --- | --- |
+| A | 0 to 100, 78 |
+| B | 0 to 100, 18 |
+| C | 0 to 100, 5 |
+| Ring | 0 to 100, 16 |
+
+### Faraday 1X Poles, OTA cascade
+
+[View full panel](RackPanels.md#faraday-1x)
+
+**In:** In (audio), Sweep (cv), Key (cv), Mod (cv)<br>
+**Out:** Out (audio), Six (audio), Twelve (audio), Eighteen (audio), Full (audio)
+
+| Setting | Values |
+| --- | --- |
+| Cutoff | 25 to 18000, 740 |
+| Reso | 0 to 100, 51 |
+| Drive | 0 to 100, 42 |
+| Slope | 6dB, 12dB, 18dB, 24dB* |
+| Depth | -100 to 100, 64 |
+| Track | 0 to 100, 45 |
+
+### Faraday 1X Vowels, Resonator bank
+
+[View full panel](RackPanels.md#faraday-1x)
+
+**In:** In (audio), Shift (cv)<br>
+**Out:** Out (audio), Low (audio), Band (audio), High (audio), Notch (audio)
+
+| Setting | Values |
+| --- | --- |
+| Low | 80 to 1500, 310 |
+| Mid | 200 to 4000, 1120 |
+| High | 700 to 9600, 2960 |
+| Reso | 0 to 100, 49 |
+| Bass | 0 to 100, 49 |
+| Body | 0 to 100, 58 |
+| Air | 0 to 100, 32 |
+| Wet | 0 to 100, 43 |
+
+### Faraday 1X Contour, RC envelope
+
+[View full panel](RackPanels.md#faraday-1x)
+
+**In:** Gate (cv), Retrig (cv)<br>
+**Out:** Env (cv), Invert (cv), End (cv)
+
+| Setting | Values |
+| --- | --- |
+| Attack | 1 to 5000, 12 |
+| Decay | 2 to 5000, 360 |
+| Sustain | 0 to 100, 63 |
+| Release | 2 to 6000, 290 |
+
+### Faraday 1X Cell, OTA amplifier
+
+[View full panel](RackPanels.md#faraday-1x)
+
+**In:** In (audio), Env (cv), Touch (cv), Velo (cv)<br>
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| Bias | 0 to 100, 0 |
+| Drive | 0 to 100, 29 |
+| Curve | Lin*, Log |
+| Level | 0 to 100, 72 |
+
+### VIDAR E1 Prism, Variable oscillator
+
+[View full panel](RackPanels.md#vidar-e1)
+
+**In:** Pitch (cv), FM (cv), Shape (cv)<br>
+**Out:** Out (audio), Sine (audio), Tri (audio), Pulse (audio), Saw (audio)
+
+| Setting | Values |
+| --- | --- |
+| Tune | -36 to 36, 0 |
+| Fine | -100 to 100, 0 |
+| Index | 0 to 100, 18 |
+| Shape | 0 to 100, 30 |
+
+### VIDAR E1 Slope, Dual function
+
+[View full panel](RackPanels.md#vidar-e1)
+
+**In:** Gate (cv), A (cv), B (cv), Trig (cv), Rate (cv)<br>
+**Out:** A (cv), B (cv), EndA (cv), EndB (cv)
+
+| Setting | Values |
+| --- | --- |
+| RiseA | 1 to 6000, 10 |
+| FallA | 1 to 6000, 350 |
+| ModeA | Gate*, Cycle, Slew, Trig |
+| BendA | -100 to 100, 26 |
+| RiseB | 1 to 6000, 413 |
+| FallB | 1 to 6000, 652 |
+| ModeB | Gate, Cycle*, Slew, Trig |
+| BendB | -100 to 100, -32 |
+
+### VIDAR E1 Steps, Smooth and held
+
+[View full panel](RackPanels.md#vidar-e1)
+
+**In:** In (cv), Clock (cv), Hold (cv)<br>
+**Out:** Smooth (cv), Step (cv), Diff (cv), Noise (audio)
+
+| Setting | Values |
+| --- | --- |
+| Slew | 1 to 4000, 250 |
+| Rate | 1 to 600, 41 |
+| Steps | 0 to 24, 7 |
+| Span | 0 to 100, 52 |
+
+### VIDAR E1 Vector, Dual processor
+
+[View full panel](RackPanels.md#vidar-e1)
+
+**In:** A (cv), B (cv), C (cv), D (cv)<br>
+**Out:** X (cv), Y (cv), Sum (cv), Diff (cv)
+
+| Setting | Values |
+| --- | --- |
+| A | -100 to 100, 48 |
+| B | -100 to 100, 26 |
+| C | -100 to 100, 68 |
+| D | -100 to 100, 64 |
+| BiasX | -100 to 100, 0 |
+| BiasY | -100 to 100, 0 |
+
+### VIDAR E1 Mirrors, Triple folder
+
+[View full panel](RackPanels.md#vidar-e1)
+
+**In:** In (audio), Carrier (audio), Fold (cv), Sym (cv)<br>
+**Out:** Out (audio), First (audio), Second (audio), Ring (audio)
+
+| Setting | Values |
+| --- | --- |
+| Drive | 0 to 100, 38 |
+| Bias | -100 to 100, 3 |
+| Stage | One, Two, Three* |
+| Ring | 0 to 100, 12 |
+
+### VIDAR E1 Orbit, Variable Q
+
+[View full panel](RackPanels.md#vidar-e1)
+
+**In:** In (audio), Freq (cv), Q (cv), Ping (cv)<br>
+**Out:** Out (audio), Low (audio), Band (audio), High (audio), Notch (audio)
+
+| Setting | Values |
+| --- | --- |
+| Freq | 25 to 18000, 1150 |
+| Q | 0 to 100, 52 |
+| Mode | Low*, Band, High, Notch |
+| Depth | -100 to 100, 56 |
+
+### VIDAR E1 Halo, All-pass chain
+
+[View full panel](RackPanels.md#vidar-e1)
+
+**In:** In (audio), Sweep (cv)<br>
+**Out:** Out (audio), Shift (audio)
+
+| Setting | Values |
+| --- | --- |
+| Center | 50 to 8000, 710 |
+| Depth | 0 to 100, 65 |
+| Return | -90 to 90, 29 |
+| Wet | 0 to 100, 42 |
+
+### VIDAR E1 Gate, Dynamic gate
+
+[View full panel](RackPanels.md#vidar-e1)
+
+**In:** In (audio), Env (cv), Touch (cv), Velo (cv)<br>
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| Bias | 0 to 100, 0 |
+| Color | 0 to 100, 68 |
+| Curve | Lin*, Log |
+| Level | 0 to 100, 67 |
+
+### Digitalis X Apex, Triangle core
+
+[View full panel](RackPanels.md#digitalis-x)
+
+**In:** Pitch (cv), Sync (cv), PWM (cv), FM (audio)<br>
+**Out:** Tri (audio), Saw (audio), Pulse (audio), Sine (audio), Cycle (cv)
+
+| Setting | Values |
+| --- | --- |
+| Tune | -36 to 36, 0 |
+| Fine | -100 to 100, 0 |
+| Width | 0 to 100, 48 |
+| PWM | 0 to 100, 32 |
+| FM | 0 to 100, 7 |
+| Sync | Free*, Soft, Hard |
+
+### Digitalis X Rotor, Quadrature
+
+[View full panel](RackPanels.md#digitalis-x)
+
+**In:** Reset (cv), Rate (cv)<br>
+**Out:** Sin (cv), Cos (cv), Tri (cv), Pulse (cv)
+
+| Setting | Values |
+| --- | --- |
+| Rate | 1 to 300, 17 |
+| Depth | 0 to 100, 68 |
+| Phase | 0 to 359, 0 |
+| Width | 0 to 100, 50 |
+
+### Digitalis X Arc, RC contour
+
+[View full panel](RackPanels.md#digitalis-x)
+
+**In:** Gate (cv), Trig (cv)<br>
+**Out:** Env (cv), Inv (cv), End (cv)
+
+| Setting | Values |
+| --- | --- |
+| Attack | 1 to 5000, 14 |
+| Decay | 1 to 6000, 380 |
+| Sustain | 0 to 100, 61 |
+| Release | 1 to 6000, 290 |
+
+### Digitalis X Alloy, Oscillator bus
+
+[View full panel](RackPanels.md#digitalis-x)
+
+**In:** A (audio), B (audio), C (audio), Balance (cv)<br>
+**Out:** Out (audio), Ring (audio)
+
+| Setting | Values |
+| --- | --- |
+| A | 0 to 100, 52 |
+| B | 0 to 100, 37 |
+| C | 0 to 100, 15 |
+| Ring | 0 to 100, 12 |
+
+### Digitalis X Iris, Four cells
+
+[View full panel](RackPanels.md#digitalis-x)
+
+**In:** In (audio), Env (cv), Key (cv), Mod (cv)<br>
+**Out:** Out (audio), First (audio), Two (audio), Three (audio), Four (audio)
+
+| Setting | Values |
+| --- | --- |
+| Cutoff | 25 to 18000, 740 |
+| Reso | 0 to 100, 55 |
+| Drive | 0 to 100, 38 |
+| Tap | 6dB, 12dB, 18dB, 24dB* |
+| Depth | -100 to 100, 68 |
+| Track | 0 to 100, 37 |
+
+### Digitalis X Product, Dual control
+
+[View full panel](RackPanels.md#digitalis-x)
+
+**In:** In (audio), Lin (cv), Touch (cv), Velo (cv), Exp (cv)<br>
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| Bias | 0 to 100, 0 |
+| Depth | -100 to 100, 25 |
+| Drive | 0 to 100, 36 |
+| Level | 0 to 100, 68 |
+
+### Substation 01 Ramp, Exponential
+
+[View full panel](RackPanels.md#substation-01)
+
+**In:** Pitch (cv), PWM (cv), FM (cv)<br>
+**Out:** Saw (audio), Pulse (audio), Sub (audio), Tri (audio), Cycle (cv)
+
+| Setting | Values |
+| --- | --- |
+| Tune | -36 to 36, 0 |
+| Fine | -100 to 100, -3 |
+| Width | 0 to 100, 46 |
+| Glide | 0 to 2000, 48 |
+| PWM | 0 to 100, 42 |
+| FM | 0 to 100, 7 |
+
+### Substation 01 Motor, LFO and hiss
+
+[View full panel](RackPanels.md#substation-01)
+
+**In:** Reset (cv), Rate (cv)<br>
+**Out:** Tri (cv), Square (cv), White (audio), Pink (audio)
+
+| Setting | Values |
+| --- | --- |
+| Rate | 1 to 300, 28 |
+| Depth | 0 to 100, 57 |
+| Width | 0 to 100, 46 |
+| Color | 0 to 100, 54 |
+
+### Substation 01 Strike, RC contour
+
+[View full panel](RackPanels.md#substation-01)
+
+**In:** Gate (cv), Trig (cv)<br>
+**Out:** Env (cv), Inv (cv), End (cv)
+
+| Setting | Values |
+| --- | --- |
+| Attack | 1 to 5000, 3 |
+| Decay | 1 to 6000, 224 |
+| Sustain | 0 to 100, 44 |
+| Release | 1 to 6000, 180 |
+
+### Substation 01 Rail, Sub mixer
+
+[View full panel](RackPanels.md#substation-01)
+
+**In:** Saw (audio), Pulse (audio), Sub (audio), Noise (audio)<br>
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| Saw | 0 to 100, 57 |
+| Pulse | 0 to 100, 31 |
+| Sub | 0 to 100, 56 |
+| Noise | 0 to 100, 4 |
+
+### Substation 01 Weight, Two-pole OTA
+
+[View full panel](RackPanels.md#substation-01)
+
+**In:** In (audio), Env (cv), Key (cv), Mod (cv)<br>
+**Out:** Out (audio), Low (audio), Band (audio), High (audio)
+
+| Setting | Values |
+| --- | --- |
+| Cutoff | 25 to 18000, 350 |
+| Reso | 0 to 100, 59 |
+| Drive | 0 to 100, 39 |
+| Bass | 0 to 100, 68 |
+| Depth | -100 to 100, 85 |
+| Track | 0 to 100, 26 |
+| Mode | LP*, BP, HP |
+| Boost | 0 to 100, 27 |
+
+### Substation 01 Valve, Gain cell
+
+[View full panel](RackPanels.md#substation-01)
+
+**In:** In (audio), Env (cv), Touch (cv), Velo (cv)<br>
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| Bias | 0 to 100, 0 |
+| Drive | 0 to 100, 52 |
+| Skew | -100 to 100, 9 |
+| Level | 0 to 100, 68 |
+
+### Scorpio 900 Helix, Triangle shaper
+
+[View full panel](RackPanels.md#scorpio-900)
+
+**In:** Pitch (cv), PWM (cv), FM (cv)<br>
+**Out:** Sine (audio), Tri (audio), Saw (audio), Pulse (audio), Cycle (cv)
+
+| Setting | Values |
+| --- | --- |
+| Tune | -36 to 36, 0 |
+| Fine | -100 to 100, 0 |
+| Width | 0 to 100, 50 |
+| PWM | 0 to 100, 32 |
+| Purity | 0 to 100, 57 |
+| Sym | -100 to 100, 0 |
+| FM | 0 to 100, 13 |
+| Drift | 0 to 100, 17 |
+
+### Scorpio 900 Tides, Split cores
+
+[View full panel](RackPanels.md#scorpio-900)
+
+**In:** Reset (cv), Rate (cv)<br>
+**Out:** Tri (cv), Pulse (cv), Saw (cv), Clock (cv)
+
+| Setting | Values |
+| --- | --- |
+| RateA | 1 to 400, 12 |
+| RateB | 1 to 400, 53 |
+| Width | 0 to 100, 49 |
+| Depth | 0 to 100, 74 |
+
+### Scorpio 900 Amber, Sample and hold
+
+[View full panel](RackPanels.md#scorpio-900)
+
+**In:** In (cv), Clock (cv)<br>
+**Out:** Hold (cv), Random (cv), White (audio), Pink (audio)
+
+| Setting | Values |
+| --- | --- |
+| Leak | 50 to 60000, 4200 |
+| Slew | 1 to 500, 6 |
+| Span | 0 to 100, 36 |
+| Source | White, Pink*, Rect |
+
+### Scorpio 900 Bow, RC contour
+
+[View full panel](RackPanels.md#scorpio-900)
+
+**In:** Gate (cv), Trig (cv)<br>
+**Out:** Env (cv), Inv (cv), End (cv)
+
+| Setting | Values |
+| --- | --- |
+| Attack | 1 to 5000, 25 |
+| Decay | 1 to 6000, 450 |
+| Sustain | 0 to 100, 69 |
+| Release | 1 to 6000, 550 |
+
+### Scorpio 900 Cross, Four quadrants
+
+[View full panel](RackPanels.md#scorpio-900)
+
+**In:** X (audio), Y (audio), Noise (audio), Mix (cv)<br>
+**Out:** Out (audio), XY (audio)
+
+| Setting | Values |
+| --- | --- |
+| X | 0 to 100, 46 |
+| Y | 0 to 100, 17 |
+| Product | 0 to 100, 54 |
+| Noise | 0 to 100, 3 |
+
+### Scorpio 900 Ember, Buffered OTA
+
+[View full panel](RackPanels.md#scorpio-900)
+
+**In:** In (audio), Env (cv), Key (cv), Mod (cv)<br>
+**Out:** Out (audio), Band (audio), High (audio)
+
+| Setting | Values |
+| --- | --- |
+| Cutoff | 25 to 18000, 920 |
+| Reso | 0 to 100, 47 |
+| Drive | 0 to 100, 39 |
+| Buffer | 0 to 100, 72 |
+| Depth | -100 to 100, 47 |
+| Track | 0 to 100, 40 |
+
+### Scorpio 900 Compass, State variable
+
+[View full panel](RackPanels.md#scorpio-900)
+
+**In:** In (audio), Sweep (cv), Q (cv), Key (cv)<br>
+**Out:** Out (audio), Low (audio), Band (audio), High (audio), Notch (audio)
+
+| Setting | Values |
+| --- | --- |
+| Cutoff | 25 to 18000, 1460 |
+| Reso | 0 to 100, 54 |
+| Mode | LP, BP, HP, Notch* |
+| Wet | 0 to 100, 46 |
+| Depth | -100 to 100, 64 |
+| Track | 0 to 100, 0 |
+
+### Scorpio 900 Twin, Parallel OTAs
+
+[View full panel](RackPanels.md#scorpio-900)
+
+**In:** In (audio), Lin (cv), Touch (cv), Velo (cv), Exp (cv)<br>
+**Out:** Out (audio), Lin (audio), Exp (audio)
+
+| Setting | Values |
+| --- | --- |
+| Bias | 0 to 100, 0 |
+| Linear | 0 to 100, 62 |
+| Expo | 0 to 100, 48 |
+| Level | 0 to 100, 74 |
+
+### Daphne EX Capstan, Film transport
+
+[View full panel](RackPanels.md#daphne-ex)
+
+**In:** Reset (cv), Speed (cv), Hold (cv)<br>
+**Out:** Phase (cv), Clock (cv), Sine (cv), Cycle (cv)
+
+| Setting | Values |
+| --- | --- |
+| Rate | 1 to 800, 31 |
+| Glide | 1 to 1000, 125 |
+| Wow | 0 to 100, 16 |
+| Div | 1 to 16, 8 |
+| Offset | 0 to 359, 0 |
+| Play | Fwd*, Back, Swing |
+
+### Daphne EX Ink, Optical score
+
+[View full panel](RackPanels.md#daphne-ex)
+
+**In:** Phase (cv), Light (cv), Lag (cv)<br>
+**Out:** Light (cv), Pitch (cv), Shape (cv), Gate (cv), Edge (cv)
+
+| Setting | Values |
+| --- | --- |
+| A | 0 to 100, 46 |
+| B | 0 to 100, 78 |
+| C | 0 to 100, 32 |
+| D | 0 to 100, 93 |
+| E | 0 to 100, 47 |
+| F | 0 to 100, 56 |
+| G | 0 to 100, 18 |
+| H | 0 to 100, 69 |
+
+### Daphne EX Relay, Decision chain
+
+[View full panel](RackPanels.md#daphne-ex)
+
+**In:** Clock (cv), Reset (cv), Chance (cv)<br>
+**Out:** Step (cv), Gate (cv), Hit (cv)
+
+| Setting | Values |
+| --- | --- |
+| Odds | 0 to 100, 72 |
+| Range | 0 to 24, 7 |
+| Delay | 1 to 50, 8 |
+| Bounce | 0 to 100, 36 |
+
+### Daphne EX Contact, Struck circuit
+
+[View full panel](RackPanels.md#daphne-ex)
+
+**In:** Gate (cv), Hit (cv), Force (cv)<br>
+**Out:** Out (audio), Env (cv), Click (cv)
+
+| Setting | Values |
+| --- | --- |
+| Tune | 35 to 1800, 135 |
+| Fall | 10 to 2000, 180 |
+| Bend | 0 to 100, 49 |
+| Noise | 0 to 100, 39 |
+
+### Daphne EX Beacon, Keyed test bank
+
+[View full panel](RackPanels.md#daphne-ex)
+
+**In:** Pitch (cv), Gate (cv), Shape (cv), Step (cv), Mod (cv)<br>
+**Out:** Out (audio), One (audio), Two (audio), Three (audio), Four (audio)
+
+| Setting | Values |
+| --- | --- |
+| Tune | -36 to 36, 0 |
+| Spread | 0 to 100, 17 |
+| Warp | 0 to 100, 29 |
+| Bounce | 0 to 100, 22 |
+| Root | 0 to 100, 95 |
+| Pair | 0 to 100, 38 |
+| Third | 0 to 100, 24 |
+| Air | 0 to 100, 17 |
+
+### Daphne EX Colony, Four tubes
+
+[View full panel](RackPanels.md#daphne-ex)
+
+**In:** Pitch (cv), Gate (cv), Heat (cv), Seed (audio)<br>
+**Out:** Out (audio), A (audio), B (audio), C (audio), D (audio)
+
+| Setting | Values |
+| --- | --- |
+| Tune | -36 to 36, -12 |
+| Link | 0 to 100, 42 |
+| Drive | 0 to 100, 45 |
+| Stress | 0 to 100, 29 |
+| Cool | 50 to 5000, 950 |
+| Scatter | 0 to 100, 32 |
+
+### Daphne EX Exchange, Switch matrix
+
+[View full panel](RackPanels.md#daphne-ex)
+
+**In:** A (audio), B (audio), C (audio), Select (cv), Fade (cv)<br>
+**Out:** Out (audio), Left (audio), Right (audio)
+
+| Setting | Values |
+| --- | --- |
+| A | 0 to 100, 81 |
+| B | 0 to 100, 33 |
+| C | 0 to 100, 18 |
+| Route | Sum*, Swap, Chop |
+
+### Daphne EX Shutter, Optical keyer
+
+[View full panel](RackPanels.md#daphne-ex)
+
+**In:** In (audio), Gate (cv), Touch (cv), Velo (cv), Light (cv)<br>
+**Out:** Out (audio), Env (cv)
+
+| Setting | Values |
+| --- | --- |
+| Attack | 1 to 3000, 29 |
+| Release | 1 to 5000, 365 |
+| Bias | 0 to 100, 0 |
+| Depth | 0 to 100, 53 |
+| Tone | 0 to 100, 65 |
+| Drive | 0 to 100, 43 |
+| Mode | Tube, Cell, Both* |
+| Sag | 0 to 100, 21 |
+
+### Daphne EX Coil, Spring tank
+
+[View full panel](RackPanels.md#daphne-ex)
+
+**In:** In (audio), Kick (cv), Decay (cv)<br>
+**Out:** Out (audio), Tank (audio)
+
+| Setting | Values |
+| --- | --- |
+| Decay | 0 to 100, 52 |
+| Spread | 0 to 100, 54 |
+| Damp | 0 to 100, 46 |
+| Wet | 0 to 100, 21 |
+
+### Daphne EX Splice, Four heads
+
+[View full panel](RackPanels.md#daphne-ex)
+
+**In:** In (audio), Brake (cv), Speed (cv), Return (cv)<br>
+**Out:** Out (audio), HeadA (audio), HeadB (audio), HeadC (audio), HeadD (audio)
+
+| Setting | Values |
+| --- | --- |
+| Time | 25 to 600, 234 |
+| Speed | 25 to 175, 100 |
+| Motor | Run*, Stop |
+| Coast | 10 to 3000, 415 |
+| Heads | Fwd, Split*, Back |
+| Splice | 0 to 100, 35 |
+| Return | 0 to 100, 24 |
+| Wet | 0 to 100, 28 |
+
+### BODE 21 Prism, 16 fixed bands
+
+[View full panel](RackPanels.md#bode-21)
+
+**In:** In (audio), Tilt (cv)<br>
+**Out:** Out (audio), Bass (audio), Body (audio), Edge (audio), Air (audio)
+
+| Setting | Values |
+| --- | --- |
+| Q | 1 to 16, 4 |
+| Tilt | -100 to 100, 0 |
+| Bass | 0 to 100, 72 |
+| Body | 0 to 100, 81 |
+| Edge | 0 to 100, 74 |
+| Air | 0 to 100, 58 |
+| Wet | 0 to 100, 65 |
+| Level | 0 to 100, 70 |
+| 80 | 0 to 100, 65 |
+| 115 | 0 to 100, 42 |
+| 165 | 0 to 100, 72 |
+| 235 | 0 to 100, 60 |
+| 335 | 0 to 100, 36 |
+| 475 | 0 to 100, 96 |
+| 675 | 0 to 100, 51 |
+| 960 | 0 to 100, 44 |
+| 1360 | 0 to 100, 79 |
+| 1930 | 0 to 100, 38 |
+| 2740 | 0 to 100, 92 |
+| 3890 | 0 to 100, 43 |
+| 5520 | 0 to 100, 75 |
+| 7400 | 0 to 100, 51 |
+| 9100 | 0 to 100, 63 |
+| 10500 | 0 to 100, 37 |
+
+### BODE 21 Voiceprint, 16-band vocoder
+
+[View full panel](RackPanels.md#bode-21)
+
+**In:** Mod (audio), Carrier (audio), Shift (cv), Hold (cv)<br>
+**Out:** Out (audio), Wet (audio), Peak (cv)
+
+| Setting | Values |
+| --- | --- |
+| Q | 1 to 16, 4 |
+| Attack | 1 to 300, 4 |
+| Release | 2 to 1500, 96 |
+| Shift | -15 to 15, 0 |
+| Drive | 0 to 100, 70 |
+| Gate | 0 to 100, 0 |
+| Wet | 0 to 100, 82 |
+| Freeze | Off*, On |
+| From1 | 0 to 16, 1 |
+| From2 | 0 to 16, 2 |
+| From3 | 0 to 16, 3 |
+| From4 | 0 to 16, 4 |
+| From5 | 0 to 16, 5 |
+| From6 | 0 to 16, 6 |
+| From7 | 0 to 16, 7 |
+| From8 | 0 to 16, 8 |
+| From9 | 0 to 16, 9 |
+| From10 | 0 to 16, 10 |
+| From11 | 0 to 16, 11 |
+| From12 | 0 to 16, 12 |
+| From13 | 0 to 16, 13 |
+| From14 | 0 to 16, 14 |
+| From15 | 0 to 16, 15 |
+| From16 | 0 to 16, 16 |
+
+### BODE 21 Carousel, Bi-N-Tic
+
+[View full panel](RackPanels.md#bode-21)
+
+**In:** In (audio), Sync (cv), Pitch (cv), Sweep (cv)<br>
+**Out:** Out (audio), Raw (audio), Cycle (cv), Div (cv)
+
+| Setting | Values |
+| --- | --- |
+| Clock | 30 to 16000, 1440 |
+| Charge | 0 to 100, 56 |
+| Return | -90 to 90, 39 |
+| Excite | 0 to 100, 12 |
+| Depth | -100 to 100, 31 |
+| Track | 0 to 100, 78 |
+| Wet | 0 to 100, 58 |
+| Drive | 0 to 100, 39 |
+
+### BODE 21 Canon, Analog register
+
+[View full panel](RackPanels.md#bode-21)
+
+**In:** In (cv), Clock (cv), Reset (cv)<br>
+**Out:** A (cv), B (cv), C (cv), D (cv)
+
+| Setting | Values |
+| --- | --- |
+| LeakA | 50 to 60000, 22000 |
+| LeakB | 50 to 60000, 15400 |
+| LeakC | 50 to 60000, 11000 |
+| LeakD | 50 to 60000, 7200 |
+
+### BODE 21 Spiral, Barberpole
+
+[View full panel](RackPanels.md#bode-21)
+
+**In:** In (audio), Rate (cv)<br>
+**Out:** Out (audio), Sweep (audio)
+
+| Setting | Values |
+| --- | --- |
+| Rate | 1 to 400, 17 |
+| Direction | Up*, Down |
+| Return | -85 to 85, 31 |
+| Wet | 0 to 100, 54 |
+
+### BODE 21 Dome, Sideband shift
+
+[View full panel](RackPanels.md#bode-21)
+
+**In:** In (audio), FM (cv)<br>
+**Out:** Out (audio), Up (audio), Down (audio), I (audio), Q (audio)
+
+| Setting | Values |
+| --- | --- |
+| Hz | -1200 to 1200, 7 |
+| Fine | -99 to 99, 32 |
+| FM | 0 to 100, 17 |
+| Wet | 0 to 100, 41 |
+
+### BODE 21 Vector, Dual VCO
+
+[View full panel](RackPanels.md#bode-21)
+
+**In:** Pitch (cv), Offset (cv), PWM (cv), Sync (cv), FM (audio)<br>
+**Out:** Out (audio), Saw (audio), Pulse (audio), Tri (audio), Cycle (cv)
+
+| Setting | Values |
+| --- | --- |
+| Tune | -36 to 36, 0 |
+| Fine | -100 to 100, 0 |
+| Semi | -24 to 36, 12 |
+| Detune | -100 to 100, 5 |
+| Width | 0 to 100, 47 |
+| Index | 0 to 100, 19 |
+| Sync | Free, Soft*, Hard |
+| Balance | 0 to 100, 35 |
+
+### BODE 21 Knee, Breakpoint
+
+[View full panel](RackPanels.md#bode-21)
+
+**In:** In (audio), Shape (cv)<br>
+**Out:** Out (audio), Fold (audio)
+
+| Setting | Values |
+| --- | --- |
+| Knee | 1 to 99, 38 |
+| Height | -100 to 100, 85 |
+| Folds | 0 to 100, 33 |
+| Wet | 0 to 100, 60 |
+
+### BODE 21 Glass, Diode pair
+
+[View full panel](RackPanels.md#bode-21)
+
+**In:** In (audio), Drive (cv)<br>
+**Out:** Out (audio), Diode (audio)
+
+| Setting | Values |
+| --- | --- |
+| Drive | 0 to 100, 48 |
+| Bias | -100 to 100, 8 |
+| Pair | Soft*, Hard, Odd |
+| Wet | 0 to 100, 38 |
+
+### BODE 21 Flux, Four-pole
+
+[View full panel](RackPanels.md#bode-21)
+
+**In:** In (audio), Env (cv), Key (cv), Mod (cv)<br>
+**Out:** Out (audio), Low (audio), Band (audio), High (audio)
+
+| Setting | Values |
+| --- | --- |
+| Cutoff | 30 to 18000, 850 |
+| Reso | 0 to 100, 47 |
+| Drive | 0 to 100, 33 |
+| Mode | LP4*, LP2, BP, HP |
+| Depth | -100 to 100, 51 |
+| Track | 0 to 100, 44 |
+| Loop | Clean, Fold*, Diode |
+| Morph | 0 to 100, 15 |
+
+### BODE 21 Bridge, Ring and VCA
+
+[View full panel](RackPanels.md#bode-21)
+
+**In:** In (audio), Env (cv), Touch (cv), Velo (cv), Y (audio)<br>
+**Out:** Out (audio), Ring (audio)
+
+| Setting | Values |
+| --- | --- |
+| Bias | 0 to 100, 0 |
+| Drive | 0 to 100, 42 |
+| Ring | 0 to 100, 17 |
+| Level | 0 to 100, 70 |
+
+### BODE 21 Orbit, Resonant ADSR
+
+[View full panel](RackPanels.md#bode-21)
+
+**In:** Gate (cv), Trig (cv)<br>
+**Out:** Env (cv), Ring (cv), Inv (cv), End (cv)
+
+| Setting | Values |
+| --- | --- |
+| Attack | 1 to 5000, 9 |
+| Decay | 2 to 5000, 347 |
+| Sustain | 0 to 100, 61 |
+| Release | 2 to 6000, 280 |
+| Rate | 1 to 160, 21 |
+| Damping | 0 to 100, 33 |
+| Depth | 0 to 100, 45 |
+| Cycle | Off*, On |
+
+### BODE 21 Axis, State variable
+
+[View full panel](RackPanels.md#bode-21)
+
+**In:** In (audio), Env (cv), Key (cv), Mod (cv)<br>
+**Out:** Out (audio), Low (audio), Band (audio), High (audio), Notch (audio)
+
+| Setting | Values |
+| --- | --- |
+| Cutoff | 30 to 18000, 730 |
+| Q | 0 to 100, 60 |
+| Mode | LP*, BP, HP, Notch |
+| Drive | 0 to 100, 42 |
+| Depth | -100 to 100, 57 |
+| Track | 0 to 100, 49 |
+
+### BODE 21 Grain, PRBS
+
+[View full panel](RackPanels.md#bode-21)
+
+**In:** Clock (cv), Reset (cv)<br>
+**Out:** Noise (audio), Bit (cv), Clock (cv), Stepped (cv)
+
+| Setting | Values |
+| --- | --- |
+| Rate | 1 to 20000, 7700 |
+| Length | 7bit, 15bit, 23bit* |
+| Color | 0 to 100, 58 |
+| Level | 0 to 100, 80 |
+
+### BODE 21 Latch, FET storage
+
+[View full panel](RackPanels.md#bode-21)
+
+**In:** In (cv), Clock (cv), Track (cv)<br>
+**Out:** Out (cv), Raw (cv), Delta (cv)
+
+| Setting | Values |
+| --- | --- |
+| Leak | 50 to 60000, 12300 |
+| Slew | 1 to 4000, 59 |
+| Lag | Pre, Post* |
+| Span | 0 to 100, 48 |
+
+### BODE 21 Lock, Sample PLL
+
+[View full panel](RackPanels.md#bode-21)
+
+**In:** Ref (cv), Pitch (cv)<br>
+**Out:** Tone (audio), Phase (cv), Clock (cv), Error (cv)
+
+| Setting | Values |
+| --- | --- |
+| Tune | -36 to 36, 0 |
+| Range | 0 to 100, 70 |
+| Pull | 0 to 100, 41 |
+| Lag | 1 to 1200, 48 |
+
+### BODE 21 Murmur, Slow chaos
+
+[View full panel](RackPanels.md#bode-21)
+
+**In:** Rate (cv), Reset (cv)<br>
+**Out:** X (cv), Y (cv), Z (cv), Plus (cv), Minus (cv)
+
+| Setting | Values |
+| --- | --- |
+| Rate | 1 to 300, 45 |
+| Span | 0 to 100, 66 |
+| Bend | 30 to 150, 86 |
+| Bias | -100 to 100, 0 |
+
+### BODE 21 Divide, Difference CV
+
+[View full panel](RackPanels.md#bode-21)
+
+**In:** A (cv), B (cv), C (cv), D (cv)<br>
+**Out:** Plus (cv), Minus (cv), Diff (cv), Gate (cv)
+
+| Setting | Values |
+| --- | --- |
+| A | 0 to 100, 80 |
+| B | 0 to 100, 40 |
+| C | 0 to 100, 73 |
+| D | 0 to 100, 57 |
+
+### BODE 21 Pulse, Clock tree
+
+[View full panel](RackPanels.md#bode-21)
+
+**In:** Reset (cv), Rate (cv)<br>
+**Out:** Beat (cv), Half (cv), Third (cv), Quad (cv)
+
+| Setting | Values |
+| --- | --- |
+| Rate | 1 to 400, 42 |
+| Width | 0 to 100, 44 |
+| Swing | 0 to 100, 18 |
+| Run | Stop, Run* |
+
+### BODE 21 Steps, Eight voltages
+
+[View full panel](RackPanels.md#bode-21)
+
+**In:** Clock (cv), Reset (cv)<br>
+**Out:** Out (cv), Gate (cv), End (cv)
+
+| Setting | Values |
+| --- | --- |
+| A | -24 to 24, 0 |
+| B | -24 to 24, 0 |
+| C | -24 to 24, 0 |
+| D | -24 to 24, 0 |
+| E | -24 to 24, 0 |
+| F | -24 to 24, 0 |
+| G | -24 to 24, 0 |
+| H | -24 to 24, 0 |
+
+### BODE 21 Grid, Scale CV
+
+[View full panel](RackPanels.md#bode-21)
+
+**In:** In (cv), Trans (cv)<br>
+**Out:** Out (cv), Change (cv)
+
+| Setting | Values |
+| --- | --- |
+| Scale | Chrom, Major, Minor*, Fifth |
+| Root | 0 to 11, 0 |
+| Span | 0 to 100, 75 |
+| Glide | 0 to 500, 32 |
+
+### BODE 21 Colony, 16 cells
+
+[View full panel](RackPanels.md#bode-21)
+
+**In:** Clock (cv), Reset (cv), Inject (cv), Hold (cv)<br>
+**Out:** A (cv), B (cv), CV (cv), Density (cv), Change (cv)
+
+| Setting | Values |
+| --- | --- |
+| Rule | 90, 150, Split* |
+| Seed | 1 to 65535, 93 |
+| Edge | Open*, Wrap |
+| Tap A | 1 to 16, 1 |
+| Tap B | 1 to 16, 6 |
+| Span | 0 to 36, 12 |
+| Slew | 0 to 500, 0 |
+| Loop | 0 to 64, 0 |
+
+### BODE 21 Crossbar, 4 x 4 switch
+
+[View full panel](RackPanels.md#bode-21)
+
+**In:** A (audio), B (audio), C (audio), D (audio)<br>
+**Out:** 1 (audio), 2 (audio), 3 (audio), 4 (audio)
+
+| Setting | Values |
+| --- | --- |
+| Row 1 | Off, A*, B, AB, C, AC, BC, ABC, D, AD, BD, ABD, CD, ACD, BCD, ABCD |
+| Row 2 | Off, A, B*, AB, C, AC, BC, ABC, D, AD, BD, ABD, CD, ACD, BCD, ABCD |
+| Row 3 | Off, A, B, AB, C*, AC, BC, ABC, D, AD, BD, ABD, CD, ACD, BCD, ABCD |
+| Row 4 | Off, A, B, AB, C, AC, BC, ABC, D*, AD, BD, ABD, CD, ACD, BCD, ABCD |
+| Gain 1 to 4 | 0 to 100, 100 |
+
+### Dark Lord Source, Dual core
+
+[View full panel](RackPanels.md#dark-lord)
+
+**In:** Pitch (cv), PWM (cv)<br>
+**Out:** Mix (audio), Saw (audio), Pulse (audio), Sub (audio), Tri (audio)
+
+| Setting | Values |
+| --- | --- |
+| Core | Acid*, 3340 |
+| Tune | -24 to 24, -12 |
+| Width | 0 to 100, 48 |
+| PWM | 0 to 100, 35 |
+| Saw | 0 to 100, 83 |
+| Pulse | 0 to 100, 20 |
+| Tri | 0 to 100, 0 |
+| Sub | 0 to 100, 22 |
+
+### Dark Lord Strike, Accent + ADSR
+
+[View full panel](RackPanels.md#dark-lord)
+
+**In:** Gate (cv), Velo (cv), Touch (cv), Hit (cv)<br>
+**Out:** Sweep (cv), Amp (cv), Accent (cv), ADSR (cv)
+
+| Setting | Values |
+| --- | --- |
+| Sweep | Acid*, ADSR |
+| Thresh | 1 to 127, 100 |
+| Accent | 0 to 100, 71 |
+| Touch | 0 to 100, 54 |
+| Attack | 1 to 1500, 3 |
+| Decay | 20 to 3000, 260 |
+| Sustain | 0 to 100, 86 |
+| Release | 4 to 3000, 76 |
+
+### Dark Lord Forge, VCF + VCA
+
+[View full panel](RackPanels.md#dark-lord)
+
+**In:** In (audio), Env (cv), Amp (cv), Accent (cv), Mod (cv)<br>
+**Out:** Out (audio), VCF (audio), Charge (cv)
+
+| Setting | Values |
+| --- | --- |
+| Filter | Diode*, Ladder, OTA, 3320 |
+| Cutoff | 22 to 15000, 186 |
+| Res | 0 to 100, 73 |
+| Env | -60 to 70, 35 |
+| Drive | 0 to 100, 35 |
+| C18 nF | 10 to 68, 18 |
+| C36 nF | 100 to 3300, 1000 |
+| Level | 0 to 100, 72 |
+
 ## Envelopes and LFOs
 
 ### ADSR
 
-**In:** Gate (cv)  
+**In:** Gate (cv)<br>
 **Out:** Env (cv)
 
 | Setting | Values |
@@ -7741,7 +10294,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Foothills, Slope generator
 
-**In:** In (cv), Trig (cv), Time (cv)  
+**In:** In (cv), Trig (cv), Time (cv)<br>
 **Out:** Out (cv), Rise end (cv), End (cv)
 
 | Setting | Values |
@@ -7756,7 +10309,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Dandelion, Random voltages
 
-**In:** Clock (cv), Reset (cv), Spread (cv)  
+**In:** Clock (cv), Reset (cv), Spread (cv)<br>
 **Out:** Stepped (cv), Smooth (cv), Walk (cv), Gate (cv)
 
 | Setting | Values |
@@ -7775,7 +10328,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Butte, Contour
 
-**In:** Trig (cv), Time (cv)  
+**In:** Trig (cv), Time (cv)<br>
 **Out:** Out (cv), End (cv)
 
 | Setting | Values |
@@ -7790,7 +10343,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Scope C04, Scope
 
-**In:** A (audio), B (audio), Trig (cv)  
+**In:** A (audio), B (audio), Trig (cv)<br>
 **Out:** A (audio), B (audio)
 
 | Setting | Values |
@@ -7802,7 +10355,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Coin Gate C05, Coin toss
 
-**In:** Gate (cv), Chance (cv)  
+**In:** Gate (cv), Chance (cv)<br>
 **Out:** Heads (cv), Tails (cv)
 
 | Setting | Values |
@@ -7813,7 +10366,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Recorder C06, Voltage recorder
 
-**In:** In (cv), Rec (cv)  
+**In:** In (cv), Rec (cv)<br>
 **Out:** Out (cv)
 
 | Setting | Values |
@@ -7824,7 +10377,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Multiply C07, Clock follower
 
-**In:** Clock (cv)  
+**In:** Clock (cv)<br>
 **Out:** Times (cv), Later (cv)
 
 | Setting | Values |
@@ -7835,7 +10388,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Orb Weaver, Step sequencer
 
-**In:** Clock (cv), Reset (cv), Down (cv), Add (cv)  
+**In:** Clock (cv), Reset (cv), Down (cv), Add (cv)<br>
 **Out:** Pitch (cv), Gate (cv), Round (cv)
 
 | Setting | Values |
@@ -7852,7 +10405,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Cicada, Clock and rhythms
 
-**In:** Clock (cv), Reset (cv)  
+**In:** Clock (cv), Reset (cv)<br>
 **Out:** A (cv), B (cv), C (cv), D (cv), Ramp (cv)
 
 | Setting | Values |
@@ -7880,7 +10433,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Stepping Stones, Quantizer
 
-**In:** In (cv), Trig (cv), Add (cv)  
+**In:** In (cv), Trig (cv), Add (cv)<br>
 **Out:** Out (cv), New (cv)
 
 | Setting | Values |
@@ -7894,7 +10447,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Beaver, Compare and decide
 
-**In:** A (cv), B (cv)  
+**In:** A (cv), B (cv)<br>
 **Out:** A over (cv), B over (cv), Logic (cv), Flip (cv), Higher (cv), Lower (cv)
 
 | Setting | Values |
@@ -7906,7 +10459,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Whirlpool, Chaos
 
-**In:** Rate (cv), Reset (cv)  
+**In:** Rate (cv), Reset (cv)<br>
 **Out:** X (cv), Y (cv), Z (cv), Gate (cv)
 
 | Setting | Values |
@@ -7920,7 +10473,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Beehive, 3D sequencer
 
-**In:** X (cv), Y (cv), Z (cv), Reset (cv), Add (cv)  
+**In:** X (cv), Y (cv), Z (cv), Reset (cv), Add (cv)<br>
 **Out:** Pitch (cv), Gate (cv), Value (cv), Round (cv)
 
 | Setting | Values |
@@ -7941,7 +10494,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Centipede, Shift register
 
-**In:** In (cv), Clock (cv), Reset (cv)  
+**In:** In (cv), Clock (cv), Reset (cv)<br>
 **Out:** A (cv), B (cv), C (cv), D (cv), Bits (cv), Gate (cv)
 
 | Setting | Values |
@@ -7960,7 +10513,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Switchback, Six-stage slope
 
-**In:** Gate (cv), Time (cv), Size (cv)  
+**In:** Gate (cv), Time (cv), Size (cv)<br>
 **Out:** Out (cv), Stage (cv), Busy (cv), End (cv)
 
 | Setting | Values |
@@ -7991,7 +10544,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Burst C01, Burst of hits
 
-**In:** Trig (cv), Hits (cv), Time (cv)  
+**In:** Trig (cv), Hits (cv), Time (cv)<br>
 **Out:** Pulse (cv), Level (cv), Busy (cv), End (cv)
 
 | Setting | Values |
@@ -8009,7 +10562,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Walker C02, Wandering melody
 
-**In:** Clock (cv), Reset (cv), Add (cv), Leap (cv)  
+**In:** Clock (cv), Reset (cv), Add (cv), Leap (cv)<br>
 **Out:** Pitch (cv), Gate (cv), Value (cv), Phrase (cv)
 
 | Setting | Values |
@@ -8032,7 +10585,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Quad LFO C03, Four phases
 
-**In:** Rate (cv), Reset (cv)  
+**In:** Rate (cv), Reset (cv)<br>
 **Out:** A (cv), B (cv), C (cv), D (cv), Round (cv)
 
 | Setting | Values |
@@ -8049,7 +10602,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### LFO
 
-**In:** Reset (cv), Rate (cv)  
+**In:** Reset (cv), Rate (cv)<br>
 **Out:** Out (cv)
 
 | Setting | Values |
@@ -8062,9 +10615,11 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | PHASE | 0 to 100, 0 |
 | RANGE | -1 to 1*, 0 to 1 |
 
-### Geyser, Cycling AR envelope
+### Vesta1 Cycle, Cycling AR envelope
 
-**In:** Gate (cv), Trig (cv), Velo (cv), Time (cv)  
+[View full panel](RackPanels.md#vesta1-orbit)
+
+**In:** Gate (cv), Trig (cv), Velo (cv), Time (cv)<br>
 **Out:** Env (cv), Inverse (cv), End (cv)
 
 | Setting | Values |
@@ -8077,7 +10632,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Shift R8, CV tape loop
 
-**In:** In (cv), Clock (cv), Reset (cv), Hold (cv), Loop (cv), Reverse (cv)  
+**In:** In (cv), Clock (cv), Reset (cv), Hold (cv), Loop (cv), Reverse (cv)<br>
 **Out:** 1 (cv), 2 (cv), 3 (cv), 4 (cv), 5 (cv), 6 (cv), 7 (cv), 8 (cv)
 
 | Setting | Values |
@@ -8092,7 +10647,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Fan Q7, CV spreader
 
-**In:** In (cv), Spread (cv), Rotate (cv)  
+**In:** In (cv), Spread (cv), Rotate (cv)<br>
 **Out:** A (cv), B (cv), C (cv), D (cv)
 
 | Setting | Values |
@@ -8108,7 +10663,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Gate Echo D4, Tapped gate delay
 
-**In:** Gate (cv), Time (cv), Reset (cv)  
+**In:** Gate (cv), Time (cv), Reset (cv)<br>
 **Out:** 1 (cv), 2 (cv), 3 (cv), 4 (cv), Repeat (cv)
 
 | Setting | Values |
@@ -8120,7 +10675,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Shuffle S6, Phase swing
 
-**In:** Phase (cv), Swing (cv), Offset (cv)  
+**In:** Phase (cv), Swing (cv), Offset (cv)<br>
 **Out:** Phase (cv), Gate (cv), Even (cv), Odd (cv), Step (cv)
 
 | Setting | Values |
@@ -8134,7 +10689,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Stutter P4, Phase ratchet
 
-**In:** Phase (cv), Repeats (cv), Offset (cv)  
+**In:** Phase (cv), Repeats (cv), Offset (cv)<br>
 **Out:** Ramp (cv), Gate (cv), Phase (cv), Accent (cv)
 
 | Setting | Values |
@@ -8149,7 +10704,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Polar J2, XY rotation
 
-**In:** X (cv), Y (cv), Turn (cv)  
+**In:** X (cv), Y (cv), Turn (cv)<br>
 **Out:** X (cv), Y (cv), Radius (cv), Angle (cv)
 
 | Setting | Values |
@@ -8159,9 +10714,11 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | X GAIN | -200 to 200, 100 |
 | Y GAIN | -200 to 200, 100 |
 
-### Twin Lag, Dual gate delay
+### Vesta1 Lag, Dual gate delay
 
-**In:** Gate (cv), Time (cv), Reset (cv)  
+[View full panel](RackPanels.md#vesta1-orbit)
+
+**In:** Gate (cv), Time (cv), Reset (cv)<br>
 **Out:** A (cv), B (cv)
 
 | Setting | Values |
@@ -8171,9 +10728,11 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | MODE | Parallel*, Series |
 | TIME CV | -100 to 100, 50 |
 
-### Prism CV, Filter CV mixer
+### Vesta1 Prism, Filter CV mixer
 
-**In:** A (cv), B (cv), C (cv), D (cv)  
+[View full panel](RackPanels.md#vesta1-orbit)
+
+**In:** A (cv), B (cv), C (cv), D (cv)<br>
 **Out:** Sum (cv), Inverse (cv)
 
 | Setting | Values |
@@ -8184,9 +10743,11 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | D | -100 to 100, 25 |
 | BIAS | -100 to 100, 0 |
 
-### Mesa 960, Three rows × eight
+### Vesta1 Steps, Three rows × eight
 
-**In:** Run (cv), Clock (cv), Reset (cv)  
+[View full panel](RackPanels.md#vesta1-orbit)
+
+**In:** Run (cv), Clock (cv), Reset (cv)<br>
 **Out:** A (cv), B (cv), C (cv), Gate (cv), Cycle (cv)
 
 | Setting | Values |
@@ -8199,9 +10760,11 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | C1 to 8 | -100 to 100, 0 |
 | STAGE 1 to 8 | Play*, Skip, Stop |
 
-### Relay 962, Sequential CV switch
+### Vesta1 Relay, Sequential CV switch
 
-**In:** A (cv), B (cv), C (cv), Step (cv), Reset (cv), Send (cv)  
+[View full panel](RackPanels.md#vesta1-orbit)
+
+**In:** A (cv), B (cv), C (cv), Step (cv), Reset (cv), Send (cv)<br>
 **Out:** Out (cv), A (cv), B (cv), C (cv)
 
 | Setting | Values |
@@ -8216,7 +10779,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Universal LFO, Clocked and free waves
 
-**In:** Reset (cv), Rate (cv), Shape (cv), Phase (cv), Notes (notes)  
+**In:** Reset (cv), Rate (cv), Shape (cv), Phase (cv), Notes (notes)<br>
 **Out:** X (cv), Y (cv), Z (cv), W (cv)
 
 | Setting | Values |
@@ -8236,7 +10799,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Curve Lab, Drawable envelope
 
-**In:** Reset (cv), Rate (cv), Shape (cv), Phase (cv), Notes (notes)  
+**In:** Reset (cv), Rate (cv), Shape (cv), Phase (cv), Notes (notes)<br>
 **Out:** X (cv), Y (cv), Z (cv), W (cv)
 
 | Setting | Values |
@@ -8255,7 +10818,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Wave Morph, Wavetable crossfade
 
-**In:** Reset (cv), Rate (cv), Shape (cv), Phase (cv), Notes (notes)  
+**In:** Reset (cv), Rate (cv), Shape (cv), Phase (cv), Notes (notes)<br>
 **Out:** X (cv), Y (cv), Z (cv), W (cv)
 
 | Setting | Values |
@@ -8275,7 +10838,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Phase Bank, Four phase offsets
 
-**In:** Reset (cv), Rate (cv), Shape (cv), Phase (cv), Notes (notes)  
+**In:** Reset (cv), Rate (cv), Shape (cv), Phase (cv), Notes (notes)<br>
 **Out:** X (cv), Y (cv), Z (cv), W (cv)
 
 | Setting | Values |
@@ -8294,7 +10857,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Random Walk, Bounded drift
 
-**In:** Reset (cv), Rate (cv), Shape (cv), Phase (cv), Notes (notes)  
+**In:** Reset (cv), Rate (cv), Shape (cv), Phase (cv), Notes (notes)<br>
 **Out:** X (cv), Y (cv), Z (cv), W (cv)
 
 | Setting | Values |
@@ -8314,7 +10877,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Function Generator, Attack and decay
 
-**In:** Reset (cv), Rate (cv), Shape (cv), Phase (cv), Notes (notes)  
+**In:** Reset (cv), Rate (cv), Shape (cv), Phase (cv), Notes (notes)<br>
 **Out:** X (cv), Y (cv), Z (cv), W (cv)
 
 | Setting | Values |
@@ -8334,7 +10897,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Rhythm Shaper, Polymeter
 
-**In:** Reset (cv), Rate (cv), Shape (cv), Phase (cv), Notes (notes)  
+**In:** Reset (cv), Rate (cv), Shape (cv), Phase (cv), Notes (notes)<br>
 **Out:** X (cv), Y (cv), Z (cv), W (cv)
 
 | Setting | Values |
@@ -8353,7 +10916,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Harmonic LFO, Additive modulation
 
-**In:** Reset (cv), Rate (cv), Shape (cv), Phase (cv), Notes (notes)  
+**In:** Reset (cv), Rate (cv), Shape (cv), Phase (cv), Notes (notes)<br>
 **Out:** X (cv), Y (cv), Z (cv), W (cv)
 
 | Setting | Values |
@@ -8375,7 +10938,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Motion Field, Particle flow field
 
-**In:** Reset (cv), Rate (cv), Focus X (cv), Focus Y (cv), Impulse (cv), Notes (notes)  
+**In:** Reset (cv), Rate (cv), Focus X (cv), Focus Y (cv), Impulse (cv), Notes (notes)<br>
 **Out:** X (cv), Y (cv), Z (cv), Speed (cv), Accel (cv), Direction (cv), Distance (cv), Phase (cv), Age (cv), Collision (cv), Density (cv)
 
 | Setting | Values |
@@ -8398,7 +10961,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Gravity, Attraction and repulsion
 
-**In:** Reset (cv), Rate (cv), Focus X (cv), Focus Y (cv), Impulse (cv), Notes (notes)  
+**In:** Reset (cv), Rate (cv), Focus X (cv), Focus Y (cv), Impulse (cv), Notes (notes)<br>
 **Out:** X (cv), Y (cv), Z (cv), Speed (cv), Accel (cv), Direction (cv), Distance (cv), Phase (cv), Age (cv), Collision (cv), Density (cv)
 
 | Setting | Values |
@@ -8421,7 +10984,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Orbit, Orbital motion
 
-**In:** Reset (cv), Rate (cv), Focus X (cv), Focus Y (cv), Impulse (cv), Notes (notes)  
+**In:** Reset (cv), Rate (cv), Focus X (cv), Focus Y (cv), Impulse (cv), Notes (notes)<br>
 **Out:** X (cv), Y (cv), Z (cv), Speed (cv), Accel (cv), Direction (cv), Distance (cv), Phase (cv), Age (cv), Collision (cv), Density (cv)
 
 | Setting | Values |
@@ -8443,7 +11006,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Pendulum, Coupled pendulums
 
-**In:** Reset (cv), Rate (cv), Focus X (cv), Focus Y (cv), Impulse (cv), Notes (notes)  
+**In:** Reset (cv), Rate (cv), Focus X (cv), Focus Y (cv), Impulse (cv), Notes (notes)<br>
 **Out:** X (cv), Y (cv), Z (cv), Speed (cv), Accel (cv), Direction (cv), Distance (cv), Phase (cv), Age (cv), Collision (cv), Density (cv)
 
 | Setting | Values |
@@ -8466,7 +11029,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Swarm, Flocking
 
-**In:** Reset (cv), Rate (cv), Focus X (cv), Focus Y (cv), Impulse (cv), Notes (notes)  
+**In:** Reset (cv), Rate (cv), Focus X (cv), Focus Y (cv), Impulse (cv), Notes (notes)<br>
 **Out:** X (cv), Y (cv), Z (cv), Speed (cv), Accel (cv), Direction (cv), Distance (cv), Phase (cv), Age (cv), Collision (cv), Density (cv)
 
 | Setting | Values |
@@ -8491,7 +11054,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Springs, Mass and spring chain
 
-**In:** Reset (cv), Rate (cv), Focus X (cv), Focus Y (cv), Impulse (cv), Notes (notes)  
+**In:** Reset (cv), Rate (cv), Focus X (cv), Focus Y (cv), Impulse (cv), Notes (notes)<br>
 **Out:** X (cv), Y (cv), Z (cv), Speed (cv), Accel (cv), Direction (cv), Distance (cv), Phase (cv), Age (cv), Collision (cv), Density (cv)
 
 | Setting | Values |
@@ -8513,7 +11076,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Wind, Wind currents
 
-**In:** Reset (cv), Rate (cv), Focus X (cv), Focus Y (cv), Impulse (cv), Notes (notes)  
+**In:** Reset (cv), Rate (cv), Focus X (cv), Focus Y (cv), Impulse (cv), Notes (notes)<br>
 **Out:** X (cv), Y (cv), Z (cv), Speed (cv), Accel (cv), Direction (cv), Distance (cv), Phase (cv), Age (cv), Collision (cv), Density (cv)
 
 | Setting | Values |
@@ -8535,7 +11098,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Ripple, Interacting waves
 
-**In:** Reset (cv), Rate (cv), Focus X (cv), Focus Y (cv), Impulse (cv), Notes (notes)  
+**In:** Reset (cv), Rate (cv), Focus X (cv), Focus Y (cv), Impulse (cv), Notes (notes)<br>
 **Out:** X (cv), Y (cv), Z (cv), Speed (cv), Accel (cv), Direction (cv), Distance (cv), Phase (cv), Age (cv), Collision (cv), Density (cv)
 
 | Setting | Values |
@@ -8559,7 +11122,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Attractor, Lorenz, Rössler, Aizawa, Thomas
 
-**In:** Reset (cv), Rate (cv), Shape (cv), Notes (notes)  
+**In:** Reset (cv), Rate (cv), Shape (cv), Notes (notes)<br>
 **Out:** X (cv), Y (cv), Z (cv), W (cv)
 
 | Setting | Values |
@@ -8572,7 +11135,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Logistic, Logistic map
 
-**In:** Reset (cv), Rate (cv), Shape (cv), Notes (notes)  
+**In:** Reset (cv), Rate (cv), Shape (cv), Notes (notes)<br>
 **Out:** X (cv), Y (cv), Z (cv), W (cv)
 
 | Setting | Values |
@@ -8584,7 +11147,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Fractal, Julia and Mandelbrot
 
-**In:** Reset (cv), Rate (cv), Shape (cv), Notes (notes)  
+**In:** Reset (cv), Rate (cv), Shape (cv), Notes (notes)<br>
 **Out:** X (cv), Y (cv), Z (cv), W (cv)
 
 | Setting | Values |
@@ -8597,7 +11160,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Cellular, Cellular automaton
 
-**In:** Reset (cv), Rate (cv), Notes (notes)  
+**In:** Reset (cv), Rate (cv), Notes (notes)<br>
 **Out:** X (cv), Y (cv), Z (cv), W (cv)
 
 | Setting | Values |
@@ -8609,7 +11172,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Reaction, Reaction diffusion
 
-**In:** Reset (cv), Rate (cv), Shape (cv), Notes (notes)  
+**In:** Reset (cv), Rate (cv), Shape (cv), Notes (notes)<br>
 **Out:** X (cv), Y (cv), Z (cv), W (cv)
 
 | Setting | Values |
@@ -8621,7 +11184,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Hénon, Quadratic map
 
-**In:** Reset (cv), Rate (cv), Shape (cv), Notes (notes)  
+**In:** Reset (cv), Rate (cv), Shape (cv), Notes (notes)<br>
 **Out:** X (cv), Y (cv), Z (cv), W (cv)
 
 | Setting | Values |
@@ -8633,7 +11196,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Topology, Torus coordinates
 
-**In:** Reset (cv), Rate (cv), Shape (cv), Notes (notes)  
+**In:** Reset (cv), Rate (cv), Shape (cv), Notes (notes)<br>
 **Out:** X (cv), Y (cv), Z (cv), W (cv)
 
 | Setting | Values |
@@ -8645,7 +11208,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Chaos Network, Coupled logistic maps
 
-**In:** Reset (cv), Rate (cv), Shape (cv), Notes (notes)  
+**In:** Reset (cv), Rate (cv), Shape (cv), Notes (notes)<br>
 **Out:** X (cv), Y (cv), Z (cv), W (cv)
 
 | Setting | Values |
@@ -8659,7 +11222,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Evolution, Selection and mutation
 
-**In:** Reset (cv), Rate (cv), Shape (cv), Notes (notes)  
+**In:** Reset (cv), Rate (cv), Shape (cv), Notes (notes)<br>
 **Out:** X (cv), Y (cv), Z (cv), W (cv)
 
 | Setting | Values |
@@ -8672,7 +11235,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Forest, Recursive branches
 
-**In:** Reset (cv), Rate (cv), Shape (cv), Notes (notes)  
+**In:** Reset (cv), Rate (cv), Shape (cv), Notes (notes)<br>
 **Out:** X (cv), Y (cv), Z (cv), W (cv)
 
 | Setting | Values |
@@ -8684,7 +11247,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Colony, Resource competition
 
-**In:** Reset (cv), Rate (cv), Shape (cv), Notes (notes)  
+**In:** Reset (cv), Rate (cv), Shape (cv), Notes (notes)<br>
 **Out:** X (cv), Y (cv), Z (cv), W (cv)
 
 | Setting | Values |
@@ -8696,7 +11259,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Mycelium, Branching network
 
-**In:** Reset (cv), Rate (cv), Shape (cv), Notes (notes)  
+**In:** Reset (cv), Rate (cv), Shape (cv), Notes (notes)<br>
 **Out:** X (cv), Y (cv), Z (cv), W (cv)
 
 | Setting | Values |
@@ -8708,7 +11271,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Predator, Predator and prey
 
-**In:** Reset (cv), Rate (cv), Shape (cv), Notes (notes)  
+**In:** Reset (cv), Rate (cv), Shape (cv), Notes (notes)<br>
 **Out:** X (cv), Y (cv), Z (cv), W (cv)
 
 | Setting | Values |
@@ -8720,7 +11283,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Migration, Seasonal flock
 
-**In:** Reset (cv), Rate (cv), Shape (cv), Notes (notes)  
+**In:** Reset (cv), Rate (cv), Shape (cv), Notes (notes)<br>
 **Out:** X (cv), Y (cv), Z (cv), W (cv)
 
 | Setting | Values |
@@ -8732,7 +11295,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Growth, L-system
 
-**In:** Reset (cv), Rate (cv), Shape (cv), Notes (notes)  
+**In:** Reset (cv), Rate (cv), Shape (cv), Notes (notes)<br>
 **Out:** X (cv), Y (cv), Z (cv), W (cv)
 
 | Setting | Values |
@@ -8744,7 +11307,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Emergence, Phase synchronization
 
-**In:** Reset (cv), Rate (cv), Shape (cv), Notes (notes)  
+**In:** Reset (cv), Rate (cv), Shape (cv), Notes (notes)<br>
 **Out:** X (cv), Y (cv), Z (cv), W (cv)
 
 | Setting | Values |
@@ -8758,7 +11321,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Motion Vector Mixer, Four-way crossfade
 
-**In:** A (cv), B (cv), C (cv), D (cv), X (cv), Y (cv)  
+**In:** A (cv), B (cv), C (cv), D (cv), X (cv), Y (cv)<br>
 **Out:** Out (cv)
 
 | Setting | Values |
@@ -8768,7 +11331,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Quantizer, Scale and value steps
 
-**In:** In (cv)  
+**In:** In (cv)<br>
 **Out:** Out (cv)
 
 | Setting | Values |
@@ -8780,7 +11343,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Slew, Rise and fall
 
-**In:** In (cv)  
+**In:** In (cv)<br>
 **Out:** Out (cv)
 
 | Setting | Values |
@@ -8790,7 +11353,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Comparator, Threshold gates
 
-**In:** X (cv), Y (cv)  
+**In:** X (cv), Y (cv)<br>
 **Out:** Above (cv), Below (cv), Rise (cv), Fall (cv)
 
 | Setting | Values |
@@ -8800,7 +11363,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Math Lab, Voltage operations
 
-**In:** X (cv), Y (cv)  
+**In:** X (cv), Y (cv)<br>
 **Out:** Out (cv)
 
 | Setting | Values |
@@ -8810,7 +11373,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Audio Analysis, Bands and transients
 
-**In:** Audio (audio)  
+**In:** Audio (audio)<br>
 **Out:** Level (cv), Transient (cv), Low (cv), High (cv)
 
 | Setting | Values |
@@ -8821,7 +11384,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### State Grid, Four corner morph
 
-**In:** X (cv), Y (cv)  
+**In:** X (cv), Y (cv)<br>
 **Out:** X (cv), Y (cv)
 
 | Setting | Values |
@@ -8839,7 +11402,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Mod Matrix, Four CV routes
 
-**In:** X (cv), Y (cv), Z (cv), W (cv), Control (cv)  
+**In:** X (cv), Y (cv), Z (cv), W (cv), Control (cv)<br>
 **Out:** A (cv), B (cv), C (cv), D (cv)
 
 | Setting | Values |
@@ -8893,7 +11456,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Voices
 
-**In:** Notes (notes)  
+**In:** Notes (notes)<br>
 **Out:** Pitch (cv), Gate (cv), Velo (cv), Mod (cv), Press (cv), Spread (cv), Timbre (cv), Slide (cv), Release (cv)
 
 | Setting | Values |
@@ -8913,7 +11476,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Amp
 
-**In:** In (audio), CV (cv), Velo (cv)  
+**In:** In (audio), CV (cv), Velo (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -8924,7 +11487,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Estuary, Voltage mixer
 
-**In:** 1 (cv), 2 (cv), 3 (cv), 4 (cv)  
+**In:** 1 (cv), 2 (cv), 3 (cv), 4 (cv)<br>
 **Out:** 1 (cv), 2 (cv), 3 (cv), 4 (cv), Sum (cv), Minus (cv)
 
 | Setting | Values |
@@ -8936,7 +11499,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Braided River, Matrix mixer
 
-**In:** 1 (audio), 2 (audio), 3 (audio), 4 (audio)  
+**In:** 1 (audio), 2 (audio), 3 (audio), 4 (audio)<br>
 **Out:** A (audio), B (audio), C (audio), D (audio)
 
 | Setting | Values |
@@ -8954,7 +11517,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Crossroads, Switch and fade
 
-**In:** 1 (audio), 2 (audio), 3 (audio), 4 (audio), Step (cv), Place (cv)  
+**In:** 1 (audio), 2 (audio), 3 (audio), 4 (audio), Step (cv), Place (cv)<br>
 **Out:** Out (audio), A (audio), B (audio), C (audio), D (audio)
 
 | Setting | Values |
@@ -8969,7 +11532,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Mix
 
-**In:** A (audio), B (audio), C (audio), Return (audio)  
+**In:** A (audio), B (audio), C (audio), Return (audio)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -8981,7 +11544,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Delay T10
 
-**In:** In (audio)  
+**In:** In (audio)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -8999,7 +11562,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Audio out, Audio only
 
-**In:** In (audio), CV1 off (cv), CV2 off (cv)  
+**In:** In (audio), CV1 off (cv), CV2 off (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -9009,7 +11572,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Blend, Levels of four layers
 
-**In:** A (audio), B (audio), C (audio), D (audio)  
+**In:** A (audio), B (audio), C (audio), D (audio)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -9025,7 +11588,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### CV Out, Arm in AUDIO
 
-**In:** Pitch (cv), Gate (cv), Mod (cv)  
+**In:** Pitch (cv), Gate (cv), Mod (cv)<br>
 
 | Setting | Values |
 | --- | --- |
@@ -9053,7 +11616,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Tributary, Mixer with CV
 
-**In:** 1 (audio), 2 (audio), 3 (audio), 4 (audio), CV 1 (cv), CV 2 (cv), CV 3 (cv), CV 4 (cv), Master (cv)  
+**In:** 1 (audio), 2 (audio), 3 (audio), 4 (audio), CV 1 (cv), CV 2 (cv), CV 3 (cv), CV 4 (cv), Master (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -9064,19 +11627,19 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### River Delta, Voices apart
 
-**In:** In (audio)  
+**In:** In (audio)<br>
 **Out:** 1 (audio), 2 (audio), 3 (audio), 4 (audio), 5 (audio), 6 (audio), 7 (audio), 8 (audio)
 
 ### Confluence, Voices together
 
-**In:** 1 (audio), 2 (audio), 3 (audio), 4 (audio), 5 (audio), 6 (audio), 7 (audio), 8 (audio)  
+**In:** 1 (audio), 2 (audio), 3 (audio), 4 (audio), 5 (audio), 6 (audio), 7 (audio), 8 (audio)<br>
 **Out:** Out (audio)
 
 ## Proteins
 
 ### Protein osc 21, Build it yourself
 
-**In:** Pitch (cv), Gate (cv), FM (cv), Mod (cv)  
+**In:** Pitch (cv), Gate (cv), FM (cv), Mod (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -9085,7 +11648,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Protein F03, Build it yourself
 
-**In:** In (audio), Cutoff (cv), Pitch (cv), Mod (cv)  
+**In:** In (audio), Cutoff (cv), Pitch (cv), Mod (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -9094,7 +11657,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Protein X17, Build it yourself
 
-**In:** In (audio), Side (audio), Mod (cv)  
+**In:** In (audio), Side (audio), Mod (cv)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
@@ -9103,7 +11666,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Protein modulator, Build it yourself
 
-**In:** Gate (cv), Pitch (cv), In (audio), Mod (cv)  
+**In:** Gate (cv), Pitch (cv), In (audio), Mod (cv)<br>
 **Out:** Out (cv)
 
 | Setting | Values |

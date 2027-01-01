@@ -1,5 +1,7 @@
 # **MEGA Space — Reverb Research & Native Zig DSP Architecture**
 
+[View the native reverb panels in Symbiosis](EffectPanels.md#reverbs)
+
 For our native Zig DAW, we should build a universal reverberation engine capable of recreating vintage studio hardware, modern algorithmic reverbs, physical acoustic spaces and experimental sound-design environments.
 
 Reverb is a particularly valuable development target because its underlying mathematics also supports chorus, delay, physical modeling, resonators, spatial audio and granular synthesis.

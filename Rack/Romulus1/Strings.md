@@ -1,5 +1,7 @@
 # Romulus1 Strings
 
+[Full panel · Romulus1 Strings](../../Docs/RackPanels.md#romulus1-strings)
+
 [Analog cabinet](README.md) · [Strings project](Variations/Romulus1%20Strings.symbiosis) · [All instruments](../README.md)
 
 Choose **Instruments → Romulus1 Strings** for a separate physical model of paired strings and a resonant soundboard. Select **Rack → 3U**, hold a note and raise the wheel to move from the strings toward the body. Pressure increases friction and shifts the body resonances.

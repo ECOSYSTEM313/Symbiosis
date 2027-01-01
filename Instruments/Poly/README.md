@@ -1,5 +1,7 @@
 # Native poly hub
 
+[Browse full panels](../../Docs/PolyPanels.md)
+
 Choose **Instruments → Poly**. Hover briefly over a model to see its voice capacity, oscillator architecture, sound types and design notes. Search for `vector pad`, `octavia arp` or `divide-down`. A model number describes the device and can differ from its voice count.
 
 - [Keyboards](Keyboards/README.md) contains 17 standalone projects, including samplers and the external MIDI return. Press **Expand** for a four-octave keyboard and parameter pages. Click a page number to change controls. Specialized sample, spectral and modulation tools remain on their original device panels.

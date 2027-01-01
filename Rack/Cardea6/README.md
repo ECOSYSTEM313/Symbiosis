@@ -1,5 +1,7 @@
 # Cardea6
 
+[Full panel · Cardea6](../../Docs/RackPanels.md#cardea6)
+
 [Open Matrix](Open%20Cardea6%20Matrix.command) · [Open Wire](Open%20Cardea6%20Wire.command) · [Listen to the three paths](Preview/Cardea6-A3.wav)
 
 Search **Instruments → Cardea6** on a MIDI track. Open **Rack → 3U** and scroll to the second row. Select the track and press **M** or use a controller. Hold a note, then click **Matrix** or **Wire** beside the Cardea6 name. Both starter projects have the same settings and wiring apart from the system selection. Both clips are empty.

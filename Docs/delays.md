@@ -1,5 +1,7 @@
 # **MEGA Echo — Vintage & Modern Delay Modeling in Native Zig**
 
+[View the native delay panels in Symbiosis](EffectPanels.md#delays)
+
 Our next major DSP development project is a complete **delay, echo, chorus, flanger, phaser and pitch-shifting feedback suite**.
 
 We should approach delays the same way we approached our Roland, Korg and Sequential synthesizer libraries: model the underlying technologies as independent, reusable components rather than building dozens of unrelated plugins.

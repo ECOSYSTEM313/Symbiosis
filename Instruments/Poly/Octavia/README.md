@@ -1,5 +1,7 @@
 # Octavia 12
 
+[Full panel · Octavia 12](../../../Docs/PolyPanels.md#octavia-12)
+
 [Open Halo](Open%20Octavia.command) · [Compact strip](Panel.png) · [Expanded panel](Expanded.png) · [Browser card](Card.png) · [Poly collection](../README.md)
 
 Load **Instruments → Poly → Pad → Octavia Halo**. In Devices, press **Expand**. Hold a chord, sweep **Cross** from zero to 100, then change **Route** and repeat the sweep. The row of lamps shows the gated cards. Two lamps per key is normal in Halo. Press **Esc** to go back.

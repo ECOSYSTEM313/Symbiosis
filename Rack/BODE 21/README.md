@@ -1,5 +1,11 @@
 # BODE 21
 
+[Full panel · BODE 21 Drift](../../Docs/RackPanels.md#bode-21-drift)
+
+[Full panel · BODE 21 Choir](../../Docs/RackPanels.md#bode-21-choir)
+
+[Full panel · BODE 21](../../Docs/RackPanels.md#bode-21)
+
 [Open on macOS](Open%20BODE%2021.command) · [Install the panels and chains](../Install%20Workshop.command) · [Build your own device](../Workshop.md) · [Circuit notes and tests](Research.md)
 
 Choose **Instruments → Modular** and search for `BODE`. Open one of the three starters, select **Rack → 3U** and play a note. The projects have empty clips. Each starts with one keyboard voice. Search for BODE under **Modules → Vintage circuits** to patch the 21 individual devices. Cyan sockets carry audio and amber sockets carry control voltages. Square surrounds mark outputs.

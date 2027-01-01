@@ -1,5 +1,7 @@
 # Mallet
 
+[Full panel · Mallet](../../../Docs/PolyPanels.md#mallet)
+
 [Open Mallet on macOS](Open%20Mallet.command) · [Eight projects](Sounds) · [Compact panel](Panel.png) · [Source](../../../src/instruments/poly/mallet.zig)
 
 Choose **Instruments → Poly → Mallet**, or browse **Poly → Mallets**. Click **Expand** in Devices. Play the bars at the bottom of the panel. The two position markers above the resonators follow the **A Hit** and **B Hit** settings.

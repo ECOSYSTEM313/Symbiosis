@@ -1,5 +1,7 @@
 # Apollo1
 
+[Full panel · Apollo1](../../Docs/RackPanels.md#apollo1)
+
 Hold a chord and bring up pressure. The two filter bands open around their moving centers. Turn up **Sine B** on Meridian to keep the lower octave present as the upper layer changes. The wheel speeds up Orbit and brings in Halo's swept ring modulator.
 
 Build with `CL1/Tools/zig build install` from the Symbiosis repository on macOS. Double-click [Open Apollo1](Open%20Apollo1.command) or load **Apollo1** from Instruments on a MIDI track. Use **Rack → 3U** to see the panels. The [starter](Apollo1.symbiosis) opens with an empty clip ready to play.

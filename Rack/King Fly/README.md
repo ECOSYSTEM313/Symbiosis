@@ -1,5 +1,7 @@
 # King Fly
 
+[Full panel · King Fly](../../Docs/RackPanels.md#king-fly)
+
 [Open King Fly](Open%20King%20Fly.command) · [Assembled project](King%20Fly.symbiosis) · [Rack preview](Preview/King%20Fly.png) · [All cabinets](../README.md)
 
 In **Instruments → Modular**, double-click **King Fly**. Switch to **Rack → 3U** and look one row below the track. The four black and orange panels share a mono keyboard and a modulation wheel. Click the printed keys on a panel to play the track it belongs to. Hold a low note, lift the wheel and listen for House Fly pulsing an octave up. Turn the four Level knobs down one at a time to isolate each layer. The through bus stays open when a layer is silent.

@@ -1,5 +1,7 @@
 # Fons4 • pin matrix studio
 
+[Full panel · Fons4](../../Docs/RackPanels.md#fons4)
+
 [Open Fons4](Open%20Fons4.command) · [See the 3U panel](Preview/Fons4.png) · [Hear four preset tests](Preview/Fons4-A3.wav)
 
 Choose **Instruments → Modular → Fons4** on a MIDI track. Open **Rack → 3U** and scroll to the second row. Select the track, press **M** to play from your computer keyboard or use your controller. The project starts with an empty clip. **Wide** provides standard controls. Use **3U** to edit the board.

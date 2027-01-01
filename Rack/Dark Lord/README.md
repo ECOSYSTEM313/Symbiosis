@@ -1,5 +1,9 @@
 # Dark Lord
 
+[Full panel · Dark Lord Hive](../../Docs/RackPanels.md#dark-lord-hive)
+
+[Full panel · Dark Lord](../../Docs/RackPanels.md#dark-lord)
+
 [Open on macOS](Open%20Dark%20Lord.command) · [Install track chains](../Install%20Workshop.command) · [Circuit Bench](../../Docs/CircuitBench.md) · [Source](../../src/rack/devices/dark_lord)
 
 Select **Instruments → Mono**, search for `Dark Lord` and play a low note. Switch to **Rack → 3U** to see the individual modules. The projects start with an empty clip. All five voices work straight from a keyboard.

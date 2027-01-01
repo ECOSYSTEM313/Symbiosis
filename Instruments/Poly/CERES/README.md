@@ -1,5 +1,7 @@
 # CERES 01
 
+[Full panel · CERES 01](../../../Docs/PolyPanels.md#ceres-01)
+
 [Open Glass](Open%20CERES.command) · [Compact](Panel.png) · [Expanded editor](Expanded.png) · [Poly hub](../README.md)
 
 Open **Instruments → Poly → Pad → CERES Glass**. Hold a chord, select Osc and sweep Blend. At zero you hear the digital timing path. At 100 you hear the triangle-core path. Raise VCF FM and move back toward the middle for a sharper edge over a stable foundation.

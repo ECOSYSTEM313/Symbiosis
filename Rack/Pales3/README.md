@@ -1,5 +1,7 @@
 # Pales3
 
+[Full panel · Pales3](../../Docs/RackPanels.md#pales3)
+
 [Open the cabinet](Open%20Pales3.command) · [Listen to one sustained A3](Preview/Pales3-A3.wav) · [Open the project file](Pales3.symbiosis)
 
 ![Pales3 in the Symbiosis rack](Preview/Pales3.png)

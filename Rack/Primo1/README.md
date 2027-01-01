@@ -1,5 +1,7 @@
 # Primo1
 
+[Full panel · Primo1](../../Docs/RackPanels.md#primo1)
+
 Try the second Flint in **Raw** mode and turn Reset up while playing high notes. The capacitor spends longer discharging and the tuning flattens. **Trim** compensates for that time at 25 °C. Move Temp C on just one oscillator for slow beating. The wheel changes pulse width and ring mix. Pressure opens the filter and lifts the contour.
 
 Build with `CL1/Tools/zig build install` from the Symbiosis repository on macOS. Double-click [Open Primo1](Open%20Primo1.command) or load **Primo1** from Instruments on a MIDI track. Select **Rack → 3U**. The [starter](Primo1.symbiosis) has four note lanes and an empty clip.

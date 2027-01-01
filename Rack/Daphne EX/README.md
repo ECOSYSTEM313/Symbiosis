@@ -1,5 +1,7 @@
 # Daphne EX
 
+[Full panel · Daphne EX](../../Docs/RackPanels.md#daphne-ex)
+
 [Open on macOS](Open%20Daphne%20EX.command) · [Project](Daphne%20EX.symbiosis) · [Track chain](Daphne%20EX.symbiosis-chain) · [Ink Reader](Ink%20Reader.premade) · [Reel Room](Reel%20Room.premade)
 
 ![Daphne EX in the 3U rack](Preview/Daphne%20EX.png)

@@ -12,6 +12,8 @@ Symbiosis is not finished. It is built from source, the app is not yet signed or
 
 ## Contents
 
+[Effects gallery](Docs/EffectPanels.md) · [Poly gallery](Docs/PolyPanels.md) · [Rack gallery](Docs/RackPanels.md) · [Circuit Bench](Docs/CircuitBench.md)
+
 - [Build it](#build-it)
 - [First steps](#first-steps)
 - [Clips, grid and timeline](#clips-grid-and-timeline)
@@ -417,18 +419,25 @@ Each picture and name opens the page about that device.
 
 ### Audio devices
 
-Effects, drums and samplers.
+Effects, drums and samplers. [Browse the full-size effects panels](Docs/EffectPanels.md).
 
 | Picture | Device | What it is |
 | --- | --- | --- |
-| <a href="Docs/DEVICE_REFERENCE.md#dynamics"><img src="src/app/assets/badger.png" alt="Compressors and EQs" width="220"></a> | [Compressors and EQs](Docs/DEVICE_REFERENCE.md#dynamics) | Vintage and modern dynamics. |
-| <a href="Docs/compressors.md"><img src="src/app/assets/stars.png" alt="Star compressors" width="220"></a> | [Star compressors](Docs/compressors.md) | Twelve compressor models. |
+| <a href="Docs/EffectPanels.md#compressors"><img src="Docs/EffectPanels/vintage_comp.png" alt="Vintage compressors" width="220"></a> | [Vintage compressors](Docs/EffectPanels.md#compressors) · [Reference](Docs/compressors.md) | Vintage D02, paired gain stages and dynamics tools. |
+| <a href="Docs/EffectPanels.md#dual_compressor"><img src="Docs/EffectPanels/dual_compressor.png" alt="Dual Comp D03" width="220"></a> | [Dual Comp D03](Docs/EffectPanels.md#dual_compressor) · [Reference](Docs/DEVICE_REFERENCE.md#dynamics) | Two compressors with independent controls. |
+| <a href="Docs/EffectPanels.md#sirius"><img src="Docs/EffectPanels/sirius.png" alt="Star compressors" width="220"></a> | [Star compressors](Docs/EffectPanels.md#sirius) · [Reference](Docs/compressors.md) | Twelve compressor designs and two multi-model devices. |
+| <a href="Docs/EffectPanels.md#preamps"><img src="Docs/EffectPanels/preamp-1073.png" alt="Glowworm preamps" width="220"></a> | [Glowworm preamps](Docs/EffectPanels.md#preamps) · [Reference](Docs/vintage_preamps.md) | Thirteen circuit selections, including tube, transistor and op-amp designs. |
+| <a href="Docs/EffectPanels.md#preamps"><img src="Docs/EffectPanels/mixer.png" alt="Preamps in the mixer" width="220"></a> | [Preamps in the mixer](Docs/EffectPanels.md#preamps) · [Reference](Docs/vintage_preamps.md) | Compare channel strips and their preamp settings. |
 | <a href="Docs/DEVICE_REFERENCE.md#eq-and-filters"><img src="src/app/assets/channel-eqs.png" alt="EQ and filters" width="220"></a> | [EQ and filters](Docs/DEVICE_REFERENCE.md#eq-and-filters) | Channel EQ models and filters. |
 | <a href="Docs/DEVICE_REFERENCE.md#drive"><img src="src/app/assets/drive.png" alt="Drive and amps" width="220"></a> | [Drive and amps](Docs/DEVICE_REFERENCE.md#drive) | Pedals, amplifiers, cabinets. |
 | <a href="Docs/GUIDE.md#two-amplifiers-at-once"><img src="src/app/assets/twin-amps.png" alt="Twin amp suites" width="220"></a> | [Twin amp suites](Docs/GUIDE.md#two-amplifiers-at-once) | Two amplifiers side by side. |
 | <a href="Docs/DEVICE_REFERENCE.md#modulation"><img src="src/app/assets/sway.png" alt="Modulation" width="220"></a> | [Modulation](Docs/DEVICE_REFERENCE.md#modulation) | Chorus, flanger, phaser. |
-| <a href="Docs/DEVICE_REFERENCE.md#delay-and-reverb"><img src="src/app/assets/reverbs.png" alt="Reverbs" width="220"></a> | [Reverbs](Docs/DEVICE_REFERENCE.md#delay-and-reverb) | Rooms, plates, springs, impulses. |
-| <a href="Docs/DEVICE_REFERENCE.md#pitch-and-resonance"><img src="src/app/assets/echoes.png" alt="Delays and pitch" width="220"></a> | [Delays and pitch](Docs/DEVICE_REFERENCE.md#pitch-and-resonance) | Echoes and pitch tools. |
+| <a href="Docs/EffectPanels.md#reverbs"><img src="Docs/EffectPanels/vesper80.png" alt="Reverbs" width="220"></a> | [Reverbs](Docs/EffectPanels.md#reverbs) · [Reference](Docs/reverb.md) | Rooms, springs, plates and digital algorithms. |
+| <a href="Docs/EffectPanels.md#great_basin"><img src="Docs/EffectPanels/great_basin.png" alt="Great Basin" width="220"></a> | [Great Basin](Docs/EffectPanels.md#great_basin) · [Reference](Docs/DEVICE_REFERENCE.md#delay-and-reverb) | Hall with frequency-dependent decay. |
+| <a href="Docs/EffectPanels.md#rev"><img src="Docs/EffectPanels/rev.png" alt="Rev" width="220"></a> | [Rev](Docs/EffectPanels.md#rev) · [Reference](Docs/reverb.md) | Room dimensions and surface materials. |
+| <a href="Docs/EffectPanels.md#delays"><img src="Docs/EffectPanels/echo_canyon.png" alt="Delays" width="220"></a> | [Delays](Docs/EffectPanels.md#delays) · [Reference](Docs/delays.md) | Tape echo, oil can and repeat processors. |
+| <a href="Docs/EffectPanels.md#horizon80"><img src="Docs/EffectPanels/horizon80.png" alt="Horizon T14" width="220"></a> | [Horizon T14](Docs/EffectPanels.md#horizon80) · [Reference](Docs/delays.md) | Vintage and modern digital delay. |
+| <a href="Docs/EffectPanels.md#mockingbird"><img src="Docs/EffectPanels/mockingbird.png" alt="Pitch and resonance" width="220"></a> | [Pitch and resonance](Docs/EffectPanels.md#mockingbird) · [Reference](Docs/DEVICE_REFERENCE.md#pitch-and-resonance) | Pitch and echo controls. |
 | <a href="Docs/DEVICE_REFERENCE.md#voice"><img src="src/app/assets/voices.png" alt="Voice effects" width="220"></a> | [Voice effects](Docs/DEVICE_REFERENCE.md#voice) | Vocoder, talk box, speech. |
 | <a href="Docs/USER_MANUAL.md#dice-stutter-and-repeat"><img src="src/app/assets/dice.png" alt="DICE" width="220"></a> | [DICE](Docs/USER_MANUAL.md#dice-stutter-and-repeat) | Stutter and beat repeat. |
 | <a href="Docs/DRUM_CANYON.md"><img src="src/app/assets/canyon48.png" alt="DRUM CANYON" width="220"></a> | [DRUM CANYON](Docs/DRUM_CANYON.md) | 48 drum pads. |
@@ -496,57 +505,63 @@ Outside instruments, controllers and builds for other machines. Much of this is 
 
 ### Poly
 
-Polyphonic instruments. [All poly models](Instruments/Poly/README.md).
+Polyphonic instruments. [All poly models](Instruments/Poly/README.md). Select a thumbnail for the full panel or a name for the guide.
 
 | Picture | Device | What it is |
 | --- | --- | --- |
-| <a href="Instruments/Poly/Artemis/README.md"><img src="Instruments/Poly/Artemis/Panel.png" alt="Artemis 16" width="220"></a> | [Artemis 16](Instruments/Poly/Artemis/README.md) | Phase distortion. |
-| <a href="Instruments/Poly/Octavia/README.md"><img src="Instruments/Poly/Octavia/Panel.png" alt="Octavia 12" width="220"></a> | [Octavia 12](Instruments/Poly/Octavia/README.md) | Cross-modulation. |
-| <a href="Instruments/Poly/Traveler/README.md"><img src="Instruments/Poly/Traveler/Panel.png" alt="Traveler 01" width="220"></a> | [Traveler 01](Instruments/Poly/Traveler/README.md) | Keyboard poly with eight programs. |
-| <a href="Instruments/Poly/LETO/README.md"><img src="Instruments/Poly/LETO/Panel.png" alt="LETO X Poly" width="220"></a> | [LETO X Poly](Instruments/Poly/LETO/README.md) | Pressure-played poly. |
-| <a href="Instruments/Poly/CERES/README.md"><img src="Instruments/Poly/CERES/Panel.png" alt="CERES 01" width="220"></a> | [CERES 01](Instruments/Poly/CERES/README.md) | Blends digital and analog paths. |
-| <a href="Instruments/Poly/Keyboards/README.md"><img src="Instruments/Poly/Keyboards/MegaParsec.png" alt="MegaParsec" width="220"></a> | [MegaParsec](Instruments/Poly/Keyboards/README.md) | Eight hybrid slots. |
-| <a href="Instruments/Poly/Keyboards/README.md"><img src="Instruments/Poly/Keyboards/Nimbus.png" alt="Nimbus" width="220"></a> | [Nimbus](Instruments/Poly/Keyboards/README.md) | Four-corner vector pads. |
-| <a href="Instruments/Poly/Keyboards/README.md"><img src="Instruments/Poly/Keyboards/Felucca%20Phase.png" alt="Felucca" width="220"></a> | [Felucca](Instruments/Poly/Keyboards/README.md) | FM-1 community engines. |
-| <a href="Docs/IonP8/README.md"><img src="Docs/IonP8/Panel.png" alt="Ion P8" width="220"></a> | [Ion P8](Docs/IonP8/README.md) | Four dual-oscillator cards. |
-| <a href="Docs/Wave16/README.md"><img src="Docs/Wave16/Panel.png" alt="Wave 16" width="220"></a> | [Wave 16](Docs/Wave16/README.md) | Spectral wavetable. |
-| <a href="CL1/README.md"><img src="Instruments/Poly/Keyboards/CL1%20Morph.png" alt="CL1 Morph" width="220"></a> | [CL1 Morph](CL1/README.md) | Neural morphing synth. |
-| <a href="Docs/DEVICE_REFERENCE.md#coral-reef-12-divide-down-synth"><img src="src/app/assets/reef.png" alt="Coral Reef 12" width="220"></a> | [Coral Reef 12](Docs/DEVICE_REFERENCE.md#coral-reef-12-divide-down-synth) | Divide-down keyboard. |
-| <a href="Instruments/Poly/Ensembles/README.md"><img src="Instruments/Poly/Ensembles/Delphi%2031.png" alt="Poly ensembles" width="220"></a> | [Poly ensembles](Instruments/Poly/Ensembles/README.md) | 36 modular polysynths. |
+| <a href="Docs/PolyPanels.md#keys"><img src="Docs/PanelPreviews/poly-keys.png" alt="Keys" width="220"></a> | [Keys](Instruments/Poly/Keys/README.md) | Grand, upright, tine, reed, stage, FM and analog pianos. |
+| <a href="Docs/PolyPanels.md#mallet"><img src="Docs/PanelPreviews/poly-mallet.png" alt="Mallet" width="220"></a> | [Mallet](Instruments/Poly/Mallet/README.md) | Impact and brush into two resonators per key. |
+| <a href="Docs/PolyPanels.md#artemis-16"><img src="Docs/PanelPreviews/poly-artemis-16.png" alt="Artemis 16" width="220"></a> | [Artemis 16](Instruments/Poly/Artemis/README.md) | Phase distortion. |
+| <a href="Docs/PolyPanels.md#octavia-12"><img src="Docs/PanelPreviews/poly-octavia-12.png" alt="Octavia 12" width="220"></a> | [Octavia 12](Instruments/Poly/Octavia/README.md) | Cross-modulation. |
+| <a href="Docs/PolyPanels.md#traveler-01"><img src="Docs/PanelPreviews/poly-traveler-01.png" alt="Traveler 01" width="220"></a> | [Traveler 01](Instruments/Poly/Traveler/README.md) | Keyboard poly with eight programs. |
+| <a href="Docs/PolyPanels.md#leto-x-poly"><img src="Docs/PanelPreviews/poly-leto-x-poly.png" alt="LETO X Poly" width="220"></a> | [LETO X Poly](Instruments/Poly/LETO/README.md) | Pressure-played poly. |
+| <a href="Docs/PolyPanels.md#ceres-01"><img src="Docs/PanelPreviews/poly-ceres-01.png" alt="CERES 01" width="220"></a> | [CERES 01](Instruments/Poly/CERES/README.md) | Blends digital and analog paths. |
+| <a href="Docs/PolyPanels.md#megaparsec"><img src="Docs/PanelPreviews/poly-megaparsec.png" alt="MegaParsec" width="220"></a> | [MegaParsec](Instruments/Poly/Keyboards/README.md) | Eight hybrid slots. |
+| <a href="Docs/PolyPanels.md#nimbus"><img src="Docs/PanelPreviews/poly-nimbus.png" alt="Nimbus" width="220"></a> | [Nimbus](Instruments/Poly/Keyboards/README.md) | Four-corner vector pads. |
+| <a href="Docs/PolyPanels.md#felucca"><img src="Docs/PanelPreviews/poly-felucca.png" alt="Felucca" width="220"></a> | [Felucca](Instruments/Poly/Keyboards/README.md) | FM-1 community engines. |
+| <a href="Docs/PolyPanels.md#ion-p8"><img src="Docs/PanelPreviews/poly-ion-p8.png" alt="Ion P8" width="220"></a> | [Ion P8](Docs/IonP8/README.md) | Four dual-oscillator cards. |
+| <a href="Docs/PolyPanels.md#wave-16"><img src="Docs/PanelPreviews/poly-wave-16.png" alt="Wave 16" width="220"></a> | [Wave 16](Docs/Wave16/README.md) | Spectral wavetable. |
+| <a href="Docs/PolyPanels.md#cl1-morph"><img src="Docs/PanelPreviews/poly-cl1-morph.png" alt="CL1 Morph" width="220"></a> | [CL1 Morph](CL1/README.md) | Neural morphing synth. |
+| <a href="Docs/PolyPanels.md#coral-reef-12"><img src="Docs/PanelPreviews/poly-coral-reef-12.png" alt="Coral Reef 12" width="220"></a> | [Coral Reef 12](Docs/DEVICE_REFERENCE.md#coral-reef-12-divide-down-synth) | Divide-down keyboard. |
+| <a href="Docs/PolyPanels.md#poly-ensembles"><img src="Docs/PanelPreviews/poly-poly-ensembles.png" alt="Poly ensembles" width="220"></a> | [Poly ensembles](Instruments/Poly/Ensembles/README.md) | 36 modular polysynths. |
 
 ### Rack
 
-Modular instruments and everything else in the rack. [Modular library](Rack/README.md).
+Modular instruments and everything else in the rack. [Modular library](Rack/README.md). Select a thumbnail for the full panel or a name for the guide.
 
 | Picture | Device | What it is |
 | --- | --- | --- |
-| <a href="Rack/BODE%2021/README.md"><img src="Rack/BODE%2021/Preview/BODE%2021.png" alt="BODE 21" width="220"></a> | [BODE 21](Rack/BODE%2021/README.md) | Vocoder and 21 circuits. |
-| <a href="Rack/Daphne%20EX/README.md"><img src="Rack/Daphne%20EX/Preview/Daphne%20EX.png" alt="Daphne EX" width="220"></a> | [Daphne EX](Rack/Daphne%20EX/README.md) | Optical score and tape. |
-| <a href="Rack/Digitalis%20X/README.md"><img src="Rack/Digitalis%20X/Preview/Digitalis%20X.png" alt="Digitalis X" width="220"></a> | [Digitalis X](Rack/Digitalis%20X/README.md) | Modular cabinet. |
-| <a href="Rack/Substation%2001/README.md"><img src="Rack/Substation%2001/Preview/Substation%2001.png" alt="Substation 01" width="220"></a> | [Substation 01](Rack/Substation%2001/README.md) | Modular cabinet. |
-| <a href="Rack/Scorpio%20900/README.md"><img src="Rack/Scorpio%20900/Preview/Scorpio%20900.png" alt="Scorpio 900" width="220"></a> | [Scorpio 900](Rack/Scorpio%20900/README.md) | Modular cabinet. |
-| <a href="Rack/Faraday%201X/README.md"><img src="Rack/Faraday%201X/Preview/Faraday%201X.png" alt="Faraday 1X" width="220"></a> | [Faraday 1X](Rack/Faraday%201X/README.md) | Editable mono modules. |
-| <a href="Rack/VIDAR%20E1/README.md"><img src="Rack/VIDAR%20E1/Preview/VIDAR%20E1.png" alt="VIDAR E1" width="220"></a> | [VIDAR E1](Rack/VIDAR%20E1/README.md) | Slopes, steps and vectors. |
-| <a href="Rack/King%20Fly/README.md"><img src="Rack/King%20Fly/Preview/King%20Fly.png" alt="King Fly" width="220"></a> | [King Fly](Rack/King%20Fly/README.md) | Four patchable monosynths. |
-| <a href="Rack/Apollo1/README.md"><img src="Rack/Apollo1/Preview/Apollo1.png" alt="Apollo1" width="220"></a> | [Apollo1](Rack/Apollo1/README.md) | Two-layer pressure synth. |
-| <a href="Rack/Primo1/README.md"><img src="Rack/Primo1/Preview/Primo1.png" alt="Primo1" width="220"></a> | [Primo1](Rack/Primo1/README.md) | Capacitor oscillators. |
-| <a href="Rack/Minerva1/README.md"><img src="Rack/Minerva1/Preview/Minerva1.png" alt="Minerva1" width="220"></a> | [Minerva1](Rack/Minerva1/README.md) | Triangle cores and relay. |
-| <a href="Rack/Romulus1/README.md"><img src="Rack/Romulus1/Preview/Romulus1.png" alt="Romulus1" width="220"></a> | [Romulus1](Rack/Romulus1/README.md) | Analog voice and matrix. |
-| <a href="Rack/Vulcan1/README.md"><img src="Rack/Vulcan1/Preview/Vulcan1.png" alt="Vulcan1" width="220"></a> | [Vulcan1](Rack/Vulcan1/README.md) | Six-voice vector instrument. |
-| <a href="Rack/Fons4/README.md"><img src="Rack/Fons4/Preview/Fons4.png" alt="Fons4" width="220"></a> | [Fons4](Rack/Fons4/README.md) | Pin matrix studio. |
-| <a href="Rack/Cardea6/README.md"><img src="Rack/Cardea6/Preview/Cardea6-Rack.png" alt="Cardea6" width="220"></a> | [Cardea6](Rack/Cardea6/README.md) | Two front panels, eight presets. |
-| <a href="Rack/Consus7/README.md"><img src="Rack/Consus7/Preview/Consus7-Rack.png" alt="Consus7" width="220"></a> | [Consus7](Rack/Consus7/README.md) | Four-voice modular. |
-| <a href="Rack/Pales3/README.md"><img src="Rack/Pales3/Preview/Pales3.png" alt="Pales3" width="220"></a> | [Pales3](Rack/Pales3/README.md) | West Coast modular. |
-| <a href="Rack/Pluto1/README.md"><img src="Rack/Pluto1/Preview/Pluto1.png" alt="Pluto1" width="220"></a> | [Pluto1](Rack/Pluto1/README.md) | Six mono racks. |
-| <a href="Rack/Vesta1/Vesta1%20Orbit.md"><img src="Rack/Vesta1/Preview/Vesta1-Orbit.png" alt="Vesta1 Orbit" width="220"></a> | [Vesta1 Orbit](Rack/Vesta1/Vesta1%20Orbit.md) | Six oscillators and springs. |
-| <a href="Rack/Vesta1/Vesta1%20Brass.md"><img src="Rack/Vesta1/Preview/Vesta1-Brass.png" alt="Vesta1 Brass" width="220"></a> | [Vesta1 Brass](Rack/Vesta1/Vesta1%20Brass.md) | Brass cabinet patch. |
-| <a href="Rack/Romulus1/Strings.md"><img src="Rack/Romulus1/Preview/Strings.png" alt="Romulus1 Strings" width="220"></a> | [Romulus1 Strings](Rack/Romulus1/Strings.md) | Paired strings and soundboard. |
-| <a href="Docs/DEVICE_REFERENCE.md#oscillators"><img src="src/app/assets/rack.png" alt="Modules: oscillators and filters" width="220"></a> | [Modules: oscillators and filters](Docs/DEVICE_REFERENCE.md#oscillators) | Loose parts for your own patches. |
-| <a href="Docs/DEVICE_REFERENCE.md#vintage-circuits"><img src="src/app/assets/vector.png" alt="Modules: vintage circuits" width="220"></a> | [Modules: vintage circuits](Docs/DEVICE_REFERENCE.md#vintage-circuits) | Circuit models. |
-| <a href="Docs/DEVICE_REFERENCE.md#utilities"><img src="src/app/assets/bench.png" alt="Modules: utilities" width="220"></a> | [Modules: utilities](Docs/DEVICE_REFERENCE.md#utilities) | Scope, mixers and helpers. |
-| <a href="Docs/DEVICE_REFERENCE.md#envelopes-and-lfos"><img src="src/app/assets/macros.png" alt="Modules: envelopes, LFOs, macros" width="220"></a> | [Modules: envelopes, LFOs, macros](Docs/DEVICE_REFERENCE.md#envelopes-and-lfos) | Modulation. |
-| <a href="Docs/MODULAR.md"><img src="src/app/assets/lab.png" alt="Proteins lab" width="220"></a> | [Proteins lab](Docs/MODULAR.md) | Build devices from blocks or code. |
-| <a href="Docs/GUIDE.md#the-patch-bay-of-a-plug-in"><img src="src/app/assets/patchbay.png" alt="Plug-ins in and out" width="220"></a> | [Plug-ins in and out](Docs/GUIDE.md#the-patch-bay-of-a-plug-in) | Host plug-ins, or use ours elsewhere. |
+| <a href="Docs/RackPanels.md#dark-lord"><img src="Docs/PanelPreviews/rack-dark-lord.png" alt="Dark Lord" width="220"></a> | [Dark Lord](Rack/Dark%20Lord/README.md) | Mono acid bass with four filter families. |
+| <a href="Docs/RackPanels.md#bode-21"><img src="Docs/PanelPreviews/rack-bode-21.png" alt="BODE 21" width="220"></a> | [BODE 21](Rack/BODE%2021/README.md) | Vocoder, clocked filters and a signal routing matrix. |
+| <a href="Docs/RackPanels.md#dark-lord-hive"><img src="Docs/PanelPreviews/rack-dark-lord-hive.png" alt="Dark Lord Hive" width="220"></a> | [Dark Lord Hive](Rack/Dark%20Lord/README.md#hive) | A bass patch driven by the BODE 21 cellular sequencer. |
+| <a href="Docs/RackPanels.md#bode-21-choir"><img src="Docs/PanelPreviews/rack-bode-21-choir.png" alt="BODE 21 Choir" width="220"></a> | [BODE 21 Choir](Rack/BODE%2021/README.md#bode-21-choir) | Matched analysis and synthesis banks. |
+| <a href="Docs/RackPanels.md#bode-21-drift"><img src="Docs/PanelPreviews/rack-bode-21-drift.png" alt="BODE 21 Drift" width="220"></a> | [BODE 21 Drift](Rack/BODE%2021/README.md#bode-21-drift) | Clocked register with quantized pitch. |
+| <a href="Docs/RackPanels.md#daphne-ex"><img src="Docs/PanelPreviews/rack-daphne-ex.png" alt="Daphne EX" width="220"></a> | [Daphne EX](Rack/Daphne%20EX/README.md) | Optical score and tape. |
+| <a href="Docs/RackPanels.md#digitalis-x"><img src="Docs/PanelPreviews/rack-digitalis-x.png" alt="Digitalis X" width="220"></a> | [Digitalis X](Rack/Digitalis%20X/README.md) | Modular cabinet. |
+| <a href="Docs/RackPanels.md#substation-01"><img src="Docs/PanelPreviews/rack-substation-01.png" alt="Substation 01" width="220"></a> | [Substation 01](Rack/Substation%2001/README.md) | Modular cabinet. |
+| <a href="Docs/RackPanels.md#scorpio-900"><img src="Docs/PanelPreviews/rack-scorpio-900.png" alt="Scorpio 900" width="220"></a> | [Scorpio 900](Rack/Scorpio%20900/README.md) | Modular cabinet. |
+| <a href="Docs/RackPanels.md#faraday-1x"><img src="Docs/PanelPreviews/rack-faraday-1x.png" alt="Faraday 1X" width="220"></a> | [Faraday 1X](Rack/Faraday%201X/README.md) | Editable mono modules. |
+| <a href="Docs/RackPanels.md#vidar-e1"><img src="Docs/PanelPreviews/rack-vidar-e1.png" alt="VIDAR E1" width="220"></a> | [VIDAR E1](Rack/VIDAR%20E1/README.md) | Slopes, steps and vectors. |
+| <a href="Docs/RackPanels.md#king-fly"><img src="Docs/PanelPreviews/rack-king-fly.png" alt="King Fly" width="220"></a> | [King Fly](Rack/King%20Fly/README.md) | Four patchable monosynths. |
+| <a href="Docs/RackPanels.md#apollo1"><img src="Docs/PanelPreviews/rack-apollo1.png" alt="Apollo1" width="220"></a> | [Apollo1](Rack/Apollo1/README.md) | Two-layer pressure synth. |
+| <a href="Docs/RackPanels.md#primo1"><img src="Docs/PanelPreviews/rack-primo1.png" alt="Primo1" width="220"></a> | [Primo1](Rack/Primo1/README.md) | Capacitor oscillators. |
+| <a href="Docs/RackPanels.md#minerva1"><img src="Docs/PanelPreviews/rack-minerva1.png" alt="Minerva1" width="220"></a> | [Minerva1](Rack/Minerva1/README.md) | Triangle cores and relay. |
+| <a href="Docs/RackPanels.md#romulus1"><img src="Docs/PanelPreviews/rack-romulus1.png" alt="Romulus1" width="220"></a> | [Romulus1](Rack/Romulus1/README.md) | Analog voice and matrix. |
+| <a href="Docs/RackPanels.md#vulcan1"><img src="Docs/PanelPreviews/rack-vulcan1.png" alt="Vulcan1" width="220"></a> | [Vulcan1](Rack/Vulcan1/README.md) | Six-voice vector instrument. |
+| <a href="Docs/RackPanels.md#fons4"><img src="Docs/PanelPreviews/rack-fons4.png" alt="Fons4" width="220"></a> | [Fons4](Rack/Fons4/README.md) | Pin matrix studio. |
+| <a href="Docs/RackPanels.md#cardea6"><img src="Docs/PanelPreviews/rack-cardea6.png" alt="Cardea6" width="220"></a> | [Cardea6](Rack/Cardea6/README.md) | Two front panels, eight presets. |
+| <a href="Docs/RackPanels.md#consus7"><img src="Docs/PanelPreviews/rack-consus7.png" alt="Consus7" width="220"></a> | [Consus7](Rack/Consus7/README.md) | Four-voice modular. |
+| <a href="Docs/RackPanels.md#pales3"><img src="Docs/PanelPreviews/rack-pales3.png" alt="Pales3" width="220"></a> | [Pales3](Rack/Pales3/README.md) | West Coast modular. |
+| <a href="Docs/RackPanels.md#pluto1"><img src="Docs/PanelPreviews/rack-pluto1.png" alt="Pluto1" width="220"></a> | [Pluto1](Rack/Pluto1/README.md) | Six mono racks. |
+| <a href="Docs/RackPanels.md#vesta1-orbit"><img src="Docs/PanelPreviews/rack-vesta1-orbit.png" alt="Vesta1 Orbit" width="220"></a> | [Vesta1 Orbit](Rack/Vesta1/Vesta1%20Orbit.md) | Six oscillators and springs. |
+| <a href="Docs/RackPanels.md#vesta1-brass"><img src="Docs/PanelPreviews/rack-vesta1-brass.png" alt="Vesta1 Brass" width="220"></a> | [Vesta1 Brass](Rack/Vesta1/Vesta1%20Brass.md) | Brass cabinet patch. |
+| <a href="Docs/RackPanels.md#romulus1-strings"><img src="Docs/PanelPreviews/rack-romulus1-strings.png" alt="Romulus1 Strings" width="220"></a> | [Romulus1 Strings](Rack/Romulus1/Strings.md) | Paired strings and soundboard. |
+| <a href="Docs/RackPanels.md#modules-oscillators-and-filters"><img src="Docs/PanelPreviews/rack-modules-oscillators-and-filters.png" alt="Modules: oscillators and filters" width="220"></a> | [Modules: oscillators and filters](Docs/DEVICE_REFERENCE.md#oscillators) | Loose parts for your own patches. |
+| <a href="Docs/RackPanels.md#modules-vintage-circuits"><img src="Docs/PanelPreviews/rack-modules-vintage-circuits.png" alt="Modules: vintage circuits" width="220"></a> | [Modules: vintage circuits](Docs/DEVICE_REFERENCE.md#vintage-circuits) | Circuit models. |
+| <a href="Docs/RackPanels.md#modules-utilities"><img src="Docs/PanelPreviews/rack-modules-utilities.png" alt="Modules: utilities" width="220"></a> | [Modules: utilities](Docs/DEVICE_REFERENCE.md#utilities) | Scope, mixers and helpers. |
+| <a href="Docs/RackPanels.md#modules-envelopes-lfos-macros"><img src="Docs/PanelPreviews/rack-modules-envelopes-lfos-macros.png" alt="Modules: envelopes, LFOs, macros" width="220"></a> | [Modules: envelopes, LFOs, macros](Docs/DEVICE_REFERENCE.md#envelopes-and-lfos) | Modulation. |
+| <a href="Docs/RackPanels.md#proteins-lab"><img src="Docs/PanelPreviews/rack-proteins-lab.png" alt="Proteins lab" width="220"></a> | [Proteins lab](Docs/MODULAR.md) | Build devices from blocks or code. |
+| <a href="Docs/RackPanels.md#plug-ins-in-and-out"><img src="Docs/PanelPreviews/rack-plugins-in-and-out.png" alt="Plug-ins in and out" width="220"></a> | [Plug-ins in and out](Docs/GUIDE.md#the-patch-bay-of-a-plug-in) | Host plug-ins, or use ours elsewhere. |
 |  | [Build your own module](Rack/Workshop.md) | Wire a device and save it. |
 
 ### Studio
@@ -555,6 +570,7 @@ Mixing, recording and playing live.
 
 | Picture | Device | What it is |
 | --- | --- | --- |
+| <a href="Docs/CircuitBench.md"><img src="Rack/Dark%20Lord/Preview/Bench.png" alt="Circuit Bench" width="220"></a> | [Circuit Bench](Docs/CircuitBench.md) | Build and measure a circuit in the Studio IDE. |
 | <a href="Docs/GUIDE.md#mixing"><img src="src/app/assets/mix.png" alt="Mix and Mixer Window" width="220"></a> | [Mix and Mixer Window](Docs/GUIDE.md#mixing) | Channels, sends, VCAs, scenes. |
 | <a href="Docs/MIXING.md"><img src="src/app/assets/studio.png" alt="Mastering chain" width="220"></a> | [Mastering chain](Docs/MIXING.md) | Console, tape, limiter, loudness. |
 | <a href="Docs/GUIDE.md#emerald-the-sound-analyser"><img src="src/app/assets/emerald.png" alt="Emerald analyser" width="220"></a> | [Emerald analyser](Docs/GUIDE.md#emerald-the-sound-analyser) | Compare spectra. |
