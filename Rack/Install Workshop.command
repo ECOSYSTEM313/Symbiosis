@@ -1,10 +1,21 @@
 #!/bin/sh
-# Add the five examples without replacing local edits.
+# Add the workshop examples without replacing local edits.
 set -eu
 cd "$(dirname "$0")"
 base="${HOME:?}/Music/Symbiosis"
 mkdir -p "$base/Premade" "$base/Presets/Chains"
-for src in "Faraday 1X/Vowel Ladder.premade" "VIDAR E1/Folded Halo.premade" "VIDAR E1/Folded Ramp.premade" "Faraday 1X/Faraday 1X.symbiosis-chain" "VIDAR E1/VIDAR E1.symbiosis-chain"; do
+for src in \
+    "Digitalis X/Iris Stack.premade" \
+    "Digitalis X/Digitalis X.symbiosis-chain" \
+    "Substation 01/Copper Sub.premade" \
+    "Substation 01/Substation 01.symbiosis-chain" \
+    "Scorpio 900/Stellar Cross.premade" \
+    "Scorpio 900/Scorpio 900.symbiosis-chain" \
+    "Faraday 1X/Vowel Ladder.premade" \
+    "VIDAR E1/Folded Halo.premade" \
+    "VIDAR E1/Folded Ramp.premade" \
+    "Faraday 1X/Faraday 1X.symbiosis-chain" \
+    "VIDAR E1/VIDAR E1.symbiosis-chain"; do
     case "$src" in
         *.premade) dst="$base/Premade/${src##*/}" ;;
         *) dst="$base/Presets/Chains/${src##*/}" ;;

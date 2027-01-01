@@ -1076,6 +1076,18 @@ test "King Fly cabinet and four separate mono voices save and release" {
 
     try checkPanelControls(.king_fly, @import("king_fly/panel.zig"), @import("../module.zig").flyOf);
 }
+fn writeVariable(name: []const u8) []const u8 {
+    return if (std.mem.eql(u8, name, "Faraday 1X") or std.mem.eql(u8, name, "VIDAR E1")) "WRITE_BENCH" else "WRITE_DIY";
+}
+
+test "DIY cabinets play, recall and release" {
+    try checkStarter(.digitalis_x, "Digitalis X", "WRITE_DIY");
+    try checkStarter(.substation01, "Substation 01", "WRITE_DIY");
+    try checkStarter(.scorpio900, "Scorpio 900", "WRITE_DIY");
+    try checkPanelControls(.digitalis_x, @import("workbench/panel.zig"), @import("../module.zig").workshopOf);
+    try checkPanelControls(.substation01, @import("workbench/panel.zig"), @import("../module.zig").workshopOf);
+    try checkPanelControls(.scorpio900, @import("workbench/panel.zig"), @import("../module.zig").workshopOf);
+}
 test "Faraday 1X and VIDAR E1 cabinets recall, modulate and release" {
     try checkStarter(.faraday1x, "Faraday 1X", "WRITE_BENCH");
     try checkStarter(.vidar_e1, "VIDAR E1", "WRITE_BENCH");
@@ -1083,8 +1095,8 @@ test "Faraday 1X and VIDAR E1 cabinets recall, modulate and release" {
     try checkPanelControls(.vidar_e1, @import("workbench/panel.zig"), @import("../module.zig").workshopOf);
 }
 
-test "Faraday and VIDAR user chains restore wiring and play on fresh tracks" {
-    for ([_]voice.Ready{ .faraday1x, .vidar_e1 }) |key| {
+test "DIY, Faraday and VIDAR user chains restore wiring and play on fresh tracks" {
+    for ([_]voice.Ready{ .faraday1x, .vidar_e1, .digitalis_x, .substation01, .scorpio900 }) |key| {
         const s = try blank();
         defer s.destroy();
         const i = try s.addTrack(.midi);
@@ -1099,7 +1111,7 @@ test "Faraday and VIDAR user chains restore wiring and play on fresh tracks" {
         const frames = try alloc.alloc(Pair, 15000);
         defer alloc.free(frames);
         try play(copy, 104, false, frames);
-        const write = std.testing.environ.getAlloc(alloc, "WRITE_BENCH") catch |err| switch (err) {
+        const write = std.testing.environ.getAlloc(alloc, writeVariable(name)) catch |err| switch (err) {
             error.EnvironmentVariableMissing => continue,
             else => return err,
         };
@@ -1128,33 +1140,44 @@ test "VIDAR slope cycles clock the sampler, hold freezes it and triggered mode i
     try std.testing.expectApproxEqAbs(@as(f32, 0.8), held, 0.000001);
 }
 
-test "Faraday and VIDAR extremes remain finite across sample rates" {
+test "DIY, Faraday and VIDAR extremes remain finite across sample rates" {
     const kit = @import("workbench/dsp.zig");
-    const Faraday = @import("faraday1x/dsp.zig");
-    const Vidar = @import("vidar_e1/dsp.zig");
+
     for (std.enums.values(kit.Kind)) |k| {
         const spec = kit.describe(k);
         for ([_]f32{ 32000, 44100, 96000 }) |fs| {
-            var east = Faraday{};
-            var west = Vidar{};
+            var lane = kit.Lane.init(k, 123);
             var params: [8]f32 = @splat(0);
             for (spec.params, 0..) |p, j| params[j] = @floatFromInt(p.max);
             for (0..2048) |i| {
                 const x: [5]f32 = @splat(if (i % 7 < 3) 1 else -1);
-                const y = if (kit.east(k)) east.tick(k, params, x, fs, .{ true, true }) else west.tick(k, params, x, fs, .{ true, true });
+                const y = lane.tick(k, params, x, fs, .{ true, true });
                 for (y[0..spec.out.len]) |v| try expect(std.math.isFinite(v) and @abs(v) < 32);
             }
         }
     }
 }
 
-test "Faraday and VIDAR premade panels keep internal routes and exposed controls" {
+test "DIY, Faraday and VIDAR premade panels keep internal routes and exposed controls" {
     const Module = @import("../module.zig");
     const Bundle = Session.Bundle;
     // Front-panel order follows the same parameter and socket indices as a loose module.
     const Face = struct { kind: Module.Kind, controls: []const usize, inputs: []const usize };
     const Example = struct { name: []const u8, folder: []const u8, parts: []const Face };
     for ([_]Example{
+        .{ .folder = "Digitalis X", .name = "Iris Stack", .parts = &.{
+            .{ .kind = .dx_sum, .controls = &.{ 0, 1, 3 }, .inputs = &.{ 0, 1, 3 } },
+            .{ .kind = .dx_vcf, .controls = &.{ 0, 1, 2, 3 }, .inputs = &.{ 1, 3 } },
+        } },
+        .{ .folder = "Substation 01", .name = "Copper Sub", .parts = &.{
+            .{ .kind = .st_osc, .controls = &.{ 0, 1, 2, 3 }, .inputs = &.{ 0, 1 } },
+            .{ .kind = .st_mix, .controls = &.{ 0, 1, 2 }, .inputs = &.{3} },
+            .{ .kind = .st_vcf, .controls = &.{ 0, 1, 3 }, .inputs = &.{ 1, 3 } },
+        } },
+        .{ .folder = "Scorpio 900", .name = "Stellar Cross", .parts = &.{
+            .{ .kind = .sc_ring, .controls = &.{ 0, 1, 2 }, .inputs = &.{ 0, 1, 3 } },
+            .{ .kind = .sc_multi, .controls = &.{ 0, 1, 2, 3 }, .inputs = &.{ 1, 2 } },
+        } },
         .{ .folder = "Faraday 1X", .name = "Vowel Ladder", .parts = &.{
             .{ .kind = .fx_poles, .controls = &.{ 0, 1, 3 }, .inputs = &.{ 0, 1, 2 } },
             .{ .kind = .fx_modes, .controls = &.{ 1, 3, 7 }, .inputs = &.{1} },
@@ -1178,6 +1201,9 @@ test "Faraday and VIDAR premade panels keep internal routes and exposed controls
             ids[i] = m.id;
             if (i > 0) try s.patch.connect(s.patch.find(ids[i - 1]).?, 0, m, 0);
         }
+        if (example.parts[0].kind == .st_osc) {
+            for (1..3) |j| try s.patch.connect(s.patch.find(ids[0]).?, @intCast(j), s.patch.find(ids[1]).?, @intCast(j));
+        }
         const number = try Bundle.gather(s, ids[0..example.parts.len], example.name);
         for (example.parts, 0..) |part, i| {
             const face = Bundle.of(s, ids[i]).?;
@@ -1194,7 +1220,7 @@ test "Faraday and VIDAR premade panels keep internal routes and exposed controls
         var room: [Bundle.most]u32 = undefined;
         const members = Bundle.members(copy, restored, &room);
         try equal(example.parts.len, members.len);
-        try equal(members.len - 1, copy.patch.cables.items.len);
+        try equal(members.len - 1 + @as(usize, if (first.kind == .st_osc) 2 else 0), copy.patch.cables.items.len);
         for (members, example.parts) |id, part| {
             const face = Bundle.of(copy, id).?;
             try expect(face.folded);
@@ -1203,7 +1229,7 @@ test "Faraday and VIDAR premade panels keep internal routes and exposed controls
             for (part.inputs) |j| try expect(face.hasJack(false, j));
         }
         try expect(Bundle.of(copy, members[members.len - 1]).?.hasJack(true, 0));
-        // Insert the saved panel in a playable cabinet. Folded Ramp takes pitch,
+        // Insert the saved panel in a playable cabinet. Oscillator panels take pitch,
         // while the other two panels are processors with audio on their first jack.
         const track = try copy.addTrack(.midi);
         const keys = try copy.load(track, .{ .ready = .faraday1x }, null);
@@ -1214,14 +1240,14 @@ test "Faraday and VIDAR premade panels keep internal routes and exposed controls
         try equal(Module.Kind.fx_poles, poles.kind);
         try equal(Module.Kind.fx_modes, vowels.kind);
         copy.patch.disconnect(.{ .from = poles.id, .output = 0, .to = vowels.id, .input = 0 });
-        try copy.patch.connect(if (first.kind == .fx_core) keys else poles, 0, first, 0);
+        try copy.patch.connect(if (first.kind == .fx_core or first.kind == .st_osc) keys else poles, 0, first, 0);
         try copy.patch.connect(copy.patch.find(members[members.len - 1]).?, 0, vowels, 0);
         try copy.engine.publish(&copy.patch);
         const frames = try alloc.alloc(Pair, 12000);
         defer alloc.free(frames);
         try play(copy, 110, false, frames);
 
-        const write = std.testing.environ.getAlloc(alloc, "WRITE_BENCH") catch |err| switch (err) {
+        const write = std.testing.environ.getAlloc(alloc, writeVariable(example.folder)) catch |err| switch (err) {
             error.EnvironmentVariableMissing => continue,
             else => return err,
         };
@@ -1266,4 +1292,54 @@ test "the keys on King Fly's panel play the track that it belongs to" {
     try expect(try peak(buf) > 0.001);
     t.ui.up(t.s, 0, 0);
     try equal(null, t.ui.roll.held);
+}
+
+test "DIY sync resets on edges, the sub divider counts cycles, and storage leaks" {
+    const Lane = @import("workbench/diy.zig");
+    const connected = [2]bool{ true, true };
+    var master = Lane{};
+    const osc = [8]f32{ 0, 0, 50, 0, 0, 0, 0, 0 };
+    var count: usize = 0;
+    var changes: usize = 0;
+    var sign: bool = false;
+    for (0..48000) |i| {
+        const out = master.tick(.st_osc, osc, @splat(0), 48000, connected);
+        if (out[4] > 0) count += 1;
+        if (i > 1 and sign != (out[2] > 0)) changes += 1;
+        sign = out[2] > 0;
+    }
+    try equal(@as(usize, 261), count);
+    try equal(count, changes);
+    for ([_]f32{ 0, 1, 2 }, [_]f32{ 0.25, 0.145, 0 }) |mode, phase| {
+        var slave = Lane{ .osc = .{ .phase = 0.25 } };
+        var p = osc;
+        p[5] = mode;
+        const a = slave.tick(.dx_osc, p, .{ 0, 1, 0, 0, 0 }, 48000, connected);
+        try std.testing.expectApproxEqAbs(Lane.tri(phase), a[0], 0.00001);
+        const b = slave.tick(.dx_osc, p, .{ 0, 1, 0, 0, 0 }, 48000, connected);
+        try expect(b[0] > a[0]);
+    }
+    var hold = Lane{};
+    const storage = [8]f32{ 100, 1, 100, 0, 0, 0, 0, 0 };
+    _ = hold.tick(.sc_hold, storage, .{ 1, 1, 0, 0, 0 }, 48000, connected);
+    for (0..4800) |_| _ = hold.tick(.sc_hold, storage, .{ -1, 1, 0, 0, 0 }, 48000, connected);
+    try std.testing.expectApproxEqAbs(@as(f32, 0.367879), hold.held, 0.001);
+    _ = hold.tick(.sc_hold, storage, .{ 0, 0, 0, 0, 0 }, 48000, connected);
+    _ = hold.tick(.sc_hold, storage, .{ -1, 1, 0, 0, 0 }, 48000, connected);
+    try equal(@as(f32, -1), hold.held);
+}
+
+test "DIY Digitalis multiplies its control paths and Scorpio sums its cells" {
+    var lane = @import("workbench/diy.zig"){};
+    const p = [8]f32{ 0, 50, 50, 70, 0, 0, 0, 0 };
+    const closed = [5]f32{ 0.5, 0, 0, 1, 1 };
+    const open = [5]f32{ 0.5, 1, 0, 1, 1 };
+    const connected = [2]bool{ true, true };
+    try equal(@as(f32, 0), lane.tick(.dx_vca, p, closed, 48000, connected)[0]);
+    const base = lane.tick(.dx_vca, p, .{ 0.5, 1, 0, 1, 0 }, 48000, connected);
+    try equal(2 * base[0], lane.tick(.dx_vca, p, open, 48000, connected)[0]);
+    const second = lane.tick(.sc_vca, p, closed, 48000, connected);
+    const both = lane.tick(.sc_vca, p, open, 48000, connected);
+    try expect(second[0] > 0 and second[0] == both[2]);
+    try equal(both[1] + both[2], both[0]);
 }

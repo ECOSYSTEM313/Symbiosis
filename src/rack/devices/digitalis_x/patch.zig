@@ -1,0 +1,32 @@
+const Voice = @import("../../../app/voice.zig");
+const Part = Voice.Part;
+pub const patch = Voice.About{ .name = "Digitalis X", .what = "Sync and stack", .words = "digisound british diy curtis cem3340 cem3320 modular", .patch = Voice.build(.{
+    .keys = Part{ .kind = .voices, .row_offset = 1, .set = &.{.{ "VOICES", 1 }} },
+    .lfo = Part{ .kind = .dx_lfo, .row_offset = 1 },
+    .env = Part{ .kind = .dx_env, .row_offset = 1 },
+    .osc = Part{ .kind = .dx_osc, .row_offset = 2 },
+    .second = Part{ .kind = .dx_osc, .row_offset = 2, .set = &.{ .{ "Tune", 19 }, .{ "Sync", 1 }, .{ "Fine", 5 } } },
+    .sum = Part{ .kind = .dx_sum, .row_offset = 2 },
+    .vcf = Part{ .kind = .dx_vcf, .row_offset = 2 },
+    .vca = Part{ .kind = .dx_vca, .row_offset = 2 },
+}, .{
+    .{ .keys, "Pitch", .osc, "Pitch" },
+    .{ .keys, "Gate", .env, "Gate" },
+    .{ .keys, "Gate", .lfo, "Reset" },
+    .{ .keys, "Pitch", .vcf, "Key" },
+    .{ .keys, "Mod", .vcf, "Mod" },
+    .{ .env, "Env", .vcf, "Env" },
+    .{ .keys, "Press", .vca, "Touch" },
+    .{ .keys, "Velo", .vca, "Velo" },
+    .{ .env, "Env", .vca, "Lin" },
+    .{ .vcf, "Out", .vca, "In" },
+    .{ .lfo, "Sin", .osc, "PWM" },
+    .{ .osc, "Cycle", .second, "Sync" },
+    .{ .second, "Saw", .sum, "B" },
+    .{ .osc, "Pulse", .sum, "A" },
+    .{ .osc, "Tri", .sum, "C" },
+    .{ .lfo, "Cos", .sum, "Balance" },
+    .{ .sum, "Out", .vcf, "In" },
+    .{ .lfo, "Tri", .vca, "Exp" },
+    .{ .keys, "Pitch", .second, "Pitch" },
+}) };
