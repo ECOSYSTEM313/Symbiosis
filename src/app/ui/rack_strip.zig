@@ -123,6 +123,10 @@ const Row = struct {
             .beat_repeat => &.{ "INTERVAL", "OFFSET", "GATE", "GRID", "CHANCE", "PITCH" },
             .shift_r8 => &.{ "SYNC", "STEPS", "MODE", "REVERSE", "FEEDBACK", "GLIDE MS", "RATE HZ" },
             .fan_q7 => &.{ "SHIFT", "SPREAD", "ROTATE", "LIMIT" },
+            .shuffle_s6 => &.{ "SYNC", "PAIRS", "SWING", "WIDTH", "OFFSET", "RATE HZ" },
+            .stutter_p4 => &.{ "SYNC", "STEPS", "REPEATS", "REVERSE", "WIDTH", "OFFSET" },
+            .polar_j2 => &.{ "TURN", "CV AMT", "X GAIN", "Y GAIN" },
+            .compand_c8 => &.{ "CURVE", "LAW", "BITS", "DECODE" },
             .gate_echo_d4 => &.{ "SYNC", "TIME MS", "CV AMT", "DRY" },
             .ricochet => &.{ "SYNC", "TIME MS", "BOUNCES", "REBOUND", "DECAY", "WIDTH" },
             .flecks => &.{ "GRID", "CHANCE", "SIZE MS", "SCATTER", "REVERSE", "PITCH" },
@@ -168,7 +172,12 @@ pub fn drawCore(ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32, w:
         panel.power(ui, x + 16, y + 12, off);
         ui.hit(x + 5, y + 1, 22, 22, .{ .power = m.id });
     }
-    const right = x + w - 28;
+    var right = x + w - 28;
+    if (Ui.Lab.Starters.available(m.kind)) {
+        g.center(.small, right - 17, y + 12, style.teal, "LAB+", 0);
+        ui.hit(right - 34, y + 1, 34, 22, .{ .lab = .{ .derive = m.id } });
+        right -= 36;
+    }
     var short: [64]u8 = undefined;
     const title = style.brief(&short, m.title(), style.body(right - left));
     g.text(.body, left, y + 5, if (off) style.dim else style.bright, title);

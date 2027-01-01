@@ -478,3 +478,85 @@ fn whatever(seed: u64) !void {
         for (0..Protein.knobs) |i| try same(p.knobName(i) orelse "", q.knobName(i) orelse "");
     };
 }
+
+test "every rack Lab starter compiles with the settings taken from the panel" {
+    const t = try make();
+    defer t.deinit();
+    const kinds = [_]Module.Kind{ .shuffle_s6, .stutter_p4, .polar_j2, .shift_r8, .fan_q7, .gate_echo_d4, .compand_c8 };
+    for (kinds) |kind| {
+        const m = try t.s.addModule(kind, 2);
+        try expect(Lab.Starters.available(kind));
+        if (kind == .shuffle_s6) {
+            try expect(m.setNamed("SYNC", 1));
+            try expect(m.setNamed("SWING", -72));
+        }
+        if (kind == .gate_echo_d4) {
+            t.s.engine.tempo.store(120, .monotonic);
+            try expect(m.setNamed("SYNC", 4));
+        }
+        const src = try Lab.Starters.snapshot(t.s, m);
+        defer alloc.free(src);
+        var fault = protein.Program.Fault{};
+        errdefer std.debug.print("{s}\n{s}\n", .{ src, fault.text() });
+        var program = try protein.Program.compile(alloc, src, &fault);
+        defer program.deinit();
+        if (kind == .shuffle_s6) {
+            try expect(std.mem.find(u8, src, "knob beats 0 to 32 at 0.125") != null);
+            try expect(std.mem.find(u8, src, "knob swing -1 to 1 at -0.72") != null);
+        }
+        if (kind == .gate_echo_d4) try expect(std.mem.find(u8, src, "knob time 1 to 2000 at 500 log") != null);
+    }
+    try expect(!Lab.Starters.available(.echo));
+}
+
+test "LAB+ opens an editable device without changing the connected effect, including through save and undo" {
+    const t = try make();
+    defer t.deinit();
+    const s = t.s;
+    const m = try s.load(0, .{ .kind = .compand_c8 }, null);
+    const original = m.id;
+    try expect(m.setNamed("BITS", 5));
+    try expect(m.setNamed("MIX", 71));
+    const count = s.patch.cables.items.len;
+    try s.history.mark(s);
+    t.ui.visit(s, .rack);
+    Ui.rack.mode(t.ui, s, .panels, true);
+    Ui.rack.reveal(t.ui, s, original);
+    try lab(t, .{ .derive = original });
+    try equal(.lab, t.ui.view);
+    const copy = opened(t);
+    const id = copy.id;
+    try equal(Module.Kind.protein_effect, copy.kind);
+    try has(t, "knob bits 2 to 16 at 5 whole");
+    try has(t, "knob wet 0 to 1 at 0.71");
+    try equal(count, s.patch.cables.items.len);
+    try equal(0, s.chainOf(original).?);
+    try expect(s.chainOf(id) == null);
+    const bytes = try Project.write(alloc, s);
+    defer alloc.free(bytes);
+    const other = try Project.read(alloc, 44100, bytes);
+    defer other.destroy();
+    try same(text(t), other.patch.find(id).?.state.protein.text.bytes);
+    try equal(count, other.patch.cables.items.len);
+    try expect(try s.history.undo(s));
+    try expect(s.patch.find(id) == null);
+    try equal(0, s.chainOf(original).?);
+    try equal(count, s.patch.cables.items.len);
+}
+
+test "a zoomed CORE strip has the same Lab shortcut for CV devices" {
+    const t = try make();
+    defer t.deinit();
+    const m = try t.s.loose(0, .{ .kind = .stutter_p4 }, 2);
+    try expect(m.setNamed("REPEATS", 7));
+    try expect(m.setNamed("SYNC", 0));
+    t.ui.visit(t.s, .rack);
+    Ui.rack.mode(t.ui, t.s, .core, false);
+    Ui.rack.zoomAt(t.ui, t.s, 400, 320, 75);
+    Ui.rack.reveal(t.ui, t.s, m.id);
+    try lab(t, .{ .derive = m.id });
+    try equal(.lab, t.ui.view);
+    try equal(Module.Kind.protein_control, opened(t).kind);
+    try has(t, "knob repeats 1 to 16 at 7 whole");
+    try has(t, "knob beats 0 to 32 at 0\n");
+}

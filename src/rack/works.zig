@@ -6,6 +6,7 @@
 //! voices of a cable apart and put them together.
 const std = @import("std");
 const synth = @import("synth");
+const modular = @import("protein").modular;
 const sig = @import("signal.zig");
 const Module = @import("module.zig");
 const Param = Module.Param;
@@ -13,10 +14,10 @@ const Pair = sig.Pair;
 const both = sig.both;
 const Works = @This();
 
-pub const Kind = enum { orb_weaver, cicada, stepping_stones, beaver, estuary, whirlpool, braided_river, tributary, river_delta, confluence, millipede, shift_r8, fan_q7, gate_echo_d4 };
+pub const Kind = enum { orb_weaver, cicada, stepping_stones, beaver, estuary, whirlpool, braided_river, tributary, river_delta, confluence, millipede, shift_r8, fan_q7, gate_echo_d4, shuffle_s6, stutter_p4, polar_j2, compand_c8 };
 /// It has as many voices as somebody has plugged in, whatever comes in, or only one.
 pub fn single(kind: Kind) bool {
-    return kind == .river_delta or kind == .confluence or kind == .millipede;
+    return kind == .river_delta or kind == .confluence or kind == .millipede or kind == .compand_c8;
 }
 
 /// Quarter-note beats per cycle. The index after Off is saved in projects.
@@ -56,6 +57,7 @@ fn choice(name: []const u8, comptime labels: []const []const u8, initial: i32) P
     return .{ .name = name, .max = labels.len - 1, .initial = initial, .labels = labels };
 }
 pub const rate_hz = Param{ .name = "RATE HZ", .min = 5, .max = 5000, .initial = 400, .log = true, .digits = 2 };
+const phase_rate = Param{ .name = "RATE HZ", .min = 5, .max = 5000, .initial = 50, .log = true, .digits = 2 };
 
 /// Steps of Orb Weaver. Their notes come first and then how often they sound,
 /// both drawn on the panel and not turned.
@@ -232,6 +234,36 @@ const table = blk: {
             range("CV AMT", -100, 100, 50),
             choice("DRY", &.{ "Off", "On" }, 1),
         } },
+        .shuffle_s6 = .{ .name = "Shuffle S6", .what = "Phase swing", .words = "phasor groove shuffle swing clock offbeat even odd gates ramp grain timing", .in = &.{ cv("Phase"), cv("Swing"), cv("Offset") }, .out = &.{ cv("Phase"), cv("Gate"), cv("Even"), cv("Odd"), cv("Step") }, .params = &.{
+            choice("SYNC", &division_names, 6),
+            phase_rate,
+            range("PAIRS", 1, 16, 8),
+            range("SWING", -100, 100, 40),
+            range("WIDTH", 1, 100, 50),
+            range("OFFSET", -100, 100, 0),
+        } },
+        .stutter_p4 = .{ .name = "Stutter P4", .what = "Phase ratchet", .words = "phasor glitch repeat reverse subdivision retrigger pulse gates accent clock grain position", .in = &.{ cv("Phase"), cv("Repeats"), cv("Offset") }, .out = &.{ cv("Ramp"), cv("Gate"), cv("Phase"), cv("Accent") }, .params = &.{
+            choice("SYNC", &division_names, 6),
+            phase_rate,
+            range("STEPS", 1, 32, 4),
+            range("REPEATS", 1, 16, 2),
+            choice("REVERSE", &.{ "Off", "On" }, 0),
+            range("WIDTH", 1, 100, 50),
+            range("OFFSET", -100, 100, 0),
+        } },
+        .polar_j2 = .{ .name = "Polar J2", .what = "XY rotation", .words = "cartesian polar coordinates angle radius vector joystick rotate turn orbit cv", .in = &.{ cv("X"), cv("Y"), cv("Turn") }, .out = &.{ cv("X"), cv("Y"), cv("Radius"), cv("Angle") }, .params = &.{
+            range("TURN", -100, 100, 0),
+            range("CV AMT", -100, 100, 100),
+            range("X GAIN", -200, 200, 100),
+            range("Y GAIN", -200, 200, 100),
+        } },
+        .compand_c8 = .{ .name = "Compand C8", .what = "Compander", .words = "mu-law mulaw a-law alaw compress expand codec decode quantize bit crush digital lo-fi", .in = &.{ audio("In"), cv("Curve") }, .out = &.{audio("Out")}, .params = &.{
+            range("CURVE", -100, 100, 75),
+            choice("LAW", &.{ "Mu-law", "A-law" }, 0),
+            range("BITS", 2, 16, 8),
+            choice("DECODE", &.{ "Off", "On" }, 1),
+            knob("MIX", 100),
+        } },
     });
 };
 pub fn describe(kind: Kind) *const Module.Descriptor {
@@ -290,6 +322,33 @@ pub const Beat = struct {
         // Far too many for anybody to count, but a number has only so many digits.
         if (b.at > 1e9) b.at -= 1e9;
         return b.at;
+    }
+};
+
+/// Both phase processors can follow another ramp or make one of their own.
+/// The first two knobs clock the ramp, the last offsets it in turns.
+const Phase = struct {
+    source: Beat.Source,
+    offset: f64,
+
+    fn init(m: *const Module, ctx: *const sig.Context) Phase {
+        const sync: usize = @intCast(m.nearest(0));
+        return .{
+            .source = .{
+                .clock = null,
+                .reset = 0,
+                .cycle = if (sync > 0) beats[sync - 1] else null,
+                .hz = @as(f64, m.heard(1)) / 100,
+                .rate = m.rate,
+                .ctx = ctx,
+            },
+            .offset = @as(f64, m.smooth[m.smooth.len - 1]) / 100,
+        };
+    }
+    fn at(p: *const Phase, beat: *Beat, in: *const Module.Inputs, v: usize, i: usize) f32 {
+        const base: f64 = if (in.count[0] > 0) in.cvAt(0, v, i) else beat.next(&p.source, i);
+        const turns = base + p.offset + in.cvAt(2, v, i);
+        return @floatCast(@min(1 - 0x1p-24, turns - @floor(turns)));
     }
 };
 
@@ -471,17 +530,7 @@ const Register = struct {
 
     /// Only the outgoing tap returns. Gliding a tap never rewrites the loop.
     fn shift(x: *Register, count: usize, backward: bool, input: f32, feedback: f32) void {
-        const row = x.stored[0..count];
-        const last = row.len - 1;
-        const old = row[if (backward) 0 else last];
-        const write = if (feedback == 1) old else input * (1 - feedback) + old * feedback;
-        if (backward) {
-            std.mem.copyForwards(f32, row[0..last], row[1..]);
-            row[last] = write;
-        } else {
-            std.mem.copyBackwards(f32, row[1..], row[0..last]);
-            row[0] = write;
-        }
+        modular.shiftRow(x.stored[0..count], input, feedback, backward);
     }
 };
 const Mill = struct {
@@ -509,6 +558,10 @@ pub const State = union(Kind) {
     shift_r8: [sig.voices]Register,
     fan_q7,
     gate_echo_d4: GateEcho,
+    shuffle_s6: [sig.voices]Beat,
+    stutter_p4: [sig.voices]Beat,
+    polar_j2,
+    compand_c8,
 };
 
 state: State,
@@ -533,6 +586,10 @@ pub fn create(alloc: std.mem.Allocator, kind: Kind, rate: f32) !*Works {
         .shift_r8 => .{ .shift_r8 = @splat(.{}) },
         .fan_q7 => .fan_q7,
         .gate_echo_d4 => .{ .gate_echo_d4 = try GateEcho.init(alloc, rate) },
+        .shuffle_s6 => .{ .shuffle_s6 = @splat(.{}) },
+        .stutter_p4 => .{ .stutter_p4 = @splat(.{}) },
+        .polar_j2 => .polar_j2,
+        .compand_c8 => .compand_c8,
     } };
     return w;
 }
@@ -792,13 +849,13 @@ pub fn process(w: *Works, m: *Module, in: *const Module.Inputs, ctx: *const sig.
             const rotate: usize = @intCast(m.nearest(2));
             const limit = m.nearest(3);
             for (0..in.voices) |v| for (from..to) |i| {
-                const center = in.cvAt(0, v, i) + s[0] * 0.01;
-                const spread = std.math.clamp(s[1] * 0.01 + in.cvAt(1, v, i), -1, 1);
+                const input = in.cvAt(0, v, i);
+                const spread = s[1] * 0.01 + in.cvAt(1, v, i);
                 // One ramp through Rotate moves each jack through all four offsets.
                 const turn: usize = @intFromFloat(@mod(in.cvAt(2, v, i), 1) * lanes);
                 for (m.out, 0..) |*o, k| {
                     const offset = s[4 + (k + rotate + turn) % lanes] * 0.01;
-                    const y = center + spread * offset;
+                    const y = modular.spreadcv(input, spread, offset, s[0] * 0.01);
                     o.cv.data[v][i] = switch (limit) {
                         1 => std.math.clamp(y, -1, 1),
                         2 => std.math.clamp(y, 0, 1),
@@ -808,6 +865,77 @@ pub fn process(w: *Works, m: *Module, in: *const Module.Inputs, ctx: *const sig.
                     };
                 }
             };
+        },
+        .shuffle_s6 => |*voices| {
+            const source = Phase.init(m, ctx);
+            const pairs: f32 = @floatFromInt(m.nearest(2));
+            const width = s[4] * 0.01;
+            for (0..in.voices) |v| for (from..to) |i| {
+                const phase = source.at(&voices[v], in, v, i);
+                const bent = modular.swingphase(phase, pairs, s[3] * 0.01 + in.cvAt(1, v, i));
+                const position = bent * pairs * 2;
+                const step = position - @floor(position);
+                const gate = step < width;
+                const odd = @as(usize, @intFromFloat(position)) % 2 != 0;
+                m.out[0].cv.data[v][i] = bent;
+                m.out[1].cv.data[v][i] = high(gate);
+                m.out[2].cv.data[v][i] = high(gate and !odd);
+                m.out[3].cv.data[v][i] = high(gate and odd);
+                m.out[4].cv.data[v][i] = step;
+            };
+        },
+        .stutter_p4 => |*voices| {
+            const source = Phase.init(m, ctx);
+            const divisions: f32 = @floatFromInt(m.nearest(2));
+            const count = m.heard(3);
+            const reverse = high(m.nearest(4) != 0);
+            const width = s[5] * 0.01;
+            for (0..in.voices) |v| for (from..to) |i| {
+                const phase = source.at(&voices[v], in, v, i);
+                const repeats = @round(std.math.clamp(count + 15 * in.cvAt(1, v, i), 1, 16));
+                const ramp = modular.stutter(phase, divisions, repeats, reverse);
+                const step = @floor(phase * divisions);
+                // Reversal changes what the ramp reads, never when it fires.
+                const part = (phase * divisions - step) * repeats;
+                const gate = part - @floor(part) < width;
+                m.out[0].cv.data[v][i] = ramp;
+                m.out[1].cv.data[v][i] = high(gate);
+                m.out[2].cv.data[v][i] = (step + ramp) / divisions;
+                m.out[3].cv.data[v][i] = high(gate and part < 1);
+            };
+        },
+        .polar_j2 => {
+            const turn = s[0] * 0.01;
+            const depth = s[1] * 0.01;
+            for (0..in.voices) |v| for (from..to) |i| {
+                const x = in.cvAt(0, v, i) * (s[2] * 0.01);
+                const y = in.cvAt(1, v, i) * (s[3] * 0.01);
+                const p = modular.polar(x, y, turn + in.cvAt(2, v, i) * depth);
+                m.out[0].cv.data[v][i] = p.x;
+                m.out[1].cv.data[v][i] = p.y;
+                m.out[2].cv.data[v][i] = p.radius;
+                m.out[3].cv.data[v][i] = p.angle;
+            };
+        },
+        .compand_c8 => {
+            const law: f32 = @floatFromInt(m.nearest(1));
+            const bits = m.nearest(2);
+            const levels: f32 = @floatFromInt((@as(u32, 1) << @intCast(bits - 1)) - 1);
+            const decode = m.nearest(3) != 0;
+            const mix = s[4] * 0.01;
+            for (from..to) |i| {
+                const dry = Module.finite(in.sum(0, i));
+                const curve = std.math.clamp(s[0] * 0.01 + in.cvAt(1, 0, i), -1, 1);
+                var wet: Pair = undefined;
+                inline for (0..2) |k| {
+                    const encoded = modular.compand(dry[k], curve, law);
+                    // Very large floats are already integral. Avoid overflowing
+                    // the multiply if a bad input has sent one through.
+                    const code = if (bits == 16 or @abs(encoded) >= 0x1p23) encoded else @round(encoded * levels) / levels;
+                    wet[k] = if (decode) modular.compand(code, -curve, law) else code;
+                }
+                m.out[0].audio.data[0][i] = dry * both(1 - mix) + wet * both(mix);
+            }
         },
         .whirlpool => |*voices| {
             const shape: u32 = @intCast(m.nearest(0));

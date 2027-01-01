@@ -66,8 +66,7 @@ pub const Shelf = enum {
         };
     }
 };
-/// Those before `add` can be written as functions. The others are signs, or come from
-/// the way the text is translated.
+/// The compiler uses these numbers to match state between edits. Append new operations.
 pub const Op = enum {
     sine,
     saw,
@@ -143,6 +142,13 @@ pub const Op = enum {
     last,
     load,
     keep,
+    swingphase,
+    stutter,
+    polar,
+    compand,
+    shiftreg,
+    spreadcv,
+    gatedelay,
 };
 pub const most_args = 5;
 /// Without a number of its own, an argument has to be there.
@@ -168,7 +174,10 @@ const tone = std.enums.EnumSet(Sort).initMany(&.{.osc});
 const echo = std.enums.EnumSet(Sort).initMany(&.{ .osc, .filter, .effect });
 /// Null for what cannot be written as a function.
 pub fn of(op: Op) ?*const Block {
-    return if (@backingInt(op) < @backingInt(Op.add)) table.getPtrConst(op) else null;
+    return switch (op) {
+        .add, .sub, .mul, .div, .neg, .more, .less, .last, .load, .keep => null,
+        else => table.getPtrConst(op),
+    };
 }
 const none = Block{ .shelf = .maths, .what = "", .args = &.{} };
 const table = std.enums.EnumArray(Op, Block).initDefault(none, .{
@@ -235,6 +244,13 @@ const table = std.enums.EnumArray(Op, Block).initDefault(none, .{
     .mono = .{ .shelf = .stereo, .what = "Both sides together", .args = &.{need("in")} },
     .stereo = .{ .shelf = .stereo, .what = "One for the left and one for the right", .args = &.{ need("left"), need("right") } },
     .pan = .{ .shelf = .stereo, .what = "Moves a sound from -1, left, to 1, right", .args = &.{ need("in"), need("to") } },
+    .swingphase = .{ .shelf = .control, .what = "Moves the offbeat in each pair of steps along a ramp", .args = &.{ need("phase"), usual("pairs", 2), usual("amount", 0.35) } },
+    .stutter = .{ .shelf = .control, .what = "Repeats a ramp per step. REVERSE flips every other repeat", .args = &.{ need("phase"), usual("steps", 4), usual("repeats", 2), usual("reverse", 0) } },
+    .polar = .{ .shelf = .maths, .what = "Rotates X and Y. OUTPUT 0 X, 1 Y, 2 radius, 3 angle in turns", .args = &.{ need("x"), need("y"), usual("turn", 0), usual("output", 0) } },
+    .compand = .{ .shelf = .shape, .what = "Positive CURVE compresses, negative expands. LAW 0 mu, 1 A", .args = &.{ need("in"), usual("curve", 0.7), usual("law", 0) } },
+    .shiftreg = .{ .shelf = .control, .what = "CLOCK shifts eight held values. TAP picks one from 1 to 8", .args = &.{ need("in"), need("clock"), usual("tap", 1), usual("feedback", 0), usual("reverse", 0) }, .cell = true },
+    .spreadcv = .{ .shelf = .control, .what = "Adds SPREAD times OFFSET and a common SHIFT to the input", .args = &.{ need("in"), usual("spread", 0.5), usual("offset", 0.75), usual("shift", 0) } },
+    .gatedelay = .{ .shelf = .time, .what = "Delays a gate by MS, with sharp edges at the nearest frame", .args = &.{ need("gate"), usual("ms", 125) }, .line = 1 },
 });
 /// Whether this sort is offered a block.
 pub fn suits(op: Op, sort: Sort) bool {

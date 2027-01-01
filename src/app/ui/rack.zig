@@ -531,6 +531,11 @@ pub fn drawHead(ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32, w:
         ui.hit(right - 40, y, 40, 20, .{ .bay = .{ .open = m.id } });
         right -= 42;
     }
+    if (Ui.Lab.Starters.available(m.kind)) {
+        g.center(.small, right - 17, y + 11, style.teal, "LAB+", 0);
+        ui.hit(right - 34, y, 34, 20, .{ .lab = .{ .derive = m.id } });
+        right -= 36;
+    }
     if (m.state == .protein) {
         const failed = m.state.protein.failed() != null;
         g.center(.small, right - 15, y + 11, if (failed) style.red else style.teal, "EDIT", 0);
@@ -608,7 +613,7 @@ pub fn headWidth(m: *const Module, cross: bool) i32 {
     const what = Module.describe(m.kind).what;
     const more: i32 = if (m.kind == .plugin) 90 else if (what.len > 0) 8 + Screen.measure(.small, what, 0) else 0;
     const voices = voiceHeaderWidth(m.kind);
-    return Screen.measure(.body, m.title(), 0) + 14 + more + voices + (if (cross) @as(i32, 20) else 4) + (if (m.switches()) @as(i32, 18) else 0) + (if (m.state == .protein) @as(i32, 32) else 0) + (if (m.kind == .macros) @as(i32, 42) else 0) + (if (Presets.suits(m)) @as(i32, 18) else 0);
+    return Screen.measure(.body, m.title(), 0) + 14 + more + voices + (if (cross) @as(i32, 20) else 4) + (if (m.switches()) @as(i32, 18) else 0) + (if (m.state == .protein) @as(i32, 32) else if (Ui.Lab.Starters.available(m.kind)) @as(i32, 36) else 0) + (if (m.kind == .macros) @as(i32, 42) else 0) + (if (Presets.suits(m)) @as(i32, 18) else 0);
 }
 fn drawModule(ui: *Ui, s: *const Session, b: *Box) void {
     const g = &ui.screen;

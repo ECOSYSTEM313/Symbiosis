@@ -4,6 +4,7 @@
 const std = @import("std");
 const blocks = @import("blocks.zig");
 const Program = @import("code.zig");
+const modular = @import("modular.zig");
 const analog = @import("analog");
 const Run = @This();
 
@@ -237,6 +238,21 @@ fn step(r: *Run, s: *const Program.Step, voice: usize, song: *const Song, from: 
         .mix => for (out, a, b, c) |*y, u, v, w| {
             y.* = u + (v - u) * w;
         },
+        .polar => {
+            const outputs = regs[s.in[3]][from..to];
+            for (out, a, b, c, outputs) |*y, x, v, turns, which| {
+                inline for (0..2) |side| {
+                    const point = modular.polar(finite(x[side]), finite(v[side]), finite(turns[side]));
+                    const index: u2 = @intFromFloat(@round(std.math.clamp(finite(which[side]), 0, 3)));
+                    y.*[side] = finite(switch (index) {
+                        0 => point.x,
+                        1 => point.y,
+                        2 => point.radius,
+                        3 => point.angle,
+                    });
+                }
+            }
+        },
         .hz => for (out, a) |*y, u| {
             y.* = hertz(u);
         },
@@ -248,6 +264,9 @@ fn step(r: *Run, s: *const Program.Step, voice: usize, song: *const Song, from: 
         },
         .tanh => for (out, a) |*y, u| {
             y.* = tanh(u);
+        },
+        .compand => for (out, a, b, c) |*y, x, curve, law| {
+            inline for (0..2) |side| y.*[side] = modular.compand(finite(x[side]), finite(curve[side]), finite(law[side]));
         },
         .fold => for (out, a) |*y, u| {
             // A triangle that is itself between -1 and 1.
@@ -479,6 +498,21 @@ fn step(r: *Run, s: *const Program.Step, voice: usize, song: *const Song, from: 
             y.* = cell[1];
         },
 
+        .gatedelay => {
+            const line = &r.lines[@as(usize, s.line) * r.voices + voice];
+            const long = line.data.len;
+            const longest: f32 = @floatFromInt(long - 4);
+            const per = r.rate / 1000;
+            for (out, a, b) |*y, gate, ms| {
+                // Write before reading so zero delay passes this frame's gate.
+                inline for (0..2) |side| {
+                    line.data[line.at][side] = if (finite(gate[side]) >= 0.5) 1 else 0;
+                    const frames: usize = @intFromFloat(@round(std.math.clamp(finite(ms[side]) * per, 0, longest)));
+                    y.*[side] = line.data[(line.at + long - frames) % long][side];
+                }
+                line.at = if (line.at + 1 == long) 0 else line.at + 1;
+            }
+        },
         .delay, .comb, .diffuse => {
             const line = &r.lines[@as(usize, s.line) * r.voices + voice];
             const long = line.data.len;
@@ -640,6 +674,21 @@ fn step(r: *Run, s: *const Program.Step, voice: usize, song: *const Song, from: 
             const at = (song.beats + song.each * @as(f64, @floatFromInt(i))) / n;
             y.* = both(@floatCast(if (song.playing) at - @floor(at) else 0));
         },
+        .swingphase => for (out, a, b, c) |*y, phase, pairs, amount| {
+            inline for (0..2) |side| y.*[side] = modular.swingphase(finite(phase[side]), finite(pairs[side]), finite(amount[side]));
+        },
+        .stutter => {
+            const reverse = regs[s.in[3]][from..to];
+            for (out, a, b, c, reverse) |*y, phase, steps, repeats, back| {
+                inline for (0..2) |side| y.*[side] = modular.stutter(finite(phase[side]), finite(steps[side]), finite(repeats[side]), finite(back[side]));
+            }
+        },
+        .spreadcv => {
+            const shift = regs[s.in[3]][from..to];
+            for (out, a, b, c, shift) |*y, x, spread, offset, bias| {
+                inline for (0..2) |side| y.*[side] = finite(modular.spreadcv(finite(x[side]), finite(spread[side]), finite(offset[side]), finite(bias[side])));
+            }
+        },
         .follow => {
             const down = fall(a_first(b) * 3, r.rate);
             for (out, a) |*y, x| {
@@ -659,6 +708,17 @@ fn step(r: *Run, s: *const Program.Step, voice: usize, song: *const Song, from: 
         .hold => for (out, a, b) |*y, x, gate| {
             if (rises(cell, gate)) cell[1] = x;
             y.* = cell[1];
+        },
+        .shiftreg => {
+            const feedback = regs[s.in[3]][from..to];
+            const reverse = regs[s.in[4]][from..to];
+            for (out, a, b, c, feedback, reverse) |*y, x, clock, which, amount, back| {
+                if (rises(cell, clock)) {
+                    modular.shift(cell[1..9], .{ finite(x[0]), finite(x[1]) }, finite(amount[0]), finite(back[0]) >= 0.5);
+                }
+                const index: usize = @intFromFloat(@round(std.math.clamp(finite(which[0]), 1, 8)));
+                y.* = cell[index];
+            }
         },
         .count => for (out, a, b) |*y, gate, of| {
             // The first gate counts as 0.
@@ -844,4 +904,8 @@ pub fn tanh(x: Pair) Pair {
     const e = exp2(v * both(2.8853900817779268));
     // Close to zero the line itself is closer than a difference of large numbers.
     return @select(f32, @abs(v) < both(0.01), v, (e - both(1)) / (e + both(1)));
+}
+
+test {
+    _ = @import("modular_tests.zig");
 }

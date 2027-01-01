@@ -15,6 +15,7 @@ const Entry = Module.Plugin.Entry;
 const style = @import("style.zig");
 const panel = @import("panel.zig");
 pub const Pond = @import("pond.zig");
+pub const Starters = @import("lab_starters.zig");
 const Area = style.Area;
 const Protein = Module.Protein;
 const Program = protein.Program;
@@ -32,6 +33,7 @@ const Input = struct { node: u8, row: u8 };
 pub const Press = union(enum) {
     /// A Protein, by the number of its module.
     open: u32,
+    derive: u32,
     mode: Mode,
     /// The page to begin on, and what is on it.
     start,
@@ -568,6 +570,7 @@ pub fn press(ui: *Ui, s: *Session, what: Press, x: i32, y: i32, twice: bool) voi
     if (what != .save) l.twice = false;
     switch (what) {
         .open => |id| return open(ui, s, id),
+        .derive => |id| if (!twice) return ui.say(derive(ui, s, id)),
         .mode => |mode| {
             l.mode = mode;
             return;
@@ -988,6 +991,28 @@ pub fn tick(ui: *Ui, s: *Session) bool {
 /// Where a Protein goes, and what it is there.
 pub fn itemOf(sort: protein.Sort, loose: bool) Session.Item {
     return if (sort == .osc and !loose) .{ .voice = .protein_osc } else .{ .kind = Protein.kindOf(sort) };
+}
+/// Make a separate, unpatched device beside the source. An audition or
+/// edit of the Protein must leave the native device and every wire alone.
+fn derive(ui: *Ui, s: *Session, id: u32) !void {
+    if (ui.navigationBlocked()) return;
+    const source = s.patch.find(id) orelse return;
+    if (!Starters.available(source.kind)) return;
+    const location = for (s.places.items) |p| {
+        if (p.id == id) break p;
+    } else return error.Gone;
+    const text = try Starters.snapshot(s, source);
+    defer s.engine.alloc.free(text);
+    const sort = Program.head(text).?[0];
+    const m = try s.put(Protein.kindOf(sort), location.row, location.owner);
+    errdefer s.drop(m.id);
+    var fault = Program.Fault{};
+    try ui.lab.change(m.state.protein, m, text, true, &fault);
+    m.state.protein.reset(m);
+    try s.engine.publish(&s.patch);
+    ui.select(s, s.stripOf(id) orelse s.strips.items.len);
+    open(ui, s, m.id);
+    ui.status = "Editable Protein added on the same row. Original wiring preserved. Patch the new output in RACK.";
 }
 /// The one that came last.
 pub fn newest(s: *const Session) u32 {
@@ -1554,7 +1579,8 @@ fn item(ui: *Ui, a: Area, y: i32, name: []const u8, what: []const u8, color: u32
     const g = &ui.screen;
     g.rect(a.x + 10, y + 3, 3, 11, color);
     g.text(.small, a.x + 20, y + 2, style.bright, name);
-    g.text(.small, a.x + 72, y + 2, style.dim, style.fit(what, style.small(a.w - 80)));
+    const description = @max(72, 28 + Screen.measure(.small, name, 0));
+    g.text(.small, a.x + description, y + 2, style.dim, style.fit(what, style.small(a.w - description - 8)));
     ui.hit(a.x, y, a.w, 18, .{ .lab = press_ });
 }
 /// Whether the blocks take the place of the browser.

@@ -469,13 +469,15 @@ const Work = struct {
         if (b.line) |i| {
             const first = firstKnob(w.p.sort);
             const reg = x.in[i];
-            const ms = if (w.valueOf(reg)) |v| v else if (reg >= first and reg < first + w.p.knob_count) @max(w.p.knobs[reg - first].low, w.p.knobs[reg - first].high) else usual_ms;
+            const limit = if (w.valueOf(reg)) |v| v else if (reg >= first and reg < first + w.p.knob_count) @max(w.p.knobs[reg - first].low, w.p.knobs[reg - first].high) else usual_ms;
+            // Count the actual allocation even when a knob's whole range is negative.
+            const ms = @max(1, limit);
             if (ms > longest_ms) return w.wrong(at, "Ten seconds are the longest delay there is.", .{});
             w.held += ms;
             if (w.held / 1000 * @as(f32, @floatFromInt(w.p.sort.voices())) > most_held) return w.wrong(at, "All delays together need too much memory. Make some of them shorter.", .{});
             x.line = @intCast(w.lines.items.len);
             try w.line_keys.append(w.a, .{ .hash = w.key(op), .index = x.line });
-            try w.lines.append(w.a, @max(1, ms));
+            try w.lines.append(w.a, ms);
         }
         x.to = w.register();
         return w.step(x);

@@ -406,6 +406,156 @@ pub const all = [_]Entry{
     \\
     \\out = min(1, follow(in * db(gain), fall))
     },
+    .{ .what = "Swing a pair of steps", .text =
+    \\protein control Shuffle S6 Lab
+    \\knob beats 0 to 32 at 4
+    \\knob speed 0.05 to 50 at 0.5 log
+    \\knob pairs 1 to 16 at 8 whole
+    \\knob swing -1 to 1 at 0.4
+    \\knob width 0.01 to 1 at 0.5
+    \\knob offset -1 to 1 at 0
+    \\knob output 0 to 4 at 0 whole
+    \\
+    \\# Set BEATS to zero for a free clock that GATE restarts
+    \\span = floor(beats * 8 + 0.5) / 8
+    \\clock = mix(beat(span), ramp(speed, gate), span < 0.1)
+    \\phase = wrap(clock + offset + pitch)
+    \\amount = swing + mod
+    \\bent = swingphase(phase, pairs, amount)
+    \\step = wrap(bent * pairs * 2)
+    \\hit = step < width
+    \\even = hit * (wrap(bent * pairs) < 0.5)
+    \\odd = hit - even
+    \\# OUTPUT 0 phase, 1 gate, 2 even, 3 odd, 4 local step
+    \\out = mix(pick(output, bent, hit, even, odd), step, output > 3.5)
+    },
+    .{ .what = "Repeat each slice", .text =
+    \\protein control Stutter P4 Lab
+    \\knob beats 0 to 32 at 4
+    \\knob speed 0.05 to 50 at 0.5 log
+    \\knob slices 1 to 32 at 4 whole
+    \\knob repeats 1 to 16 at 2 whole
+    \\knob reverse 0 to 1 at 0 whole
+    \\knob width 0.01 to 1 at 0.5
+    \\knob offset -1 to 1 at 0
+    \\knob output 0 to 3 at 0 whole
+    \\
+    \\# Set BEATS to zero for a free clock that GATE restarts
+    \\span = floor(beats * 8 + 0.5) / 8
+    \\clock = mix(beat(span), ramp(speed, gate), span < 0.1)
+    \\phase = wrap(clock + offset + pitch)
+    \\times = clip(floor(repeats + mod * 15 + 0.5), 1, 16)
+    \\local = stutter(phase, slices, times, reverse)
+    \\# Reverse the read head while the gates keep going forward
+    \\place = phase * slices
+    \\part = wrap(place) * times
+    \\hit = wrap(part) < width
+    \\scan = (floor(place) + local) / slices
+    \\accent = hit * (part < 1)
+    \\# OUTPUT 0 ramp, 1 gate, 2 scan, 3 first gate per slice
+    \\out = pick(output, local, hit, scan, accent)
+    },
+    .{ .what = "Rotate two voltages", .text =
+    \\protein control Polar J2 Lab
+    \\knob turn -1 to 1 at 0
+    \\knob cv -1 to 1 at 1
+    \\knob xgain -2 to 2 at 1
+    \\knob ygain -2 to 2 at 1
+    \\knob speed 0.02 to 20 at 0.25 log
+    \\knob orbit 0 to 1 at 0.5
+    \\knob output 0 to 3 at 0 whole
+    \\
+    \\# Set ORBIT to zero for just IN and PITCH. MOD turns the pair
+    \\x = (in + orbit * lfo(speed, 0.25)) * xgain
+    \\y = (pitch + orbit * lfo(speed)) * ygain
+    \\angle = turn + mod * cv
+    \\# OUTPUT 0 X, 1 Y, 2 radius, 3 angle in turns
+    \\out = polar(x, y, angle, output)
+    },
+    .{ .what = "Clock eight held voltages", .text =
+    \\protein control Shift R8 Lab
+    \\knob beats 0 to 32 at 0.25
+    \\knob speed 0.05 to 50 at 4 log
+    \\knob tap 1 to 8 at 1 whole
+    \\knob mode 0 to 2 at 0 whole
+    \\knob reverse 0 to 1 at 0 whole
+    \\knob feedback 0 to 1 at 0
+    \\knob glide 0 to 2000 at 0
+    \\knob motion 0 to 1 at 0.6
+    \\
+    \\# MODE 0 records, 1 loops the row, 2 holds every tap
+    \\span = floor(beats * 8 + 0.5) / 8
+    \\clock = mix(beat(span), ramp(speed, gate), span < 0.1)
+    \\tick = max(gate, (clock > 0) * (clock < 0.1)) * (mode < 1.5)
+    \\back = max(feedback + mod, mode > 0.5)
+    \\# Set MOTION to zero to record only the input
+    \\source = in + motion * lfo(0.43, 0.25)
+    \\value = shiftreg(source, tick, tap, back, reverse)
+    \\out = mix(value, slew(value, glide), glide > 0.5)
+    },
+    .{ .what = "Fan out a moving voltage", .text =
+    \\protein control Fan Q7 Lab
+    \\knob bias -1 to 1 at 0
+    \\knob spread -1 to 1 at 0.5
+    \\knob rotate 0 to 3 at 0 whole
+    \\knob limit 0 to 4 at 0 whole
+    \\knob a -1 to 1 at -0.75
+    \\knob b -1 to 1 at -0.25
+    \\knob c -1 to 1 at 0.25
+    \\knob d -1 to 1 at 0.75
+    \\
+    \\# Hold GATE for just the input. PITCH rotates through A to D
+    \\source = in + lfo(0.5) * 0.25 * (gate < 0.5)
+    \\which = floor(wrap(pitch + rotate / 4) * 4)
+    \\offset = pick(which, a, b, c, d)
+    \\amount = spread + mod
+    \\value = spreadcv(source, amount, offset, bias)
+    \\# LIMIT 0 free, 1 bipolar, 2 positive, 3 wrap, 4 fold
+    \\bounded = pick(limit, value, clip(value), clip(value, 0, 1), wrap(value))
+    \\folded = 1 - abs(wrap(value / 2) * 2 - 1)
+    \\out = mix(bounded, folded, limit > 3.5)
+    },
+    .{ .what = "Four echoes of a gate", .text =
+    \\protein control Gate Echo D4 Lab
+    \\knob time 1 to 2000 at 125 log
+    \\knob dry 0 to 1 at 1 whole
+    \\knob width 0.01 to 0.95 at 0.06
+    \\knob beats 0 to 8 at 2
+    \\knob output 0 to 4 at 4 whole
+    \\
+    \\# Set BEATS to zero for external gates alone. MOD shapes the pulse
+    \\span = floor(beats * 8 + 0.5) / 8
+    \\clock = beat(span)
+    \\tick = (clock > 0) * (clock < clip(width + mod, 0.01, 0.95))
+    \\hit = max(1 - (gate < 0.5), tick * (span > 0))
+    \\one = gatedelay(hit, time)
+    \\two = gatedelay(one, time)
+    \\three = gatedelay(two, time)
+    \\four = gatedelay(three, time)
+    \\# OUTPUT 0 to 3 picks one tap. 4 combines them with DRY
+    \\echoes = max(max(one, two), max(three, four))
+    \\single = pick(output, one, two, three, four)
+    \\out = mix(single, max(hit * dry, echoes), output > 3.5)
+    },
+    .{ .what = "Crush between two curves", .text =
+    \\protein effect Compand C8 Lab
+    \\knob curve -1 to 1 at 0.75
+    \\knob law 0 to 1 at 0 whole
+    \\knob bits 2 to 16 at 8 whole
+    \\knob decode 0 to 1 at 1 whole
+    \\knob wet 0 to 1 at 1
+    \\
+    \\# LAW 0 uses mu-law, 1 uses A-law
+    \\amount = clip(curve + mod)
+    \\encoded = compand(in, amount, law)
+    \\# Reserve the two endpoints and skip quantization at 16 bits
+    \\scale = 1 - db((1 - bits) * 6.0206)
+    \\packed = crush(encoded * scale, bits) / scale
+    \\code = mix(packed, encoded, bits > 15.5)
+    \\inverse = -amount
+    \\decoded = compand(code, inverse, law)
+    \\out = mix(in, mix(code, decoded, decode), wet)
+    },
 };
 /// The plain one of each sort.
 pub fn first(sort: blocks.Sort) *const Entry {

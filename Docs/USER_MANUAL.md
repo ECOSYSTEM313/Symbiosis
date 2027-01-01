@@ -429,7 +429,9 @@ A yellow **CV** output, for example from an LFO, can be dragged onto most knobs.
 
 **A drum machine in the rack:** drag **Barnyard** from the premade modules and connect its **Out**. Click the steps while the song plays. A second click makes a step loud, and a third clears it. To build your own, use the sequencer **Millipede** and connect its outputs **1** to **8** to the **Gate** of drum modules. See [Drum circuits](GUIDE.md#drum-circuits).
 
-**⌘7** opens the **lab**, where you build your own devices, called **Proteins**, from blocks and cables or as text, while the song plays. There are 32 to start from. A Protein with an error only silences itself.
+**⌘7** opens the **lab**, where you build your own devices, called **Proteins**, from blocks and cables or as text, while the song plays. There are 39 to start from. A Protein with an error only silences itself.
+
+Try [Phase Workshop](Phase%20Workshop.symbiosis). Start playback, hold a note on **Swing and Crush** and adjust **SWING** on **Shuffle S6**. Click **LAB+** on its rack panel to build a separate Protein with your settings. Its output starts unconnected so you can edit while the original plays. On **Polar Drift**, click **EDIT** on **Polar J2 Lab** to change the patch you hear. See the [rack and Protein examples](GUIDE.md#phase-workshop).
 
 ## 14. Plug-ins
 

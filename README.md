@@ -228,7 +228,7 @@ Drag from jack to jack, or drag an LFO’s CV output onto a knob to move it. The
 
 ![The rack: a song as modules with cables](src/app/assets/rack.png)
 
-- **Proteins** (**⌘7**, the lab) are devices you build yourself, from blocks and cables or as text, while the song plays. A broken one only silences itself.
+- **Proteins** (**⌘7**, the lab) are devices you build yourself, from blocks and cables or as text, while the song plays. Click **LAB+** on any of the [seven supported rack devices](Docs/GUIDE.md#phase-workshop) to open an editable Protein with the shared knob settings. The original keeps its cables. A broken Protein only silences itself.
 - **Pure Data.** Drop a `.pd` file on a track and it is a device, with its sliders as knobs and a patch editor inside the app. Pd 0.57-1 is built in, and the song keeps the patch. Externals do not load. [Guide](Docs/PURE_DATA.md).
 - **Plug-ins.** Audio Units, CLAP and VST3, with their own windows, side chains, and a patch bay that gives any setting a knob or a jack. Each bundle is scanned in a process of its own. Running them apart from the app during playback is experimental.
 
@@ -327,7 +327,7 @@ The main ones. The [guide](Docs/GUIDE.md#limits) has the full list.
 | [Platforms](Docs/PLATFORMS.md), [tablets](Docs/TABLETS.md), [Nearby](Docs/NEARBY.md), [MPC](Docs/MPC.md), [Behringer KICK](Docs/GROOVEBOX.md), [hardware](Docs/HARDWARE.md) | Other machines |
 | [Pure Data](Docs/PURE_DATA.md), [DAWproject](Docs/DAWPROJECT.md), [stem separation](Docs/STEM_SEPARATION.md), [web services](Docs/WEB_SERVICES.md) | Single topics |
 
-Practice songs lie in [Docs](Docs), for example [Voltage Garden](Docs/Voltage%20Garden.symbiosis), [Glitch Lab](Docs/Glitch%20Lab.symbiosis), [Canyon48](Docs/Canyon48.symbiosis), [Cabinets](Docs/Cabinets.symbiosis), [Tempo Practice](Docs/Tempo%20Practice.symbiosis) and [Stage Practice](Docs/Stage%20Practice.symbiosis).
+Practice songs lie in [Docs](Docs), for example [Phase Workshop](Docs/Phase%20Workshop.symbiosis), [Voltage Garden](Docs/Voltage%20Garden.symbiosis), [Glitch Lab](Docs/Glitch%20Lab.symbiosis), [Canyon48](Docs/Canyon48.symbiosis), [Cabinets](Docs/Cabinets.symbiosis), [Tempo Practice](Docs/Tempo%20Practice.symbiosis) and [Stage Practice](Docs/Stage%20Practice.symbiosis).
 
 ## For developers
 

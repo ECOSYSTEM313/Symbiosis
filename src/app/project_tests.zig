@@ -740,3 +740,55 @@ test "voice limits require a newer reader only while an integrated synth uses it
         try equal(8, part.get(i));
     }
 }
+
+test "Phase Workshop keeps the swung codec and editable stereo modulation at a new sample rate" {
+    const sig = @import("../rack/signal.zig");
+    const original = try Project.load(std.testing.io, alloc, 48000, "Docs/Phase Workshop.symbiosis");
+    defer original.destroy();
+    const saved = try Project.write(alloc, original);
+    defer alloc.free(saved);
+    const copy = try Project.read(alloc, 44100, saved);
+    defer copy.destroy();
+
+    const Route = struct { Module.Kind, u8, Module.Kind, u8 };
+    const routes = [_]Route{
+        .{ .shuffle_s6, 0, .stutter_p4, 0 },    .{ .shuffle_s6, 3, .compand_c8, 1 },
+        .{ .stutter_p4, 0, .diode_ladder, 1 },  .{ .stutter_p4, 3, .discrete_vco, 5 },
+        .{ .protein_control, 0, .polar_j2, 0 }, .{ .lfo, 0, .polar_j2, 1 },
+        .{ .polar_j2, 0, .ir3109, 1 },          .{ .polar_j2, 1, .ir3109, 1 },
+        .{ .polar_j2, 0, .cem3360, 3 },         .{ .polar_j2, 1, .cem3360, 3 },
+    };
+    var source: ?[]const u8 = null;
+    for ([_]*Session{ original, copy }) |s| {
+        try equal(2, s.strips.items.len);
+        for (0..2) |i| {
+            s.show(.{ .strip = i, .scene = 0 });
+            try equal(0, s.slot().?.clip.count);
+        }
+        var room: [Session.longest]u32 = undefined;
+        const effects = s.chain(0, &room);
+        try equal(2, effects.len);
+        try equal(.compand_c8, s.patch.find(effects[0]).?.kind);
+        try equal(.echo, s.patch.find(effects[1]).?.kind);
+        for (routes) |route| {
+            for (s.patch.cables.items) |c| {
+                if (c.muted or c.output != route[1] or c.input != route[3]) continue;
+                if (s.patch.find(c.from).?.kind == route[0] and s.patch.find(c.to).?.kind == route[2]) break;
+            } else return error.MissingCable;
+        }
+        const lab = for (s.patch.modules.items) |m| {
+            if (m.kind == .protein_control) break m;
+        } else return error.MissingModulator;
+        try text("Polar J2 Lab", lab.title());
+        const bytes = lab.state.protein.text.bytes;
+        if (source) |first| try text(first, bytes);
+        source = bytes;
+
+        // The orbit should move even before the player presses a key.
+        var out: [sig.block]sig.Pair = undefined;
+        s.engine.render(&out);
+        const start = lab.out[0].cv.data[0][0];
+        for (0..96) |_| s.engine.render(&out);
+        try expect(@abs(lab.out[0].cv.data[0][0] - start) > 0.001);
+    }
+}

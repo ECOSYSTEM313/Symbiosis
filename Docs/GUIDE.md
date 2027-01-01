@@ -17,7 +17,7 @@ Requires **Zig 0.17.1** (and Apple Command Line Tools on macOS). On the first ma
 | --- | --- | --- |
 | **macOS Full DAW** | `zig build -Doptimize=ReleaseSafe` | `zig-out/Symbiosis.app` — full editor, rack, GPU UI, plug-ins, CoreAudio/CoreMIDI, Watershed |
 | **Run Directly (macOS)** | `zig build run` | Opens the window with the starter song (`-- help` lists CLI commands). Builds are ReleaseSafe unless `-Doptimize` says otherwise; a Debug build is too slow to play sound |
-| **VST3, CLAP & AU Plug-ins** | `zig build plugins -Doptimize=ReleaseFast` | Builds 240 Symbiosis devices as plug-ins. Run `zig build install-plugins` to install them locally |
+| **VST3, CLAP & AU Plug-ins** | `zig build plugins -Doptimize=ReleaseFast` | Builds 241 Symbiosis devices as plug-ins. Run `zig build install-plugins` to install them locally |
 | **Akai MPC Plug-ins** | `zig build mpc` | 73 effects and 24 instruments for standalone MPCs, and the effects for the MPC Sample ([guide](MPC.md)). Not tried on a real MPC yet |
 | **Windows Player** | `zig build player -Dtarget=x86_64-windows -Doptimize=ReleaseFast` | `zig-out/bin/symbiosis-player.exe` — WASAPI playback (also supports `aarch64-windows`) |
 | **Linux Desktop & Appliance** | `zig build player -Dtarget=x86_64-linux-gnu -Doptimize=ReleaseFast` | `zig-out/bin/symbiosis-player` — ALSA/JACK, live input, WAV recording, ALSA MIDI, touch/fb0 (use `aarch64-linux-gnu` for ARM64) |
@@ -69,7 +69,7 @@ Requires **Zig 0.17.1** (and Apple Command Line Tools on macOS). On the first ma
 - **Automation** of every knob, fader, send and wheel, drawn with the mouse or recorded while you turn it
 - **Over 100 audio effects**, return tracks, and 48 pads for 24 drum synths and Wolf 16 samplers
 - **MegaParsec** eight-slot hybrid synthesizer with six oscillator engines, Karplus-Strong & Modal Brigade resonators, 30 LFOs, 62 modulation routes, arpeggiator, `Excite` audio input and 6-node feedback bus
-- **Plug-ins** as Audio Units, CLAP and VST3, with a patch bay that gives any of their settings, meters and extra sounds a jack in the rack, four snapshots to move between, and 240 Symbiosis instruments and effects available in other programs
+- **Plug-ins** as Audio Units, CLAP and VST3, with a patch bay that gives any of their settings, meters and extra sounds a jack in the rack, four snapshots to move between, and 241 Symbiosis instruments and effects available in other programs
 - [**Pure Data**](#pure-data) patches as instruments, effects and note makers, with an editor for them, their sliders as knobs, saved inside the song
 - **Macros** that turn many knobs at once, **zones** that split and layer instruments, and **presets** for every device
 - **Export** of the song, of scenes and clips or of a live set as WAV, AIFF, FLAC or M4A, in one file or track by track
@@ -2013,7 +2013,7 @@ SYMBIOSIS_TEST_WORKER="$PWD/zig-out/Symbiosis.app/Contents/MacOS/Symbiosis" \
 
 ![Bison as a plug-in: the ten parts of the synth in three rows, below its name](../src/app/assets/guest.png)
 
-Symbiosis provides 132 instruments and drums, including the six [Cabinets](#cabinets) patches, and 108 effects as **VST3**, **Audio Unit** and **CLAP** plug-ins. Each uses the same devices as its rack counterpart.
+Symbiosis provides 132 instruments and drums, including the six [Cabinets](#cabinets) patches, and 109 effects as **VST3**, **Audio Unit** and **CLAP** plug-ins. Each uses the same devices as its rack counterpart.
 
 ```sh
 zig build plugins -Doptimize=ReleaseFast           # zig-out/Symbiosis.vst3, .component and .clap
@@ -2230,6 +2230,21 @@ Both patches are in **Instruments**. The following three polyphonic helpers live
 | **Fan Q7** | Plug a slow ramp into **In**. Send A and D to different grain positions. **SPREAD** sets the distance from the input and **ROTATE** swaps the offsets between outputs. Choose Wrap or Fold to stay within 0 to 1. |
 | **Gate Echo D4** | Connect a short gate to **Gate**. Set **SYNC** to 1/16. Taps 1 through 4 play the gate at successive sixteenths. Patch **Repeat** to an envelope for all the echoes and turn **DRY** off to skip the original gate. With sync off, **TIME MS** sets the spacing. Moving **Time** during a pulse can change its length. |
 
+### Phase Workshop
+
+Open [Phase Workshop](Phase%20Workshop.symbiosis) and start playback. The clips are empty. Play a low note on **Swing and Crush** and turn **SWING** through zero. The filter and oscillator follow the changing rhythm, while the odd steps change the crunch before the echo. On **Polar Drift**, hold a chord and move the mod wheel. Key pressure turns the editable **Polar J2 Lab** patch, and the wheel rotates the pair again in **Polar J2**.
+
+These Symbiosis devices draw on four modules in [HetrickCV’s VCV library](https://library.vcvrack.com/HetrickCV). Find the first three in **Envelopes and LFOs** and Compand in **Drive**.
+
+| Device | Try this | VCV reference |
+| --- | --- | --- |
+| **Shuffle S6** | Start with eight **PAIRS** per bar. Positive **SWING** delays each offbeat, negative swing brings it forward. Patch **Even** and **Odd** to separate envelopes. | [Phasor Swing](https://library.vcvrack.com/HetrickCV/PhasorSwing) |
+| **Stutter P4** | Patch Shuffle’s **Phase** to **Phase**. Try four **STEPS** with three **REPEATS** each. Send **Ramp** to grain position and switch **REVERSE** on to scan alternate repeats backwards. **Accent** marks the first repeat of each step. | [Phasor Stutter](https://library.vcvrack.com/HetrickCV/PhasorStutter) |
+| **Polar J2** | Feed two LFOs to **X** and **Y**. Turn the pair with **TURN** and send **X** and **Y** to two pans. **Radius** measures distance from the center and **Angle** gives the direction in turns. | [XY ↔ Polar](https://library.vcvrack.com/HetrickCV/XYToPolar) |
+| **Compand C8** | Insert after Beat Repeat. Set **BITS** to 5 and compare the two **LAW** settings. **CURVE** compresses above zero and expands below it. **DECODE** reverses the curve after bit reduction. Set **BITS** to 16 to skip bit reduction. | [Data Compander](https://library.vcvrack.com/HetrickCV/DataCompander) |
+
+Shuffle and Stutter follow the song. Switch **SYNC** off for **RATE HZ**, or connect a rising ramp from 0 to 1 to **Phase** to take over the clock. Both process timing signals. To repeat audio, use Beat Repeat. See [the Lab](#the-lab) to build with the same functions.
+
 ### Clocks, steps and decisions
 
 ![Orb Weaver, Cicada and Whirlpool, Stepping Stones, Beaver, Estuary and Braided River](../src/app/assets/works.png)
@@ -2427,7 +2442,21 @@ There are four types, and each of them only offers the blocks that make sense fo
 | Effect | `in`, `side`, `mod` | On any track |
 | Modulator | `gate`, `pitch`, `in`, `mod` | Into the rack, where its cable moves other modules |
 
-Begin with an empty one, or copy one of the 32 that are there: plucked strings, bells and drums, a filter that speaks, a compressor, a gate, a phaser, echoes and a room, a sequencer that remembers its own notes, and more. **COPY** makes another one of what is open, so nothing is lost if you try something. They are also in the folder **Proteins** of the browser, and **EDIT** in the head of a Protein leads here.
+Start with an empty device or one of 39 examples in **LAB → NEW** or the browser’s **Proteins** folder. **COPY** duplicates the open Protein. **EDIT** on a Protein’s panel brings you back here.
+
+![Polar J2 Lab in Phase Workshop with its blocks, cables and editable source](../src/app/assets/phase-workshop.png)
+
+**LAB+** on Shuffle S6, Stutter P4, Polar J2, Compand C8, Shift R8, Fan Q7 and Gate Echo D4 builds a separate Protein on the same rack row. It captures the shared knob settings and opens the patch for editing. The original keeps playing through its cables. Connect the new device in **RACK** when you want to use it.
+
+Each starter has a single output. The comments in **CODE** explain how to choose a signal or turn off the built-in test modulation. Shift R8 Lab uses **STEPS** as the starting tap on an eight-stage register. Gate Echo D4 Lab takes its starting delay in milliseconds at the current tempo, up to two seconds. Set **BEATS** to zero on that starter to use only external gates.
+
+| Block shelf | Building blocks |
+| --- | --- |
+| Control | Feed `beat(4)` into `swingphase(phase, pairs, amount)`, then feed that result into `stutter(phase, steps, repeats, reverse)`. |
+| Control | Use `shiftreg(in, clock, tap, feedback, reverse)` to sample on rising edges and `spreadcv(in, spread, offset, shift)` to move a voltage. |
+| Maths | `polar(x, y, turn, output)` selects X, Y, radius or angle with output 0 through 3. |
+| Shapers | `compand(in, curve, law)` uses µ-law at 0 or A-law at 1. Try two opposite curves with `crush` in between. |
+| Delays | `gatedelay(gate, ms)` delays a pulse to the nearest sample. Connect several in series for more taps. |
 
 **The patch and the text are the same thing.** Whatever you do in one of them is there in the other. **PATCH**, **BOTH** and **CODE** choose what you see.
 

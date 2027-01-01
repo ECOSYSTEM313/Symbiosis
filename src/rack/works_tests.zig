@@ -487,6 +487,133 @@ test "Fan Q7 clips, wraps or folds voltages for a sample position" {
     }
 }
 
+test "Shuffle S6 delays only the offbeats, with independent swing and wrapping offset per voice" {
+    const b = try Bench.init(.shuffle_s6);
+    defer b.deinit();
+    const phase = b.plug("Phase", 1);
+    const offset = b.plug("Offset", 2);
+    b.hand.hold(offset, 0, -0.25);
+    b.hand.hold(offset, 1, 0.75);
+    b.hand.hold(b.plug("Swing", 2), 1, 0.5);
+    b.set("OFFSET", 25);
+    b.set("PAIRS", 2);
+    b.set("SWING", 0);
+    for (0..sig.block) |i| b.hand.in.values[phase][0][i] = sig.both(num(i) / 64);
+    b.run(2);
+    const out = b.m.out;
+    for (0..sig.block) |i| {
+        try equal(num(i) / 64, out[0].cv.data[0][i]);
+        try equal(num(i % 16) / 16, out[4].cv.data[0][i]);
+        for (0..2) |v| {
+            const even = out[2].cv.data[v][i];
+            const odd = out[3].cv.data[v][i];
+            try equal(even + odd, out[1].cv.data[v][i]);
+            try equal(0, even * odd);
+        }
+    }
+    for ([_]usize{ 0, 32 }) |start| {
+        try equal(1, out[2].cv.data[1][start]);
+        try equal(1, out[3].cv.data[0][start + 16]);
+        try equal(0, out[3].cv.data[1][start + 23]);
+        try equal(1, out[3].cv.data[1][start + 24]);
+    }
+}
+
+test "Stutter P4 reverses alternate reads while each repeat keeps its attack and the first takes the accent" {
+    const b = try Bench.init(.stutter_p4);
+    defer b.deinit();
+    const phase = b.plug("Phase", 1);
+    for (0..sig.block) |i| b.hand.in.values[phase][0][i] = sig.both(num(i) / 64);
+    b.set("REVERSE", 1);
+    b.hand.hold(b.plug("Repeats", 2), 1, -1);
+    b.hand.hold(b.plug("Offset", 2), 1, 0.25);
+    b.run(2);
+    const out = b.m.out;
+    for (0..sig.block) |i| {
+        const raw = num(i % 8) / 8;
+        const ramp = if (i % 16 < 8) raw else 1 - raw;
+        try equal(ramp, out[0].cv.data[0][i]);
+        try equal(@as(f32, if (i % 8 < 4) 1 else 0), out[1].cv.data[0][i]);
+        try equal((num(i / 16) + ramp) / 4, out[2].cv.data[0][i]);
+        try equal(@as(f32, if (i % 16 < 4) 1 else 0), out[3].cv.data[0][i]);
+        // With one repeat, the full ramp follows the shifted source.
+        try equal(num((i + 16) % 64) / 64, out[2].cv.data[1][i]);
+        try equal(out[1].cv.data[1][i], out[3].cv.data[1][i]);
+    }
+}
+
+test "Shuffle S6 and Stutter P4 run freely or follow the playhead with no Phase cable" {
+    for ([_]Module.Kind{ .shuffle_s6, .stutter_p4 }) |kind| {
+        const b = try Bench.init(kind);
+        defer b.deinit();
+        if (kind == .shuffle_s6) b.set("SWING", 0) else b.set("REPEATS", 1);
+        const phase = &b.m.out[if (kind == .shuffle_s6) @as(usize, 0) else 2].cv.data[0];
+        b.set("SYNC", 0);
+        b.set("RATE HZ", 100);
+        b.run(1);
+        try near(63.0 / 48000.0, phase[63], 1e-6);
+        b.set("SYNC", 6);
+        playClock(b, 960, 1);
+        try near(0.25, phase[0], 1e-6);
+        playClock(b, 3840 - 0.04, 2);
+        try expect(phase[0] > 0.999);
+        try near(0, phase[1], 1e-6);
+    }
+}
+
+test "Polar J2 rotates scaled coordinates and returns radius and wrapped angle per voice" {
+    const b = try Bench.init(.polar_j2);
+    defer b.deinit();
+    const x = b.plug("X", 1);
+    b.hand.in.values[x][0][0] = sig.both(1);
+    b.hand.hold(b.plug("Y", 2), 1, 0.5);
+    b.hand.hold(b.plug("Turn", 2), 1, 0.5);
+    b.set("TURN", 25);
+    b.set("CV AMT", 50);
+    b.set("X GAIN", 50);
+    b.set("Y GAIN", -100);
+    b.run(2);
+    const expected = [_][4]f32{ .{ 0, 0.5, 0.5, 0.25 }, .{ -0.5, 0.5, @sqrt(0.5), 0.375 } };
+    for (expected, 0..) |want, v| for (b.m.out, want) |*o, value| {
+        try near(value, o.cv.data[v][0], 1e-6);
+        try equal(0, o.cv.data[0][1]);
+    };
+}
+
+test "Compand C8 quantizes stereo before decoding and bypasses quantization at 16 bits" {
+    const compand = @import("protein").modular.compand;
+    for ([_]i32{ 0, 1 }) |law| {
+        const b = try Bench.init(.compand_c8);
+        defer b.deinit();
+        const audio = b.plug("In", 1);
+        b.set("LAW", law);
+        b.set("CURVE", 100);
+        b.set("BITS", 3);
+        b.set("DECODE", 0);
+        const x = Pair{ 0.01, -0.25 };
+        @memset(&b.hand.in.values[audio][0], x);
+        b.hand.in.values[b.plug("Curve", 1)][0][1] = sig.both(-1);
+        b.run(1);
+        const encoded = b.audio(0)[0];
+        const family: f32 = @floatFromInt(law);
+        inline for (0..2) |k| {
+            try near(@round(compand(x[k], 1, family) * 3) / 3, encoded[k], 1e-6);
+            try near(@round(x[k] * 3) / 3, b.audio(0)[1][k], 1e-6);
+        }
+        b.set("DECODE", 1);
+        b.run(1);
+        inline for (0..2) |k| try near(compand(encoded[k], -1, family), b.audio(0)[0][k], 1e-6);
+        b.set("BITS", 16);
+        b.run(1);
+        inline for (0..2) |k| try near(x[k], b.audio(0)[0][k], 1e-5);
+        b.set("BITS", 2);
+        b.set("MIX", 0);
+        _ = b.m.follow(48000);
+        b.run(1);
+        try equal(x, b.audio(0)[0]);
+    }
+}
+
 test "long sync keeps saved modular clocks and advances Orb Weaver on the selected boundary" {
     try std.testing.expectEqualSlices(f64, &.{ 0.125, 0.25, 0.5, 1, 2, 4 }, Works.beats[0..6]);
     for ([_][]const u8{ "1/2", "1/1", "2/1", "4/1", "8/1" }, [_]f64{ 1920, 3840, 7680, 15360, 30720 }, 5..) |label, ticks, sync| {

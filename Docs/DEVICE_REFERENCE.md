@@ -3860,6 +3860,19 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | CV AMT | -100 to 100, 50 |
 | MIX | 0 to 100, 100 |
 
+### Compand C8, Compander
+
+**In:** In (audio), Curve (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| CURVE | -100 to 100, 75 |
+| LAW | Mu-law*, A-law |
+| BITS | 2 to 16, 8 |
+| DECODE | Off, On* |
+| MIX | 0 to 100, 100 |
+
 ## Modulation
 
 ### Flock M01, Chorus
@@ -6714,6 +6727,47 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | TIME MS | 1 to 2000, 125 |
 | CV AMT | -100 to 100, 50 |
 | DRY | Off, On* |
+
+### Shuffle S6, Phase swing
+
+**In:** Phase (cv), Swing (cv), Offset (cv)  
+**Out:** Phase (cv), Gate (cv), Even (cv), Odd (cv), Step (cv)
+
+| Setting | Values |
+| --- | --- |
+| SYNC | Off, 1/32, 1/16, 1/8, 1/4, 1/2, 1/1*, 2/1, 4/1, 8/1 |
+| RATE HZ | 0.05 to 50, 0.5 |
+| PAIRS | 1 to 16, 8 |
+| SWING | -100 to 100, 40 |
+| WIDTH | 1 to 100, 50 |
+| OFFSET | -100 to 100, 0 |
+
+### Stutter P4, Phase ratchet
+
+**In:** Phase (cv), Repeats (cv), Offset (cv)  
+**Out:** Ramp (cv), Gate (cv), Phase (cv), Accent (cv)
+
+| Setting | Values |
+| --- | --- |
+| SYNC | Off, 1/32, 1/16, 1/8, 1/4, 1/2, 1/1*, 2/1, 4/1, 8/1 |
+| RATE HZ | 0.05 to 50, 0.5 |
+| STEPS | 1 to 32, 4 |
+| REPEATS | 1 to 16, 2 |
+| REVERSE | Off*, On |
+| WIDTH | 1 to 100, 50 |
+| OFFSET | -100 to 100, 0 |
+
+### Polar J2, XY rotation
+
+**In:** X (cv), Y (cv), Turn (cv)  
+**Out:** X (cv), Y (cv), Radius (cv), Angle (cv)
+
+| Setting | Values |
+| --- | --- |
+| TURN | -100 to 100, 0 |
+| CV AMT | -100 to 100, 100 |
+| X GAIN | -200 to 200, 100 |
+| Y GAIN | -200 to 200, 100 |
 
 ## Motion generators
 

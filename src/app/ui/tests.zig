@@ -389,6 +389,7 @@ test "our devices have names of their own, and are found by what they are" {
         .{ "chorus", .chorus },                     .{ "flanger", .flanger },                .{ "phaser", .phaser },              .{ "auto pan", .auto_pan },
         .{ "freq shifter", .shifter },              .{ "echo", .echo },                      .{ "reverb", .reverb },              .{ "beat repeat", .beat_repeat },
         .{ "gate echo d4", .gate_echo_d4 },         .{ "shift r8", .shift_r8 },              .{ "cv spreader", .fan_q7 },         .{ "fan q7", .fan_q7 },
+        .{ "stutter p4", .stutter_p4 },             .{ "shuffle s6", .shuffle_s6 },          .{ "polar j2", .polar_j2 },          .{ "compand c8", .compand_c8 },
         .{ "bouncing ball", .ricochet },            .{ "microsplice", .flecks },             .{ "ricochet", .ricochet },          .{ "clicks and cuts", .flecks },
         .{ "resonators", .resonators },             .{ "body", .body },                      .{ "vocoder", .vocoder },            .{ "drum rack", .drums },
         .{ "drum canyon", .drums },                 .{ "menagerie", .drums },                .{ "drum kit", .drums },             .{ "drum machine", .drums },
