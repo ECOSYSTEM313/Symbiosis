@@ -141,7 +141,7 @@ pub fn shelfOf(kind: Module.Kind) ?Shelf {
     return switch (kind) {
         .track, .tape, .channel, .out, .plugin => null,
         .sh101 => .mono,
-        .traveler, .leto, .ceres, .ion_p8, .wave16, .mega_parsec, .nimbus, .sample_keys, .cl1_morph, .reef, .grain, .wolf16, .pigeon, .fm1_pocket, .fm1_analog, .fm1_lofi, .fm1_noise, .fm1_phase, .fm1_trio, .fm1_wheel => .poly,
+        .octavia, .traveler, .leto, .ceres, .ion_p8, .wave16, .mega_parsec, .nimbus, .sample_keys, .cl1_morph, .reef, .grain, .wolf16, .pigeon, .fm1_pocket, .fm1_analog, .fm1_lofi, .fm1_noise, .fm1_phase, .fm1_trio, .fm1_wheel => .poly,
         .drums, .vampyre, .mutant_snare, .dark_wizard, .monster_clap, .monster_hat, .butterfly_snare, .butterfly_fm, .butterfly_fx, .ton618, .tree_of_life, .water_temple, .stone_temple, .neutron_death, .butterfly_nest, .bullfrog, .comet, .pine_cone, .scorpion, .dust_kick, .dust_snare, .dust_hat, .pulsar_kick, .pulsar_snare, .drumskin, .hammerhead, .cowbird, .razorbill, .hailstone, .starfall, .taiga, .gale, .cinder, .mantis, .locust, .coyote, .boar, .millipede => .drums,
         .arpeggiator, .chord, .scale, .pitch, .velocity, .random, .chance, .note_length, .note_echo, .ratchet, .euclid, .flyway, .courier, .zones => .midi,
         .compressor, .d1_pressure, .vintage_comp, .dual_compressor, .five_band_comp, .spectral_comp, .river_stone, .drawn_ducker, .procyon, .sirius, .polaris, .regulus, .scorpius, .altair, .spica, .algol, .capella, .canopus, .deneb, .arcturus, .perseids, .almanac, .gate, .denoiser, .limiter, .microdynamics, .clipper, .multiband, .drum_bus, .loudness, .transient, .utility, .macros => .dynamics,
@@ -363,7 +363,8 @@ const Walk = struct {
             .voice => |k| .{ Module.describe(k).what, Module.describe(k).words },
             .plugin => .{ "", "" },
         } else if (what == .protein) .{ what.protein.what, what.protein.sort.name() } else if (what == .kept) .{ "Your own", "" } else .{ what.file.what, "" };
-        if (w.words.len > 0 and !(if (plugin) |e| e.matches(w.words) else matches(&.{ name, is, also, place }, w.words))) return;
+        const meta = if (what == .item and what.item == .kind) @import("../../instruments/poly/catalog.zig").get(what.item.kind) else null;
+        if (w.words.len > 0 and !(if (plugin) |e| e.matches(w.words) else matches(&.{ name, is, also, place, if (meta) |c| c.roles else "", if (meta) |c| c.osc else "" }, w.words))) return;
         const y = w.next() orelse return;
         const g = &ui.screen;
         const x = w.left();
@@ -448,7 +449,8 @@ const Walk = struct {
             .poly, .mono, .modular, .lead, .pad, .arp, .bass => {
                 for (std.enums.values(voice.Ready)) |k| {
                     if (instrumentGroup(k) != x) continue;
-                    if (std.mem.findScalar(voice.Ready, voice.celestial, k) == null and std.mem.findScalar(voice.Ready, voice.cabinets, k) == null)
+                    // Keep collection shortcuts, but return each match just once during search.
+                    if (w.words.len == 0 or (std.mem.findScalar(voice.Ready, voice.celestial, k) == null and std.mem.findScalar(voice.Ready, voice.cabinets, k) == null))
                         w.item(.{ .item = .{ .ready = k } }, x.name());
                 }
                 if (x == .modular) for (kinds) |k| if (Module.oscillates(k)) w.item(.{ .item = .{ .voice = k } }, x.name());

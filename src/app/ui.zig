@@ -586,6 +586,10 @@ slice_x4_live: bool = false,
 spectral: ?u32 = null,
 spectral_page: usize = 0,
 poly_editor: ?u32 = null,
+poly_bank: usize = 0,
+poly_part: usize = 0,
+poly_upper: u64 = 0,
+poly_hover: @import("ui/poly_card.zig").Hover = .{},
 poly_display: u64 = 0,
 ion_p8: ?u32 = null,
 ion_p8_live: bool = false,
@@ -948,6 +952,7 @@ pub fn splitHover(ui: *const Ui, x: i32, y: i32) bool {
 /// Hover uses exactly the same clipped, frontmost hit as mouse-down.
 /// The native window uses the result to choose the resize cursor.
 pub fn hover(ui: *Ui, x: i32, y: i32) bool {
+    ui.poly_hover.move(ui, x, y);
     ui.roll.hovered = null;
     ui.roll.on_edge = false;
     if (x < 0 or y < 0) return false;
@@ -2859,6 +2864,7 @@ pub fn tick(ui: *Ui, s: *Session) bool {
     var changed = ui.drag != .notes and ui.drag != .canyon and ui.drag != .curve and !ui.control.holds() and s.collect();
     // Not held back by the mouse: what comes next is due at its bar.
     if (s.follow()) changed = true;
+    if (ui.poly_hover.tick()) changed = true;
     if (Players.tick(ui)) changed = true;
     if (Ports.synqTick(ui, s)) changed = true;
     if (Tunings.tick(ui, s)) changed = true;
@@ -2944,7 +2950,10 @@ pub fn tick(ui: *Ui, s: *Session) bool {
                 const held = m.state.poly_keys.display.load(.monotonic);
                 if (held != ui.poly_display) changed = true;
                 ui.poly_display = held;
-            } else ui.poly_editor = null;
+                const upper = m.state.poly_keys.upper.load(.monotonic);
+                if (upper != ui.poly_upper) changed = true;
+                ui.poly_upper = upper;
+            } else if (!PolyVintage.supports(m.kind)) ui.poly_editor = null;
         } else ui.poly_editor = null;
     }
     if (ui.ion_p8) |id| {
@@ -4186,7 +4195,7 @@ pub fn draw(ui: *Ui, s: *const Session) void {
         ui.slice_x4 = null;
     }
     if (ui.poly_editor) |id| {
-        if (s.patch.find(id)) |m| if (m.state == .poly_keys) return PolyVintage.draw(ui, s, m);
+        if (s.patch.find(id)) |m| if (PolyVintage.supports(m.kind)) return PolyVintage.draw(ui, s, m);
         ui.poly_editor = null;
     }
     if (ui.ion_p8) |id| {
@@ -4226,6 +4235,7 @@ pub fn draw(ui: *Ui, s: *const Session) void {
     ui.drawFoot(s);
     if (ui.map.on) Map.draw(ui, s);
     const below = ui.count;
+    ui.poly_hover.draw(ui, s);
     Board.overlay(ui, s);
     // Keep the grid's MIDI labels behind the opaque floating bank.
     if (ui.map.on) {

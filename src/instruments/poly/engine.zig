@@ -1,4 +1,4 @@
-//! Integrated eight-card instruments. The rack receives stereo output only.
+//! Integrated fixed-card instruments. The rack receives stereo output only.
 const std = @import("std");
 const Module = @import("../../rack/module.zig");
 const Voices = @import("../../rack/voices.zig");
@@ -14,6 +14,7 @@ fn fl(x: anytype) f32 {
 }
 const Traveler = @import("traveler.zig");
 const Card = struct {
+    octavia: @import("octavia.zig").Voice = .{},
     traveler: Traveler.Voice = .{},
     note: u7 = 60,
     osc: [3]c.Osc = @splat(.{}),
@@ -62,9 +63,10 @@ const Card = struct {
 };
 
 // Each byte is a sounding MIDI key plus one, or zero for a closed gate.
+upper: std.atomic.Value(u64) = .init(0),
 display: std.atomic.Value(u64) = .init(0),
 keys: Voices = .{ .cards = .turn },
-cards: [8]Card = @splat(.{}),
+cards: [16]Card = @splat(.{}),
 fx: c.Ensemble = .{},
 page: usize = 0, // UI thread only
 used: usize = 0,
@@ -117,12 +119,14 @@ fn prepare(x: *Self, m: *Module, in: *const Module.Inputs, ctx: *const sig.Conte
         x.keys.next = x.keys.count % poly;
         for (&x.cards, 0..) |*v, k| {
             v.* = .{ .drift = fl(k) / 8, .seed = @as(u32, @intCast(k + 1)) *% 2654435761 };
+            v.octavia.seed = v.seed;
+            v.octavia.b.phase = @mod(0.21 + 0.05 * fl(k), 1);
             v.osc[1].phase = 0.21 + 0.05 * fl(k);
         }
     }
 }
 fn selected(x: *const Self, dir: i32) ?usize {
-    var order: [8]usize = undefined;
+    var order: [16]usize = undefined;
     var n: usize = 0;
     for (x.keys.list[0..x.poly], 0..) |key, j| if (key.note) |note| {
         var q = n;
@@ -203,7 +207,7 @@ pub fn process(x: *Self, m: *Module, in: *const Module.Inputs, ctx: *const sig.C
             v.cut += (v.sample - v.cut) * (if (dac < sr) 1 - @exp(-4200 / sr) else 1);
             const sweep = (pitch - 60) * p[27] / 1200 + p[28] * 0.06 * v.cut + v.pressure * p[33] * 0.04 + in.cvAt(2, 0, i) + if (ceres) 0 else lf * p[42] * 0.015;
             const fc = p[24] * @exp2(clamp(sweep, -12, 12));
-            const y = if (m.kind == .traveler) v.traveler.tick(p, sr, hz, fc, lf, x.choir.phase(v.note), start, v.velocity, v.pressure) else v.tick(ceres, p, sr, engine, lf, hz, fc);
+            const y = if (m.kind == .octavia) v.octavia.tick(p, sr, hz, fc, lf, start, engine) else if (m.kind == .traveler) v.traveler.tick(p, sr, hz, fc, lf, x.choir.phase(v.note), start, v.velocity, v.pressure) else v.tick(ceres, p, sr, engine, lf, hz, fc);
             const gain = amp * (1 + (v.velocity - 1) * p[34] * 0.01) * (1 + v.pressure * @as(f32, if (m.kind == .traveler) 0.32 else 0.2));
             const pan = spread * p[6] * 0.009;
             sum += sig.Pair{ @sqrt(1 - pan), @sqrt(1 + pan) } * both(y * gain);
@@ -221,10 +225,11 @@ pub fn process(x: *Self, m: *Module, in: *const Module.Inputs, ctx: *const sig.C
     }
 
     if (to == ctx.frames) {
-        var notes_on: u64 = 0;
+        var notes_on: [2]u64 = .{ 0, 0 };
         for (x.cards[0..x.used], 0..) |v, k| if (v.held) {
-            notes_on |= (@as(u64, v.note) + 1) << @intCast(8 * k);
+            notes_on[k / 8] |= (@as(u64, v.note) + 1) << @intCast(8 * (k % 8));
         };
-        x.display.store(notes_on, .monotonic);
+        x.display.store(notes_on[0], .monotonic);
+        x.upper.store(notes_on[1], .monotonic);
     }
 }

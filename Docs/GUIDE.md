@@ -1296,10 +1296,11 @@ With clip automation selected, choose **LATCH** and click **WRITE** in [**MIX**]
 
 ## Instruments
 
-Browse [Poly, Mono and Modular](../Instruments/README.md) under Instruments. Poly also groups factory sounds by **Lead, Pad, Arp and Bass**. Search even when the folders are closed. Try `leto pad` or `ceres arp`. Double-click to load the sound. In Devices click **Expand** on Traveler, LETO or CERES for all controls, preset buttons and a playable keyboard. Press **Esc** to return to the strip. Hold several notes to play the arpeggiator.
+Browse [Poly, Mono and Modular](../Instruments/README.md) under Instruments. Poly also groups factory sounds by **Lead, Pad, Arp and Bass**. Search even when the folders are closed. Try `leto pad` or `ceres arp`. Double-click to load the sound. Hover over a Poly instrument for voice capacity, oscillator design, typical sounds and circuit notes. In Devices click **Expand** to play the larger panel. For instruments built from rack modules, expand Voices and use the Part arrows. [Poly projects and controls](../Instruments/Poly/README.md) lists the whole collection. Press **Esc** to return to the strip. Hold several notes to play the arpeggiator.
 
 | Instrument | What it is |
 | --- | --- |
+| [Octavia 12](../Instruments/Poly/Octavia/README.md) | Sixteen cards, twin oscillators with hard sync, three filter architectures and a triple ensemble |
 | [Traveler 01](../Instruments/Poly/Traveler/README.md) | Stepped oscillators, a routable dual filter and a divide-down orchestra with violin, cello, piano and brass |
 | [LETO X Poly](../Instruments/Poly/LETO/README.md) | Two oscillators, three filter responses, pressure, chord memory intervals and a triple ensemble |
 | [CERES 01](../Instruments/Poly/CERES/README.md) | Parallel DCO and VCO voices with adjustable envelope update rate and filter FM |

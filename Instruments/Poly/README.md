@@ -1,21 +1,29 @@
 # Native poly hub
 
-[Traveler 01](Traveler/README.md), [LETO X Poly](LETO/README.md) and [CERES 01](CERES/README.md) each load as one stereo instrument. Choose a model under **Instruments → Poly** or open a sound folder there. To play an example from disk, build with `CL1/Tools/zig build install` at the Symbiosis root and use the launcher inside each model folder on macOS.
+Choose **Instruments → Poly**. Hover briefly over a model to see its voice capacity, oscillator architecture, sound types and design notes. Search for `vector pad`, `octavia arp` or `divide-down`. A model number describes the device and can differ from its voice count.
 
-| Sound | LETO X Poly | CERES 01 | Traveler 01 |
-| --- | --- | --- | --- |
-| Lead | Scream, Brass | Wire, Volt | Spire, Torch |
-| Pad | Silk, Swell, Orbit | Glass, Film | Transit, Lagoon, Ivory |
-| Arp | Stab, Cascade | Relay, Lattice | Steps, Flight |
-| Bass | Velvet | Carbon, Ember | Vapor |
+- [Keyboards](Keyboards/README.md) contains 17 standalone projects, including samplers and the external MIDI return. Press **Expand** for a four-octave keyboard and parameter pages. Click a page number to change controls. Specialized sample, spectral and modulation tools remain on their original device panels.
+- [Ensembles](Ensembles/README.md) contains 36 earlier factory instruments as complete editable projects. For a multi-module design, click **Expand** on **Voices** and use the Part arrows to select each module.
+- [Design notes and classifications](../../src/instruments/poly/catalog.zig) feed the browser cards and panel colors. Each view edits the same device. Press **Esc** to close the large view.
+
+## Four vintage keyboards
+
+[Octavia 12](Octavia/README.md), [Traveler 01](Traveler/README.md), [LETO X Poly](LETO/README.md) and [CERES 01](CERES/README.md) each load as one stereo instrument. Choose a model under **Instruments → Poly** or open a sound folder there. To play an example from disk, build with `CL1/Tools/zig build install` at the Symbiosis root and use the launcher inside each model folder on macOS.
+
+| Sound | LETO X Poly | CERES 01 | Traveler 01 | Octavia 12 |
+| --- | --- | --- | --- | --- |
+| Lead | Scream, Brass | Wire, Volt | Spire, Torch | Flare, Orbit |
+| Pad | Silk, Swell, Orbit | Glass, Film | Transit, Lagoon, Ivory | Halo, Aurora, Silica |
+| Arp | Stab, Cascade | Relay, Lattice | Steps, Flight | Rush, Mirror |
+| Bass | Velvet | Carbon, Ember | Vapor | Floor |
 
 ## Expanded panels
 
-Choose **Devices** and click **Expand** on the instrument nameplate. Each editor shows the whole instrument, eight factory programs, voice activity lamps and four octaves of playable keys. On wider screens the two contour displays follow the filter and amplifier settings. Drag dials or faders vertically. Click the left or right half of a selector to step through its choices. Press **Esc** or **Close** to return.
+Choose **Devices** and click **Expand** on the instrument nameplate. The four models above show the whole instrument, eight factory programs, voice activity lamps and four octaves of playable keys. On wider screens the two contour displays follow the filter and amplifier settings. Drag dials or faders vertically. Click the left or right half of a selector to step through its choices. Press **Esc** or **Close** to return.
 
 The preset row loads a complete set of base values into the current device. Undo recalls your previous edits. The compact and expanded panels share the same parameters and automation. A changed preset reads **Edited** until its settings match a factory sound again.
 
-[Traveler panel](Traveler/Expanded.png) · [LETO panel](LETO/Expanded.png) · [CERES panel](CERES/Expanded.png)
+[Octavia panel](Octavia/Expanded.png) · [Traveler panel](Traveler/Expanded.png) · [LETO panel](LETO/Expanded.png) · [CERES panel](CERES/Expanded.png)
 
 ## Playing the panel
 
@@ -26,8 +34,8 @@ The preset row loads a complete set of base values into the current device. Undo
 
 The mod wheel adds vibrato. Pressure follows the addressed note and changes cutoff and gain. Pitch and Cutoff accept octave offsets from external CV. The shared voice pool uses the session tuning and retains held keys when assignment changes.
 
-## More native models
+## Implementation
 
-[Ion P8](../../src/rack/ion_p8.zig), [Wave 16](../../src/rack/wave16.zig), [Mega Parsec](../../src/rack/parsec.zig), [Nimbus](../../src/rack/nimbus.zig) and [Coral Reef](../../src/rack/reef.zig) are also indexed under Poly. Their existing source paths remain intact.
+[Ion P8](../../src/rack/ion_p8.zig), [Wave 16](../../src/rack/wave16.zig), [Mega Parsec](../../src/rack/parsec.zig), [Nimbus](../../src/rack/nimbus.zig) and [Coral Reef](../../src/rack/reef.zig) share the native rack code. Their launch projects live under Keyboards.
 
 The new [engine](../../src/instruments/poly/engine.zig), [circuits](../../src/instruments/poly/circuits.zig), [settings](../../src/instruments/poly/params.zig) and [sound bank](../../src/instruments/poly/bank.zig) are native Zig. Circuit responses are design approximations derived from the supplied notes. No hardware measurements were available for calibration.

@@ -115,7 +115,7 @@ const Row = struct {
             .cl1_morph => &.{ "MORPH", "CUTOFF", "RESO", "FM DEPTH", "SUB", "ATTACK", "RELEASE", "LEVEL" },
             .grain => &.{ "POSITION", "SPRAY", "SIZE", "DENSITY", "SCAN", "TUNE", "Freeze" },
             .sh101 => &.{ "CUTOFF", "RESO", "VCF ENV", "ATTACK", "DECAY", "SUSTAIN", "RELEASE", "VOLUME" },
-            .traveler, .leto, .ceres => &.{ "CUTOFF", "RES", "SWEEP", "ATTACK", "RELEASE", "TOUCH", "WET", "VOLUME" },
+            .octavia, .traveler, .leto, .ceres => &.{ "CUTOFF", "RES", "SWEEP", "ATTACK", "RELEASE", "TOUCH", "WET", "VOLUME" },
             .ion_p8 => &.{ "A CUTOFF", "A RES", "B CUTOFF", "X-MOD", "DRIFT", "MACRO 1", "MACRO 2", "VOLUME" },
             .sample_keys => &.{ "CUTOFF", "RESO", "ATTACK", "DECAY", "SUSTAIN", "RELEASE", "VIBRATO", "VOLUME" },
             .wave16 => &.{ "A FRAME", "B FRAME", "A AMOUNT", "CROSS DEPTH", "CUTOFF", "RESONANCE", "MACRO 1", "VOLUME" },
@@ -186,6 +186,10 @@ pub fn drawCore(ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32, w:
         ui.hit(x + 5, y + 1, 22, 22, .{ .power = m.id });
     }
     var right = x + w - 28;
+    if (Ui.PolyVintage.supports(m.kind)) {
+        ui.small(right - 58, y + 2, 56, 20, "EXPAND", Ui.PolyVintage.paint(m.kind).accent, false, .{ .poly_edit = .{ .id = m.id, .op = .open } });
+        right -= 62;
+    }
     if (Ui.Lab.Starters.onPanel(s, m)) |source| {
         g.center(.small, right - 17, y + 12, style.teal, "LAB+", 0);
         ui.hit(right - 34, y + 1, 34, 22, .{ .lab = .{ .derive = source } });

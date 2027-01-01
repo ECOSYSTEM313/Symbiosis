@@ -1,4 +1,4 @@
-//! Full instrument panels. Only the open editor ID is kept in UI state.
+//! Bind the full panels to the same module IDs and parameter indices as the rack.
 const std = @import("std");
 const Ui = @import("../ui.zig");
 const Session = @import("../session.zig");
@@ -7,7 +7,36 @@ const Module = @import("../../rack/module.zig");
 const Screen = @import("../screen.zig");
 const panel = @import("panel.zig");
 const print = @import("style.zig").print;
-const Op = enum { open, close, program, note };
+const catalog = @import("../../instruments/poly/catalog.zig");
+const style = @import("style.zig");
+pub fn supports(k: Module.Kind) bool {
+    return k == .voices or catalog.get(k) != null;
+}
+pub fn rail(k: Module.Kind) i32 {
+    return switch (k) {
+        .octavia, .ceres, .leto, .traveler => 0,
+        else => if (supports(k)) 78 else 0,
+    };
+}
+pub fn mini(ui: *Ui, m: *const Module, x: i32, y: i32, lines: i32) i32 {
+    const w = rail(m.kind);
+    if (w == 0) return 0;
+    const p = paint(m.kind);
+    const g = &ui.screen;
+    const h = lines * 50;
+    g.rect(x, y, w - 4, h, p.metal);
+    g.rect(x, y, w - 4, 23, p.accent);
+    g.center(.small, x + 37, y + 12, black, "EXPAND", 0);
+    ui.hit(x, y, w - 4, 23, act(m, .open, 0));
+    const info = catalog.get(m.kind);
+    g.center(.small, x + 37, y + 36, p.light, if (info) |a| a.voices else "RACK", 0);
+    if (h >= 90) {
+        g.center(.small, x + 37, y + 52, ivory, "VOICES", 0);
+        for (0..8) |i| g.rect(x + 8 + int(i) * 8, y + 68, 4, 13, p.accent);
+    }
+    return w;
+}
+const Op = enum { open, close, program, note, page, part };
 pub const Action = struct { id: u32, op: Op, value: usize = 0 };
 fn act(m: *const Module, op: Op, n: usize) Ui.Action {
     return .{ .poly_edit = .{ .id = m.id, .op = op, .value = n } };
@@ -31,19 +60,27 @@ fn bank(kind: Module.Kind) [8]voice.Ready {
 }
 pub fn press(ui: *Ui, s: *Session, a: Action) void {
     const m = s.patch.find(a.id) orelse return;
-    if (m.state != .poly_keys or ((ui.map.on or ui.view_locked) and a.op != .close)) return;
+    if (!supports(m.kind) or ((ui.map.on or ui.view_locked) and a.op != .close)) return;
     switch (a.op) {
         .open => {
             if (s.stripOf(a.id)) |i| if (i < s.strips.items.len) ui.select(s, i);
             ui.focus = .{ .device = a.id };
             ui.poly_editor = a.id;
+            ui.poly_bank = 0;
+            ui.poly_part = 0;
         },
         .close => close(ui, s),
         .note => {
             Ui.notes.hold(ui, s, @intCast(a.value), 103);
             ui.drag = .widget_preview;
         },
+        .page => ui.poly_bank = a.value,
+        .part => {
+            ui.poly_bank = 0;
+            ui.poly_part = a.value;
+        },
         .program => {
+            if (m.state != .poly_keys or a.value >= 8) return;
             const k = bank(m.kind)[a.value];
             const part = voice.about(k).patch.parts[0];
             s.history.mark(s) catch |err| return ui.say(err);
@@ -74,7 +111,11 @@ pub fn paint(k: Module.Kind) Paint {
     return switch (k) {
         .leto => .{ .wood = 0x633425, .metal = 0x211c22, .face = 0x363038, .ink = 0xf1ddbf, .accent = 0xf19b58, .light = 0xffcd83, .cap = 0xd8c5ac },
         .ceres => .{ .wood = 0x172934, .metal = 0x0b141b, .face = 0x1d2e38, .ink = 0xc7dfe2, .accent = 0x69e2c6, .light = 0x9dffdb, .cap = 0x597581 },
-        else => .{ .wood = 0x703823, .metal = 0x30251f, .face = 0xd2bf98, .ink = 0x2a211c, .accent = 0xe87036, .light = 0xffb15e, .cap = 0x362c25 },
+        .octavia => .{ .wood = 0x59423c, .metal = 0x151821, .face = 0x323644, .ink = 0xf6ecdc, .accent = 0xff8068, .light = 0xffad80, .cap = 0xa29c90 },
+        else => if (k != .traveler) blk: {
+            const tint = if (catalog.get(k)) |c| c.accent else 0xf3bc74;
+            break :blk .{ .wood = 0x53372b, .metal = 0x16191e, .face = 0x24282c + ((tint >> 4) & 0x0f0f0f), .ink = 0xf3ede3, .accent = tint, .light = tint, .cap = 0xaaa293 };
+        } else .{ .wood = 0x703823, .metal = 0x30251f, .face = 0xd2bf98, .ink = 0x2a211c, .accent = 0xe87036, .light = 0xffb15e, .cap = 0x362c25 },
     };
 }
 fn f(n: anytype) f32 {
@@ -134,21 +175,21 @@ fn control(ui: *Ui, s: *const Session, m: *const Module, p: Paint, j: usize, x: 
     const g = &ui.screen;
     const mid = x + half(w);
     const cy = y + half(h);
-    const t = std.math.clamp(m.shareAt(j, m.heard(j)), 0, 1);
+    const t = if (param.min == param.max) 0 else std.math.clamp(m.shareAt(j, m.heard(j)), 0, 1);
     const r = std.math.clamp(half(h - 44), 12, 28);
-    g.center(.small, mid, y + 9, p.ink, param.name, 0);
+    g.center(.small, mid, y + 9, p.ink, style.fit(param.name, @intCast(@max(1, @divTrunc(w - 6, 7)))), 0);
     panel.dot(ui, s, m, j, x + 4, y + 6);
     if (param.labels) |labels| {
         const n: usize = @intCast(m.nearest(j));
         g.rect(x + 4, cy - 12, w - 8, 24, black);
         g.frame(x + 4, cy - 12, w - 8, 24, 0x655d52);
-        g.center(.body, mid, cy, p.light, labels[n], 0);
+        g.center(if (m.state == .poly_keys) .body else .small, mid, cy, p.light, style.fit(labels[n], @intCast(@max(1, @divTrunc(w - 12, 7)))), 0);
         const step = @divTrunc(w - 16, int(labels.len));
-        for (labels, 0..) |_, k| g.rect(x + 8 + step * int(k), cy + 15, step - 2, 3, if (n == k) p.accent else 0x605c58);
+        if (step > 2) for (labels, 0..) |_, k| g.rect(x + 8 + step * int(k), cy + 15, step - 2, 3, if (n == k) p.accent else 0x605c58);
         for (0..2) |i| ui.hit(x + int(i) * half(w), y, half(w), h, .{ .choice = .{ .setting = setting, .by = if (i == 0) -1 else 1 } });
     } else {
         const env = (j >= 29 and j <= 32) or (j >= 36 and j <= 39);
-        if ((m.kind == .traveler and (env or j >= 54)) or (m.kind == .ceres and j >= 12 and j <= 23)) slider(g, mid, cy, r, t, p) else dial(g, mid, cy, r, t, p, m.kind == .ceres);
+        if ((m.kind == .octavia and (env or j >= 12 and j < 24)) or (m.kind == .traveler and (env or j >= 54)) or (m.kind == .ceres and j >= 12 and j <= 23)) slider(g, mid, cy, r, t, p) else dial(g, mid, cy, r, t, p, m.kind == .ceres);
         var buf: [16]u8 = undefined;
         g.center(.small, mid, y + h - 8, if (m.kind == .traveler) 0x843615 else p.light, panel.shown(param, m.nearest(j), &buf), 0);
         ui.hit(x, y, w, h, .{ .knob = setting });
@@ -157,11 +198,10 @@ fn control(ui: *Ui, s: *const Session, m: *const Module, p: Paint, j: usize, x: 
 fn keyboard(ui: *Ui, m: *const Module, p: Paint, x: i32, y: i32, w: i32, h: i32) void {
     const g = &ui.screen;
     var held: [128]bool = @splat(false);
-    const display = m.state.poly_keys.display.load(.monotonic);
-    for (0..8) |i| {
+    if (m.state == .poly_keys) for ([_]u64{ m.state.poly_keys.display.load(.monotonic), m.state.poly_keys.upper.load(.monotonic) }) |display| for (0..8) |i| {
         const key: u8 = @truncate(display >> @intCast(i * 8));
         if (key > 0) held[key - 1] = true;
-    }
+    };
     const white = [_]usize{ 0, 2, 4, 5, 7, 9, 11 };
     const count = 28;
     const size = @divTrunc(w, count);
@@ -224,8 +264,17 @@ pub fn draw(ui: *Ui, s: *const Session, m: *const Module) void {
     }
     const a = x + 26;
     const area = w - 52;
-    g.text(.stage, a + 7, y + 5, ivory, m.about.name);
+    const title = if (m.kind == .voices) blk: {
+        const i = s.stripOf(m.id) orelse break :blk m.about.name;
+        if (i < s.strips.items.len) if (s.strips.items[i].made) |item| {
+            if (item == .ready) break :blk voice.about(item.ready).name;
+        };
+        break :blk m.about.name;
+    } else m.about.name;
+    g.text(.stage, a + 7, y + 5, ivory, style.fit(title, 18));
+    if (m.state != .poly_keys) return expanded(ui, s, m, p, a, y, area, h);
     const desc = switch (m.kind) {
+        .octavia => "VCO  /  STATE",
         .leto => "TOUCH  /  ANALOG",
         .ceres => "DCO  +  VCO",
         else => "COUNTER  /  ORCHESTRA",
@@ -240,12 +289,14 @@ pub fn draw(ui: *Ui, s: *const Session, m: *const Module) void {
     const display = a + area - 400;
     const held = m.state.poly_keys.display.load(.monotonic);
     const lamps = a + 404;
-    for (0..8) |i| {
-        const b = lamps + int(i) * 15;
-        const on = (held >> @intCast(i * 8)) & 255 != 0;
-        g.disc(f(2 * b), f(2 * y + 45), 10, black, 1);
-        g.disc(f(2 * b), f(2 * y + 45), 6, if (on) p.light else 0x51443d, 1);
-        if (on) g.disc(f(2 * b), f(2 * y + 45), 14, p.light, 0.2);
+    const upper = m.state.poly_keys.upper.load(.monotonic);
+    for (0..@as(usize, if (m.kind == .octavia) 16 else 8)) |i| {
+        const b = lamps + int(i % 8) * 15;
+        const on = ((if (i < 8) held else upper) >> @intCast(i % 8 * 8)) & 255 != 0;
+        const led_y = 2 * y + if (m.kind == .octavia) @as(i32, 32 + int(i / 8) * 28) else 45;
+        g.disc(f(2 * b), f(led_y), 10, black, 1);
+        g.disc(f(2 * b), f(led_y), 6, if (on) p.light else 0x51443d, 1);
+        if (on) g.disc(f(2 * b), f(led_y), 14, p.light, 0.2);
     }
     if (display - lamps > 340) {
         const size = half(display - lamps - 136);
@@ -272,7 +323,7 @@ pub fn draw(ui: *Ui, s: *const Session, m: *const Module) void {
     const rows = @divExact(int(m.about.params.len), 12);
     const key_h = std.math.clamp(@divTrunc(h, 8), 65, 120);
     const row_h = @divTrunc(h - key_h - 95, rows);
-    const titles = [_][]const u8{ "VOICE ASSIGNMENT", "TUNING  /  CHORD", "OSCILLATOR I", "OSCILLATOR II  /  MIX", "FILTER", "CONTOUR  /  TOUCH", "AMPLIFIER  /  LFO", "ENSEMBLE  /  ARP", "DUAL FILTER ROUTING", "ORCHESTRA" };
+    const titles = [_][]const u8{ "VOICE ASSIGNMENT", "TUNING  /  CHORD", "OSCILLATOR I", "OSCILLATOR II  /  MIX", "FILTER", "CONTOUR  /  TOUCH", "AMPLIFIER  /  LFO", "ENSEMBLE  /  ARP", if (m.kind == .octavia) "SYNC  /  CONTROL VOLTAGE" else "DUAL FILTER ROUTING", if (m.kind == .octavia) "FILTER NETWORK" else "ORCHESTRA" };
     for (0..@intCast(rows * 2)) |i| {
         const left = a + int(i % 2) * half(area);
         const top = y + 79 + int(i / 2) * row_h;
@@ -303,7 +354,7 @@ test "native poly expandable panels expose all controls and share changes at min
     t.ui.screen.resize(1000, 640);
     t.ui.low = false;
     t.ui.view = .rack;
-    for ([_]Module.Kind{ .traveler, .leto, .ceres }) |kind| {
+    for ([_]Module.Kind{ .octavia, .traveler, .leto, .ceres }) |kind| {
         const m = try t.s.load(0, .{ .kind = kind }, null);
         Ui.rack.reveal(t.ui, t.s, m.id);
         try t.click(act(m, .open, 0));
@@ -336,4 +387,118 @@ test "native poly expandable panels expose all controls and share changes at min
         try t.click(act(m, .close, 0));
         try std.testing.expect(t.ui.poly_editor == null);
     }
+}
+
+// Existing engines retain their specialist rack panels. These pages bind
+// directly to parameter indices, including controls outside the mini strip.
+fn expanded(ui: *Ui, s: *const Session, root: *const Module, p: Paint, a: i32, y: i32, w: i32, h: i32) void {
+    const g = &ui.screen;
+    const card = catalog.get(root.kind);
+    var ids: [Session.longest]u32 = undefined;
+    const parts = if (root.kind == .voices) blk: {
+        const i = s.stripOf(root.id) orelse break :blk &[_]u32{root.id};
+        if (i < s.strips.items.len) break :blk s.instrument(i, &ids);
+        break :blk &[_]u32{root.id};
+    } else &[_]u32{root.id};
+    const m = if (ui.poly_part < parts.len) s.patch.find(parts[ui.poly_part]) orelse root else root;
+    var buf: [128]u8 = undefined;
+    g.text(.small, a + 295, y + 14, p.light, if (card) |c| c.osc else print(&buf, "{d}/{d}   {s}", .{ ui.poly_part + 1, parts.len, m.about.name }));
+    g.text(.small, a + 295, y + 30, ivory, if (card) |c| c.roles else style.fit(m.about.what, 44));
+    g.rect(a + w - 128, y + 7, 126, 32, p.accent);
+    g.center(.body, a + w - 65, y + 23, black, "CLOSE   ESC", 0);
+    ui.hit(a + w - 128, y + 7, 126, 32, act(root, .close, 0));
+    if (parts.len > 1) {
+        const col = a + w - 340;
+        for (0..2) |i| {
+            const left = col + int(i) * 88;
+            g.rect(left, y + 7, 84, 32, p.face);
+            g.center(.small, left + 42, y + 23, p.light, if (i == 0) "< PART" else "PART >", 0);
+            ui.hit(left, y + 7, 84, 32, act(root, .part, (ui.poly_part + if (i == 0) parts.len - 1 else 1) % parts.len));
+        }
+    } else if (card) |c| g.text(.body, a + w - 310, y + 14, p.light, print(&buf, "{s} VOICES", .{c.voices}));
+    const per = 32;
+    const n = m.about.params.len;
+    const pages = @max(1, (n + per - 1) / per);
+    const page = @min(ui.poly_bank, pages - 1);
+    const first = page * per;
+    const count = @min(per, n - first);
+    for (0..pages) |i| {
+        const width = @divTrunc(w, int(pages));
+        const left = a + width * int(i);
+        const label = if (n == 0) "ROUTING" else if (width < 88) print(&buf, "{d}", .{i + 1}) else print(&buf, "{d}   /   {s}", .{ i + 1, m.about.params[i * per].name });
+        g.rect(left, y + 52, width - 3, 27, if (page == i) p.accent else p.face);
+        g.center(.small, left + half(width), y + 65, if (page == i) black else ivory, style.fit(label, @intCast(@max(1, @divTrunc(width - 10, 7)))), 0);
+        ui.hit(left, y + 52, width - 3, 27, act(root, .page, i));
+    }
+    const key_h = std.math.clamp(@divTrunc(h, 6), 80, 155);
+    const bottom = y + h - key_h - 12;
+    const rows = @max(1, (count + 7) / 8);
+    const cols = @max(1, (count + rows - 1) / rows);
+    const rh = @divTrunc(bottom - y - 123, int(rows));
+    const cw = @divTrunc(w, int(cols));
+    for (0..count) |i| {
+        const x = a + int(i % cols) * cw;
+        const top = y + 88 + int(i / cols) * rh;
+        g.rect(x, top, cw - 3, rh - 4, p.face);
+        g.tint(x, top, cw - 3, 2, p.light, if (i % 4 == 0) 200 else 60);
+        const height = @min(143, rh - 10);
+        control(ui, s, m, p, first + i, x + 2, top + half(rh - height), cw - 7, height);
+    }
+    if (pages > 4) g.text(.small, a + 6, bottom - 24, p.light, print(&buf, "PAGE {d}     {s}   /   {s}", .{ page + 1, m.about.params[first].name, m.about.params[first + count - 1].name })) else g.text(.small, a + 6, bottom - 24, p.light, if (card) |c| c.notes else "PART   /   Follow the signal through the rack with the part buttons.");
+    g.text(.small, a + w - 150, bottom - 24, ivory, print(&buf, "{d} CONTROLS", .{n}));
+    keyboard(ui, root, p, a, bottom + 6, w, key_h);
+}
+
+test "native poly catalog has both rack and expanded controls for every engine" {
+    const t = try @import("tests.zig").Test.init();
+    defer t.deinit();
+    t.ui.screen.resize(1000, 640);
+    t.ui.low = false;
+    t.ui.view = .rack;
+    for (std.enums.values(Module.Kind)) |kind| {
+        try std.testing.expectEqual(Ui.Browser.shelfOf(kind) == .poly, catalog.get(kind) != null);
+        if (catalog.get(kind) == null) continue;
+        errdefer std.debug.print("panel {t}\n", .{kind});
+        const m = try t.s.load(0, .{ .kind = kind }, null);
+        if (m.state == .poly_keys) continue;
+        Ui.rack.reveal(t.ui, t.s, m.id);
+        try t.click(act(m, .open, 0));
+        try std.testing.expectEqual(m.id, t.ui.poly_editor.?);
+        for (0..(m.about.params.len + 31) / 32) |page| {
+            try t.click(act(m, .page, page));
+            t.ui.draw(t.s);
+            for (page * 32..@min((page + 1) * 32, m.about.params.len)) |index| {
+                const setting = Ui.Setting{ .id = m.id, .index = index };
+                const action: Ui.Action = if (m.about.params[index].labels != null) .{ .choice = .{ .setting = setting, .by = 1 } } else .{ .knob = setting };
+                for (t.ui.hits[0..t.ui.count]) |hit| {
+                    if (std.meta.eql(hit.action, action)) break;
+                } else return error.MissingControl;
+            }
+        }
+        try t.click(act(m, .close, 0));
+    }
+}
+
+test "native poly rack voice expansion follows the selected part of Delphi" {
+    const t = try @import("tests.zig").Test.init();
+    defer t.deinit();
+    t.ui.screen.resize(1200, 740);
+    t.ui.low = false;
+    t.ui.view = .rack;
+    _ = try t.s.load(0, .{ .ready = .delphi }, null);
+    var ids: [Session.longest]u32 = undefined;
+    const parts = t.s.instrument(0, &ids);
+    const root = for (parts) |id| {
+        const m = t.s.patch.find(id).?;
+        if (m.kind == .voices) break m;
+    } else return error.NoVoice;
+    Ui.rack.reveal(t.ui, t.s, root.id);
+    try t.click(act(root, .open, 0));
+    try std.testing.expect(parts.len > 1);
+    try t.click(act(root, .part, 1));
+    try std.testing.expectEqual(1, t.ui.poly_part);
+    const part = t.s.patch.find(parts[1]).?;
+    const first = Ui.Setting{ .id = part.id, .index = 0 };
+    _ = try t.spot(if (part.about.params[0].labels != null) .{ .choice = .{ .setting = first, .by = 1 } } else .{ .knob = first });
+    try t.click(act(root, .close, 0));
 }

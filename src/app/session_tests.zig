@@ -1295,13 +1295,13 @@ test "native poly sound bank restores one editable device and plays held notes" 
         }
         try expect(peak > 0.0001 and peak < 1);
         if (write) |v| if (std.mem.eql(u8, v, "1")) {
-            const path = try std.fmt.allocPrint(alloc, "Instruments/Poly/{s}/Sounds/{s}.symbiosis", .{ if (m.kind == .traveler) "Traveler" else if (m.kind == .leto) "LETO" else "CERES", patch.name });
+            const path = try std.fmt.allocPrint(alloc, "Instruments/Poly/{s}/Sounds/{s}.symbiosis", .{ if (m.kind == .octavia) "Octavia" else if (m.kind == .traveler) "Traveler" else if (m.kind == .leto) "LETO" else "CERES", patch.name });
             defer alloc.free(path);
             try Project.save(std.testing.io, alloc, path, text);
         };
         count += 1;
     }
-    try equal(24, count);
+    try equal(32, count);
 }
 
 test "native poly assignment preserves keys and arpeggiates by pitch across blocks" {
@@ -1338,5 +1338,98 @@ test "native poly assignment preserves keys and arpeggiates by pitch across bloc
         try equal(0, x.keys.count);
         try equal(0, x.display.load(.monotonic));
         for (frames) |frame| try expect(@reduce(.Max, @abs(frame)) < 0.0001);
+    }
+}
+
+test "Octavia allocates sixteen cards and recalls held notes across budgets" {
+    const s = try Session.create(alloc, 48000);
+    defer s.destroy();
+    const m = try s.load(0, .{ .kind = .octavia }, null);
+    const x = m.state.poly_keys;
+    var frames: [256]Pair = undefined;
+    for (0..16) |n| try expect(s.engine.inbox.push(.{ .time = 0, .pitch = @intCast(48 + n), .velocity = 104, .on = true }));
+    for ([_]i32{ 16, 6, 16, 16 }, [_]i32{ 0, 0, 2, 0 }, [_]usize{ 16, 6, 8, 16 }) |budget, mode, notes| {
+        m.set(0, budget);
+        m.set(1, mode);
+        s.engine.render(&frames);
+        try equal(notes, x.poly);
+        try equal(@as(usize, @intCast(budget)), x.used);
+        for (x.cards[0..x.used]) |card| try expect(card.held);
+        try equal(budget > 8, x.upper.load(.monotonic) != 0);
+    }
+    for (0..16) |n| try expect(s.engine.inbox.push(.{ .time = 0, .pitch = @intCast(48 + n), .velocity = 0, .on = false }));
+    s.engine.render(&frames);
+    try equal(0, x.display.load(.monotonic) | x.upper.load(.monotonic));
+}
+test "native poly catalog projects open as editable instruments" {
+    const catalog = @import("../instruments/poly/catalog.zig");
+    const write = std.testing.environ.getAlloc(alloc, "WRITE_POLY") catch |e| switch (e) {
+        error.EnvironmentVariableMissing => null,
+        else => return e,
+    };
+    defer if (write) |v| alloc.free(v);
+    for (std.enums.values(Module.Kind)) |kind| {
+        const info = catalog.get(kind) orelse continue;
+        try expect(info.osc.len > 0 and info.voices.len > 0 and info.notes.len > 0);
+        const s = try Session.blank(alloc, 48000);
+        defer s.destroy();
+        s.out = try s.put(.out, 0, 0);
+        const i = try s.addTrack(.midi);
+        const m = try s.load(i, .{ .kind = kind }, null);
+        if (m.state == .poly_keys) continue;
+        try s.newClip(.{ .strip = i, .scene = 0 });
+        s.opened().?.name = .from(m.about.name);
+        s.pick(i);
+        const data = try Project.write(alloc, s);
+        defer alloc.free(data);
+        const copy = try Project.read(alloc, 44100, data);
+        defer copy.destroy();
+        var room: [Session.longest]u32 = undefined;
+        const ids = copy.instrument(i, &room);
+        try equal(1, ids.len);
+        try equal(kind, copy.patch.find(ids[0]).?.kind);
+        if (write) |v| if (std.mem.eql(u8, v, "1")) {
+            const path = try std.fmt.allocPrint(alloc, "Instruments/Poly/Keyboards/{s}.symbiosis", .{m.about.name});
+            defer alloc.free(path);
+            try Project.save(std.testing.io, alloc, path, data);
+        };
+    }
+}
+
+test "native poly collections retain their complete instrument when opened from disk" {
+    const write = std.testing.environ.getAlloc(alloc, "WRITE_POLY") catch |e| switch (e) {
+        error.EnvironmentVariableMissing => null,
+        else => return e,
+    };
+    defer if (write) |v| alloc.free(v);
+    for (std.enums.values(voice.Ready)) |k| {
+        if (@import("ui/browser.zig").instrumentGroup(k) != .poly) continue;
+        const patch = voice.about(k);
+        try expect(@import("../instruments/poly/catalog.zig").design(k) != null);
+        errdefer std.debug.print("collection {s}\n", .{patch.name});
+        const s = try Session.blank(alloc, 48000);
+        defer s.destroy();
+        s.out = try s.put(.out, 0, 0);
+        const i = try s.addTrack(.midi);
+        _ = try s.load(i, .{ .ready = k }, null);
+        try s.newClip(.{ .strip = i, .scene = 0 });
+        s.opened().?.name = .from(patch.name);
+        s.pick(i);
+        const data = try Project.write(alloc, s);
+        defer alloc.free(data);
+        const copy = try Project.read(alloc, 44100, data);
+        defer copy.destroy();
+        try equal(k, copy.strips.items[i].made.?.ready);
+        var room: [Session.longest]u32 = undefined;
+        const ids = copy.instrument(i, &room);
+        try equal(patch.patch.parts.len, ids.len);
+        for (ids) |id| {
+            if (@import("ui/poly_vintage.zig").supports(copy.patch.find(id).?.kind)) break;
+        } else return error.NoExpansion;
+        if (write) |v| if (std.mem.eql(u8, v, "1")) {
+            const path = try std.fmt.allocPrint(alloc, "Instruments/Poly/Ensembles/{s}.symbiosis", .{patch.name});
+            defer alloc.free(path);
+            try Project.save(std.testing.io, alloc, path, data);
+        };
     }
 }

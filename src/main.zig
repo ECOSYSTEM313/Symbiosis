@@ -39,7 +39,7 @@ const usage = Fm1.help ++
     \\                                   file. Without bars or options these are 8 bars, 2
     \\                                   seconds more, and 16 bits. "saved" takes the
     \\                                   options that the project was exported with.
-    \\Symbiosis picture FILE.bmp [BEAT] [grid|timeline|rack|rack-3u|rack-core|rack-strips|rack-zoom=PERCENT|patch-bay|cables|lab|studio|clip-view|session|dj|controls|controls-mixer|controls-steps|set-list|preflight|reference=SONG|touch-grid|quick-mix|touch-size=0..4|clip-style=NAME|mixer-window|stage-display|fm1-panel|slice-x4|slice-x4-rack|s5|s5-matrix|s5-color|s5-vector|s5-stack|poly-editor|ion-p8|ion-p8-circuit|ion-p8-env|ion-p8-matrix|ion-p8-motion|ion-p8-presets|ion-p8-cards|ion-p8-rack|wave16|wave16-matrix|wave16-presets|wave16-rack|wing-setup|wing-remote|wing-patch|model24] [locked] [clip|notes|chord-pads|chrono|chrono-tracks|players|canyon|canyon-pads|groovebox|tracker|score|automation|chords|chord-sheet|tuning|tuning=NAME|lyrics|devices|mix|hardware-stack|midi|audio|cv|cv-in|cv-tune|settings-audio|settings-midi|settings-sh4d|settings-xd|settings-pro800|pro800-widget|pro8000-widget|pro8000-capture|pro800-library|pro800-morph|analog-setup|analog-kobol|analog-cat|analog-k2|analog-model-d|analog-widget|analog-library|analog-settings|wing-daw|deepmind-setup|deepmind-editor|deepmind-widget|opsix-editor|opsix-widget|opsix-motion|synth-sounds|pro800-motion|pro800-voices|mappings|xd-widget|settings-dj|settings-plugins|settings-drums|settings-look|skin=NAME|export|versions] [WIDTHxHEIGHT] [PROJECT.symbiosis]
+    \\Symbiosis picture FILE.bmp [BEAT] [grid|timeline|rack|rack-3u|rack-core|rack-strips|rack-zoom=PERCENT|patch-bay|cables|lab|studio|clip-view|session|dj|controls|controls-mixer|controls-steps|set-list|preflight|reference=SONG|touch-grid|quick-mix|touch-size=0..4|clip-style=NAME|mixer-window|stage-display|fm1-panel|slice-x4|slice-x4-rack|s5|s5-matrix|s5-color|s5-vector|s5-stack|poly-editor|poly-card=KIND|ion-p8|ion-p8-circuit|ion-p8-env|ion-p8-matrix|ion-p8-motion|ion-p8-presets|ion-p8-cards|ion-p8-rack|wave16|wave16-matrix|wave16-presets|wave16-rack|wing-setup|wing-remote|wing-patch|model24] [locked] [clip|notes|chord-pads|chrono|chrono-tracks|players|canyon|canyon-pads|groovebox|tracker|score|automation|chords|chord-sheet|tuning|tuning=NAME|lyrics|devices|mix|hardware-stack|midi|audio|cv|cv-in|cv-tune|settings-audio|settings-midi|settings-sh4d|settings-xd|settings-pro800|pro800-widget|pro8000-widget|pro8000-capture|pro800-library|pro800-morph|analog-setup|analog-kobol|analog-cat|analog-k2|analog-model-d|analog-widget|analog-library|analog-settings|wing-daw|deepmind-setup|deepmind-editor|deepmind-widget|opsix-editor|opsix-widget|opsix-motion|synth-sounds|pro800-motion|pro800-voices|mappings|xd-widget|settings-dj|settings-plugins|settings-drums|settings-look|skin=NAME|export|versions] [WIDTHxHEIGHT] [PROJECT.symbiosis]
     \\                                   draw the window without opening it
     \\Symbiosis save PROJECT.symbiosis   write the song that the window opens with
     \\Symbiosis modules                  list all modules with their jacks and settings
@@ -464,6 +464,7 @@ fn picture(init: std.process.Init, alloc: std.mem.Allocator, path: []const u8, h
     defer if (audio) |a| a.destroy(alloc);
     var beat: f64 = 0;
     const Console = @import("app/ui/console.zig");
+    var preview_card: ?Module.Kind = null;
     var companion: enum { none, mixer, stage, fm1, consoles, emerald, touch_grid, quick_mix } = .none;
     var emerald: Ui.EmeraldWindow = .{};
     defer emerald.close(s);
@@ -566,9 +567,19 @@ fn picture(init: std.process.Init, alloc: std.mem.Allocator, path: []const u8, h
             ui.spectral_page = if (std.mem.eql(u8, x, "s5-matrix")) 4 else if (std.mem.eql(u8, x, "s5-color")) 5 else if (std.mem.eql(u8, x, "s5-vector")) 6 else if (std.mem.eql(u8, x, "s5-stack")) 11 else 0;
             continue;
         }
+        if (std.mem.startsWith(u8, x, "poly-card=")) {
+            const k = Module.kindNamed(x["poly-card=".len..]) orelse return error.UnknownInstrument;
+            if (Ui.Browser.shelfOf(k) != .poly) return error.UnknownInstrument;
+            preview_card = k;
+            ui.side = true;
+            const name = Module.describe(k).name;
+            ui.browser.search_len = @min(name.len, ui.browser.search.len);
+            @memcpy(ui.browser.search[0..ui.browser.search_len], name[0..ui.browser.search_len]);
+            continue;
+        }
         if (std.mem.eql(u8, x, "poly-editor")) {
             const m = for (s.patch.modules.items) |m| {
-                if (m.state == .poly_keys) break m;
+                if (Ui.PolyVintage.supports(m.kind) and (m.kind != .voices or project.len != 0)) break m;
             } else try s.load(0, .{ .kind = .traveler }, null);
             ui.poly_editor = m.id;
             continue;
@@ -1017,7 +1028,18 @@ fn picture(init: std.process.Init, alloc: std.mem.Allocator, path: []const u8, h
     }
     if (ui.tab == .mix) _ = Ui.Mix.tick(ui, s);
     switch (companion) {
-        .none => ui.draw(s),
+        .none => {
+            ui.draw(s);
+            if (preview_card) |kind| {
+                for (ui.hits[0..ui.count]) |h| {
+                    if (h.action != .pick or h.action.pick != .item or h.action.pick.item != .kind or h.action.pick.item.kind != kind) continue;
+                    _ = ui.hover(h.at.x + @divTrunc(h.at.w, 2), h.at.y + @divTrunc(h.at.h, 2));
+                    ui.poly_hover.visible = true;
+                    ui.draw(s);
+                    break;
+                } else return error.UnknownInstrument;
+            }
+        },
         .mixer => Ui.MixerWindow.draw(ui, s),
         .touch_grid => Ui.Touch.draw(ui, s, ui, .touch_grid),
         .quick_mix => Ui.Touch.draw(ui, s, ui, .quick_mix),

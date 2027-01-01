@@ -86,7 +86,7 @@ fn units(p: *const Module.Param) i32 {
 pub fn stacks(kind: Module.Kind) bool {
     if (std.mem.findScalar(Module.Kind, &Module.Pocket.kinds, kind) != null) return false;
     switch (kind) {
-        .traveler, .leto, .ceres, .cl1_morph, .slice_x4, .ion_p8, .wave16, .sample_keys, .mega_parsec, .drums, .zones, .courier, .wolf16, .pigeon => return false,
+        .octavia, .traveler, .leto, .ceres, .cl1_morph, .slice_x4, .ion_p8, .wave16, .sample_keys, .mega_parsec, .drums, .zones, .courier, .wolf16, .pigeon => return false,
         else => {},
     }
     if (Stacks.has(kind)) return false;
@@ -94,17 +94,17 @@ pub fn stacks(kind: Module.Kind) bool {
 }
 /// How wide the controls of a module are.
 pub fn width(m: *const Module, lines: i32) i32 {
-    return wide(m.kind, m, lines);
+    return wide(m.kind, m, lines) + Ui.PolyVintage.rail(m.kind);
 }
 /// The same for a module that does not exist yet.
 pub fn widthOf(kind: Module.Kind, lines: i32) i32 {
-    return wide(kind, null, lines);
+    return wide(kind, null, lines) + Ui.PolyVintage.rail(kind);
 }
 fn wide(kind: Module.Kind, m: ?*const Module, lines: i32) i32 {
     if (std.mem.findScalar(Module.Kind, &Module.Pocket.kinds, kind) != null) return Ui.Fm1.width;
     if (kind == .slice_x4) return Ui.SliceX4.width;
     if (kind == .cl1_morph) return Ui.Spectral.width;
-    if (kind == .traveler or kind == .leto or kind == .ceres) return @import("poly_keys.zig").width;
+    if (kind == .octavia or kind == .traveler or kind == .leto or kind == .ceres) return @import("poly_keys.zig").width;
     if (kind == .ion_p8) return Ui.IonP8.width;
     if (kind == .wave16) return Ui.Wave16.width;
     if (kind == .sample_keys) return Ui.SampleKeys.width;
@@ -191,7 +191,8 @@ pub fn ears(ui: *Ui, s: *const Session, i: usize, x: i32, y: i32) void {
     }
 }
 /// Everything that can be turned on a module, from the top left corner.
-pub fn draw(ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32, lines: i32) void {
+pub fn draw(ui: *Ui, s: *const Session, m: *const Module, origin: i32, y: i32, lines: i32) void {
+    const x = origin + Ui.PolyVintage.mini(ui, m, origin, y, lines);
     if (m.state == .pocket) return Ui.Fm1.draw(ui, s, m, x, y, lines);
     if (m.kind == .slice_x4) return Ui.SliceX4.compact(ui, s, m, x, y);
     if (m.kind == .cl1_morph) return Ui.Spectral.compact(ui, s, m, x, y);

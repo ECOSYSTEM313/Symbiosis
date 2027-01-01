@@ -121,6 +121,7 @@ const Line = struct {
 };
 pub const Ensemble = struct {
     lines: [3]Line = @splat(.{}),
+    independent: [3]f32 = .{ 0, 0.32, 0.69 },
     slow: f32 = 0,
     fast: f32 = 0,
     pub fn tick(e: *Ensemble, sr: f32, x: @Vector(2, f32), mode: i32, depth: f32, wet: f32) @Vector(2, f32) {
@@ -132,7 +133,13 @@ pub const Ensemble = struct {
         var taps: [3]f32 = undefined;
         for (&e.lines, 0..) |*l, i| {
             const p = @as(f32, @floatFromInt(i)) / 3;
-            const motion = 0.28 * @sin(tau * (e.slow + p)) + if (mode == 2) 0.044 * @sin(tau * (e.fast - p)) else 0;
+            // Three free-running clock modulators for the string ensemble.
+            const rates = [_]f32{ 0.54, 0.71, 0.83 };
+            if (mode == 3) {
+                e.independent[i] += rates[i] / sr;
+                e.independent[i] -= @floor(e.independent[i]);
+            }
+            const motion = if (mode == 3) 0.31 * @sin(tau * e.independent[i]) else 0.28 * @sin(tau * (e.slow + p)) + if (mode == 2) 0.044 * @sin(tau * (e.fast - p)) else 0;
             taps[i] = l.tick(sr, if (i == 1) (x[0] + x[1]) * 0.5 else if (i == 0) x[0] else x[1], 18000 * (1 + depth * motion));
         }
         const y = Pair{ taps[0] + 0.55 * taps[1], taps[2] + 0.55 * taps[1] };
