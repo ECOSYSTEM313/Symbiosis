@@ -34,11 +34,13 @@ const base_params = original ++ blk: {
 pub const stack = @import("cl1/stack.zig");
 pub const stack_first = pad_first + Pad.params.len;
 pub const tune_first = stack_first + stack.specs.len;
+pub const voice_limit = tune_first + stack.tuning.len;
+pub const capacity = @import("cl1/poly.zig").Rack.capacity;
 pub const params = base_params ++ Pad.params ++ blk: {
     var controls: [stack.specs.len + stack.tuning.len]Module.Param = undefined;
     for (&controls, stack.specs ++ stack.tuning) |*p, s| p.* = .{ .name = s.name, .min = s.min, .max = s.max, .initial = s.initial, .labels = s.labels };
     break :blk controls;
-};
+} ++ [_]Module.Param{.{ .name = "VOICES", .min = 1, .max = capacity, .initial = capacity, .fixed = true }};
 pad: Pad,
 vintage: stack.Vintage,
 rack_page: usize,
@@ -68,6 +70,7 @@ pub fn process(x: *Self, m: *Module, in: *const Module.Inputs, ctx: *const sig.C
             x.vintage = .{};
         }
         _ = m.follow(ctx.frames);
+        e.rack.setLimit(@intCast(m.nearest(voice_limit)));
     }
     const dual = m.smooth[stack_first..][0..stack.specs.len];
     if (e.rack.setStack(@intFromFloat(dual[0]), @intCast(m.nearest(stack_first + 1)), dual[2], dual[3] * 0.01)) x.pad.clear();

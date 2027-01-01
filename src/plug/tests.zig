@@ -42,7 +42,8 @@ fn tour(comptime share: usize) !void {
                 const index = Module.voiceIndex(d.part(p.part).?) orelse continue;
                 if (p.index == index) break p.about;
             } else return error.MissingVoiceControl;
-            try expect(voices.min <= 1 and voices.max >= 8);
+            const required: i32 = if (d.item == .kind and d.item.kind == .cl1_morph) Module.Cl1Morph.capacity else 8;
+            try expect(voices.min <= 1 and voices.max >= required);
         }
         for (c.params, 0..) |*p, i| {
             for (c.params[0..i]) |*q| if (p.id == q.id) {
@@ -119,7 +120,7 @@ test "with nothing to do an effect hands on what comes, at any length of a buffe
     for (in, was) |a, b| for (a, b) |x, y| try std.testing.expectApproxEqAbs(x, y, 0.0001);
 }
 test "host voice counts change during playback and survive state recall" {
-    for ([_][]const u8{ "sh101", "reef", "grain", "bison" }) |word| {
+    for ([_][]const u8{ "sh101", "reef", "grain", "bison", "cl1_morph" }) |word| {
         const d = Shelf.byWord(word).?;
         const c = try Core.create(alloc, d, 48000);
         defer c.destroy();
@@ -127,8 +128,9 @@ test "host voice counts change during playback and survive state recall" {
             if (std.mem.eql(u8, p.about.name, "VOICES")) break i;
         } else return error.MissingVoiceControl;
         const p = &c.params[k];
-        try equal(8, p.about.max);
-        try equal(@as(u32, @intCast(8 - p.about.min)), p.steps());
+        const capacity: i32 = if (std.mem.eql(u8, word, "cl1_morph")) Module.Cl1Morph.capacity else 8;
+        try equal(capacity, p.about.max);
+        try equal(@as(u32, @intCast(capacity - p.about.min)), p.steps());
         const m = c.module(p.part).?;
         const mono = m.shareAt(p.index, 1);
         c.set(k, mono);
@@ -136,12 +138,12 @@ test "host voice counts change during playback and survive state recall" {
         c.note(0, true, 0, 58, 0.5);
         c.turn(64, k, 1);
         _ = try plays(c, .{}, 256, null);
-        try equal(8, m.get(p.index));
+        try equal(capacity, m.get(p.index));
         const saved = try c.save(alloc);
         defer alloc.free(saved);
         c.set(k, mono);
         try c.load(saved);
-        try equal(8, c.module(p.part).?.get(p.index));
+        try equal(capacity, c.module(p.part).?.get(p.index));
     }
 }
 test "a key begins on its frame, wherever the buffers end" {

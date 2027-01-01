@@ -17,7 +17,9 @@ const Slot = struct {
     tr: motion.Transport = .{},
 };
 pub const Rack = struct {
-    slots: [6]Slot,
+    pub const capacity = 6;
+    slots: [capacity]Slot,
+    limit: usize = capacity,
     character: ?*@import("character.zig").Bank = null,
     rate: u32,
     master: m.Patch = .{},
@@ -148,9 +150,18 @@ pub const Rack = struct {
         if (!s.voice.gate) return if (s.voice.env == 0) 0 else 1;
         return if (s.held) 3 else 2;
     }
+    /// Restrict polyphonic note allocation at a host block boundary.
+    /// Mono/legato keeps its own stack setting and note priority.
+    pub fn setLimit(r: *Rack, requested: usize) void {
+        const n = std.math.clamp(requested, 1, capacity);
+        if (r.stack_count == 0 and n < r.limit) {
+            for (r.slots[n..r.limit]) |*s| silence(s);
+        }
+        r.limit = n;
+    }
     fn allocate(r: *Rack) *Slot {
         var best = &r.slots[0];
-        for (r.slots[1..]) |*s| {
+        for (r.slots[1..r.limit]) |*s| {
             if (priority(s) < priority(best) or (priority(s) == priority(best) and s.order < best.order)) best = s;
         }
         return best;
@@ -405,6 +416,19 @@ test "MPE unisons have independent pressure, pitch bend and slide, including pre
     try T.expect(!a.voice.gate and b.voice.gate);
     r.midi(0xb0, 123, 0);
     try T.expect(!b.voice.gate);
+}
+test "Morph polyphony limit retires excess notes without reviving them" {
+    var r = try Rack.init(&testModel, null, 48000);
+    for (0..Rack.capacity) |n| r.key(@intCast(60 + n), 1);
+    r.setLimit(2);
+    try T.expect(r.find(16, 60) != null and r.find(16, 61) != null);
+    for (r.slots[2..]) |s| try T.expect(!s.voice.gate and !s.held);
+    r.key(72, 1);
+    try T.expect(r.find(16, 60) == null and r.find(16, 72) != null);
+    r.setLimit(Rack.capacity);
+    try T.expect(r.find(16, 62) == null);
+    r.key(74, 1);
+    try T.expect(r.find(16, 74) != null and r.find(16, 61) != null);
 }
 test "stealing the oldest held note leaves its replacement immune to stale note off" {
     var r = try Rack.init(&testModel, null, 48000);

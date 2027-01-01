@@ -772,6 +772,7 @@ pub fn describe(kind: Kind) *const Descriptor {
 /// Resolve parameter positions once and keep the serialized names stable.
 pub fn voiceIndex(kind: Kind) ?u16 {
     return switch (kind) {
+        .cl1_morph => Cl1Morph.voice_limit,
         inline .voices, .artemis, .octavia, .traveler, .leto, .ceres, .ion_p8, .wave16, .mega_parsec, .nimbus, .sample_keys, .sh101, .grain, .reef, .wolf16, .fm1_pocket, .fm1_analog, .fm1_lofi, .fm1_noise, .fm1_phase, .fm1_trio, .fm1_wheel => |k| comptime for (describe(k).params, 0..) |p, i| {
             if (std.mem.eql(u8, p.name, "VOICES")) break @as(u16, @intCast(i));
         } else @compileError("Missing VOICES parameter for " ++ @tagName(k)),

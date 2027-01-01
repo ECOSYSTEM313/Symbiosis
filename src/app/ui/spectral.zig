@@ -330,6 +330,7 @@ pub fn draw(ui: *Ui, s: *const Session, m: *const Module) void {
     const h = std.math.clamp(div(g.h * 46, 100), 174, @max(174, g.h - 303));
     g.spaced(.value, margin, 20, mint, "S5", 2);
     g.spaced(.body, margin + 46, 22, white, "SPECTRAL WORKSTATION", 2);
+    d.control(Morph.voice_limit, g.w - margin - 282, 2, 88, 52, mint, true);
     d.button(g.w - margin - 184, 14, 88, 30, if (s.engine.playing.load(.monotonic)) "STOP" else "PLAY", mint, false, .play, 0);
     d.button(g.w - margin - 88, 14, 88, 30, "CLOSE", mint, false, .close, 0);
     if (ui.spectral_page >= 6 and ui.spectral_page < 11) d.field(margin, top, half, h) else {

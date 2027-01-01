@@ -73,7 +73,15 @@ test "keyboard patches give Drift V8 stereo width on one key and eight independe
     for (pitches[1..]) |pitch| try key(s, pitch, 96);
     s.engine.render(out);
     try expect(try energy(out) > one);
-    for (first.state.voices.list) |card| try expect(card.note != null);
+    // The shared allocator also serves integrated 16-voice instruments.
+    // Verify the exact active key set and that the unused cards stay idle.
+    try std.testing.expectEqual(pitches.len, first.state.voices.slots);
+    var held: [128]bool = @splat(false);
+    for (first.state.voices.list, 0..) |card, i| {
+        try expect((card.note != null) == (i < pitches.len));
+        if (card.note) |id| held[id.pitch] = true;
+    }
+    for (pitches) |pitch| try expect(held[pitch]);
     for (pitches) |pitch| try key(s, pitch, 0);
     s.engine.render(out);
     for (first.state.voices.list) |card| try expect(card.note == null);
