@@ -4,14 +4,18 @@ Open [Faraday 1X](Faraday%201X/README.md) or [VIDAR E1](VIDAR%20E1/README.md) un
 
 ## Start with a small panel
 
-Run [Install Workshop.command](Install%20Workshop.command) on macOS and reopen Symbiosis. The installer adds fourteen files and skips names already in use. You can also copy them individually.
+Run [Install Workshop.command](Install%20Workshop.command) on macOS and reopen Symbiosis. The installer adds twenty-one files and skips names already in use. You can also copy them individually.
 
 | Browser location | Files | Use |
 | --- | --- | --- |
-| Premade modules | Ink Reader, Reel Room, Iris Stack, Copper Sub, Stellar Cross, Vowel Ladder, Folded Halo and Folded Ramp in `~/Music/Symbiosis/Premade` | Drag one into a rack and cable its exposed jacks. |
-| Track preset arrow → Chain | All six cabinet chains in `~/Music/Symbiosis/Presets/Chains` | Select the chain and press **Add** for a playable new track. |
+| Premade modules | Formant Loom, Moving Glass, Charge Wheel, Fourfold, Ink Reader, Reel Room, Iris Stack, Copper Sub, Stellar Cross, Vowel Ladder, Folded Halo and Folded Ramp in `~/Music/Symbiosis/Premade` | Drag one into a rack and cable its exposed jacks. |
+| Track preset arrow → Chain | All nine cabinet chains in `~/Music/Symbiosis/Presets/Chains` | Select the chain and press **Add** for a playable new track. |
 
 To try the hybrid, choose Folded Ramp and click **Open**. A curved saw oscillator runs through a triple wavefolder and a four-stage filter. Pitch uses one octave per unit around middle C. Modulation can be bipolar. Feed the Filter Sweep input from Contour Env. Send Out into Cell In and branch the same Env to Cell Env. Cable Voices Gate to Contour Gate and Voices Pitch to Core Pitch. Route Cell Out to the channel.
+
+## Spectral processing and clocked voltages
+
+[BODE 21](BODE%2021/README.md) includes Formant Loom for vocoding, Moving Glass for shifting and phasing, Charge Wheel for switched filtering and Fourfold for four delayed pitches. Patch Fourfold to a gated amplifier. Set `WRITE_BODE=1` in the cabinet tests to regenerate all four panels and three cabinets with their chains.
 
 ## Optical controls and tape
 
@@ -38,7 +42,7 @@ These three cabinets add 20 individually patchable modules. Choose **Open** on a
 
 ## Extend the Zig modules
 
-[Shared primitives](../src/rack/devices/workbench/primitives.zig) expose oscillator, random, filter and gain functions. The six families each have a descriptor file, a per-lane DSP file and a named patch. The [adapter](../src/rack/devices/workbench/dsp.zig) smooths parameters, converts logarithmic values to physical units, and sums stereo inputs to mono at half gain per channel. It supplies up to five signals in each direction and eight controls per module. State is allocated at creation. Rewiring resets the affected circuit.
+[Shared primitives](../src/rack/devices/workbench/primitives.zig) expose oscillator, random, filter and gain functions. The seven families each have a descriptor file, a per-lane DSP file and a named patch. The [adapter](../src/rack/devices/workbench/dsp.zig) smooths parameters, converts logarithmic values to physical units, and sums stereo inputs to mono at half gain per channel. It supplies up to five signals in each direction and eight standard controls per module. Prism and Voiceprint add sixteen band controls each. State is allocated at creation. Rewiring resets the affected circuit.
 
 Use `Part.row_offset` to position a row relative to the track channel. The cabinets use offsets 1 and 2. Use [the panel renderer](../src/rack/devices/workbench/panel.zig) for socket colors and control hit areas. Keep parameter order stable because saved automation and the front panels address it by index. The [cabinet tests](../src/rack/devices/cabinet_tests.zig) exercise project recall, control hit areas, chain playback, premade panel recall, slope behavior and finite output at three sample rates. Set `WRITE_BENCH=1` when running those tests to regenerate Faraday and VIDAR. Use `WRITE_DIY=1` for Digitalis, Substation and Scorpio.
 

@@ -2,6 +2,8 @@
 
 Follow the [macOS setup](../README.md) for Zig 0.17.1. Build from the Symbiosis repository root with `zig build install`. Open a family below and double-click its **Open** launcher, or open a `.symbiosis` file directly. Select **Rack → 3U** to use the panels.
 
+[BODE 21](BODE%2021/README.md) · [Choir vocoder](BODE%2021/Preview/BODE%2021%20Choir.png) · [Open BODE 21](BODE%2021/Open%20BODE%2021.command)
+
 [Daphne EX](Daphne%20EX/README.md) · [Optical score and tape cabinet](Daphne%20EX/Preview/Daphne%20EX.png) · [Open Daphne EX](Daphne%20EX/Open%20Daphne%20EX.command)
 
 [Digitalis X](Digitalis%20X/README.md) · [Substation 01](Substation%2001/README.md) · [Scorpio 900](Scorpio%20900/README.md)

@@ -1384,6 +1384,8 @@ To try them side by side, open [Celestial](Celestial.symbiosis). Each track has 
 
 ### Vulcan1
 
+Choose **Instruments → Modular → [BODE 21 Choir](../Rack/BODE%2021/README.md)** for a playable 16-band vocoder. Hold a note in **Rack → 3U** and move the wheel to shift the formants. Try BODE 21 for switched capacitors or BODE 21 Drift for a clocked voltage sequence.
+
 Choose **Instruments → Modular → [Daphne EX](../Rack/Daphne%20EX/README.md)** for an early electronic studio. In **Rack → 3U**, hold a note, drag the eight Ink points and change Splice to Back for reverse echoes. Ink Reader and Reel Room are reusable panels.
 
 Open **Instruments → Modular** for three DIY cabinets. Choose [Digitalis X](../Rack/Digitalis%20X/README.md) for oscillator sync, [Substation 01](../Rack/Substation%2001/README.md) for divider bass or [Scorpio 900](../Rack/Scorpio%20900/README.md) for clocked ring-modulated textures. Their individual panels are under **Modules → Vintage circuits**.

@@ -17,6 +17,7 @@ pub fn describe(k: Kind) *const Module.Descriptor {
             .digitalis_x => @import("../digitalis_x/modules.zig"),
             .substation01 => @import("../substation01/modules.zig"),
             .daphne_ex => @import("../daphne_ex/modules.zig"),
+            .bode21 => @import("../bode21/modules.zig"),
             .scorpio900 => @import("../scorpio900/modules.zig"),
         }, @tagName(key)),
     };
@@ -25,12 +26,14 @@ pub const Lane = union(enum) {
     east: Faraday,
     west: Vidar,
     pioneer: Daphne,
+    bode: @import("../bode21/dsp.zig"),
     diy: @import("diy.zig"),
     pub fn init(k: Kind, seed: u32) Lane {
         return switch (family(k)) {
             .faraday1x => .{ .east = .{ .random = .{ .seed = seed } } },
             .vidar_e1 => .{ .west = .{ .random = .{ .seed = seed + 101 } } },
             .daphne_ex => .{ .pioneer = .{ .random = .{ .seed = seed + 997 } } },
+            .bode21 => .{ .bode = .{} },
             else => .{ .diy = .{ .random = .{ .seed = seed + 211 } } },
         };
     }
@@ -72,8 +75,13 @@ pub fn process(s: *Self, m: *Module, in: *const Module.Inputs, ctx: *const sig.C
         if (in.rewired) s.reset();
     }
     var p: lib.Params = @splat(0);
-    for (m.about.params, 0..) |spec, j| p[j] = if (spec.log) @exp2(m.smooth[j]) else m.smooth[j];
+    for (m.about.params[0..@min(p.len, m.about.params.len)], 0..) |spec, j| p[j] = if (spec.log) @exp2(m.smooth[j]) else m.smooth[j];
     const fs: f32 = @floatCast(m.rate);
+    if (s.kind == .b21_voc or s.kind == .b21_bank) {
+        for (s.lanes[0..in.voices]) |*l| for (&l.bode.panel, 8..) |*v, i| {
+            v.* = if (s.kind == .b21_voc) @floatFromInt(m.nearest(i)) else m.smooth[i];
+        };
+    }
     for (s.lanes[0..in.voices], 0..) |*l, n| for (from..to) |i| {
         var x: lib.Frame = @splat(0);
         for (m.about.in, 0..) |port, j| {
@@ -84,7 +92,7 @@ pub fn process(s: *Self, m: *Module, in: *const Module.Inputs, ctx: *const sig.C
                 x[j] = lib.clamp(0.5 * (stereo[0] + stereo[1]), -16, 16);
             }
         }
-        if ((s.kind == .fx_gain or s.kind == .ve_gain or s.kind == .dx_vca or s.kind == .st_vca or s.kind == .sc_vca or s.kind == .de_key) and in.count[3] == 0) x[3] = 1;
+        if ((s.kind == .fx_gain or s.kind == .ve_gain or s.kind == .dx_vca or s.kind == .st_vca or s.kind == .sc_vca or s.kind == .de_key or s.kind == .b21_gain) and in.count[3] == 0) x[3] = 1;
         const y = l.tick(s.kind, p, x, fs, .{ in.count[0] != 0, in.count[1] != 0 });
         for (m.about.out, 0..) |port, j| {
             if (port.type == .cv) m.out[j].cv.data[n][i] = y[j] else m.out[j].audio.data[n][i] = sig.both(y[j]);

@@ -281,6 +281,7 @@ test "the browser lists every module once, and everything has a name" {
         // Lines at the edge are only seen in part.
         top += t.ui.areas().side.h - 34 - 2 * Browser.line;
     }
+    @setEvalBranchQuota(5000);
     for (std.enums.values(Module.Kind)) |kind| {
         try equal(Browser.shelfOf(kind) != null, seen.contains(kind));
         try equal(Module.oscillates(kind), voices.contains(kind));

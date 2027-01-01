@@ -927,7 +927,7 @@ fn checkStarter(comptime key: voice.Ready, comptime title: []const u8, comptime 
         else => return e,
     };
     defer alloc.free(write);
-    if (std.mem.eql(u8, write, "1")) try Project.save(std.testing.io, alloc, "Rack/" ++ (if (comptime std.mem.eql(u8, variable, "WRITE_FLY")) "King Fly" else title) ++ "/" ++ title ++ ".symbiosis", text);
+    if (std.mem.eql(u8, write, "1")) try Project.save(std.testing.io, alloc, "Rack/" ++ (if (comptime std.mem.eql(u8, variable, "WRITE_FLY")) "King Fly" else if (comptime std.mem.eql(u8, variable, "WRITE_BODE")) "BODE 21" else title) ++ "/" ++ title ++ ".symbiosis", text);
 }
 
 fn checkPanelControls(comptime recipe: voice.Ready, comptime plate: type, comptime of: anytype) !void {
@@ -944,7 +944,7 @@ fn checkPanelControls(comptime recipe: voice.Ready, comptime plate: type, compti
         if (of(m.kind) == null) continue;
         t.ui.count = 0;
         plate.draw(t.ui, t.s, m, 0, 0, 360);
-        var counts: [12]usize = @splat(0);
+        var counts: [24]usize = @splat(0);
         const hits = t.ui.hits[0..t.ui.count];
         for (hits, 0..) |hit, j| {
             const key = Ui.rack.setting(hit.action).?;
@@ -1080,7 +1080,16 @@ test "Daphne EX cabinet plays, modulates, releases and exposes each setting" {
     try checkStarter(.daphne_ex, "Daphne EX", "WRITE_DAPHNE");
     try checkPanelControls(.daphne_ex, @import("workbench/panel.zig"), @import("../module.zig").workshopOf);
 }
+test "BODE 21 cabinets play, respond to the wheel and release" {
+    try checkStarter(.bode21, "BODE 21", "WRITE_BODE");
+    try checkPanelControls(.bode21, @import("workbench/panel.zig"), @import("../module.zig").workshopOf);
+    try checkStarter(.bode_choir, "BODE 21 Choir", "WRITE_BODE");
+    try checkPanelControls(.bode_choir, @import("workbench/panel.zig"), @import("../module.zig").workshopOf);
+    try checkStarter(.bode_drift, "BODE 21 Drift", "WRITE_BODE");
+    try checkPanelControls(.bode_drift, @import("workbench/panel.zig"), @import("../module.zig").workshopOf);
+}
 fn writeVariable(name: []const u8) []const u8 {
+    if (std.mem.startsWith(u8, name, "BODE 21")) return "WRITE_BODE";
     if (std.mem.eql(u8, name, "Daphne EX")) return "WRITE_DAPHNE";
     return if (std.mem.eql(u8, name, "Faraday 1X") or std.mem.eql(u8, name, "VIDAR E1")) "WRITE_BENCH" else "WRITE_DIY";
 }
@@ -1100,8 +1109,8 @@ test "Faraday 1X and VIDAR E1 cabinets recall, modulate and release" {
     try checkPanelControls(.vidar_e1, @import("workbench/panel.zig"), @import("../module.zig").workshopOf);
 }
 
-test "Daphne, DIY, Faraday and VIDAR user chains restore wiring and play on fresh tracks" {
-    for ([_]voice.Ready{ .faraday1x, .vidar_e1, .digitalis_x, .substation01, .scorpio900, .daphne_ex }) |key| {
+test "BODE, Daphne, DIY, Faraday and VIDAR user chains restore wiring and play on fresh tracks" {
+    for ([_]voice.Ready{ .faraday1x, .vidar_e1, .digitalis_x, .substation01, .scorpio900, .daphne_ex, .bode21, .bode_choir, .bode_drift }) |key| {
         const s = try blank();
         defer s.destroy();
         const i = try s.addTrack(.midi);
@@ -1123,7 +1132,7 @@ test "Daphne, DIY, Faraday and VIDAR user chains restore wiring and play on fres
         defer alloc.free(write);
         if (std.mem.eql(u8, write, "1")) {
             var buf: [160]u8 = undefined;
-            try Project.save(std.testing.io, alloc, try std.fmt.bufPrint(&buf, "Rack/{s}/{s}.symbiosis-chain", .{ name, name }), bytes);
+            try Project.save(std.testing.io, alloc, try std.fmt.bufPrint(&buf, "Rack/{s}/{s}.symbiosis-chain", .{ if (std.mem.startsWith(u8, name, "BODE 21")) "BODE 21" else name, name }), bytes);
         }
     }
 }
@@ -1145,7 +1154,7 @@ test "VIDAR slope cycles clock the sampler, hold freezes it and triggered mode i
     try std.testing.expectApproxEqAbs(@as(f32, 0.8), held, 0.000001);
 }
 
-test "Daphne, DIY, Faraday and VIDAR extremes remain finite across sample rates" {
+test "BODE, Daphne, DIY, Faraday and VIDAR extremes remain finite across sample rates" {
     const kit = @import("workbench/dsp.zig");
 
     for (std.enums.values(kit.Kind)) |k| {
@@ -1153,7 +1162,7 @@ test "Daphne, DIY, Faraday and VIDAR extremes remain finite across sample rates"
         for ([_]f32{ 32000, 44100, 96000 }) |fs| {
             var lane = kit.Lane.init(k, 123);
             var params: [8]f32 = @splat(0);
-            for (spec.params, 0..) |p, j| params[j] = @floatFromInt(p.max);
+            for (spec.params[0..@min(spec.params.len, params.len)], 0..) |p, j| params[j] = @floatFromInt(p.max);
             for (0..2048) |i| {
                 const x: [5]f32 = @splat(if (i % 7 < 3) 1 else -1);
                 const y = lane.tick(k, params, x, fs, .{ true, true });
@@ -1163,13 +1172,26 @@ test "Daphne, DIY, Faraday and VIDAR extremes remain finite across sample rates"
     }
 }
 
-test "Daphne, DIY, Faraday and VIDAR premade panels keep internal routes and exposed controls" {
+test "BODE, Daphne, DIY, Faraday and VIDAR premade panels keep internal routes and exposed controls" {
     const Module = @import("../module.zig");
     const Bundle = Session.Bundle;
     // Front-panel order follows the same parameter and socket indices as a loose module.
     const Face = struct { kind: Module.Kind, controls: []const usize, inputs: []const usize };
     const Example = struct { name: []const u8, folder: []const u8, parts: []const Face };
     for ([_]Example{
+        .{ .folder = "BODE 21", .name = "Moving Glass", .parts = &.{
+            .{ .kind = .b21_shift, .controls = &.{ 0, 1, 3 }, .inputs = &.{ 0, 1 } },
+            .{ .kind = .b21_phase, .controls = &.{ 0, 1, 2, 3 }, .inputs = &.{1} },
+        } },
+        .{ .folder = "BODE 21", .name = "Charge Wheel", .parts = &.{
+            .{ .kind = .b21_caps, .controls = &.{ 0, 1, 2, 3 }, .inputs = &.{ 0, 1, 2, 3 } },
+            .{ .kind = .b21_shape, .controls = &.{ 0, 1, 2 }, .inputs = &.{1} },
+            .{ .kind = .b21_ladder, .controls = &.{ 0, 1, 6 }, .inputs = &.{ 1, 3 } },
+        } },
+        .{ .folder = "BODE 21", .name = "Formant Loom", .parts = &.{
+            .{ .kind = .b21_bank, .controls = &.{ 0, 1, 2, 3, 4, 5 }, .inputs = &.{ 0, 1 } },
+            .{ .kind = .b21_voc, .controls = &.{ 1, 2, 3, 4, 6, 7 }, .inputs = &.{ 1, 2, 3 } },
+        } },
         .{ .folder = "Daphne EX", .name = "Reel Room", .parts = &.{
             .{ .kind = .de_spring, .controls = &.{ 0, 1, 3 }, .inputs = &.{ 0, 1 } },
             .{ .kind = .de_tape, .controls = &.{ 0, 1, 2, 4, 6, 7 }, .inputs = &.{ 1, 2 } },
@@ -1250,6 +1272,7 @@ test "Daphne, DIY, Faraday and VIDAR premade panels keep internal routes and exp
         try equal(Module.Kind.fx_modes, vowels.kind);
         copy.patch.disconnect(.{ .from = poles.id, .output = 0, .to = vowels.id, .input = 0 });
         try copy.patch.connect(if (first.kind == .fx_core or first.kind == .st_osc) keys else poles, 0, first, 0);
+        if (first.kind == .b21_bank) try copy.patch.connect(copy.patch.find(chain[3]).?, 0, copy.patch.find(members[1]).?, 1);
         try copy.patch.connect(copy.patch.find(members[members.len - 1]).?, 0, vowels, 0);
         try copy.engine.publish(&copy.patch);
         const frames = try alloc.alloc(Pair, 12000);
@@ -1439,4 +1462,159 @@ test "Daphne tape heads time an impulse, coast, reverse and wrap at three rates"
         try equal(buf.len, tape.valid);
         try expect(peak_value > 0.001);
     }
+}
+
+test "BODE 16-channel analysis, selective rerouting, mute and freeze" {
+    const Spectrum = @import("bode21/spectral.zig");
+    for ([_]f32{ 32000, 48000, 96000 }) |fs| {
+        var bank = Spectrum{};
+        bank.prepare(fs, 9, 2, 25);
+        var levels: [16]f32 = @splat(0);
+        levels[1] = 100;
+        var sum: f32 = 0;
+        for (0..8192) |i| {
+            const t = @as(f32, @floatFromInt(i)) / fs;
+            const out = bank.bank(@sin(6.2831853 * 115 * t), levels, 0);
+            try equal(@as(f32, 0), out[1] + out[2] + out[3]);
+            if (i >= 4096) sum += out[0] * out[0];
+        }
+        try expect(sum > 1300);
+        var route: [16]f32 = @splat(0);
+        route[10] = 2;
+        var cross = Spectrum{};
+        var aligned = Spectrum{};
+        cross.prepare(fs, 8, 2, 30);
+        aligned.prepare(fs, 8, 2, 30);
+        var wet: f32 = 0;
+        var straight: f32 = 0;
+        for (0..8192) |i| {
+            const t = @as(f32, @floatFromInt(i)) / fs;
+            const m = @sin(6.2831853 * 115 * t);
+            const carrier = @sin(6.2831853 * 2740 * t);
+            wet += @abs(cross.vocode(m, carrier, route, 0, false, 1, 0)[0]);
+            straight += @abs(aligned.vocode(m, carrier, route, 9, false, 1, 0)[0]);
+        }
+        try expect(wet > 500 and wet > 20 * straight);
+        const frozen = cross.env;
+        for (0..128) |_| try equal(@as(f32, 0), cross.vocode(0, 1, @splat(0), 0, true, 1, 0)[0]);
+        try expect(std.meta.eql(frozen, cross.env));
+    }
+}
+
+test "BODE register transfers old values before leakage and sync preserves capacitor memory" {
+    const Circuit = @import("bode21/dsp.zig");
+    var reg = Circuit{};
+    const p = [8]f32{ 1000, 500, 250, 125, 0, 0, 0, 0 };
+    var out: [5]f32 = undefined;
+    for (1..5) |i| {
+        out = reg.tick(.b21_asr, p, .{ @floatFromInt(i), 1, 0, 0, 0 }, 48000, .{ true, true });
+        _ = reg.tick(.b21_asr, p, @splat(0), 48000, .{ true, true });
+    }
+    for (0..4) |j| try std.testing.expectApproxEqAbs(4 - @as(f32, @floatFromInt(j)), out[j], 0.001);
+    for (0..6000) |_| out = reg.tick(.b21_asr, p, @splat(0), 48000, .{ true, true });
+    try std.testing.expectApproxEqAbs(@as(f32, 0.367879), out[3], 0.001);
+    out = reg.tick(.b21_asr, p, .{ 1, 1, 1, 0, 0 }, 48000, .{ true, true });
+    for (out) |v| try equal(@as(f32, 0), v);
+    var caps = Circuit{};
+    const settings = [8]f32{ 4800, 80, 20, 0, 0, 0, 100, 20 };
+    for (0..45) |_| _ = caps.tick(.b21_caps, settings, .{ 1, 0, 0, 0, 0 }, 48000, .{ true, true });
+    try equal(@as(usize, 4), caps.idx);
+    const saved = caps.b[3];
+    try expect(saved > 0.01);
+    _ = caps.tick(.b21_caps, settings, .{ 0, 1, 0, 0, 0 }, 48000, .{ true, true });
+    try equal(@as(usize, 0), caps.idx);
+    try equal(saved, caps.b[3]);
+}
+
+test "BODE Dome separates the upper and lower sidebands of a sine" {
+    const Circuit = @import("bode21/dsp.zig");
+    var shifter = Circuit{};
+    var correlation = [_]f64{ 0, 0, 0, 0 };
+    for (0..9600) |i| {
+        const t = 6.283185307 * @as(f64, @floatFromInt(i)) / 48000;
+        const out = shifter.tick(.b21_shift, .{ 100, 0, 0, 100, 0, 0, 0, 0 }, .{ @floatCast(@sin(1000 * t)), 0, 0, 0, 0 }, 48000, .{ true, false });
+        if (i >= 4800) for ([_]f64{ 1100, 900 }, 0..) |hz, j| {
+            correlation[2 * j] += out[1] * @cos(hz * t);
+            correlation[2 * j + 1] += out[1] * @sin(hz * t);
+        };
+    }
+    const up = @sqrt(correlation[0] * correlation[0] + correlation[1] * correlation[1]);
+    const down = @sqrt(correlation[2] * correlation[2] + correlation[3] * correlation[3]);
+    try expect(up > 2000 and up > 30 * down);
+}
+
+test "BODE Fourfold saves four independent register voices and reloads into a gated rack" {
+    const Bundle = Session.Bundle;
+    const s = try blank();
+    defer s.destroy();
+    const clock = try s.put(.b21_clock, 1, 0);
+    const canon = try s.put(.b21_asr, 1, 0);
+    const mixer = try s.put(.st_mix, 2, 0);
+    var ids: [7]u32 = undefined;
+    ids[0] = clock.id;
+    ids[1] = canon.id;
+    ids[6] = mixer.id;
+    try s.patch.connect(clock, 0, canon, 1);
+    for ([_]i32{ -12, 0, 7, 12 }, 0..) |tune, j| {
+        const osc = try s.put(.b21_osc, 2, 0);
+        ids[j + 2] = osc.id;
+        _ = osc.setNamed("Tune", tune);
+        _ = osc.setNamed("Fine", @as(i32, @intCast(j)) * 3 - 4);
+        try s.patch.connect(canon, @intCast(j), osc, 0);
+        try s.patch.connect(osc, 0, mixer, @intCast(j));
+    }
+    _ = mixer.setNamed("Noise", 31);
+    const number = try Bundle.gather(s, &ids, "Fourfold");
+    const timer = Bundle.of(s, clock.id).?;
+    timer.flip(0);
+    timer.flip(2);
+    timer.flipJack(false, 0);
+    const shift = Bundle.of(s, canon.id).?;
+    shift.flipJack(false, 0);
+    for (0..4) |i| {
+        shift.flip(i);
+        shift.flipJack(true, i);
+        Bundle.of(s, ids[i + 2]).?.flip(0);
+        Bundle.of(s, mixer.id).?.flip(i);
+    }
+    Bundle.of(s, mixer.id).?.flipJack(true, 0);
+    const text = try Project.writePremade(alloc, s, number);
+    defer alloc.free(text);
+    const copy = try blank();
+    defer copy.destroy();
+    const track = try copy.addTrack(.midi);
+    const keys = try copy.load(track, .{ .ready = .bode21 }, null);
+    var path: [Session.longest]u32 = undefined;
+    const chain = copy.instrument(track, &path);
+    const last = copy.patch.find(chain[chain.len - 1]).?;
+    const prior = copy.patch.find(chain[chain.len - 2]).?;
+    const first = try Project.takePremade(alloc, copy, text, "Fourfold", 4, copy.strips.items[track].module.id);
+    var room: [Bundle.most]u32 = undefined;
+    const members = Bundle.members(copy, Bundle.of(copy, first.id).?.number, &room);
+    try equal(7, members.len);
+    var voices: usize = 0;
+    for (members) |id| {
+        const m = copy.patch.find(id).?;
+        switch (m.kind) {
+            .b21_osc => voices += 1,
+            .b21_asr => try copy.patch.connect(keys, 0, m, 0),
+            .b21_clock => try copy.patch.connect(keys, 1, m, 0),
+            .st_mix => {
+                copy.patch.disconnect(.{ .from = prior.id, .output = 0, .to = last.id, .input = 0 });
+                try copy.patch.connect(m, 0, last, 0);
+            },
+            else => return error.UnexpectedPart,
+        }
+    }
+    try equal(4, voices);
+    try copy.engine.publish(&copy.patch);
+    const frames = try alloc.alloc(Pair, 32000);
+    defer alloc.free(frames);
+    try play(copy, 110, false, frames);
+    const write = std.testing.environ.getAlloc(alloc, "WRITE_BODE") catch |e| switch (e) {
+        error.EnvironmentVariableMissing => return,
+        else => return e,
+    };
+    defer alloc.free(write);
+    if (std.mem.eql(u8, write, "1")) try Project.save(std.testing.io, alloc, "Rack/BODE 21/Fourfold.premade", text);
 }

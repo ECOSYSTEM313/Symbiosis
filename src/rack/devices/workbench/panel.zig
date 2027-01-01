@@ -14,6 +14,27 @@ fn f(n: i32) f32 {
 fn legend(k: kit.Kind) []const u8 {
     return switch (k) {
         .de_motor => "SERVO   /   FILM   /   CLOCK",
+        .b21_bank => "16 BANDS    /    FOUR GROUP TAPS",
+        .b21_voc => "DESTINATION ABOVE    SOURCE BELOW",
+        .b21_caps => "SYNC   >   TWO BANKS OF EIGHT",
+        .b21_asr => "CLOCK    /    A  >  B  >  C  >  D",
+        .b21_phase => "FOUR SWEEPS   /   CONTINUOUS",
+        .b21_shift => "I + Q    /    UPPER AND LOWER",
+        .b21_osc => "CORE A   >   SYNC   >   CORE B",
+        .b21_shape => "BREAKPOINT   >   FOLD",
+        .b21_clip => "ASYMMETRIC DIODE PAIR",
+        .b21_ladder => "FOUR POLES    /    RETURN SHAPE",
+        .b21_gain => "X   x   Y   >   GAIN",
+        .b21_env => "ADSR   x   DAMPED SINE",
+        .b21_svf => "LOW   BAND   HIGH   NOTCH",
+        .b21_noise => "7   15   23     /     BIT STREAM",
+        .b21_hold => "SLEW   /   SAMPLE   /   HOLD",
+        .b21_pll => "REFERENCE   >   PHASE   >   VCO",
+        .b21_walk => "X   Y   Z    /    SLOW CHAOS",
+        .b21_rect => "A + B    MINUS    C + D",
+        .b21_clock => "PULSE   /   2   /   3   /   4",
+        .b21_seq => "SEMITONES    /    8 STEPS",
+        .b21_quant => "PITCH    >    SCALE    >    GLIDE",
         .de_film => "INK   >   SLIT   >   PHOTOCELL",
         .de_relay => "CLOCK   >   COIL   >   CONTACT",
         .de_pad => "IMPACT   /   BEND   /   NOISE",
@@ -65,6 +86,7 @@ fn finish(k: kit.Kind) Finish {
     return switch (kit.family(k)) {
         .faraday1x => .{ .body = night, .ink = 0xf5f0de, .accent = sea, .rule = 0x476778, .cell = 0x203747, .mark = 0xffbf65, .footer = "F A R A D A Y    /    1X" },
         .vidar_e1 => .{ .body = paper, .ink = 0x1c2531, .accent = brick, .rule = 0x9d9a90, .cell = paper, .mark = 0x205894, .footer = "V I D A R    /    E1" },
+        .bode21 => .{ .body = 0x192531, .ink = 0xffedce, .accent = 0xffc34a, .rule = 0x5e7283, .cell = 0x253748, .mark = 0x73ecf2, .footer = "B O D E    /    21" },
         .daphne_ex => .{ .body = 0x352837, .ink = 0xffedc7, .accent = 0xffae80, .rule = 0x896377, .cell = 0x493548, .mark = 0x99e4cb, .footer = "D A P H N E    /    E X" },
         .digitalis_x => .{ .body = 0x202039, .ink = 0xf6f3ff, .accent = 0x93d7ff, .rule = 0x625e89, .cell = 0x303052, .mark = 0xff99bd, .footer = "D I G I T A L I S    /    X" },
         .substation01 => .{ .body = 0x39312a, .ink = 0xfff4d4, .accent = 0xffd355, .rule = 0x92785d, .cell = 0x493e34, .mark = 0xffa478, .footer = "S U B S T A T I O N    /    01" },
@@ -89,7 +111,43 @@ pub fn draw(ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32, w: i32
     const cols: i32 = @intCast((m.about.params.len + @as(usize, @intCast(rows)) - 1) / @as(usize, @intCast(rows)));
     const cw = @divTrunc(w - 16, cols);
     const h = @divTrunc(168, rows);
-    if (kind == .de_film) {
+    if (kind == .b21_voc or kind == .b21_bank) {
+        const stride = @divTrunc(w - 16, 16);
+        const routing = kind == .b21_voc;
+        const labels = if (routing) [8][]const u8{ "Q", "Atk", "Rel", "Shift", "Drv", "Gate", "Wet", "Hold" } else [8][]const u8{ "Q", "Tilt", "Bass", "Body", "Edge", "Air", "Wet", "Lev" };
+        g.rect(x + 8, y + 116, w - 16, 110, 0x101a24);
+        for (m.about.params, 0..) |spec, j| {
+            const k = Ui.Setting{ .id = m.id, .index = j };
+            const idx: i32 = @intCast(j);
+            var buf: [16]u8 = undefined;
+            const n = m.nearest(j);
+            const txt = panel.shown(&spec, n, &buf);
+            if (j < 8) {
+                const left = x + 8 + 2 * stride * idx;
+                g.rect(left, y + 60, 2 * stride - 2, 52, skin.cell);
+                g.center(.small, left + stride, y + 73, ink, labels[j], 0);
+                g.center(.small, left + stride, y + 92, skin.mark, txt, 0);
+                panel.dot(ui, s, m, j, left + 4, y + 65);
+                g.rect(left + 3, y + 104, @intFromFloat(f(2 * stride - 8) * m.shareAt(j, m.heard(j))), 3, accent);
+                if (spec.labels != null) {
+                    for (0..2) |half| ui.hit(left + stride * @as(i32, @intCast(half)), y + 60, stride, 52, .{ .choice = .{ .setting = k, .by = if (half == 0) -1 else 1 } });
+                } else ui.hit(left, y + 60, 2 * stride - 1, 52, .{ .knob = k });
+            } else {
+                const left = x + 8 + stride * (idx - 8);
+                const mid = left + @divTrunc(stride, 2);
+                const pos = y + 199 - @as(i32, @intFromFloat(56 * m.shareAt(j, m.heard(j))));
+                const names = [16][]const u8{ "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16" };
+                const tint: u32 = if (((j - 8) / 4) % 2 == 0) skin.mark else accent;
+                g.center(.small, mid, y + 127, ink, names[j - 8], 0);
+                g.rect(mid - 2, y + 140, 4, 62, skin.cell);
+                if (!routing) g.rect(mid - 2, pos, 4, y + 202 - pos, tint);
+                g.rect(mid - 6, pos - 2, 12, 5, tint);
+                panel.dot(ui, s, m, j, mid, y + 136);
+                g.center(.small, mid, y + 215, tint, txt, 0);
+                ui.hit(left, y + 116, stride, 110, .{ .knob = k });
+            }
+        }
+    } else if (kind == .de_film) {
         // Ink densities are real automatable settings. The adjoining segments
         // show the linear interpolation used before the optical response.
         const stride = @divTrunc(w - 16, 8);

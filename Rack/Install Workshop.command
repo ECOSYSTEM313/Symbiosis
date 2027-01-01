@@ -5,6 +5,13 @@ cd "$(dirname "$0")"
 base="${HOME:?}/Music/Symbiosis"
 mkdir -p "$base/Premade" "$base/Presets/Chains"
 for src in \
+    "BODE 21/BODE 21 Choir.symbiosis-chain" \
+    "BODE 21/BODE 21 Drift.symbiosis-chain" \
+    "BODE 21/BODE 21.symbiosis-chain" \
+    "BODE 21/Charge Wheel.premade" \
+    "BODE 21/Formant Loom.premade" \
+    "BODE 21/Fourfold.premade" \
+    "BODE 21/Moving Glass.premade" \
     "Daphne EX/Ink Reader.premade" \
     "Daphne EX/Reel Room.premade" \
     "Daphne EX/Daphne EX.symbiosis-chain" \
