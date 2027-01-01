@@ -71,6 +71,8 @@ pub fn model(comptime kind: Module.Kind, comptime original: []const u8) ?Model {
         .fuzz_pedals => .{ .name = "Pedals X06" },
         .spectral_freeze => .{ .name = "Freeze R09" },
         .memory_scramble => .{ .name = "Scramble T08" },
+        .ricochet => .{ .name = "Ricochet T15" },
+        .flecks => .{ .name = "Flecks T16" },
         .time_bender => .{ .name = "Bender T09" },
         .protein_filter => .{ .name = "Protein F03" },
         .protein_effect => .{ .name = "Protein X17" },

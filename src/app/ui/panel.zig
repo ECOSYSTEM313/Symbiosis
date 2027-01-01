@@ -230,6 +230,17 @@ pub fn mark(s: *const Session, m: *const Module, index: usize) ?u32 {
 pub fn dot(ui: *Ui, s: *const Session, m: *const Module, index: usize, x: i32, y: i32) void {
     ui.screen.disc(@floatFromInt(x * 2), @floatFromInt(y * 2), 5, mark(s, m, index) orelse return, 1);
 }
+// The panel fits eight letters. Keep the full names for cable targets,
+// automation, host parameters and saved settings.
+fn knobLabel(kind: Module.Kind, name: []const u8) []const u8 {
+    if (kind == .grain) {
+        if (std.mem.eql(u8, name, "Ratchet max")) return "Rat max";
+        if (std.mem.eql(u8, name, "Loop seed")) return "Seed";
+        if (std.mem.eql(u8, name, "Fine cents")) return "Fine ct";
+    }
+    if (kind == .flecks and std.mem.eql(u8, name, "THRESH DB")) return "THR dB";
+    return name;
+}
 pub fn setting(ui: *Ui, s: *const Session, m: *const Module, index: usize, x: i32, y: i32) void {
     const p = &m.about.params[index];
     // What a clip makes of it is what is heard.
@@ -256,7 +267,7 @@ pub fn setting(ui: *Ui, s: *const Session, m: *const Module, index: usize, x: i3
     const learning = own != null and m.state.plugin.learning == own;
     var led: [48]u8 = undefined;
     const name = ui.alias orelse if (m.kind == .courier) nameOf(m, index).? else if (m.kind == .macros) (if (index < Module.Macros.count) Reins.nameOf(s, m.id, index, &led) else null) orelse p.name else if (own) |k| m.state.plugin.knobName(k) orelse if (m.state.plugin.core == null) p.name else "-" else if (built) |z| (z.knobName(index) orelse return) else if (amount(m, index)) |of| style.print(&push, "±{s}", .{style.brief(&brief, of, 7)}) else if (m.kind == .drums) p.name[0..std.mem.findScalar(u8, p.name, ' ').?] else p.name;
-    const says = if (learning) "MOVE IT" else if (!turning) name else if (own) |k| actual(m.state.plugin, k, v, &buf) else if (built) |z| z.shown(index, v, &buf) else if (m.kind == .courier) Courier.shown(m, index, v, &buf) else shown(p, v, &buf);
+    const says = if (learning) "MOVE IT" else if (!turning) knobLabel(m.kind, name) else if (own) |k| actual(m.state.plugin, k, v, &buf) else if (built) |z| z.shown(index, v, &buf) else if (m.kind == .courier) Courier.shown(m, index, v, &buf) else shown(p, v, &buf);
     ui.screen.center(.small, x + unit / 2, y + 7, if (learning) style.cv else if (turning) style.bright else style.dim, if (own != null) style.brief(&brief, says, 8) else fit(says, 8), 0);
     ui.look.drawKnob(&ui.screen, x + unit / 2, y + 31, true, if (p.min < 0) m.shareAt(index, 0) else 0, m.shareAt(index, m.heard(index)), style.colorFor(m));
     dot(ui, s, m, index, x + unit / 2, y + 43);

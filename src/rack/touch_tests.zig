@@ -88,6 +88,111 @@ test "Grain and the sampler feel how hard a key is held and bend the note of one
     }
 }
 
+test "Grain helpers expose the original parameters to the rack, automation and CV" {
+    const controls = @import("grain").controls;
+    const m = try Module.create(alloc, .grain, 1, 48000);
+    defer m.release();
+    for ([_]controls.Id{
+        .freeze,  .stretch, .speed,   .fit,      .length, .seed,   .swing,
+        .ratchet, .max,     .fade_in, .fade_out, .fine,   .window,
+    }) |id| {
+        const i = @backingInt(id);
+        const p = controls.specs[i];
+        try std.testing.expectEqual(i, m.settingIndex(p.name).?);
+        try std.testing.expectEqual(p.initial, m.get(i));
+        try expect(!m.hides(i) and m.moves(i));
+        try std.testing.expectEqual(i, m.cvParam(m.cvInput(i).?).?);
+    }
+    for ([_]controls.Id{ .tap, .stutter, .scatter, .delay }) |id| try expect(m.hides(@backingInt(id)));
+}
+
+fn grainKey(list: *sig.Notes) !*Module.Inputs {
+    try expect(list.push(.{ .frame = 0, .lane = 1, .pitch = 60, .velocity = 100, .drum = false, .on = true }));
+    const in = try alloc.create(Module.Inputs);
+    in.* = .{ .values = undefined, .count = @splat(0), .voices = 1, .notes = undefined, .note_count = 1, .rewired = false };
+    in.notes[0] = list;
+    return in;
+}
+
+test "Grain helpers apply a Position change on the frame of a new key" {
+    const m = try Module.create(alloc, .grain, 1, 48000);
+    defer m.release();
+    var notes = sig.Notes{};
+    const in = try grainKey(&notes);
+    defer alloc.destroy(in);
+    in.count[1] = 1;
+    in.values[1][0][0] = sig.both(0.75);
+    try expect(m.setNamed("POSITION", 50) and m.setNamed("SPRAY", 0));
+    const ctx = sig.Context{ .rate = 48000, .tempo = 120, .playing = false, .jump = false, .position = 0, .increment = 0, .frames = 1 };
+    m.process(in, &ctx, 0, 1);
+    const e = &m.state.grain.engine;
+    try expect(e.n > 0);
+    try std.testing.expectApproxEqAbs(@as(f32, 0.25), e.voices[0].pan_pos, 1e-6);
+}
+
+test "Grain helpers reverse and freeze a scan, then fit it to the host transport" {
+    const m = try Module.create(alloc, .grain, 1, 48000);
+    defer m.release();
+    var notes = sig.Notes{};
+    const in = try grainKey(&notes);
+    defer alloc.destroy(in);
+    var ctx = sig.Context{ .rate = 48000, .tempo = 120, .playing = true, .jump = false, .position = 0, .increment = 0.04, .frames = sig.block };
+    const e = &m.state.grain.engine;
+    try expect(m.setNamed("Stretch", 1) and m.setNamed("Speed", -100));
+    m.process(in, &ctx, 0, ctx.frames);
+    notes.clear();
+    const backwards = e.scan;
+    try expect(backwards > 0.99 and backwards < 1);
+    try expect(m.setNamed("Freeze", 1) and m.setNamed("Fit to", 1));
+    ctx.position = 960;
+    m.process(in, &ctx, 0, ctx.frames);
+    try std.testing.expectEqual(backwards, e.scan);
+    try expect(m.setNamed("Freeze", 0));
+    ctx.position = 1920;
+    ctx.tempo = 60;
+    ctx.increment = 0.02;
+    m.process(in, &ctx, 0, ctx.frames);
+    // Two beats into a four-beat bar, plus a block at the new tempo.
+    try std.testing.expectApproxEqAbs(@as(f64, 0.5 + @as(f64, sig.block) / 192000.0), e.scan, 1e-8);
+}
+
+/// With short grains and no tails only a second strike can sound midway
+/// through the first sixteenth (frame 3000 at 120 BPM).
+fn grainStrike(chance: i32, seed: i32) ![sig.block]sig.Pair {
+    const m = try Module.create(alloc, .grain, 1, 48000);
+    defer m.release();
+    var notes = sig.Notes{};
+    const in = try grainKey(&notes);
+    defer alloc.destroy(in);
+    for ([_][]const u8{ "SIZE", "DENSITY", "REVERB", "Delay", "Scatter" }) |name| try expect(m.setNamed(name, 0));
+    try expect(m.setNamed("Rhythm loop", 1) and m.setNamed("Grid", 2));
+    try expect(m.setNamed("Ratchet", chance) and m.setNamed("Ratchet max", 2));
+    try expect(m.setNamed("Loop seed", seed));
+    var ctx = sig.Context{ .rate = 48000, .tempo = 120, .playing = true, .jump = false, .position = 0, .increment = 0.04, .frames = sig.block };
+    while (ctx.position < 120) : (ctx.position += ctx.increment * sig.block) {
+        m.process(in, &ctx, 0, ctx.frames);
+        notes.clear();
+    }
+    m.process(in, &ctx, 0, ctx.frames);
+    return m.out[0].audio.data[0];
+}
+
+test "Grain helpers split a held key on the grid and repeat the sound for a given seed" {
+    const plain = try grainStrike(0, 11);
+    const doubled = try grainStrike(100, 11);
+    const again = try grainStrike(100, 11);
+    const changed = try grainStrike(100, 12);
+    var peak: f32 = 0;
+    var difference: f32 = 0;
+    for (plain, doubled, again, changed) |a, b, c, d| {
+        try expect(@abs(a[0]) < 1e-6);
+        try std.testing.expectEqual(b, c);
+        peak = @max(peak, @abs(b[0]));
+        difference = @max(difference, @abs(b[0] - d[0]));
+    }
+    try expect(peak > 1e-5 and difference > 1e-5);
+}
+
 test "polyphony limits switch while keys are held and release on rewiring" {
     const ctx = sig.Context{ .rate = 48000, .tempo = 120, .playing = false, .jump = false, .position = 0, .increment = 0, .frames = sig.block };
     const in = try alloc.create(Module.Inputs);

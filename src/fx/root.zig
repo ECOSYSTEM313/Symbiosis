@@ -83,7 +83,7 @@ const Pair = dsp.Pair;
 const both = dsp.both;
 
 /// The order of the menu.
-pub const Kind = enum { eq8, eq3, passive_eq, auto_filter, filter_bank, filter_cube, tuned_bands, utility, compressor, vintage_comp, dual_compressor, five_band_comp, spectral_comp, river_stone, drawn_ducker, procyon, sirius, polaris, regulus, scorpius, altair, spica, algol, capella, canopus, deneb, arcturus, perseids, almanac, gate, limiter, microdynamics, clipper, bass_manager, multiband, drum_bus, console, loudness, preamp, tape_machine, saturator, pedal, fuzz_pedals, tube_amp, mic_cabinet, twin_buttes, two_whales, wildfire, crusher, bit_logic, garnet, erosion, chorus, bbd_chorus, tall_grass, flanger, jet_stream, phaser, auto_pan, maple_seed, drawn_steps, shifter, echo, twin_delay, pollen, echo_canyon, oil_can, horizon80, cricket, mockingbird, reverb, crystal_caves, great_basin, cistern, frozen_lake, hot_spring, chamber, vesper80, fossil, sapphire, spectral_freeze, beat_repeat, memory_scramble, time_bender, resonators, cobweb, body, vocoder, vox330, howler, nightingale, dawn, kelpie, still_water, denoiser, foghorn, utterance, narrator, amethyst, wolf_space, elder_bus, z1_chain };
+pub const Kind = enum { eq8, eq3, passive_eq, auto_filter, filter_bank, filter_cube, tuned_bands, utility, compressor, vintage_comp, dual_compressor, five_band_comp, spectral_comp, river_stone, drawn_ducker, procyon, sirius, polaris, regulus, scorpius, altair, spica, algol, capella, canopus, deneb, arcturus, perseids, almanac, gate, limiter, microdynamics, clipper, bass_manager, multiband, drum_bus, console, loudness, preamp, tape_machine, saturator, pedal, fuzz_pedals, tube_amp, mic_cabinet, twin_buttes, two_whales, wildfire, crusher, bit_logic, garnet, erosion, chorus, bbd_chorus, tall_grass, flanger, jet_stream, phaser, auto_pan, maple_seed, drawn_steps, shifter, echo, twin_delay, pollen, echo_canyon, oil_can, horizon80, cricket, mockingbird, reverb, crystal_caves, great_basin, cistern, frozen_lake, hot_spring, chamber, vesper80, fossil, sapphire, spectral_freeze, beat_repeat, memory_scramble, time_bender, resonators, cobweb, body, vocoder, vox330, howler, nightingale, dawn, kelpie, still_water, denoiser, foghorn, utterance, narrator, amethyst, wolf_space, elder_bus, z1_chain, ricochet, flecks };
 pub const count = std.enums.values(Kind).len;
 fn Type(comptime kind: Kind) type {
     return switch (kind) {
@@ -163,6 +163,8 @@ fn Type(comptime kind: Kind) type {
         .pollen => Pollen,
         .reverb => space.Reverb,
         .beat_repeat => space.BeatRepeat,
+        .ricochet => @import("ricochet.zig"),
+        .flecks => @import("flecks.zig"),
         .resonators => pitch.Resonators,
         .body => pitch.Body,
         .vocoder => pitch.Vocoder,
@@ -331,6 +333,8 @@ test {
     _ = @import("sway_tests.zig");
     _ = @import("reverb_tests.zig");
     _ = @import("pollen_tests.zig");
+    _ = @import("ricochet.zig");
+    _ = @import("flecks.zig");
     _ = @import("drive_tests.zig");
     _ = @import("amps_tests.zig");
     _ = @import("gap_tests.zig");

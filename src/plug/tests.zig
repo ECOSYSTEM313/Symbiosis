@@ -308,7 +308,7 @@ test "the song of the host leads, wherever it jumps and however it goes" {
     for (&in) |*x| for (x) |*y| {
         y.* = r.float(f32) - 0.5;
     };
-    for ([_][]const u8{ "echo", "auto_pan", "beat_repeat", "twin_delay", "undertow", "sh101", "grain", "katydid" }) |word| {
+    for ([_][]const u8{ "echo", "auto_pan", "beat_repeat", "twin_delay", "undertow", "sh101", "grain", "katydid", "ricochet", "flecks" }) |word| {
         errdefer std.debug.print("{s}\n", .{word});
         const c = try Core.create(alloc, Shelf.byWord(word).?, 48000);
         defer c.destroy();

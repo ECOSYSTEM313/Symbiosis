@@ -175,7 +175,7 @@ Many instruments are patches of rack modules, so every cable can be changed. The
 | **Red Fox 57, Luna Moth 58, Ant Colony 59, Marsh Frogs 60** | Acid bass, evolving pad, self-playing patches |
 | **Hornbill 90** to **Lantern 97** | Eight more polysynths |
 | **Celestial, Cabinets** | Twelve analog patches, and six patchable instruments after ARP and Moog cabinets |
-| **Grain 24** | Granular instrument with drums and your own sounds |
+| **Grain 24** | Granular instrument with freeze, tempo fit, ratchets, drums and your own sounds |
 | **Wolf 16** | 16-bit sampler with several models of old samplers, loops and velocity layers |
 | **MegaParsec, Nimbus** | A large eight-slot hybrid synth and a vector pad |
 | **Pulsar 8, Felucca** | Small synths shared with the FM-1 hardware |
@@ -198,7 +198,7 @@ Drag an effect onto a track, a return, a group or the master. The sound passes f
 | Drive and amps | Glowworm X02 (preamp), Lodestone X03 (tape), Pedals X06, Tube Amp X07, Cabinet X08, Buttes X18 and Whales X19 (two amps at once) |
 | Modulation | Flock M01, Grass M08, Twin Jets M09, Jetstream M03, Mercury M04 (phaser), Vane M05, Maple M06 (turning speaker) |
 | Delay and reverb | Valley T01, Binary T02, Canyon T04, Temple R01, Basin R03, Glacier R05 (plate), Spring R06, Fossil R07 (convolution) |
-| Time and stutter | Freeze R09, Rattle T07, DICE T11, Scramble T08, Bender T09 |
+| Time and stutter | Freeze R09, Rattle T07, DICE T11, Scramble T08, Bender T09, [Ricochet T15 and Flecks T16](Docs/GUIDE.md#ricochet-flecks-and-grain) |
 | Pitch and resonance | Doppler P01, Wind Harp P02, North P07 (tuner), Starling P06 |
 | Voice | Larynx P05 and Magpie P09 (vocoders), Howler P10 (talk box), Philomel P11 (tuning), Chorale P12 (harmonies), Utterance P14 (talking toy), Narrator P15 (spoken lyrics) |
 
@@ -325,7 +325,7 @@ The main ones. The [guide](Docs/GUIDE.md#limits) has the full list.
 | [Platforms](Docs/PLATFORMS.md), [tablets](Docs/TABLETS.md), [Nearby](Docs/NEARBY.md), [MPC](Docs/MPC.md), [Behringer KICK](Docs/GROOVEBOX.md), [hardware](Docs/HARDWARE.md) | Other machines |
 | [Pure Data](Docs/PURE_DATA.md), [DAWproject](Docs/DAWPROJECT.md), [stem separation](Docs/STEM_SEPARATION.md), [web services](Docs/WEB_SERVICES.md) | Single topics |
 
-Practice songs lie in [Docs](Docs), for example [Canyon48](Docs/Canyon48.symbiosis), [Cabinets](Docs/Cabinets.symbiosis), [Tempo Practice](Docs/Tempo%20Practice.symbiosis) and [Stage Practice](Docs/Stage%20Practice.symbiosis).
+Practice songs lie in [Docs](Docs), for example [Glitch Lab](Docs/Glitch%20Lab.symbiosis), [Canyon48](Docs/Canyon48.symbiosis), [Cabinets](Docs/Cabinets.symbiosis), [Tempo Practice](Docs/Tempo%20Practice.symbiosis) and [Stage Practice](Docs/Stage%20Practice.symbiosis).
 
 ## For developers
 

@@ -17,7 +17,7 @@ Requires **Zig 0.17.1** (and Apple Command Line Tools on macOS). On the first ma
 | --- | --- | --- |
 | **macOS Full DAW** | `zig build -Doptimize=ReleaseSafe` | `zig-out/Symbiosis.app` — full editor, rack, GPU UI, plug-ins, CoreAudio/CoreMIDI, Watershed |
 | **Run Directly (macOS)** | `zig build run` | Opens the window with the starter song (`-- help` lists CLI commands). Builds are ReleaseSafe unless `-Doptimize` says otherwise; a Debug build is too slow to play sound |
-| **VST3, CLAP & AU Plug-ins** | `zig build plugins -Doptimize=ReleaseFast` | Builds 234 Symbiosis devices as plug-ins; `zig build install-plugins` installs them locally |
+| **VST3, CLAP & AU Plug-ins** | `zig build plugins -Doptimize=ReleaseFast` | Builds 238 Symbiosis devices as plug-ins. Run `zig build install-plugins` to install them locally |
 | **Akai MPC Plug-ins** | `zig build mpc` | 73 effects and 24 instruments for standalone MPCs, and the effects for the MPC Sample ([guide](MPC.md)). Not tried on a real MPC yet |
 | **Windows Player** | `zig build player -Dtarget=x86_64-windows -Doptimize=ReleaseFast` | `zig-out/bin/symbiosis-player.exe` — WASAPI playback (also supports `aarch64-windows`) |
 | **Linux Desktop & Appliance** | `zig build player -Dtarget=x86_64-linux-gnu -Doptimize=ReleaseFast` | `zig-out/bin/symbiosis-player` — ALSA/JACK, live input, WAV recording, ALSA MIDI, touch/fb0 (use `aarch64-linux-gnu` for ARM64) |
@@ -67,9 +67,9 @@ Requires **Zig 0.17.1** (and Apple Command Line Tools on macOS). On the first ma
 - **Watershed**, which separates a recording into voice, drums, bass and the remaining instruments
 - **Starling**, which hears the notes in a sound and writes them down, or plays an instrument with them while you sing
 - **Automation** of every knob, fader, send and wheel, drawn with the mouse or recorded while you turn it
-- **104 audio effects**, return tracks, and 48 pads for 24 drum synths and Wolf 16 samplers
+- **Over 100 audio effects**, return tracks, and 48 pads for 24 drum synths and Wolf 16 samplers
 - **MegaParsec** eight-slot hybrid synthesizer with six oscillator engines, Karplus-Strong & Modal Brigade resonators, 30 LFOs, 62 modulation routes, arpeggiator, `Excite` audio input and 6-node feedback bus
-- **Plug-ins** as Audio Units, CLAP and VST3, with a patch bay that gives any of their settings, meters and extra sounds a jack in the rack, four snapshots to move between, and 234 Symbiosis instruments and effects available in other programs
+- **Plug-ins** as Audio Units, CLAP and VST3, with a patch bay that gives any of their settings, meters and extra sounds a jack in the rack, four snapshots to move between, and 238 Symbiosis instruments and effects available in other programs
 - [**Pure Data**](#pure-data) patches as instruments, effects and note makers, with an editor for them, their sliders as knobs, saved inside the song
 - **Macros** that turn many knobs at once, **zones** that split and layer instruments, and **presets** for every device
 - **Export** of the song, of scenes and clips or of a live set as WAV, AIFF, FLAC or M4A, in one file or track by track
@@ -1600,6 +1600,8 @@ In the rack, each zone is a jack with notes, so it can also lead to a MIDI effec
 | DICE T11 | Modular stutter | [Throws repeats at places of the song or by cable](#dice), in drawn steps, with five dice that change them |
 | Scramble T08 | Memory scrambler | [Puts pieces of the sound in the wrong places](#cubes-bands-bits-and-memory), by chance but always the same way |
 | Bender T09 | Time bender | [Half speed, backwards, tape stop and scratch](#time-that-is-drawn-stopped-and-held), and back in time afterwards |
+| Ricochet T15 | Bouncing echo | [A run of echoes](#ricochet-flecks-and-grain) with shorter or longer gaps, ending on the chosen division |
+| Flecks T16 | Micro splicer | [Tiny cuts and pitched pings](#ricochet-flecks-and-grain) with a new Position signal on each strike |
 | Wind Harp P02 | Tuned strings | Five strings that the sound makes ring. **Pitch** plays them |
 | Cobweb P03 | Singing strings | Up to sixteen strings on one bridge that sing along with what they hear, as in a sitar or a piano with the pedal down. **BUZZ** lets them rattle on the bridge |
 | Shell P04 | Resonant body | A string, beam, marimba, membrane, plate or pipe that the sound strikes. **Pitch** plays it |
@@ -1789,6 +1791,18 @@ The panel shows the curve, what the attack and release are in milliseconds, and 
 - **Dice.** **GRIDS** takes another grid for the whole throw. **SKIPS** leaves a repeat out, **BACKS** turns it around, **JUMPS** plays it an octave, a fifth or a fourth away, and **PLACES** takes it from up to two beats earlier. Each knob says how likely that is.
 - **The same again.** The same **SEED** throws the same at the same place of a song, so an export sounds like what you heard. **KEEP** throws it again after one, two, four or eight bars. Turn **SEED** for another take.
 - **Jacks.** **Pitch**, **Place** and **Luck** are read when a repeat begins, and **Grid** when a throw begins. On **Pitch**, 1 is an octave. **Repeats** carries only the repeats, for an echo or a reverb of their own. **Gate** is on during a throw, **Hit** gives a short pulse with each repeat, **Step** says which one it is, and **Dice** gives a new random value each time.
+
+### Ricochet, Flecks and Grain
+
+Open [Glitch Lab](Glitch%20Lab.symbiosis), start playback and hold a MIDI key. **Glass Ratchets** has one Flecks moving Grain's playhead and a Ricochet tail. **Metal Cuts** uses each repeat on DICE to strike Flecks. Both clips are empty so you can record your own part.
+
+To build a patch from scratch, look under **Delay and reverb** for both effects.
+
+1. **A snare that bounces into the next beat.** Put **Ricochet T15** after the drum track. Set **SYNC** to **1/4**, **BOUNCES** to **5**, **REBOUND** to **60** and **ORDER** to **Falling**. Each gap is 60% of the last. At 120 BPM the fifth echo lands 500 ms after the hit. Try **Rising** for a swell with widening gaps. **DECAY** sets how much level carries from one bounce to the next. **WIDTH** moves the echoes between speakers. At **100** on **REBOUND** the gaps are even. With **SYNC** off, **TIME MS** sets the whole span.
+2. **Clicks between repeats.** Feed **DICE T11** into **Flecks T16**. In the rack, connect **Hit** on DICE to **Strike** on Flecks and set **TRIGGER** to **Jack**. Pick **Both**, **SIZE MS** of **12**, **BACK MS** of **40** and **PING HZ** of **1800**. A rising edge starts one cut even when the gate stays high. Use **Splice** for cuts alone or **Ping** for a tone that follows the input level. For a drum track on its own, try **Input** and raise **THR dB** (**THRESH DB**) until only the louder hits fire.
+3. **A different grain on each sixteenth.** Hold a key on **Grain 24** with transport running. Turn on **Freeze** and **Rhythm loop**, set **Grid** to **1/16** and reduce **SPRAY**. Add a separate Flecks in the rack and connect its **Position** output to Grain's **Position** input. Leave the audio jacks on Flecks empty. Use **Grid** at **1/16**, **CHANCE** at **70** and **SCATTER** at **40**. Each successful strike adds up to 40% of the sample length to Grain's position, wrapping at the end. Skipped steps hold the previous offset. Send Grain's audio through Ricochet for a tail.
+
+On Flecks, **SCATTER** also adds up to 500 ms to **BACK MS** at full reach. **REVERSE** is the chance of reading backwards. **PITCH** moves the cut in semitones and **WIDTH** spreads cuts and pings across the stereo field. In **Grid** mode the same **SEED** and song position give the same choices. In **Input** and **Jack** modes each new hit advances the sequence. **MIX** blends the sound without changing the Position cable.
 
 ### Time that is drawn, stopped and held
 
@@ -1999,7 +2013,7 @@ SYMBIOSIS_TEST_WORKER="$PWD/zig-out/Symbiosis.app/Contents/MacOS/Symbiosis" \
 
 ![Bison as a plug-in: the ten parts of the synth in three rows, below its name](../src/app/assets/guest.png)
 
-Symbiosis provides 103 instruments and drums, including the six [Cabinets](#cabinets) patches, and 104 effects as **VST3**, **Audio Unit** and **CLAP** plug-ins. Each uses the same devices as its rack counterpart.
+Symbiosis provides 130 instruments and drums, including the six [Cabinets](#cabinets) patches, and 108 effects as **VST3**, **Audio Unit** and **CLAP** plug-ins. Each uses the same devices as its rack counterpart.
 
 ```sh
 zig build plugins -Doptimize=ReleaseFast           # zig-out/Symbiosis.vst3, .component and .clap
@@ -2088,6 +2102,10 @@ The **Prism 04 osc** and the **Dust 06 osc** play a sound of yours. Press **LOAD
 - The Prism 04 osc makes a table of up to 64 cycles of it, which becomes **Own**, the last of its tables. A sound with a pitch is cut into single cycles along its length, lined up so that they do not cancel as you scan. A file that is already a table, in cycles of 2048 frames, is taken as it is, and a very short one is a single cycle. **POSITION** and the jack **Scan** go from the first cycle to the last, and every **WARP** works on it.
 - The Dust 06 osc takes its grains from up to twenty seconds of it, once **SOURCE** says **Own**. It finds the note of the sound, so that the keys play it in tune, and takes a sound without a pitch for a middle C. **POSITION** and **SCAN** move through it.
 - **Grain** takes its grains from a sound of yours in the same way. Drop a file on it. With **Rhythm loop** on and the transport playing, the first grain sounds as you press a key and more follow on the **Grid** as long as you hold it. For rhythmic volume changes, enable **Gate VCA**, choose a **Trigger** division and adjust **Gate length**. Both **Grid** and **Trigger** go up to **8/1**. Rhythm loop and Gate VCA start off.
+
+With **Stretch** on, **Speed** moves through the sample from double speed backwards to double speed forwards. **Fit to** can follow one, two, four or eight bars during playback. **Freeze** holds the scan while the **Position** cable can still move it. **Fine ct** (**Fine cents**) tunes the pitch. **Window**, **Fade in** and **Fade out** shape each grain.
+
+For a repeating pattern, turn on **Rhythm loop** and choose a **Length** and **Seed** (**Loop seed**). **Swing** delays alternate sixteenths. **Ratchet** sets the chance of splitting a step and **Rat max** (**Ratchet max**) limits it to two, three or four strikes. Try [moving the playhead with Flecks](#ricochet-flecks-and-grain).
 
 Two oscillators have no original in another of these projects:
 
@@ -2866,6 +2884,7 @@ If the end came while a song was being opened, one of its plug-ins may be the re
 - Fold X15's **Parallel** model is worked out from published resistor values of the 259's folder. The other models, Lumen E19, Foothills and Dandelion are built after how such modules behave, not from their circuits, and nothing here was measured from the hardware.
 - Vintage D02, Passive E12 and Driftwood are built from the equations of such parts and from published figures, not measured from a compressor, an equalizer or an instrument. The modules for clocks, steps and voltages know nothing smaller than one frame, and a cable that leads back to an earlier module is one frame late.
 - The steps of Steps M07, Orb Weaver and [DICE](#dice) are drawn with the mouse. Clips, MIDI devices and the keys cannot move them.
+- Ricochet draws on the bouncing delay idea in [Bram’s Bouncy](https://github.com/bdejong/smartelectronix). Flecks draws on the pulses and microsplices in [DISC_X](https://github.com/deastrobooking/DISC_X). Both use native Zig processing. Flecks can play eight cuts at once. If all eight are busy, a strike can still update Position while the cuts finish.
 - DICE was checked with tests and has not been judged by ear. It cannot be played from a keyboard, its shortest repeat is 1/64, and it keeps a slice of at most four seconds.
 - Bowed strings of Driftwood have twelve tones and one bow, so they sound more like a simple string than a violin. Gossamer comes closer.
 - Gossamer, Bulrush, Bullfrog, Comet and Pine Cone follow published models of such instruments, with values that were chosen and not measured from one. Bulrush has no finger holes: every note is a whole pipe of another length. Blown very hard, some notes on a cone jump an octave up. The lowest bowed strings can do so too. A Gossamer moves in one direction only, and cannot be touched along its length.
@@ -2959,7 +2978,7 @@ All sequencers share CLOCK (Off to 8/1), RATE HZ, SEED, SCALE, ROOT, LOW KEY, SP
 | Device | What it does | Key controls |
 |---|---|---|
 | Dust 06 osc (Granular) | Granular oscillator that builds sound from many short grains with cloud, spray and body filters. | TRIGGER, POSITION, SIZE MS, DENSITY |
-| Grain 24 (Granular synth) | Note-driven granular synth with built-in sources, rhythm loop, gate VCA and reverb. | SOURCE (7), SIZE, DENSITY, VOICES |
+| Grain 24 (Granular synth) | Note-driven granular synth with built-in sources, tempo fit, ratchets, gate VCA and reverb. | SOURCE (7), SIZE, Freeze, Stretch, Rhythm loop |
 | Opal 22 (Scanned) | Physical scan of a vibrating body: a path moves across a string, ring or sheet. | BODY, PATH, BEGIN, PACE HZ |
 | Ruby 23 (Stochastic) | Random-walk wave that draws a new shape each cycle from a chosen probability curve. | POINTS, CHANCE, WILD, ROOM |
 | Tumbleweed 27 (Chaos) | Chaotic oscillator that wanders between ribbon or spring behaviours. | BODY (Ribbon / Spring), CHAOS, LOCK, EDGE |
@@ -3452,6 +3471,8 @@ Device names are Symbiosis names. Aliases: Mockingbird is Mimic T06; Rattlesnake
 | DICE T11 (modular stutter) | Rolls dice on each step to choose when to repeat, skip, jump or change pitch. | THROW, GRID, CHANCE, KEEP |
 | Scramble T08 (memory scrambler) | Records recent audio and replays it in scrambled ways such as shuffle, reverse or skip. | DOES, LENGTH, CHANCE, PARTS |
 | Bender T09 (time bender) | Speeds, reverses, stops or scratches the sound like a turntable or tape deck. | MODE, SPEED, LENGTH, RUN |
+| Ricochet T15 (bouncing echo) | Fits a falling or rising series of stereo echoes into a chosen span. | SYNC, BOUNCES, REBOUND, ORDER |
+| Flecks T16 (micro splicer) | Triggers short cuts and pings from a grid, input peaks or a gate. Sends a held Position CV. | MODE, TRIGGER, SIZE MS, SCATTER |
 
 #### Whole chains
 

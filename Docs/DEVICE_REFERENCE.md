@@ -119,20 +119,33 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | SIZE | 0 to 100, 60 |
 | DENSITY | 0 to 100, 55 |
 | SCAN | -100 to 100, 15 |
+| Freeze | Off*, On |
 | REVERSE | 0 to 100, 15 |
 | WIDTH | 0 to 100, 60 |
+| Fade in | 2 to 98, 45 |
+| Fade out | 2 to 98, 45 |
 | CLOUD | 0 to 200, 100 |
+| Stretch | Off*, On |
+| Speed | -200 to 200, 100 |
+| Fit to | Speed*, 1 bar, 2 bars, 4 bars, 8 bars |
 | Rhythm loop | Off*, On |
 | Grid | 1/4, 1/8, 1/16*, 1/32, 1/2, 1/1, 2/1, 4/1, 8/1 |
+| Length | 1 bar, 2 bars, 4 bars, 8 bars* |
+| Loop seed | 1 to 9999, 1 |
+| Swing | 0 to 60, 12 |
 | DRUMS | 0 to 200, 200 |
 | TUNE | -24 to 24, 0 |
 | Gate VCA | Off*, On |
 | Gate length | 10 to 100, 50 |
 | Trigger | Gate lane*, 1/16, 1/8, 1/4, 1/1, 1/2, 2/1, 4/1, 8/1 |
+| Ratchet | 0 to 100, 0 |
+| Ratchet max | 2 to 4, 3 |
 | LOWPASS | 0 to 100, 80 |
 | DRIVE | 0 to 100, 15 |
 | REVERB | 0 to 100, 30 |
 | ROOT | 0 to 127, 60 |
+| Fine cents | -100 to 100, 0 |
+| Window | Smooth*, Linear, Cosine |
 | TOUCH | 0 to 100, 25 |
 | VOICES | All*, Mono, 2, 3, 4, 5, 6, 7, 8 |
 
@@ -4611,6 +4624,44 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | FILTER | Off, Flat, Low*, High, Band |
 | DRY | 0 to 100, 100 |
 | CV AMT | -100 to 100, 50 |
+
+### Ricochet T15, Bouncing echo
+
+**In:** In (audio)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| SYNC | Off, 1/32, 1/16T, 1/16, 1/8T, 1/16., 1/8, 1/4T, 1/8., 1/4*, 1/4., 1/2, 1/2., 1 bar |
+| TIME MS | 20 to 4000, 500 |
+| BOUNCES | 1 to 12, 7 |
+| REBOUND | 30 to 100, 68 |
+| ORDER | Falling*, Rising |
+| DECAY | 0 to 100, 74 |
+| WIDTH | 0 to 100, 80 |
+| MIX | 0 to 100, 40 |
+
+### Flecks T16, Micro splicer
+
+**In:** In (audio), Strike (cv)  
+**Out:** Out (audio), Position (cv)
+
+| Setting | Values |
+| --- | --- |
+| MODE | Splice, Ping, Both* |
+| TRIGGER | Grid*, Input, Jack |
+| GRID | 1/64, 1/32, 1/16T, 1/16*, 1/8T, 1/8, 1/4T, 1/4 |
+| CHANCE | 0 to 100, 100 |
+| THRESH DB | -60 to 0, -18 |
+| SIZE MS | 2 to 120, 32 |
+| BACK MS | 0 to 500, 70 |
+| SCATTER | 0 to 100, 50 |
+| REVERSE | 0 to 100, 35 |
+| PITCH | -24 to 24, 0 |
+| PING HZ | 60 to 8000, 1400 |
+| WIDTH | 0 to 100, 60 |
+| SEED | 0 to 999, 1 |
+| MIX | 0 to 100, 75 |
 
 ## Pitch and resonance
 

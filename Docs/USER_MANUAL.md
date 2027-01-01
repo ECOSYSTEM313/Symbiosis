@@ -261,7 +261,7 @@ Open **Instruments** in the browser. The number after a name is a model number, 
 | --- | --- |
 | Vela 08 | An analog-circuit mono synth, up to eight voices |
 | Coral Reef 12 | A voice for every key, like a string machine with filters |
-| Grain 24 | Granular synth with drums |
+| Grain 24 | Granular synth with drums, freeze, bar fitting and seeded ratchets |
 | Wolf 16 | Sampler in the style of old hardware, with many sampler models |
 | MegaParsec, Nimbus | Large hybrid and vector pad synths |
 | Homing Pigeon | A hardware synth outside the computer, as a track instrument |
@@ -324,9 +324,15 @@ Drag an effect onto a track, a return, a group or the master. Order matters: the
 | Drive | Glowworm X02 (preamp), Lodestone X03 (tape), Hearth X04, Pedals X06 (pedals), Buttes X18 (guitar amps), Whales X19 (bass amps) |
 | Modulation | Flock M01 (chorus), Jetstream M03 (flanger), Twin Jets M09, Mercury M04 (phaser), Vane M05, Maple M06 (rotary speaker) |
 | Delay and reverb | Valley T01 (echo), Binary T02, Canyon T04, Temple R01, Basin R03, Glacier R05 (plate), Spring R06, Fossil R07 (convolution) |
-| Time and stutter | Rattle T07, DICE T11, Scramble T08, Bender T09, Freeze R09 |
+| Time and stutter | Rattle T07, DICE T11, Scramble T08, Bender T09, Freeze R09, Ricochet T15, Flecks T16 |
 | Pitch and resonance | Doppler P01, Wind Harp P02, Cobweb P03, Shell P04, North P07 (tuner), Starling P06 |
 | Voice | Larynx P05 and Magpie P09 (vocoders), Howler P10 (talk box), Philomel P11 (tuning), Chorale P12 (harmonies), Kelpie P13, Still D17, Utterance P14 (talking toy), Narrator P15 (spoken lyrics) |
+
+### Glitch effects
+
+Open [Glitch Lab](Glitch%20Lab.symbiosis), start playback and hold a key on either track. To add the effects to your own track, look under **Delay and reverb**. Use **Rattle T07** to hold a beat or **DICE T11** to draw a stutter pattern. **Ricochet T15** plays a series of echoes that speed up or slow down. Set **SYNC** to the time from a hit to its last echo.
+
+**Flecks T16** cuts tiny pieces from recent audio and can add a short pitched ping. Choose **Grid** to play in time, **Input** to follow peaks or **Jack** to follow a gate on **Strike**. In the rack, patch **Position** to **Position** on **Grain 24** for a new sample offset on each hit. Turn up **SCATTER** to reach farther. See the [three patch examples](GUIDE.md#ricochet-flecks-and-grain).
 
 ### Compressors named after stars
 

@@ -301,6 +301,38 @@ test "celestial instruments have their own folder and load through search with t
     try t.press(lead, 2);
     try equal(.mercury, t.s.strip().made.?.ready);
 }
+test "Glitch Lab recalls Grain position, DICE strikes and the Ricochet tail at another sample rate" {
+    const alloc = std.testing.allocator;
+    const s = try Project.load(std.testing.io, alloc, 48000, "Docs/Glitch Lab.symbiosis");
+    defer s.destroy();
+    const text = try Project.write(alloc, s);
+    defer alloc.free(text);
+    const copy = try Project.read(alloc, 44100, text);
+    defer copy.destroy();
+    try equal(2, copy.strips.items.len);
+    var position = false;
+    var strike = false;
+    var tail = false;
+    for (copy.patch.cables.items) |c| {
+        const from = copy.patch.find(c.from).?;
+        const to = copy.patch.find(c.to).?;
+        if (from.kind == .flecks and c.output == 1 and to.kind == .grain and c.input == 1) {
+            try equal(70, from.get(from.settingIndex("CHANCE").?));
+            try equal(33, to.get(to.settingIndex("Ratchet").?));
+            position = true;
+        }
+        if (from.kind == .dice and c.output == 3 and to.kind == .flecks and c.input == 1) {
+            try equal(2, to.get(to.settingIndex("TRIGGER").?));
+            strike = true;
+        }
+        if (from.kind == .grain and to.kind == .ricochet) {
+            try equal(5, to.get(to.settingIndex("BOUNCES").?));
+            tail = true;
+        }
+    }
+    try expect(position and strike and tail);
+}
+
 /// The last word of a name if it is a number, with or without a letter before it.
 fn code(name: []const u8) ?[]const u8 {
     const last = name[(std.mem.findScalarLast(u8, name, ' ') orelse return null) + 1 ..];
@@ -356,6 +388,7 @@ test "our devices have names of their own, and are found by what they are" {
         .{ "drum bus", .drum_bus },                 .{ "saturator", .saturator },            .{ "overdrive", .pedal },            .{ "erosion", .erosion },
         .{ "chorus", .chorus },                     .{ "flanger", .flanger },                .{ "phaser", .phaser },              .{ "auto pan", .auto_pan },
         .{ "freq shifter", .shifter },              .{ "echo", .echo },                      .{ "reverb", .reverb },              .{ "beat repeat", .beat_repeat },
+        .{ "bouncing ball", .ricochet },            .{ "microsplice", .flecks },             .{ "ricochet", .ricochet },          .{ "clicks and cuts", .flecks },
         .{ "resonators", .resonators },             .{ "body", .body },                      .{ "vocoder", .vocoder },            .{ "drum rack", .drums },
         .{ "drum canyon", .drums },                 .{ "menagerie", .drums },                .{ "drum kit", .drums },             .{ "drum machine", .drums },
         .{ "kick", .vampyre },                      .{ "sampler", .wolf16 },                 .{ "arpeggiator", .arpeggiator },    .{ "chord", .chord },
@@ -384,11 +417,11 @@ test "our devices have names of their own, and are found by what they are" {
         .{ "frankenstein", .twin_buttes },          .{ "biamp", .two_whales },               .{ "scanned synthesis", .opal },     .{ "xenakis", .ruby },
         .{ "waveset", .garnet },                    .{ "binaural", .sapphire },              .{ "cross synthesis", .amethyst },   .{ "vp-330", .vox330 },
         .{ "talk box", .howler },                   .{ "autotune", .nightingale },           .{ "harmony singers", .dawn },       .{ "voice changer", .kelpie },
-        .{ "speak and spell", .utterance },         .{ "text to speech", .narrator },        .{ "de-esser", .still_water }, .{ "noise reduction", .denoiser },       .{ "megaphone", .foghorn },
-        .{ "distressor", .procyon },                .{ "all buttons", .sirius },             .{ "ssl g bus", .polaris },          .{ "api 2500", .regulus },
-        .{ "t4b", .scorpius },                      .{ "dbx 160", .altair },                 .{ "pro-c", .spica },                .{ "manley", .algol },
-        .{ "33609", .capella },                     .{ "el34", .canopus },                   .{ "sixties console", .deneb },      .{ "zener", .arcturus },
-        .{ "drum compressor", .perseids },          .{ "harness", .almanac },                .{ "modular stutter", .dice },
+        .{ "speak and spell", .utterance },         .{ "text to speech", .narrator },        .{ "de-esser", .still_water },       .{ "noise reduction", .denoiser },
+        .{ "megaphone", .foghorn },                 .{ "distressor", .procyon },             .{ "all buttons", .sirius },         .{ "ssl g bus", .polaris },
+        .{ "api 2500", .regulus },                  .{ "t4b", .scorpius },                   .{ "dbx 160", .altair },             .{ "pro-c", .spica },
+        .{ "manley", .algol },                      .{ "33609", .capella },                  .{ "el34", .canopus },               .{ "sixties console", .deneb },
+        .{ "zener", .arcturus },                    .{ "drum compressor", .perseids },       .{ "harness", .almanac },            .{ "modular stutter", .dice },
     }) |x| {
         const b = &t.ui.browser;
         b.search_len = x[0].len;

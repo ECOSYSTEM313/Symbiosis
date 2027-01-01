@@ -4,6 +4,32 @@ const std = @import("std");
 const Module = @import("module.zig");
 const sig = @import("signal.zig");
 
+test "Flecks moves Grain's position on the first grid step without an audio input" {
+    var r = @import("tests.zig").Rig.init(48000);
+    defer r.deinit();
+    const grain = try r.patch.add(.grain);
+    const flecks = try r.patch.add(.flecks);
+    try std.testing.expect(flecks.setNamed("CHANCE", 100));
+    try std.testing.expect(flecks.setNamed("SCATTER", 100));
+    // Hold the scan and internal modulation still so only the cable moves the cursor.
+    try std.testing.expect(grain.setNamed("Freeze", 1));
+    try std.testing.expect(grain.setNamed("POSITION", 50));
+    try r.patch.connect(flecks, 1, grain, 1);
+    try r.engine.publish(&r.patch);
+    r.engine.perform(true);
+    var frame: [1]sig.Pair = undefined;
+    r.engine.render(&frame);
+
+    const shift = flecks.out[1].cv.data[0][0];
+    try std.testing.expect(@abs(shift) > 0 and @abs(shift) < 1);
+    const engine = &grain.state.grain.engine;
+    try std.testing.expectEqual(shift, engine.jack_position);
+    var status: @import("grain").Engine.Status = .{};
+    engine.report(&status);
+    const position: f32 = @floatFromInt(status.pos.load(.monotonic));
+    try std.testing.expectApproxEqAbs(@mod(0.5 + shift, 1) * 10000, position, 1);
+}
+
 /// None of these is a pitch, a gate or a level.
 const wild = [_]f32{ std.math.nan(f32), std.math.inf(f32), -1e30, 3e9 };
 
