@@ -1019,7 +1019,7 @@ An audio track plays WAV, AIFF, FLAC, MP3, AAC and whatever else macOS reads, up
 
 **SPEC**, in the lower right corner of the sound, shows the clip as a spectrogram. Time still goes from left to right. Pitch goes up, from 40 Hz at the bottom to 20 kHz at the top, with the same room for each octave, and the brighter a place is, the more sound there is of it. A click stands as a line from bottom to top, a wrong note as a stripe at the wrong height, and hum as a level line near the bottom.
 
-The picture shows the clip as it is played: warped, pinned, reversed, with its gain and fades. What lies behind the end of the clip is dim. Transposing does not move it. Pins and the line that shows where the clip plays lie on top, and everything is edited as on the waveform. **SPEC** again brings the waveform back. It belongs to the window and is not saved with the song.
+The picture fills in over several redraws. Let it finish before looking for a short click in a long recording. It follows warp pins, reverse, gain and fades. What lies behind the end of the clip is dim. Transposing does not move it. Pins and the line that shows where the clip plays lie on top, and everything is edited as on the waveform. **SPEC** again brings the waveform back. It belongs to the window and is not saved with the song.
 
 Each picture is worked out from windows of 2048 frames, so a click is spread over about 40 ms, and two notes close together in the bass run into one. In a clip longer than about two minutes, zoomed all the way out, only parts of the sound are looked at, and a short click can be missed. Zoom in to see all of it.
 
@@ -1067,7 +1067,9 @@ Open an audio clip and choose **WARP EDIT** or press **Shift+Q**. The upper wave
 
 **LOOP**, **REVERSE**, **GAIN DB**, **TRANSP** and **CENTS** belong to the clip. Drag the wave to begin elsewhere in the sound, and click **WHOLE SOUND** to make the clip as long as its sound.
 
-**NORMALIZE**, also in the Create menu, sets **GAIN DB** so that the loudest place the clip plays comes just below full scale. It leaves the sound alone and does not count fades. Gain moves in whole decibels, so up to 1 dB can remain. In a narrow window, use the menu or **⌘P**.
+**NORMALIZE**, also in the Create menu, sets **GAIN DB** from the loudest source sample in the selected clip. In the grid it checks one pass at the current tempo. On the timeline it checks the trimmed block, including repeats and tempo changes. It follows the chosen sections of each take, warp pins and reverse, and skips muted takes.
+
+The file stays as it was. Gain moves in whole decibels up to +24 dB. The peak can fall just under 1 dB short of full scale, or further if the gain reaches its limit. The measurement comes before fades, processing and mixing. Check the output meter for peaks after those changes. In a narrow window, use the menu or **⌘P**.
 
 **INVERT** reverses the clip’s polarity. Drag **IN** or **OUT** to fade over a percentage of the clip. Click **LINEAR** to cycle through linear, smooth and equal-power curves. The waveform shows the result. The source recording stays untouched.
 
@@ -2757,7 +2759,7 @@ If the end came while a song was being opened, one of its plug-ins may be the re
 | `Symbiosis modules` | Lists all modules with their jacks and settings |
 | `Symbiosis readers FOLDER` | Reads every sound file in a folder with our own readers and with those of the Mac, and says where they differ |
 | `Symbiosis hearing` | Has our instruments play known notes, and says how many of them [Starling](#notes-from-a-sound) gets right. `melody`, `bass`, `chords` or `hits` tests one kind |
-| `Symbiosis voice in.wav out.wav 3 0 -6` | Takes one voice or one single-note instrument apart into its tone and its air. Here the tone goes up 3 semitones and keeps its body, the tone's level stays, and the air gets 6 dB quieter |
+| `Symbiosis voice in.wav out.wav 3 0 -6` | Takes one voice or one single-note instrument apart into its tone and its air. Here the tone goes up 3 semitones with no added gain, and the air gets 6 dB quieter. With enough neighbouring harmonics, the shape of the voice stays in place. A pure tone or isolated harmonics keep their levels as they move |
 | `Symbiosis room response.wav` | Listens to the recorded response of a room, and says how to set Great Basin so that it lasts and builds up like it |
 | `Symbiosis balance song.symbiosis` | Says how loud each track is, and where its fader would make all of them as loud as each other. It changes nothing. A number after it is the loudness to aim for, in LUFS |
 | `Symbiosis scan PLUG-IN` | Says what is in a CLAP or VST3 bundle |

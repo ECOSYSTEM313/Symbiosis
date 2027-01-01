@@ -101,10 +101,13 @@ fn watch(c: *Clock, x: Sample) void {
 fn doubt(x: *const Sample, now: u64) f64 {
     return @as(f64, @floatFromInt(x.trip)) / 2 + drift * @as(f64, @floatFromInt(now -| x.at));
 }
+/// A beat may have been set before our clock began.
+pub fn signedTime(c: *const Clock, theirs: u64) i128 {
+    return @as(i128, theirs) - @as(i128, @intFromFloat(@round(c.offset)));
+}
 /// One of their moments, by our clock.
 pub fn ours(c: *const Clock, theirs: u64) u64 {
-    const x = @as(i128, theirs) - @as(i128, @intFromFloat(@round(c.offset)));
-    return @intCast(std.math.clamp(x, 0, std.math.maxInt(u64)));
+    return @intCast(std.math.clamp(c.signedTime(theirs), 0, std.math.maxInt(u64)));
 }
 
 /// Their crystal against ours, on a network that delays every packet differently.

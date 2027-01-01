@@ -421,7 +421,7 @@ fn hear(j: *Session, bytes: []const u8, from: net.Address, now: u64) void {
 /// What another has, in our time. Null if it cannot be.
 fn moment(p: *const Peer, theirs: i64) ?i64 {
     if (theirs < 0 or theirs > far_time / 1000) return null;
-    return @intCast(p.clock.ours(@intCast(theirs * 1000)) / 1000);
+    return @intCast(@divFloor(p.clock.signedTime(@intCast(theirs * 1000)), 1000));
 }
 fn take(j: *Session, p: *Peer, r: *Reader) void {
     const now = micros();
@@ -438,8 +438,15 @@ fn take(j: *Session, p: *Peer, r: *Reader) void {
     if (tempo_age < 0 or tempo_age > far_time or play_age < 0 or play_age > far_time) return;
     tempo.born = now - tempo_age;
     play.born = now - play_age;
+    var line = Line{ .bpm = bpm, .beat = beat, .at = at };
+    // If the beat was set before this computer booted, advance it to our
+    // clock's zero. That preserves phase and gives us a time we can send on.
+    if (at < 0) {
+        line.beat = line.beatAt(0);
+        if (@abs(line.beat) > far_beat) return;
+        line.at = 0;
+    }
     p.counts = true;
-    const line = Line{ .bpm = bpm, .beat = beat, .at = at };
     if (tempo.over(j.tempo_stamp)) {
         j.tempo_stamp = tempo;
         j.line = line;
@@ -450,7 +457,7 @@ fn take(j: *Session, p: *Peer, r: *Reader) void {
     }
     if (play.over(j.play_stamp)) {
         j.play_stamp = play;
-        j.transport = .{ .playing = playing != 0, .at = played };
+        j.transport = .{ .playing = playing != 0, .at = @max(0, played) };
     }
 }
 fn lowest(j: *const Session, id: u64) bool {
@@ -574,6 +581,37 @@ test "the newest change wins, and among those without one the oldest" {
     try testing.expect(changed.over(old) and !old.over(changed));
     const also = Stamp{ .rev = 1, .author = 3, .born = 1_000_000 };
     try testing.expect(also.over(changed) and !changed.over(also));
+}
+test "the beat keeps its phase when the other computer started playing before ours booted" {
+    var j = Session{ .id = 5 };
+    const from = net.Address{ .ip = .{ 127, 0, 0, 1 }, .port = 9 };
+    const p = j.meet(9, from, second).?;
+    // Their clock began 10.125 seconds before ours. Their beat zero was
+    // when their clock read 5 seconds, so it predates our own clock.
+    const offset = 10 * second + 125 * ms;
+    for (0..4) |i| {
+        const t = second + i * 20 * ms;
+        p.clock.add(t, t + offset, t + offset, t);
+    }
+    try testing.expect(p.clock.ready());
+    var buf: [128]u8 = undefined;
+    var w = Writer.init(&buf, .state, 9);
+    w.int(u32, 1);
+    w.int(u64, 9);
+    w.int(i64, 0);
+    w.float(120);
+    w.float(0);
+    w.int(i64, 5_000_000);
+    w.int(u32, 1);
+    w.int(u64, 9);
+    w.int(i64, 0);
+    w.int(u8, 1);
+    w.int(i64, 5_000_000);
+    j.hear(w.said(), from, 2 * second);
+    try testing.expect(p.counts and j.transport.playing);
+    try testing.expectApproxEqAbs(14.25, j.line.beatAt(2_000_000), 0.00001);
+    // Our copy also needs to be a valid reference for the next peer.
+    try testing.expect(j.line.at >= 0 and j.transport.at >= 0);
 }
 test "answers that take longer than the time between two questions still count, once each" {
     var j = Session{ .id = 5 };

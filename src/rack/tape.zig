@@ -5,6 +5,7 @@
 //! thread owns everything here except where a comment says otherwise.
 const std = @import("std");
 const sig = @import("signal.zig");
+const Course = @import("tempo.zig").Course;
 const Track = @import("track.zig");
 const Timing = @import("meter.zig").Timing;
 const Score = @import("score.zig");
@@ -126,17 +127,43 @@ pub const Clip = struct {
     /// The highest sample that one time around plays, before gain and fades. It is read
     /// from the frames, for the outline is too coarse and knows nothing over full scale.
     pub fn loudest(c: *const Clip, song: f64) f32 {
+        return c.loudestBetween(.{ .base = song }, 0, 0, c.length());
+    }
+    /// The part of a clip heard between two timeline ticks. A trimmed block can begin
+    /// partway through a pass. Without warping each pass may cover different frames.
+    pub fn loudestBetween(c: *const Clip, course: Course, origin: i64, from: i64, to: i64) f32 {
+        const ticks = c.length();
+        const first = from - @mod(from - origin, ticks);
+        const last = if (c.loop) to else @min(to, origin + ticks);
+        const pieces = c.sections();
         var most: f32 = 0;
-        for (0..c.sections()) |k| {
-            const z = c.comp.section(k, c.length(), false);
+        for (0..pieces) |k| {
+            const z = c.section(k);
             const i = c.comp.parts[z.part].take;
             if (i >= c.comp.count or c.comp.takes[i].muted) continue;
             const x = &c.comp.takes[i];
             const s = x.sound orelse continue;
             const n = fl(s.frames.len);
-            const from: usize = @intFromFloat(std.math.clamp(@floor(c.frameAt(x, song, fl(z.from))), 0, n));
-            const to: usize = @intFromFloat(std.math.clamp(@ceil(c.frameAt(x, song, fl(z.to))), 0, n));
-            if (to > from) most = @max(most, s.loudest(from, to));
+            var seen_lo: usize = 0;
+            var seen_hi: usize = 0;
+            var at = first;
+            while (at + z.from < last) : (at += ticks) {
+                const a = @max(z.from, from - at);
+                const b = @min(z.to, last - at);
+                if (b <= a) continue;
+                const pass = Pass{ .course = course, .at = fl(at) };
+                const h = pass.head(c, x, pieces == 1);
+                const left = h.boundary(pass.framesTo(c, x, fl(a)));
+                const right = h.boundary(pass.framesTo(c, x, fl(b)));
+                const lo: usize = @intFromFloat(std.math.clamp(@floor(@min(left, right) + epsilon), 0, n));
+                const hi: usize = @intFromFloat(std.math.clamp(@ceil(@max(left, right) - epsilon), 0, n));
+                // Across a ramp, repeated passes often differ only at the edges.
+                if (hi > lo and lo < seen_lo) most = @max(most, s.loudest(lo, @min(hi, seen_lo)));
+                if (hi > lo and hi > seen_hi) most = @max(most, s.loudest(@max(lo, seen_hi), hi));
+                seen_lo = lo;
+                seen_hi = hi;
+                if (a == z.from and b == z.to and (c.warp != .off or course.steps.len == 0)) break;
+            }
         }
         return most;
     }
@@ -355,6 +382,10 @@ pub const Head = struct {
     /// counted in even frames.
     fn nominalAt(h: *const Head, gone: f64) f64 {
         return if (h.bent) fl(h.way) * (Pins.frameOf(h.pins, h.start + fl(h.way) * gone) - h.zero) else gone;
+    }
+    /// A boundary between frames. Reading backwards starts just before it.
+    fn boundary(h: *const Head, gone: f64) f64 {
+        return @round(h.zero) + fl(h.way) * h.nominalAt(gone);
     }
     /// The other way round.
     fn goneAt(h: *const Head, nominal: f64) f64 {
@@ -1169,23 +1200,9 @@ fn cue(t: *const Tape, ctx: *const sig.Context, take: ?*const Take, local: f64) 
     const x = take orelse return .{};
     if (!x.here()) return .{};
     const c = t.clip;
-    var h = Head{ .start = fl(x.from) };
-    h.adopt(x);
-    h.bent = h.pins.len > 0 and c.warp != .off;
-    h.zero = Pins.frameOf(h.pins, h.start);
-    if (c.reverse) {
-        // Alone it begins with the last sound there is. Beside others it has to
-        // stay where it belongs.
-        const long = t.framesTo(ctx, x, fl(c.length()));
-        const last = fl(h.lead.len) - fl(h.ahead);
-        const end = if (h.bent) Pins.frameOf(h.pins, h.start + long) else h.zero + long;
-        const early = t.sections() == 1 and last < end;
-        h.start = if (!early) h.start + long else if (h.bent) Pins.placeOf(h.pins, last) else last;
-        h.zero = if (early) last else end;
-        h.way = -1;
-    }
-    h.base = @as(i64, @intFromFloat(@round(h.zero))) - @intFromBool(c.reverse);
-    h.settle(t.framesTo(ctx, x, local));
+    const pass = Pass{ .course = ctx.course orelse .{ .base = ctx.tempo }, .at = fl(t.origin + t.pass * c.length() - ctx.shift) };
+    var h = pass.head(c, x, c.reverse and t.sections() == 1);
+    h.settle(pass.framesTo(c, x, local));
     t.pitch(ctx, &h);
     if (h.drift == 1 and !h.bent) h.nominal = @round(h.nominal);
     h.where = h.nominal;
@@ -1193,14 +1210,36 @@ fn cue(t: *const Tape, ctx: *const sig.Context, take: ?*const Take, local: f64) 
     h.grains = .{ h.where - fl(t.hop()) * h.speed, h.where };
     return h;
 }
-/// So far into a take is a tick of the clip, if it is even. Without warping that is a matter of the
-/// time that has gone by since then.
-fn framesTo(t: *const Tape, ctx: *const sig.Context, x: *const Take, local: f64) f64 {
-    const c = t.clip;
-    if (c.warp != .off) return local * c.pace(x, ctx.tempo);
-    const start = fl(t.origin + t.pass * c.length());
-    return ctx.seconds(start, start + local) * x.sound.?.rate * c.pitch();
-}
+/// The source position of each take in a pass, shared by playback and normalization.
+const Pass = struct {
+    course: Course,
+    at: f64,
+
+    /// Without warping the distance into the sound follows elapsed seconds.
+    fn framesTo(p: Pass, c: *const Clip, x: *const Take, local: f64) f64 {
+        if (c.warp != .off) return local * c.pace(x, p.course.base);
+        return p.course.seconds(p.at, p.at + local) * x.sound.?.rate * c.pitch();
+    }
+    fn head(p: Pass, c: *const Clip, x: *const Take, alone: bool) Head {
+        var h = Head{ .start = fl(x.from) };
+        h.adopt(x);
+        h.bent = h.pins.len > 0 and c.warp != .off;
+        h.zero = Pins.frameOf(h.pins, h.start);
+        if (c.reverse) {
+            // Alone it begins with the last sound there is. Beside others it has to
+            // stay where it belongs.
+            const long = p.framesTo(c, x, fl(c.length()));
+            const last = fl(h.lead.len) - fl(h.ahead);
+            const end = if (h.bent) Pins.frameOf(h.pins, h.start + long) else h.zero + long;
+            const early = alone and last < end;
+            h.start = if (!early) h.start + long else if (h.bent) Pins.placeOf(h.pins, last) else last;
+            h.zero = if (early) last else end;
+            h.way = -1;
+        }
+        h.base = @as(i64, @intFromFloat(@round(h.zero))) - @intFromBool(c.reverse);
+        return h;
+    }
+};
 /// The next section comes in. If it has the same take, nobody hears that.
 fn join(t: *Tape, ctx: *const sig.Context, local: f64) void {
     t.part += 1;

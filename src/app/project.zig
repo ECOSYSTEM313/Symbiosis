@@ -1658,8 +1658,7 @@ fn lanesOf(a: std.mem.Allocator, s: *const Session, c: *const Curves) ![]const F
 fn knobAt(s: *const Session, ids: *const std.AutoHashMapUnmanaged(u32, *Module), id: u32, pad: ?u32, name: []const u8) ?Curves.Knob {
     const home = ids.get(id) orelse return null;
     const m = if (pad) |p| s.patch.onPad(home.id, std.math.cast(u8, p) orelse return null) orelse return null else home;
-    for (m.about.params, 0..) |*p, i| if (std.mem.eql(u8, p.name, name)) return .{ .id = m.id, .index = @intCast(i) };
-    return null;
+    return .{ .id = m.id, .index = @intCast(m.settingIndex(name) orelse return null) };
 }
 /// Save the device and parameter names used by the rest of the project.
 /// A pad's module number belongs only to the current session.
@@ -2544,7 +2543,21 @@ pub const Shelf = struct {
         var part = old;
         part.of = x.source.now(old.of);
         for (x.parts.items) |y| if (std.mem.eql(u8, y.path, path) and File.Part.same(.from(y), part)) return y;
-        const new = x.shared(path, part) orelse blk: {
+        const new = blk: {
+            // A stem may still play while its source was missing. If the file
+            // has returned at the same path, keep the old stem intact for undo.
+            if (x.shared(path, part)) |stem| {
+                var origin = stem.origin.?;
+                if (origin.sound.frames.len != 0) break :blk stem;
+                errdefer stem.release();
+                origin.sound = try x.wholeAt(part.of);
+                if (origin.sound.frames.len == 0) break :blk stem;
+                const copy = try stem.keep(stem.frames.len);
+                errdefer copy.release();
+                try copy.belong(origin);
+                stem.release();
+                break :blk copy;
+            }
             const origin = Tape.Sound.Origin{ .sound = try x.wholeAt(part.of), .from = part.at, .stream = std.meta.stringToEnum(Tape.Sound.Stream, part.what) orelse return error.NewerVersion };
             const y = try soundAt(x.alloc, path, &x.source);
             errdefer y.release();
@@ -2862,10 +2875,9 @@ fn make(alloc: std.mem.Allocator, rate: f64, f: *const File, source: Source) !*S
     for (f.mixes) |v| {
         if (v.slot >= s.mix.scenes.len) return error.NotAProject;
         const m = ids.get(v.module) orelse return error.NotAProject;
-        for (m.about.params, 0..) |p, i| if (std.mem.eql(u8, p.name, v.setting)) {
-            if (Session.Mix.eligible(m, i)) try s.mix.scenes[v.slot].append(alloc, .{ .id = m.id, .index = @intCast(i), .value = std.math.clamp(v.value, p.min, p.max) });
-            break;
-        };
+        const i = m.settingIndex(v.setting) orelse continue;
+        const p = m.about.params[i];
+        if (Session.Mix.eligible(m, i)) try s.mix.scenes[v.slot].append(alloc, .{ .id = m.id, .index = @intCast(i), .value = std.math.clamp(v.value, p.min, p.max) });
     }
     for (s.mix.scenes) |scene| try Session.Mix.order(scene.items);
 

@@ -1586,7 +1586,7 @@ fn refresh(_: Obj, _: Obj, _: ?Obj) callconv(.c) void {
             .lay => |to| hearing(.{ .lane = to }),
         }
     }
-    if (session.busy()) awake = 3;
+    if (session.busy() or ui.spectra.pending) awake = 3;
     if (worn != ui.look.stamp) {
         worn = ui.look.stamp;
         cocoa.dress(window, ui.look.skin());

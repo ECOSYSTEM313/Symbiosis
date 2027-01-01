@@ -102,6 +102,42 @@ const Module = @import("../rack/module.zig");
 const Curves = @import("../rack/curves.zig");
 const Luggage = @import("luggage.zig");
 
+test "legacy Hush cut recalls the value, automation, controller and mix memory" {
+    var arena = std.heap.ArenaAllocator.init(alloc);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const s = try Session.create(alloc, 48000);
+    defer s.destroy();
+    const m = try s.load(0, .{ .kind = .denoiser }, null);
+    const k = Curves.Knob{ .id = m.id, .index = @intCast(m.settingIndex("CUT DB").?) };
+    m.set(k.index, 26);
+    try Session.Mix.capture(s, 0);
+    m.set(k.index, 9);
+    const lane = s.time.lanes.place(k, false).?;
+    try expect(s.time.lanes.put(lane, &.{.{ .at = 0, .value = 6144, .wheel = lane }}));
+    const target = Session.Remote.Target{ .setting = .{ .id = k.id, .index = k.index } };
+    _ = try s.remote.join(alloc, .{ .number = 21 }, target, .knob);
+    const saved = try Project.write(a, s);
+    const legacy = try std.mem.replaceOwned(u8, a, saved, "CUT DB", "REDUCE DB");
+    const restored = try Project.read(alloc, 48000, legacy);
+    defer restored.destroy();
+    const next = try Project.write(a, restored);
+    try expect(std.mem.find(u8, next, "REDUCE DB") == null);
+    const reopened = try Project.read(alloc, 48000, next);
+    defer reopened.destroy();
+    for ([_]*Session{ restored, reopened }) |copy| {
+        try equal(9, copy.patch.find(k.id).?.get(k.index));
+        try equal(6144, copy.time.lanes.of(copy.time.lanes.lookup(k).?)[0].value);
+        try equal(21, copy.remote.find(target).?.from.number);
+        for (copy.mix.scenes[0].items) |v| {
+            if (v.id == k.id and v.index == k.index) {
+                try equal(26, v.value);
+                break;
+            }
+        } else return error.MissingSetting;
+    }
+}
+
 /// Simulate the same automation data saved before the division menus grew.
 fn oldDivisions(a: std.mem.Allocator, saved: []const u8) ![]const u8 {
     var old = saved;

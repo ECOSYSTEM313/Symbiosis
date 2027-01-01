@@ -204,8 +204,8 @@ fn listOf(a: std.mem.Allocator, bits: u64) ![]const u16 {
 pub fn heard(t: *const Told, m: *const Module) Bundle {
     var b = Bundle{ .number = t.number, .name = .from(t.name), .folded = t.folded };
     if (!b.on()) return .{};
-    for (t.knobs) |name| for (m.about.params, 0..) |*p, i| if (i < most_knobs and std.mem.eql(u8, p.name, name)) {
-        b.knobs |= @as(u128, 1) << @intCast(i);
+    for (t.knobs) |name| if (m.settingIndex(name)) |i| {
+        if (i < most_knobs) b.knobs |= @as(u128, 1) << @intCast(i);
     };
     for (t.ins) |i| if (i < @min(64, m.about.in.len)) {
         b.ins |= @as(u64, 1) << @intCast(i);

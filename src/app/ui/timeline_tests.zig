@@ -621,6 +621,68 @@ test "the tempo is drawn, typed, moved and taken away in the ruler" {
     try lies(s, 0, &.{ .{ 0, 2 * bar, 0 }, .{ 3 * bar, 2 * bar, 0 } });
     try whole(s);
 }
+test "normalize follows elapsed time through tempo changes, trims and repeated passes" {
+    const t = try Test.init();
+    defer t.deinit();
+    const s = t.s;
+    s.engine.tempo.store(120, .monotonic);
+    const spot = Spot{ .strip = try s.addTrack(.audio), .scene = 0 };
+    const frames = try alloc.alloc(Pair, 4 * 48000);
+    @memset(frames, @splat(0));
+    frames[72000] = @splat(0.125);
+    frames[120000] = @splat(0.25);
+    frames[156000] = @splat(0.5);
+    // Even this small excess over full scale needs attenuation.
+    frames[180000] = @splat(1.00001);
+    try s.addSound(spot, try .init(alloc, "Peaks.wav", 48000, frames));
+    s.sound().?.warp = .off;
+    s.sound().?.loop = true;
+    s.setLength(16);
+    const id = try Timeline.add(s, spot.strip, bar, s.at(spot).?, bar);
+    try t.click(.{ .view = .timeline });
+    try Timeline.show(s, id);
+    _ = try Timeline.addTempo(s, bar, 120);
+    const point_index = try Timeline.addTempo(s, bar + bar / 2, 60);
+    // Two beats at 120, then two at 60, play three seconds of the file.
+    t.ui.command(s, .normalize);
+    try equal(12, s.sound().?.gain);
+    // Slowing down gradually over the first two beats adds about 0.386 s.
+    Timeline.setRamp(s, point_index, true);
+    t.ui.command(s, .normalize);
+    try equal(6, s.sound().?.gain);
+    // The third beat alone plays from about 1.386 s to 2.386 s.
+    try Timeline.trim(s, id, bar + bar / 2, bar + 3 * bar / 4);
+    t.ui.command(s, .normalize);
+    try equal(18, s.sound().?.gain);
+    // The entire next pass runs at 60 and reaches the last peak.
+    try Timeline.trim(s, id, bar + bar / 2, 3 * bar);
+    t.ui.command(s, .normalize);
+    try equal(-1, s.sound().?.gain);
+    try equal(0, s.at(spot).?.body.sound.gain);
+}
+test "normalize maps reversed comp sections and warp pins to source frames" {
+    const Tape = Module.Tape;
+    const frames = try alloc.alloc(Pair, 3 * 48000);
+    @memset(frames, @splat(0));
+    frames[24000] = @splat(0.25);
+    frames[60000] = @splat(0.5);
+    frames[72000] = @splat(0.75);
+    frames[120000] = @splat(1.5);
+    var c = Tape.Clip{ .comp = .one(.{ .sound = try .init(alloc, "Takes.wav", 48000, frames) }) };
+    defer c.comp.release();
+    try c.comp.put(bar / 2, null, Tape.Comp.silence);
+    const course = @import("../../rack/tempo.zig").Course{ .base = 120, .steps = &.{.{ .at = bar / 2, .bpm = 60 }} };
+    // Forward the first half lasts one second. In reverse it plays last and lasts two.
+    try equal(0.25, c.loudestBetween(course, 0, 0, bar));
+    c.reverse = true;
+    try equal(0.75, c.loudestBetween(course, 0, 0, bar));
+    // With warping both directions stop just short of frame 72000.
+    c.warp = .repitch;
+    c.comp.takes[0].pins = try Tape.Pins.create(alloc, &.{ .{ .frame = 0, .at = 0 }, .{ .frame = 72000, .at = 48000 } });
+    try equal(0.5, c.loudestBetween(course, 0, 0, bar));
+    c.reverse = false;
+    try equal(0.5, c.loudestBetween(course, 0, 0, bar));
+}
 test "tempo ramp buttons change only their incoming segment and undo as one gesture" {
     const t = try init();
     defer t.deinit();

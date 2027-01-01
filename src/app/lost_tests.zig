@@ -100,6 +100,46 @@ test "a folder brings back all sounds of a song that have moved, while it plays,
     try expect(!Lost.any(alloc, s));
 }
 
+test "a missing MP3 keeps its clip edits through relinking, undo, redo and reopening" {
+    var d: Desk = undefined;
+    try d.init(try Session.create(alloc, 48000));
+    defer d.deinit();
+    const s = d.s;
+    const a = d.arena.allocator();
+    const spot = Session.Spot{ .strip = try s.addTrack(.audio), .scene = 0 };
+    try d.tmp.dir.writeFile(io, .{ .sub_path = "Hit.mp3", .data = @embedFile("assets/mp3/tagged.mp3") });
+    const old = try d.path("Hit.mp3");
+    try s.addSound(spot, try @import("sound.zig").open(alloc, old));
+    const c = &s.at(spot).?.body.sound;
+    c.gain = -6;
+    c.reverse = true;
+    c.comp.takes[0].from = 123;
+    s.commit();
+    try d.tmp.dir.createDirPath(io, "Moved");
+    try d.tmp.dir.rename("Hit.mp3", d.tmp.dir, "Moved/Hit.mp3", io);
+    const new = try d.path("Moved/Hit.mp3");
+    try reopen(&d);
+    // A save while the sample is missing must not clamp its start to zero.
+    try reopen(&d);
+    const gone = try Lost.missing(a, s);
+    try equal(1, gone.len);
+    const found = try Lost.search(io, a, d.folder, gone);
+    try equal(1, found.moved.len);
+    try equal(0, try Lost.point(alloc, &d.v, s, found.moved));
+    try expect(try s.history.undo(s));
+    try same(old, soundAt(s, spot.strip, 0).path);
+    try equal(0, soundAt(s, spot.strip, 0).frames.len);
+    try expect(try s.history.redo(s));
+    try same(new, soundAt(s, spot.strip, 0).path);
+    try reopen(&d);
+    const restored = &s.at(spot).?.body.sound;
+    try equal(-6, restored.gain);
+    try expect(restored.reverse);
+    try equal(123, restored.comp.takes[0].from);
+    try same(new, restored.comp.first().?.path);
+    try equal(8820, restored.comp.first().?.frames.len);
+}
+
 test "of several files with one name, the folder decides, then what is in them, and else nobody guesses" {
     var d: Desk = undefined;
     try d.init(try Session.create(alloc, 48000));
@@ -148,13 +188,22 @@ test "a missing source of a separated sound is listed even when all playable cli
     var d: Desk = undefined;
     try d.init(try Session.create(alloc, 48000));
     defer d.deinit();
-    _ = try song(&d);
+    const i = try song(&d);
     try d.tmp.dir.deleteFile(io, "Old/Drums/All.wav");
     try reopen(&d);
     var buf: [400]u8 = undefined;
     const report = (try @import("collect.zig").absent(alloc, d.s, &buf)).?;
     try expect(std.mem.find(u8, report, "All.wav") != null);
     try equal(1, (try Lost.missing(d.arena.allocator(), d.s)).len);
+    // Reconnect the original source after its drive has returned.
+    const path = try d.path("Old/Drums/All.wav");
+    (try tone(path, 330)).release();
+    try equal(0, try Lost.point(alloc, &d.v, d.s, &.{.{ .from = path, .to = path }}));
+    try equal(48000, soundAt(d.s, i, 2).origin.?.sound.frames.len);
+    try expect(try d.s.history.undo(d.s));
+    try equal(0, soundAt(d.s, i, 2).origin.?.sound.frames.len);
+    try expect(try d.s.history.redo(d.s));
+    try equal(48000, soundAt(d.s, i, 2).origin.?.sound.frames.len);
 }
 
 test "a single file that has another name now shows the way to those beside it" {

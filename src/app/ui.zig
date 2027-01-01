@@ -3844,6 +3844,7 @@ fn copyDevice(ui: *Ui, s: *Session, id: u32) !void {
 }
 
 pub fn draw(ui: *Ui, s: *const Session) void {
+    ui.spectra.pending = false;
     const g = &ui.screen;
     if (!g.ensure()) return;
     ui.count = 0;

@@ -1,6 +1,6 @@
 # Feature readiness
 
-**30 December 2026 · A review of every system before a beta**
+**31 December 2026 · Beta review**
 
 This compares what the [completeness roadmap](DAW_FEATURE_COMPLETENESS.md), the [feature proposals](FEATURE_PROPOSALS.md) and the other documents in this folder ask for with what the code does. The proposals were written before the timeline, groups, warp pins, MPE and plug-in isolation existed, so their list of gaps is out of date.
 
@@ -15,12 +15,14 @@ Writing, recording, arranging, mixing and exporting a song have automated covera
 
 ## Towards a beta
 
-The software of a beta is there: everything under **Ready** below has tests. What a beta still lacks cannot be done by writing code:
+The [beta checks](BETA_CHECKS.md) give the commands and the listening procedure for the latest changes. The following checks are still open.
 
 - **Nobody has listened to much of the newest work**: the drum modules, the star compressors, DICE, the voice effects, the faceplate filters and voices, and the eight new polysynths.
 - **The newest editing has not been tried by hand**: the gestures of the patch editor, Scope C04, Recorder C06 and **THEN**.
 - **Hardware**, as listed under **Needs hardware**.
 - **A signed and notarized app**, which needs an Apple developer account.
+
+On 31 December the review covered [SPEC](GUIDE.md#seeing-pitch-and-clicks), normalization across tempo changes, older Hush settings, relinking stems and [MP3 files](MP3.md), MIDI time code and SynQ clocks that started at different times. For tests and hardware limits see [Beta checks](BETA_CHECKS.md).
 
 Added on 30 December: [**THEN** on clips](GUIDE.md#what-comes-after-a-clip), [eight polysynths](GUIDE.md#eight-more-polysynths) and [Scope C04, Coin Gate C05, Recorder C06 and Multiply C07](GUIDE.md#a-scope-and-three-helpers).
 

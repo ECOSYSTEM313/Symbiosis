@@ -171,6 +171,10 @@ An Xbox controller, or another that macOS knows, writes and edits notes in the o
 
 An audio track plays WAV, AIFF, FLAC, MP3, AAC and what else macOS reads, up to twelve minutes per file. The Windows and Linux players read WAV, Wave64, AIFF, AU, CAF, FLAC, Apple Lossless and MP3.
 
+**SPEC** at the lower right of the waveform shows pitch against time. Let the picture fill in to find brief clicks. Press **SPEC** again to return to the waveform.
+
+**Create > Normalize** adjusts the clip gain from the loudest source sample before fades and effects. On the timeline, the selection covers the block including trims and repeats. The source file stays unchanged.
+
 ### Tempo and warping
 
 Drop a song on an audio track and it plays in time with yours. If Symbiosis guesses wrong, use **/2**, **×2** or **AUTO WARP**.

@@ -1353,13 +1353,18 @@ pub fn begins(m: *const Module, i: usize) i32 {
     if (m.state == .protein) if (i < m.state.protein.count) return Protein.positionOf(&m.state.protein.turns[i], m.state.protein.turns[i].start);
     return m.about.params[i].initial;
 }
+/// Files name knobs in settings, automation, mappings and mix memories.
+/// Hush called its cut REDUCE DB in the first files that had it.
+pub fn settingIndex(m: *const Module, name: []const u8) ?usize {
+    const current = if (m.kind == .denoiser and std.mem.eql(u8, name, "REDUCE DB")) "CUT DB" else name;
+    for (m.about.params, 0..) |spec, i| if (std.mem.eql(u8, spec.name, current)) return i;
+    return null;
+}
 /// By name, for settings that are written down somewhere.
 pub fn setNamed(m: *Module, name: []const u8, v: i32) bool {
-    for (describe(m.kind).params, 0..) |spec, i| if (std.mem.eql(u8, spec.name, name)) {
-        m.set(i, v);
-        return true;
-    };
-    return false;
+    const i = m.settingIndex(name) orelse return false;
+    m.set(i, v);
+    return true;
 }
 /// Where the knob points. While a clip moves the setting, that is not what counts.
 pub fn get(m: *const Module, i: usize) i32 {

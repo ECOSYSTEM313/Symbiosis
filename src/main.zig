@@ -848,6 +848,7 @@ fn device(init: std.process.Init, alloc: std.mem.Allocator, seconds: u32, worklo
     std.debug.print("The input would be {s}, {d} Hz, channels: {d}, {s} clock, converters take {d:.1} ms\n", .{ Input.nameOf(x.device, &buf), x.rate, x.count, if (x.same) "the same" else "another", @as(f64, @floatFromInt(x.converters)) / audio.rate * 1000 });
 }
 test {
+    _ = @import("app/listening_tests.zig");
     _ = Fm1;
     _ = Fm1.work;
     _ = Ui;

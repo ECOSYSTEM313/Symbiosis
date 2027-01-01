@@ -4,6 +4,7 @@ const std = @import("std");
 const sig = @import("signal.zig");
 const Engine = @import("engine.zig");
 const Follower = @import("sync.zig");
+const Tempo = @import("tempo.zig");
 const Session = @import("../app/session.zig");
 const Track = @import("track.zig");
 const expect = std.testing.expect;
@@ -149,6 +150,9 @@ test "a leader that says early when it starts is met on the frame" {
 test "the song goes on where the leader does, and moves when it moves" {
     var e = engine();
     defer e.deinit();
+    // A local ramp and the jump to a new tempo must not change the external clock.
+    try e.chart(&.{ .{ .at = 7680, .bpm = 180, .ramp = true }, .{ .at = 30_720, .bpm = 65 } });
+    e.ticking.store(true, .release);
     var p = Player{ .e = &e };
     var l = Leader{ .bpm = 100 };
     l.run(&p, 1);
@@ -166,11 +170,24 @@ test "the song goes on where the leader does, and moves when it moves" {
     l.run(&p, 1);
     try near(0, l.behind(&p), 0.001);
     // To the ninth bar, while it plays.
+    while (e.outbox.pop()) |_| {}
     l.say(&p, p.now, .{ .time = 0, .what = .place, .place = 8 * 16 });
     l.number = 8 * 96;
     l.run(&p, 0.8);
     try expect(e.position / 960 > 32 and e.position / 960 < 34);
     try near(0, l.behind(&p), 0.0012);
+    // Time code at the seek uses the measured tempo. Subsequent ticks track
+    // actual elapsed time, even as the follower corrects its phase.
+    var first: ?Engine.Sent = null;
+    var ticks: usize = 0;
+    while (e.outbox.pop()) |m| {
+        if (m.seconds) |at| {
+            if (first == null) first = m;
+            try near(32 * 60 / l.bpm + fl(m.time - first.?.time) / second, at, 0.001);
+            ticks += 1;
+        }
+    }
+    try expect(ticks > 25);
 }
 test "a new tempo pulls the song along without a jump" {
     var e = engine();
@@ -302,6 +319,55 @@ test "our own clock ticks evenly, whether the song plays or not" {
     try std.testing.expectEqualSlices(u8, &.{ 0xfa, 0xfc }, others[0..n]);
     try near(4.0 * 97 / 60.0 * 24, fl(ticks), 1.01);
     try near(1.03 * 97 / 60.0 * 24, fl(first.?), 1.5);
+}
+test "time code spans exact clock intervals through ramps and loops and restarts at a seek" {
+    const course = Tempo.Course{ .base = 120, .steps = &.{
+        .{ .at = 620, .bpm = 60 },
+        .{ .at = 990, .bpm = 180, .ramp = true },
+    } };
+    // Neither end lies on a MIDI tick. Each pass is exactly fifteen ticks.
+    const loop = Engine.Loop{ .from = 613, .to = 1213 };
+    const round = course.seconds(loop.from, loop.to);
+    for ([_]usize{ 73, 512 }) |size| {
+        var e = Engine{ .alloc = std.testing.allocator, .rate = rate };
+        defer e.deinit();
+        e.tempo.store(@floatCast(course.base), .monotonic);
+        try e.chart(course.steps);
+        e.loop.store(@bitCast(loop), .release);
+        e.ticking.store(true, .release);
+        var p = Player{ .e = &e, .size = size };
+        for ([_]i64{ 600, 797 }) |start| {
+            e.start.store(start, .release);
+            e.playing.store(true, .release);
+            var post = Post{};
+            for (0..2 * rate / size) |_| {
+                p.run();
+                post.fetch(&e);
+            }
+            var tick = @divFloor(start + Follower.step - 1, Follower.step) * Follower.step;
+            var previous: ?Engine.Sent = null;
+            var passes: usize = 0;
+            for (post.slice()) |m| {
+                if (m.message[0] != 0xf8 or m.seconds == null) continue;
+                if (tick >= loop.to) {
+                    passes += 1;
+                    tick -= loop.to - loop.from;
+                }
+                const expected = fl(passes) * round + course.seconds(0, fl(tick));
+                try near(expected, m.seconds.?, 1.0 / @as(f64, rate));
+                if (previous) |last| {
+                    const gap = fl(m.time - last.time) / second;
+                    try near(gap, @as(f64, last.long), 1.0 / @as(f64, rate));
+                }
+                previous = m;
+                tick += Follower.step;
+            }
+            try expect(passes >= 3);
+            e.playing.store(false, .release);
+            for (0..rate / size / 10) |_| p.run();
+            while (e.outbox.pop()) |m| try equal(null, m.seconds);
+        }
+    }
 }
 test "whoever joins late is told where the song is" {
     var e = Engine{ .alloc = std.testing.allocator, .rate = rate };

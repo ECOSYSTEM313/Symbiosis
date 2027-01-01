@@ -429,6 +429,32 @@ test "a full patch with nuance renders on the small stack of an audio thread" {
     try expect(sum > 1);
 }
 
+test "rendering uses no session heap across plan changes, seeks and irregular callbacks" {
+    // All session allocations pass through this counter. Edits can use the
+    // heap, but adopting the new plan and retiring the old one must not.
+    var heap = std.testing.FailingAllocator.init(alloc, .{});
+    const s = try Session.create(heap.allocator(), 48000);
+    defer s.destroy();
+    var buf: [1024]Pair = undefined;
+    var heard: f32 = 0;
+    s.toggle();
+    for (0..8) |pass| {
+        s.setLength(@intCast(8 + pass));
+        try s.engine.publish(&s.patch);
+        if (pass % 2 == 1) s.engine.hop.store(@intCast(pass * 240), .release);
+        const usage = .{ heap.allocations, heap.resize_index, heap.deallocations };
+        for ([_]usize{ 1, 31, 64, 127, 512, 1024 }) |n| {
+            s.engine.render(buf[0..n]);
+            heard += energy(buf[0..n]);
+        }
+        try equal(usage[0], heap.allocations);
+        try equal(usage[1], heap.resize_index);
+        try equal(usage[2], heap.deallocations);
+        s.engine.collect();
+    }
+    try expect(heard > 0);
+}
+
 test "patch and clip edits during playback never disturb the audio thread" {
     const s = try Session.create(alloc, 48000);
     defer s.destroy();

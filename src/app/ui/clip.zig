@@ -113,13 +113,27 @@ pub fn normalize(ui: *Ui, s: *Session) void {
         ui.status = "The clip is still being recorded.";
         return;
     }
-    // At a slower tempo a clip without warping covers more of its sound.
-    const peak = c.loudest(if (s.time.open) |id| Session.Timeline.slowestOf(s, id) else tempoOf(s));
+    const Timeline = Session.Timeline;
+    const peak = if (s.time.open) |id| blk: {
+        const block = Timeline.at(s, Timeline.find(s, id) orelse return);
+        const course = if (s.engine.measured.load(.monotonic) == 0) s.engine.course() else @import("../../rack/tempo.zig").Course{ .base = s.engine.speed() };
+        break :blk c.loudestBetween(course, block.origin(), block.at, block.end());
+    } else c.loudest(s.engine.speed());
     if (!(peak > 0)) {
         ui.status = "This clip is silent. There is nothing to normalize.";
         return;
     }
-    const want: i32 = @intFromFloat(std.math.clamp(@floor(0.001 - 20 * @log10(peak)), -70, 24));
+    // Test the actual multiplier used by Tape. Rounding a logarithm near a whole
+    // decibel can leave a sample just above full scale.
+    const limits = handles.getPtrConst(.gain);
+    var want = limits.max;
+    while (peak * @exp2(@as(f32, @floatFromInt(want)) / 6.0206) > 1) : (want -= 1) {
+        if (want == limits.min) {
+            set(s, .gain, want);
+            ui.status = "Even at the lowest gain the clip is above full scale.";
+            return;
+        }
+    }
     if (c.gain == want) {
         ui.status = "This clip is as loud as it can be without clipping.";
         return;

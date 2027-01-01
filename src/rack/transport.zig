@@ -490,13 +490,30 @@ fn tell(x: *Transport, e: *Engine, ctx: *const sig.Context, done: usize) void {
                 .time = x.when(e, at),
                 .message = .{ 0xf8, 0, 0 },
                 .seconds = if (ctx.playing) x.elapsed + @max(0, frame) / e.rate else null,
-                .long = @floatCast(step / (speed * e.rate)),
+                .long = @floatCast(x.tickSeconds(e, ctx, speed)),
             });
         }
         x.next += 1;
     }
     x.beat += fl(ctx.frames) * speed;
     if (ctx.playing) x.elapsed += fl(ctx.frames) / e.rate;
+}
+/// Time code fills the interval up to the next clock tick. A ramp or tempo
+/// change can span several audio blocks within that interval.
+fn tickSeconds(x: *const Transport, e: *const Engine, ctx: *const sig.Context, speed: f64) f64 {
+    const even = step / (speed * e.rate);
+    const course = ctx.course orelse return even;
+    if (!ctx.playing or course.steps.len == 0) return even;
+    const from = x.next * step - ctx.shift;
+    const to = from + step;
+    const loop = x.range(e);
+    if (!loop.on() or x.section.stop or from >= loop.to or to <= loop.to) return course.seconds(fl(from), fl(to));
+    // The clock goes on, but the tempo map returns to the loop start.
+    const left = to - loop.to;
+    const length = loop.to - loop.from;
+    var sum = course.seconds(fl(from), fl(loop.to));
+    if (left >= length) sum += fl(@divTrunc(left, length)) * course.seconds(fl(loop.from), fl(loop.to));
+    return sum + course.seconds(fl(loop.from), fl(loop.from + @mod(left, length)));
 }
 fn when(_: *const Transport, e: *const Engine, frame: f64) u64 {
     const t = e.time orelse return 0;

@@ -235,12 +235,18 @@ fn sing(p: *const Partials, cos: []const f32, sin: []const f32, change: Change, 
         const c0 = re;
         const s0 = im;
         var sums: [2][hop]f32 = @splat(@splat(0));
+        var body: [2][2]f32 = @splat(.{ 0, 0 });
+        if (change.body and change.semitones != 0) {
+            for (p.parts, &body) |all, *weights| {
+                for (weights, i..) |*w, index| w.* = envelopeWeight(all[index * p.many ..][0..p.many]);
+            }
+        }
         const highest = @max(p.hz[i], p.hz[i + 1]) * ratio;
         for (0..p.many) |k| {
             if (@as(f32, @floatFromInt(k + 1)) * highest > limit) break;
-            for (p.parts, &sums) |all, *sum| {
-                const a = shaped(all[i * p.many ..][0..p.many], k, change, ratio);
-                const b = shaped(all[(i + 1) * p.many ..][0..p.many], k, change, ratio);
+            for (p.parts, &sums, body) |all, *sum, weights| {
+                const a = shaped(all[i * p.many ..][0..p.many], k, weights[0], ratio);
+                const b = shaped(all[(i + 1) * p.many ..][0..p.many], k, weights[1], ratio);
                 var share: V = std.simd.iota(f32, lanes) / @as(V, @splat(hop));
                 var j: usize = 0;
                 while (j < hop) : (j += lanes) {
@@ -265,10 +271,27 @@ fn sing(p: *const Partials, cos: []const f32, sin: []const f32, change: Change, 
         for (out[from..][0..n], sums[0][0..n], sums[1][0..n]) |*o, l, r| o.* += Frame{ l, r } * @as(Frame, @splat(gain));
     }
 }
+/// A single sinusoid or a set of odd harmonics gives no continuous envelope
+/// to interpolate. A missing neighbour would pull a shifted tone into silence.
+/// Blend in the envelope as adjacent partials share more of the total power.
+fn envelopeWeight(row: []const [2]f32) f32 {
+    var total: f32 = 0;
+    var shared: f32 = 0;
+    var previous: f32 = 0;
+    for (row) |x| {
+        const energy = x[0] * x[0] + x[1] * x[1];
+        total += energy;
+        shared += @min(previous, energy);
+        previous = energy;
+    }
+    // Use the full curve once a tenth of the energy has a neighbour.
+    return @min(1, 10 * shared / @max(total, 1e-14));
+}
+
 /// A partial as it is, or as loud as the body makes it at its new pitch.
-fn shaped(row: []const [2]f32, k: usize, change: Change, ratio: f32) [2]f32 {
+fn shaped(row: []const [2]f32, k: usize, weight: f32, ratio: f32) [2]f32 {
     const own = row[k];
-    if (!change.body or change.semitones == 0) return own;
+    if (weight == 0) return own;
     const size = @sqrt(own[0] * own[0] + own[1] * own[1]);
     if (size < 1e-9) return .{ 0, 0 };
     const at = @max(0, @as(f32, @floatFromInt(k + 1)) * ratio - 1);
@@ -284,7 +307,8 @@ fn shaped(row: []const [2]f32, k: usize, change: Change, ratio: f32) [2]f32 {
     const curve = y[1] + f * (c1 + f * (c2 + f * c3));
     // It does not swing far beyond its neighbours.
     const wanted = @exp(std.math.clamp(curve, @min(y[1], y[2]) - 0.35, @max(y[1], y[2]) + 0.35));
-    return .{ own[0] * wanted / size, own[1] * wanted / size };
+    const scale = std.math.lerp(size, wanted, weight) / size;
+    return .{ own[0] * scale, own[1] * scale };
 }
 fn levelOf(x: [2]f32) f32 {
     return 0.5 * @log(x[0] * x[0] + x[1] * x[1] + 1e-14);
@@ -416,5 +440,34 @@ test "a voice that goes up keeps its body, and is like one that was higher" {
         const db = (a - b) * 20 / std.math.ln10;
         errdefer std.debug.print("partial {d}: {d:.2} dB\n", .{ k + 1, db });
         try testing.expect(@abs(db) < 1);
+    }
+}
+
+test "shifting an isolated harmonic or an odd spectrum keeps the tone audible" {
+    const alloc = testing.allocator;
+    const source = try alloc.alloc(Frame, 24000);
+    defer alloc.free(source);
+    for (source, 0..) |*x, i| {
+        const phase = std.math.tau * 180 * @as(f64, @floatFromInt(i)) / 48000;
+        x.* = .{ @floatCast(0.15 * @sin(phase)), @floatCast(0.15 * @sin(phase) + 0.08 * @sin(3 * phase) + 0.045 * @sin(7 * phase)) };
+    }
+    var watch = root.Watch{};
+    var p = try Partials.of(alloc, source, 48000, &watch);
+    defer p.deinit();
+    try testing.expect(p.voiced() > 0.9);
+    for ([_]f32{ 4, 12 }) |shift| {
+        const up = try p.rebuild(source, .{ .semitones = shift });
+        defer alloc.free(up);
+        inline for (0..2) |side| {
+            var original: f64 = 0;
+            var moved: f64 = 0;
+            for (source[4800..19200], up[4800..19200]) |x, y| {
+                original += x[side] * x[side];
+                moved += y[side] * y[side];
+            }
+            const db = tone.decibels(moved / original);
+            errdefer std.debug.print("{d} semitones on side {d}, level change {d:.2} dB\n", .{ shift, side, db });
+            try testing.expect(@abs(db) < 1);
+        }
     }
 }
