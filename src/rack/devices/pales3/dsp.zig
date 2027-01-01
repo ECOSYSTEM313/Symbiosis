@@ -108,6 +108,7 @@ pub fn process(x: *Self, m: *Module, in: *const Module.Inputs, ctx: *const sig.C
         tuning[j] = @tan(std.math.pi * @min(0.42, hz / rate));
     };
     for (x.voices[0..in.voices], 0..) |*lane, n| {
+        if (m.restLane(in, n, from, to)) continue;
         switch (x.kind) {
             .pales3_tide => {
                 const setup = analog.Vco.Setup{ .model = .ramp, .bend = 0.035, .age = 0.15 };

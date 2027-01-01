@@ -758,6 +758,9 @@ pub const Plan = struct {
         // One on the same chip shuts out what the chip itself makes.
         const own = if (Module.heavy(n.module.kind)) Module.shutter(n.module.kind) else null;
         for (n.ways) |w| {
+            // Infra runs independently of the two noise audio outputs. Its
+            // downstream sample-and-hold still clocks when no gate is open.
+            if (n.module.kind == .consus7_random and w.output == 2) continue;
             const there = p.listener(w, now);
             n.wanted |= if (w.output == 0 and own != null) there & opened(n, own.?, now) else there;
         }
@@ -767,6 +770,39 @@ pub const Plan = struct {
         // A later block or a turn through a feedback loop may need all voices.
         if (w.held or w.to.loop) return 0xff;
         const kind = w.to.module.kind;
+        // Follow only same-card paths to a known closing amplifier. These
+        // processors still run, including their clocks, memory and tails.
+        // Keep unrecognized taps, bypass paths and feedback conservative.
+        switch (kind) {
+            .pales3_mirage,
+            .pales3_trace,
+            .pales3_glow,
+            .pales3_orbit,
+            .pales3_prism,
+            .consus7_ring,
+            .consus7_mixer,
+            .consus7_lpf,
+            .consus7_formant,
+            .mn_relay,
+            .mn_filter,
+            .rm_bus,
+            .rm_sum,
+            .rm_poles,
+            .rm_modes,
+            .pr_mix,
+            .pr_filter,
+            .ap_window,
+            .vu_vector,
+            .vu_fold,
+            .vu_twin,
+            => return if (w.input >= Module.cv_base) 0xff else p.wants(w.to, now),
+            .consus7_vca => if (w.input == 0 or w.input == 2) return opened(w.to, w.input + 1, now),
+            .ap_return => if (w.input < 4) return opened(w.to, 4 + w.input / 2, now),
+            .rm_gain => if (w.input < 2 or w.input == 3) return cabinetGate(w.to, 2, 4, 4, now),
+            .pr_amp => if (w.input == 0) return cabinetGate(w.to, 1, 2, 2, now),
+            .vu_gate => if (w.input == 0) return cabinetGate(w.to, 1, 3, null, now),
+            else => {},
+        }
         if (kind == .headwaters and w.input < 2) return p.headwaters(w.to, w.input, now);
         if (Module.heavy(kind)) return p.wants(w.to, now);
         if (w.input != 0) return 0xff;
@@ -792,6 +828,28 @@ pub const Plan = struct {
             } else n.wanted |= n.wanted_b;
         }
         return if (input == 0) n.wanted else n.wanted_b;
+    }
+    /// Slewed gains still pass sound after their controlling CV falls.
+    /// A bias, trim or open cable may supply gain without a key.
+    fn cabinetGate(amp: *const Node, jack: u8, extra: u3, bias: ?usize, now: usize) u8 {
+        const m = amp.module;
+        for (amp.edges[0..amp.native]) |e| if (e.input == extra) return 0xff;
+        if (bias) |index| {
+            if (m.heard(index) > 0 or m.smooth[index] > 0) return 0xff;
+            for (amp.edges[amp.native..]) |e| if (e.input == Module.cv_base + index) return 0xff;
+        }
+        var mask = opened(amp, jack, now);
+        if (mask == 0xff) return mask;
+        for (0..sig.voices) |i| {
+            const tail = switch (m.state) {
+                .primo1 => |x| x.lanes[i].gain > 1e-8,
+                .romulus1 => |x| x.lanes[i].cell[0].cv_smooth > 1e-8 or x.lanes[i].cell[1].cv_smooth > 1e-8,
+                .vulcan => |x| x.lanes[i].level > 0 or x.lanes[i].smooth > 1e-8,
+                else => unreachable,
+            };
+            if (tail) mask |= @as(u8, 1) << @intCast(i);
+        }
+        return mask;
     }
     fn opened(amp: *const Node, jack: u8, now: usize) u8 {
         var sources: [8]*const sig.Signal = undefined;

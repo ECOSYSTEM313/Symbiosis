@@ -1723,6 +1723,18 @@ pub fn follow(m: *Module, frames: usize) bool {
     return moved;
 }
 
+/// A downstream gate can close one card while its neighbors keep playing.
+/// Clear every tap for the requested slice, including CV sent by a voice.
+pub fn restLane(m: *Module, in: *const Inputs, lane: usize, from: usize, to: usize) bool {
+    if (in.asleep >> @intCast(lane) & 1 == 0) return false;
+    for (m.out) |*jack| switch (jack.*) {
+        .audio => |*a| @memset(a.data[lane][from..to], both(0)),
+        .cv => |*c| @memset(c.data[lane][from..to], 0),
+        .notes => unreachable,
+    };
+    return true;
+}
+
 /// Audio thread: compute the frames from `from` up to `to`. A module inside a
 /// loop is asked for one frame at a time, any other for the whole block.
 pub fn process(m: *Module, in: *const Inputs, ctx: *const sig.Context, from: usize, to: usize) void {
@@ -2047,6 +2059,11 @@ pub fn opens(m: *const Module, sources: []const *const Signal) u8 {
         .amp => |*g| g[1].value == 1 and m.nearest(1) == 100,
         .vintage => |x| x.closes(m),
         .cabinet => m.kind == .headwaters,
+        .fusion => m.kind == .consus7_vca,
+        .apollo1 => m.kind == .ap_return,
+        .romulus1 => m.kind == .rm_gain,
+        .primo1 => m.kind == .pr_amp,
+        .vulcan => m.kind == .vu_gate,
         else => unreachable,
     };
     if (sources.len == 0 or !closes) return 0xff;

@@ -131,7 +131,15 @@ fn recipe(osc: Module.Kind) Recipe {
             .envelope = .{ .kind = .rc_envelope, .set = &.{ .{ "ATTACK", 12 }, .{ "DECAY", 900 }, .{ "SUSTAIN", 45 }, .{ "RELEASE", 300 } } },
             .amp = .{ .kind = .ba662, .set = &.{.{ "LEVEL", 40 }} },
         },
-        .rm_saw, .rm_string, .mn_core, .pr_core, .ap_core, .vu_core, .vu_phase, .vu_wave, .consus7_vco, .consus7_random => .{
+        .rm_saw, .rm_string, .mn_core, .pr_core, .ap_core, .vu_core, .vu_phase, .vu_wave, .consus7_vco => .{
+            .envelope = .{ .kind = .rc_envelope },
+            .amp = .{ .kind = .ba662, .set = &.{.{ "LEVEL", 45 }} },
+        },
+        // Turn the free-running pink source into pitched breath. The
+        // resonant OTA bank follows the keyboard at an octave per volt.
+        .consus7_random => .{
+            .osc = &.{.{ "Pink", 12 }},
+            .filters = &.{.{ .kind = .ir3109, .set = &.{ .{ "CUTOFF", 262 }, .{ "RESO", 99 }, .{ "CV AMT", 0 }, .{ "KEY", 100 } } }},
             .envelope = .{ .kind = .rc_envelope },
             .amp = .{ .kind = .ba662, .set = &.{.{ "LEVEL", 45 }} },
         },
@@ -216,6 +224,13 @@ fn around(comptime osc: Module.Kind) Patch {
                 list.* = list.* ++ [_]Part{.{ .kind = x.kind, .set = x.set, .under = under }};
                 return list.len - 1;
             }
+            fn audioOut(kind: Module.Kind) []const u8 {
+                return switch (kind) {
+                    .consus7_vco => "Saw",
+                    .consus7_random => "Pink",
+                    else => "Out",
+                };
+            }
             fn wire(list: *[]const Cable, all: []const Part, from: u8, out: []const u8, to: u8, in: []const u8) void {
                 if (port(Module.describe(all[from].kind).out, out) != null and port(Module.describe(all[to].kind).in, in) != null) list.* = list.* ++ [_]Cable{.{ from, out, to, in }};
             }
@@ -240,7 +255,7 @@ fn around(comptime osc: Module.Kind) Patch {
         var opens = source;
         for (r.filters) |x| {
             const f = lay.put(&parts, x, true);
-            lay.wire(&cables, parts, last, "Out", f, "In");
+            lay.wire(&cables, parts, last, lay.audioOut(parts[last].kind), f, "In");
             lay.wire(&cables, parts, 0, "Pitch", f, "Pitch");
             last = f;
             opens = f;
@@ -257,12 +272,7 @@ fn around(comptime osc: Module.Kind) Patch {
         lay.wire(&cables, parts, 0, "Velo", opens, "Velo");
         if (r.amp) |x| {
             const amp = lay.put(&parts, x, true);
-            const output = switch (parts[last].kind) {
-                .consus7_vco => "Saw",
-                .consus7_random => "Pink",
-                else => "Out",
-            };
-            lay.wire(&cables, parts, last, output, amp, "In");
+            lay.wire(&cables, parts, last, lay.audioOut(parts[last].kind), amp, "In");
             lay.wire(&cables, parts, second, "Env", amp, "CV");
             lay.wire(&cables, parts, 0, "Velo", amp, "Velo");
             lay.wire(&cables, parts, 0, "Spread", amp, "Pan");

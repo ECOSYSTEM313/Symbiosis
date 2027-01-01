@@ -120,3 +120,71 @@ test "cabinet Headwaters keeps sources awake for feedback, delayed signals and p
         try equal(0xff, sounding(a));
     }
 }
+
+test "cabinet sleeper respects independent amp inputs and parallel audio taps" {
+    var p = Patch{ .alloc = std.testing.allocator, .rate = 48000 };
+    defer p.deinit();
+    const voices = try p.add(.voices);
+    const a = try p.add(.consus7_vco);
+    const b = try p.add(.consus7_vco);
+    const mixer = try p.add(.consus7_mixer);
+    const amp = try p.add(.consus7_vca);
+    const out = try p.add(.out);
+    try p.connect(voices, 0, a, 0);
+    try p.connect(voices, 0, b, 0);
+    try p.connect(a, 0, mixer, 0);
+    try p.connect(mixer, 0, amp, 0);
+    try p.connect(b, 0, amp, 2);
+    try p.connect(voices, 1, amp, 1); // Closed gate on every card.
+    try p.connect(voices, 5, amp, 3); // Positive spread on alternate cards.
+    try p.connect(amp, 0, out, 0);
+    try play(&p);
+    try equal(0, sounding(a));
+    try equal(0xaa, sounding(b));
+    try p.connect(a, 2, out, 0);
+    try play(&p);
+    try equal(0xff, sounding(a));
+    try equal(0xaa, sounding(b));
+}
+
+test "cabinet sleeper keeps VCA bias, external trim and release tails audible" {
+    var p = Patch{ .alloc = std.testing.allocator, .rate = 48000 };
+    defer p.deinit();
+    const voices = try p.add(.voices);
+    const osc = try p.add(.pr_core);
+    const amp = try p.add(.pr_amp);
+    try p.connect(voices, 0, osc, 0);
+    try p.connect(osc, 0, amp, 0);
+    try p.connect(voices, 1, amp, 1);
+    try p.connect(amp, 0, try p.add(.out), 0);
+    try play(&p);
+    try equal(0, sounding(osc));
+    amp.set(2, 50);
+    try play(&p);
+    try equal(0xff, sounding(osc));
+    amp.set(2, 0);
+    try play(&p);
+    try equal(0xff, sounding(osc));
+    try p.connect(voices, 5, amp, 2);
+    try play(&p);
+    try equal(0xff, sounding(osc));
+}
+
+test "cabinet sleeper preserves Infra modulation across a closed noise amp" {
+    var p = Patch{ .alloc = std.testing.allocator, .rate = 48000 };
+    defer p.deinit();
+    const voices = try p.add(.voices);
+    const noise = try p.add(.consus7_random);
+    const amp = try p.add(.consus7_vca);
+    const out = try p.add(.out);
+    try p.connect(noise, 0, amp, 0);
+    try p.connect(voices, 1, amp, 1);
+    try p.connect(amp, 0, out, 0);
+    try p.connect(noise, 2, out, 0);
+    try play(&p);
+    try equal(0, sounding(noise));
+    const before = noise.out[2].cv.data[0][0];
+    try std.testing.expect(before != 0);
+    try play(&p);
+    try std.testing.expect(before != noise.out[2].cv.data[0][0]);
+}

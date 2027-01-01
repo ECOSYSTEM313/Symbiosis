@@ -189,6 +189,15 @@ pub fn process(x: *Self, m: *Module, in: *const Module.Inputs, ctx: *const sig.C
     const rate = m.rate;
     var lights: u32 = 0;
     for (x.lanes[0..in.voices], 0..) |*l, n| {
+        if (m.restLane(in, n, from, to)) {
+            // Infra can keep feeding a clocked hold while both audio paths
+            // are closed. Keep the random stream and its slow pole moving.
+            if (x.kind == .consus7_random) for (from..to) |i| {
+                l.infra += 1.2 / rate * (l.noise() - l.infra);
+                m.out[2].cv.data[n][i] = clamp(l.infra * @sqrt(rate), -1, 1) * s[2] * 0.01;
+            };
+            continue;
+        }
         for (from..to) |i| {
             const io = IO{ .m = m, .in = in, .n = n, .i = i };
             switch (x.kind) {

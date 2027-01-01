@@ -113,7 +113,7 @@ pub fn process(x: *Self, m: *Module, in: *const Module.Inputs, ctx: *const sig.C
     if (from == 0) _ = m.follow(ctx.frames);
     const s = m.smooth;
     const sr = m.rate;
-    for (x.lanes[0..in.voices], 0..) |*l, n| for (from..to) |i| {
+    for (x.lanes[0..in.voices], 0..) |*l, n| if (!m.restLane(in, n, from, to)) for (from..to) |i| {
         const io = IO{ .m = m, .in = in, .n = n, .i = i };
         switch (x.kind) {
             .vu_core => {
