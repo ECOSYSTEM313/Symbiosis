@@ -1,5 +1,6 @@
-//! Romulus1 experimental string cabinet. One waveguide per voice and per String.
+//! Romulus1 modular analog voice and optional paired string resonators.
 //! Only the delay-bearing module allocates a circular buffer at creation time.
+const circuit = @import("circuits.zig");
 const std = @import("std");
 const Module = @import("../../module.zig");
 const sig = @import("../../signal.zig");
@@ -10,9 +11,16 @@ const knob = v.knob;
 const range = v.range;
 const clamp = std.math.clamp;
 const Self = @This();
-pub const Kind = enum { rm_strike, rm_string, rm_bridge, rm_body };
+pub const Kind = enum { rm_strike, rm_string, rm_bridge, rm_body, rm_saw, rm_contour, rm_bus, rm_sum, rm_poles, rm_modes, rm_gain };
 pub fn describe(k: Kind) *const Module.Descriptor {
     const d = comptime std.enums.EnumArray(Kind, Module.Descriptor).init(.{
+        .rm_saw = .{ .name = "Romulus1 Ramp", .what = "Gated VCO", .words = "emu e-mu saw core oscillator pwm", .in = &.{ cv("Pitch"), cv("Gate"), cv("FM"), cv("PWM") }, .out = &.{ audio("Out"), audio("Saw"), audio("Pulse"), audio("Sine"), cv("Tri") }, .params = &.{ range("Tune", -36, 36, 0), range("Fine", -100, 100, 0), knob("Saw", 82), knob("Pulse", 22), knob("Triangle", 0), knob("Sine", 0), range("Width", 2, 98, 50), v.choice("Gate", &.{ "Free", "Cycle" }, 0) } },
+        .rm_contour = .{ .name = "Romulus1 Contour", .what = "Delayed ADSR", .words = "transient generator envelope rc delay", .in = &.{ cv("Gate"), cv("Velo"), cv("Time") }, .out = &.{ cv("Env"), cv("Inverse") }, .params = &.{ range("Delay", 0, 5000, 0), v.curved("Attack", 1, 12000, 10), v.curved("Decay", 1, 12000, 570), knob("Sustain", 69), v.curved("Release", 1, 15000, 520), knob("Velocity", 10), range("Time CV", -100, 100, 0), knob("Level", 100) } },
+        .rm_bus = .{ .name = "Romulus1 Cross", .what = "4 x 2 CV matrix", .words = "modulation matrix attenuverter", .in = &.{ cv("A"), cv("B"), cv("C"), cv("D") }, .out = &.{ cv("X"), cv("Y") }, .params = &.{ range("AX", -100, 100, 50), range("BX", -100, 100, 0), range("CX", -100, 100, 0), range("DX", -100, 100, 0), range("AY", -100, 100, 0), range("BY", -100, 100, 50), range("CY", -100, 100, 0), range("DY", -100, 100, 0) } },
+        .rm_sum = .{ .name = "Romulus1 Sum", .what = "Voice mixer", .words = "audio mix ring noise drive", .in = &.{ audio("A"), audio("B"), audio("C"), cv("Ring") }, .out = &.{ audio("Out"), audio("Product") }, .params = &.{ knob("A", 60), knob("B", 48), knob("C", 0), knob("Noise", 1), knob("Ring", 3), knob("Drive", 17), knob("Spread", 32), knob("Level", 74) } },
+        .rm_poles = .{ .name = "Romulus1 Pole", .what = "4-pole lowpass", .words = "nonlinear resonant transistor filter zdf", .in = &.{ audio("In"), cv("Pitch"), cv("Sweep"), cv("Reso") }, .out = &.{audio("Out")}, .params = &.{ v.curved("Hz", 18, 20000, 610), range("Reso", 0, 105, 37), knob("Drive", 36), knob("Track", 60), range("Sweep", -100, 100, 65), knob("Reso CV", 21), knob("Dry", 0), knob("Level", 84) } },
+        .rm_modes = .{ .name = "Romulus1 Mode", .what = "State variable", .words = "multimode low high band notch filter", .in = &.{ audio("In"), cv("Pitch"), cv("Sweep"), cv("Reso") }, .out = &.{audio("Out")}, .params = &.{ v.curved("Hz", 18, 20000, 1250), knob("Reso", 15), knob("Low", 65), knob("Band", 36), knob("High", 0), knob("Track", 51), range("Sweep", -100, 100, 30), knob("Level", 70) } },
+        .rm_gain = .{ .name = "Romulus1 Cell", .what = "OTA amplifier", .words = "linear exponential vca amplitude", .in = &.{ audio("A"), audio("B"), cv("Env"), cv("Blend"), cv("Gain") }, .out = &.{audio("Out")}, .params = &.{ knob("Blend", 30), knob("Mix CV", 65), v.choice("Curve", &.{ "Linear", "Exp" }, 0), knob("Drive", 37), knob("Bias", 0), knob("Gain CV", 22), knob("Width", 85), knob("Level", 62) } },
         .rm_strike = .{ .name = "Romulus1 Hammer", .what = "Contact exciter", .words = "strike bow mallet friction felt", .in = &.{ cv("Gate"), cv("Velo"), cv("Press") }, .out = &.{ audio("Out"), audio("Bow"), cv("Impact") }, .params = &.{ range("Time ms", 1, 80, 12), knob("Hardness", 50), knob("Strike", 75), knob("Bow", 6), knob("Pressure", 36), knob("Grain", 58), knob("Velocity", 72), knob("Level", 72) } },
         .rm_string = .{ .name = "Romulus1 String", .what = "Waveguide", .words = "delay line pluck resonator string pickup", .in = &.{ cv("Pitch"), cv("Gate"), cv("Bend"), audio("Force") }, .out = &.{ audio("Out"), audio("Bridge") }, .params = &.{ range("Tune", -24, 24, 0), range("Fine", -100, 100, 0), range("T60 ms", 100, 15000, 3400), knob("Loss", 31), knob("Pickup", 32), knob("Driver", 15), knob("Damp", 65), knob("Level", 76) } },
         .rm_bridge = .{ .name = "Romulus1 Bridge", .what = "Stereo coupling", .words = "paired string bridge pickup summing difference", .in = &.{ audio("A"), audio("B"), cv("Mix") }, .out = &.{ audio("Out"), audio("Side") }, .params = &.{ knob("Blend", 38), knob("Width", 74), knob("Saturate", 27), knob("Contact", 16), knob("Focus", 77), knob("Balance", 50), knob("Mix CV", 25), knob("Level", 75) } },
@@ -53,6 +61,11 @@ const Mode = struct {
     }
 };
 const Lane = struct {
+    vco: circuit.Vco2200 = .{},
+    env: circuit.TransientGen = .{},
+    pole: [2]circuit.Vcf2100Os2x = @splat(.{}),
+    svf: [2]circuit.Vcf2140 = @splat(.{}),
+    cell: [2]circuit.Vca2000 = @splat(.{}),
     seed: u32 = 1,
     held: bool = false,
     hit: f32 = 0,
@@ -84,12 +97,89 @@ pub fn process(x: *Self, m: *Module, in: *const Module.Inputs, ctx: *const sig.C
     const s = m.smooth;
     const sr = m.rate;
     for (x.lanes[0..in.voices], 0..) |*l, n| {
+        if (x.kind == .rm_saw and in.asleep >> @intCast(n) & 1 != 0) {
+            for (m.out[0..4]) |*port| @memset(port.audio.data[n][from..to], sig.both(0));
+            @memset(m.out[4].cv.data[n][from..to], 0);
+            l.vco = .{};
+            continue;
+        }
         if (x.kind == .rm_string and in.asleep >> @intCast(n) & 1 != 0) {
             for (m.out) |*port| @memset(port.audio.data[n][from..to], sig.both(0));
             l.held = false;
             continue;
         }
         for (from..to) |i| switch (x.kind) {
+            .rm_saw => {
+                const gate = m.nearest(7) == 0 or in.count[1] == 0 or in.cvAt(1, n, i) > 0.5;
+                const hz = v.middle * @exp2(clamp(in.cvAt(0, n, i) + in.cvAt(2, n, i) + s[0] / 12 + s[1] / 1200, -13, 8));
+                const pw = clamp(s[6] * 0.01 + in.cvAt(3, n, i) * 0.48, 0.02, 0.98);
+                const w = l.vco.tick(hz, pw, gate, 1.0 / sr);
+                const pulse = w.pulse - (if (l.vco.running) 2 * pw - 1 else 0);
+                const norm = @max(100, s[2] + s[3] + s[4] + s[5]);
+                const mix = (w.saw * s[2] + pulse * s[3] + w.tri * s[4] + w.sine * s[5]) / norm;
+                for ([_]f32{ mix, w.saw, pulse, w.sine }, 0..) |a, j| m.out[j].audio.data[n][i] = sig.both(a);
+                m.out[4].cv.data[n][i] = w.tri;
+            },
+            .rm_contour => {
+                const factor = 0.001 * @exp2(clamp(in.cvAt(2, n, i) * s[6] * 0.03, -4, 4));
+                const amp = if (in.count[1] == 0) 1 else 1 - s[5] * 0.01 * (1 - unit(in.cvAt(1, n, i)));
+                const y = l.env.tick(in.cvAt(0, n, i) > 0.5, .{ .delay_sec = s[0] * factor, .attack_sec = s[1] * factor, .decay_sec = s[2] * factor, .sustain = s[3] * 0.01, .release_sec = s[4] * factor }, 1.0 / sr);
+                const e = @as(f32, @floatCast(y)) * amp * s[7] * 0.01;
+                m.out[0].cv.data[n][i] = e;
+                m.out[1].cv.data[n][i] = -e;
+            },
+            .rm_bus => {
+                for (0..2) |out| {
+                    var a: f32 = 0;
+                    for (0..4) |j| a += s[out * 4 + j] * 0.01 * in.cvAt(j, n, i);
+                    m.out[out].cv.data[n][i] = clamp(a, -8, 8);
+                }
+            },
+            .rm_sum => {
+                const a = input(in, 0, n, i);
+                const b = input(in, 1, n, i);
+                const c = input(in, 2, n, i);
+                const noise = l.random() * s[3] * 0.005;
+                const ring = unit(s[4] * 0.01 + in.cvAt(3, n, i));
+                inline for (0..2) |j| {
+                    const pan = if (j == 0) s[6] * 0.007 else -s[6] * 0.007;
+                    const sum = (a[j] * s[0] * (1 + pan) + b[j] * s[1] * (1 - pan) + c[j] * s[2]) * 0.01;
+                    const product = a[j] * b[j];
+                    m.out[0].audio.data[n][i][j] = std.math.tanh((sum + ring * (product - sum) + noise) * (1 + s[5] * 0.03)) * s[7] * 0.01;
+                    m.out[1].audio.data[n][i][j] = product;
+                }
+            },
+            .rm_poles, .rm_modes => {
+                const mono = x.kind == .rm_poles;
+                const a = input(in, 0, n, i);
+                const oct = in.cvAt(1, n, i) * s[if (mono) 3 else 5] * 0.01 + in.cvAt(2, n, i) * s[if (mono) 4 else 6] * 0.05;
+                const hz = @min(sr * 0.42, s[0] * @exp2(clamp(oct, -9, 9)));
+                const r = clamp(s[1] * 0.01 + in.cvAt(3, n, i) * (if (mono) s[5] * 0.01 else 0.3), 0, 1.05);
+                inline for (0..2) |j| {
+                    var y: f32 = undefined;
+                    if (mono) {
+                        l.pole[j].core.drive = 0.5 + s[2] * 0.035;
+                        const wet = l.pole[j].tick(a[j], hz, r, 1.0 / sr);
+                        y = wet + (a[j] - wet) * s[6] * 0.01;
+                    } else {
+                        y = l.svf[j].tick(a[j], hz, 0.55 + 15 * r * r, .{ .lp = s[2] * 0.01, .bp = s[3] * 0.01, .hp = s[4] * 0.01 }, 1.0 / sr);
+                    }
+                    m.out[0].audio.data[n][i][j] = clamp(y, -6, 6) * s[7] * 0.01;
+                }
+            },
+            .rm_gain => {
+                const a = input(in, 0, n, i);
+                const b = input(in, 1, n, i);
+                const t = unit((s[0] + in.cvAt(3, n, i) * s[1]) * 0.01);
+                const raw = a + sig.both(t) * (b - a);
+                const mid = (raw[0] + raw[1]) * 0.5;
+                const e = in.cvAt(2, n, i) + (s[4] + in.cvAt(4, n, i) * s[5]) * 0.01;
+                inline for (0..2) |j| {
+                    l.cell[j].drive = 0.5 + s[3] * 0.035;
+                    const y = l.cell[j].tick(mid + (raw[j] - mid) * s[6] * 0.01, e, if (m.nearest(2) == 0) .linear else .exponential, 1.0 / sr);
+                    m.out[0].audio.data[n][i][j] = y * s[7] * 0.01;
+                }
+            },
             .rm_strike => {
                 const gate = in.cvAt(0, n, i) > 0.5;
                 if (gate and !l.held) l.hit = if (in.count[1] == 0) 1 else 1 - s[6] * 0.01 * (1 - unit(in.cvAt(1, n, i)));

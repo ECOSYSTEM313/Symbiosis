@@ -1,34 +1,67 @@
 # Romulus1
 
-[Open the cabinet](Open%20Romulus1.command) · [Project](Romulus1.symbiosis) · [All instruments](../README.md)
+[Open the cabinet](Open%20Romulus1.command) · [Project](Romulus1.symbiosis) · [Strings](Strings.md) · [All instruments](../README.md)
 
-This initial design explores paired strings and a resonant soundboard. It is an original prototype pending the intended hardware reference. Select **Rack → 3U**, hold a note and raise the wheel to move from the strings toward the body. Pressure increases friction and shifts the body resonances.
+Choose **Instruments → Romulus1** and switch to **Rack → 3U**. Hold a chord, move the wheel, then press harder. The two filters run in parallel. **Cell → Blend** moves between the four-pole low-pass on A and the state-variable filter on B. Set Mix CV to zero to audition each filter in isolation.
 
-![Romulus1 in the 3U rack](Preview/Romulus1-Rack.png)
+![Wired Romulus1 cabinet](Preview/Romulus1-Rack.png)
 
 [Lower panel detail](Preview/Romulus1.png)
 
-## Variations
+## Three starting points
 
 | Project | Try this |
 | --- | --- |
-| [Fir](Variations/Romulus1%20Fir.symbiosis) | Two courses an octave apart. Both drivers are off, so the strings decay while the key is held. |
-| [Bell Metal](Variations/Romulus1%20Bell%20Metal.symbiosis) | A hard strike excites a fifth and a bright plate. Change Base Hz to move the metallic peaks independently of pitch. |
-| [Kiln](Variations/Romulus1%20Kiln.symbiosis) | Lean into pressure for a grainy sustained texture. Bring down Width to hear how the strings combine in mono. |
+| [Alloy](Variations/Romulus1%20Alloy.symbiosis) | Play low staccato notes. Switch Cell between Linear and Exp to hear how the same envelope shapes the tail. |
+| [Aperture](Variations/Romulus1%20Aperture.symbiosis) | Both Ramp modules stop at cycle boundaries. Raise DX on the second Cross for audio-rate modulation of the two filter cutoffs. |
+| [Night Bloom](Variations/Romulus1%20Night%20Bloom.symbiosis) | Hold a chord for three seconds. The second contour waits 330 ms before opening the filter. Change AY on the first Cross to reverse the second pulse-width sweep. |
 
-## Follow the cables
+## Patch map
 
-- **Hammer** sends a decaying burst of filtered noise to both strings. Velocity sets the impact. Bow adds a sustained friction signal. Impact is a separate CV envelope.
-- **String** models a vibrating loop with a fractional delay, dissipative feedback and a second read point for the pickup. Bend accepts ±1 for ±2 semitones. Force accepts external audio. Unplug Force to use the internal pluck. Driver adds a continuous sinusoidal force. Turn it off to hear free decay.
-- **Bridge** mixes the courses, sends their difference to the sides and adds contact nonlinearity. Route Side separately for parallel processing.
-- **Body** excites six damped modes per channel. Wood, Brass and Clay select designed frequency ratios. Spread separates the left and right resonances. Wet carries only the body response.
+The factory instrument uses four voices. You can patch each of the seven analog module types independently.
 
-T60 is the nominal low-frequency decay time. The feedback gain per period is exp(−6.907755 / (T60 × frequency)), with time in seconds. Additional high-frequency loss, interpolation, saturation and the output envelope shorten the observed decay. The waveguide compensates approximately for the loop filter’s delay. Each String reserves its delay line when the device is created.
+| Module | Signal path |
+| --- | --- |
+| Ramp × 2 | A phase ramp generates a descending saw, pulse, triangle and shaped sine. The four level controls mix the main output. Cycle mode restarts on a rising gate and stops at the end of the current cycle. Free mode keeps oscillating through release. |
+| Contour × 2 | Each delayed ADSR has its own gate, velocity scaling and time CV. Times are in milliseconds. The first contour drives Cell. The second changes timbre. |
+| Cross × 2 | Each board mixes four CV inputs into two outputs. Every slider is a signed gain in percent. Each column letter names the input and the second letter names its destination. |
+| Sum | Mix both oscillators and the first sine tap. Add noise, ring product, soft drive and stereo separation before filtering. |
+| Pole | Four nonlinear integrators with implicit resonance feedback. Use Drive to change saturation and Reso to approach self-oscillation. |
+| Mode | A state-variable filter with separate low, band and high gains. For a notch, mute Band and set Low and High equally. |
+| Cell | Blend the parallel filters into a saturating stereo VCA. Its exponential curve spans an 80 dB control range and reaches zero at zero control. Leave Bias at zero for silence after release. |
 
-[Model source](../../src/rack/devices/romulus1/dsp.zig) · [Wiring](../../src/rack/devices/romulus1/patches.zig)
+**Cross routing**
 
-Run the cabinet and panel checks from the repository root with Zig 0.17.1.
+| Board | A | B | C | D | X | Y |
+| --- | --- | --- | --- | --- | --- | --- |
+| Upper | Contour 2 | Wheel | Velocity | Pressure | Ramp 1 PWM | Ramp 2 PWM |
+| Lower | Contour 2 | Wheel | Pressure | Ramp 2 triangle | Both filter sweeps | Pole resonance and Cell blend |
+
+These 16 depths use native rack cables. To change a destination, move the output cable. For vibrato, patch an LFO to a Ramp FM input through Cross and keep the gain low. One unit at FM shifts the pitch by one octave.
+
+## Implementation
+
+The [research notes](../../src/rack/devices/romulus1/romulus1.md) informed the [circuit cores](../../src/rack/devices/romulus1/circuits.zig), [per-voice processing](../../src/rack/devices/romulus1/dsp.zig) and [wiring](../../src/rack/devices/romulus1/patches.zig). These are circuit-informed models. Calibration against a measured instrument remains open.
+
+Pole oversamples 2× using two all-pass branches and performs two Newton corrections per internal sample. For the clipped rational saturator f(x) = x(27 + x²)/(27 + 9x²), the solver uses f′(x) = ((9 − x²)/(9 + 3x²))² inside ±3 and zero outside. The filter and its resampler maintain separate state for both channels. A delayed retrigger continues discharging the previous contour until the new attack starts.
+
+The self-oscillation test allows half a second for a small impulse to build at 48 kHz and checks the final 4,000 samples. It checks sustained output and bounded amplitude. It does not measure stopband rejection or hardware accuracy.
+
+### Filter measurements
+
+The [measurement program](../../src/rack/devices/romulus1/bench.zig) injects steady sines and measures the fundamental after 100 ms of settling. The [48 readings](../../src/rack/devices/romulus1/response.csv) cover eight frequencies, two input amplitudes and three sample rates. Pole uses unity drive and zero resonance. Mode uses its low-pass output at Q = 1/√2. Both are set to 1 kHz.
+
+| Input amplitude | Pole at 1 kHz | Mode at 1 kHz |
+| --- | --- | --- |
+| 0.001 | −12.0412 dB | −3.0103 dB |
+| 1.0 | −14.7346 dB | −4.6745 dB |
+
+The small-signal readings match four cascaded one-pole stages and one second-order Butterworth low-pass. The stronger input shows gain compression. These are model measurements before the output amplifier.
+
+Run from the Symbiosis root with Zig 0.17.1.
 
 ~~~sh
+zig test src/rack/devices/romulus1/bench.zig
+zig run src/rack/devices/romulus1/bench.zig | diff - src/rack/devices/romulus1/response.csv
 zig build test-app -- Romulus1
 ~~~

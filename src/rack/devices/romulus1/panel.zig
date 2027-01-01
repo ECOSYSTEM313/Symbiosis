@@ -51,7 +51,11 @@ pub fn draw(ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32, w: i32
     }
     g.rect(x + 7, y + 257, w - 14, 95, 0x171416);
     g.text(.small, x + 13, y + 362, ink, m.about.name);
-    g.text(.small, x + w - 94, y + 362, ink, "ACOUSTIC");
+    const family = switch (m.kind) {
+        .rm_strike, .rm_string, .rm_bridge, .rm_body => "ACOUSTIC",
+        else => "ANALOG",
+    };
+    g.text(.small, x + w - 94, y + 362, ink, family);
 }
 pub fn jack(ui: *Ui, j: Ui.Jack, at: [2]i32, name: []const u8, fits: bool) void {
     const g = &ui.screen;

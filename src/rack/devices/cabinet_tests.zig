@@ -990,6 +990,18 @@ test "Romulus1 opens fully patched, responds to the wheel and releases the voice
 test "Romulus1 panel controls have independent hit targets" {
     try checkEightControls(.romulus1, @import("romulus1/panel.zig"), @import("../module.zig").romulus1Of);
 }
-test "Romulus1 variations play four voices at three rates" {
-    try checkVariations(.romulus1, "Romulus1", .{ "Fir", "Bell Metal", "Kiln" });
+test "Romulus1 string variations play four voices at three rates" {
+    try checkVariations(.romulus1_strings, "Romulus1", .{ "Fir", "Bell Metal", "Kiln" });
+}
+test "Romulus1 analog variations play four voices at three rates" {
+    try checkVariations(.romulus1, "Romulus1", .{ "Alloy", "Aperture", "Night Bloom" });
+}
+
+test "Romulus1 Strings starter reopens with the two force paths intact" {
+    const s = try Project.load(std.testing.io, alloc, 48000, "Rack/Romulus1/Variations/Romulus1 Strings.symbiosis");
+    defer s.destroy();
+    try check(s, 0, .romulus1_strings);
+    const buf = try alloc.alloc(Pair, 12000);
+    defer alloc.free(buf);
+    try play(s, 97, false, buf);
 }

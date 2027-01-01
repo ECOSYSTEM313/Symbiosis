@@ -194,7 +194,7 @@ test "a track is called after its synthesizer for as long as all of it is there"
         }
         for (s.instrument(0, &room)) |id| {
             const kind = s.patch.find(id).?.kind;
-            if (kind != .cem3310 and kind != .vesta1_env and kind != .adsr and kind != .rc_envelope and kind != .geyser and kind != .switchback and kind != .consus7_contour and kind != .vu_motion) continue;
+            if (kind != .cem3310 and kind != .vesta1_env and kind != .adsr and kind != .rc_envelope and kind != .geyser and kind != .switchback and kind != .rm_contour and kind != .consus7_contour and kind != .vu_motion) continue;
             try s.removeModule(id);
             break;
         } else return error.NoEnvelope;

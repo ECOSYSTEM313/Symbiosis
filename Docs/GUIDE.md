@@ -1379,7 +1379,7 @@ To try them side by side, open [Celestial](Celestial.symbiosis). Each track has 
 
 Open **Instruments → [Minerva1](../Rack/Minerva1/README.md)** to play two triangle-core oscillators through a timed switch and a continuously variable filter. In **Rack → 3U**, change the two dwell times on Relay. The wheel brings in the ring product.
 
-Open **Instruments → [Romulus1](../Rack/Romulus1/README.md)** for the experimental string cabinet. Reduce Driver on both strings to hear their natural decay. Move the wheel to emphasize the six body resonances. Choose Wood, Brass or Clay on Body.
+Open **Instruments → [Romulus1](../Rack/Romulus1/README.md)** for a dual-oscillator cabinet with parallel filters. Use Cell to blend them, or patch either filter output directly. Choose **[Romulus1 Strings](../Rack/Romulus1/Strings.md)** for the experimental string cabinet. Reduce Driver on both strings to hear their natural decay. Move the wheel to emphasize the six body resonances. Choose Wood, Brass or Clay on Body.
 
 Search Instruments for **[Vulcan1](../Rack/Vulcan1/README.md)**. It cables three sound sources, probability lanes, a four-corner mixer, folding, a dual filter, an optical gate and a stereo ensemble into one six-voice patch. Open Rack → 3U to edit the individual panels.
 
