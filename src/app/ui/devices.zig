@@ -28,9 +28,19 @@ fn width(m: *const Module, cross: bool) i32 {
 /// A patch of several modules has a strip of its own in front.
 const patch_w = 74;
 
+fn workspace(ui: *const Ui) Area {
+    var a = ui.areas().detail;
+    if (ui.profile.on) {
+        const inset = @import("load.zig").width;
+        a.x += inset;
+        a.w -= inset;
+    }
+    return a;
+}
+
 /// Works out where everything stands, from the left edge of the view.
 pub fn place(ui: *Ui, s: *const Session) void {
-    const a = ui.areas().detail;
+    const a = workspace(ui);
     const i = strip(ui, s);
     var x = a.x + 8 - ui.device_x;
     ui.shown_count = 0;
@@ -67,14 +77,14 @@ pub fn place(ui: *Ui, s: *const Session) void {
     ui.device_end = x;
 }
 pub fn scroll(ui: *Ui, s: *const Session, dx: i32) void {
-    const a = ui.areas().detail;
+    const a = workspace(ui);
     place(ui, s);
     // Some bare room stays behind the last one, to drop things on.
     ui.device_x = std.math.clamp(ui.device_x + dx, 0, @max(0, ui.device_end + ui.device_x + 120 - a.x - a.w));
     place(ui, s);
 }
 pub fn reveal(ui: *Ui, s: *const Session, id: u32) void {
-    const a = ui.areas().detail;
+    const a = workspace(ui);
     place(ui, s);
     for (ui.shown[0..ui.shown_count]) |d| if (d.id == id) {
         if (d.x < a.x + 8) scroll(ui, s, d.x - a.x - 8) else if (d.x + d.w > a.x + a.w - 8) scroll(ui, s, @min(d.x - a.x - 8, d.x + d.w + 8 - a.x - a.w));
@@ -100,13 +110,14 @@ pub fn gap(ui: *Ui, s: *const Session, role: Role, x: i32) struct { before: ?u32
 
 pub fn draw(ui: *Ui, s: *const Session) void {
     const g = &ui.screen;
-    const d = ui.areas().detail;
+    const d = workspace(ui);
     const i = strip(ui, s);
     const a = Area{ .x = d.x, .y = d.y + top, .w = d.w, .h = d.h - top };
     // The track has its skin, and in it each device can have one of its own.
     const window = ui.look.dress(g, s, s.goal(i).skin.text());
     defer ui.look.back(g, window);
     g.rect(a.x, a.y, a.w, a.h, style.deep);
+    if (ui.profile.on) ui.profile.card(ui, s, i, .{ .x = ui.areas().detail.x, .y = a.y, .w = @import("load.zig").width, .h = a.h });
     scroll(ui, s, 0);
     ui.within(a);
     defer ui.whole();
@@ -122,7 +133,7 @@ pub fn draw(ui: *Ui, s: *const Session) void {
         g.center(.small, ui.patch_x + 76, y + @divTrunc(h, 2) + 8, style.dim, "or a sound here", 0);
     }
     if (i < s.strips.items.len and Session.Groups.below(s, i) != null) Ui.Ice.draw(ui, s, i, ui.patch_x, y, h);
-    Ui.Ice.drawButton(ui, s, i, ui.device_end + 10, y + 4);
+    if (!ui.profile.on) Ui.Ice.drawButton(ui, s, i, ui.device_end + 10, y + 4);
     if (made > 1) {
         const x = ui.patch_x;
         g.rect(x, y, patch_w - 4, h, style.raised);

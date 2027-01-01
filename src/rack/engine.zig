@@ -108,6 +108,7 @@ tuning_busy: Atomic(bool) = .init(false),
 next: Atomic(?*Plan) = .init(null),
 /// The plan in use. Older ones are no longer touched.
 seen: Atomic(u64) = .init(0),
+profile: @import("load.zig").Switch = .{},
 playing: Atomic(bool) = .init(false),
 /// Beats per minute, in hundredths. That is the tempo until the timeline has another one.
 tempo: Tempo.Clock = .{},
@@ -506,6 +507,7 @@ fn play(e: *Engine, out: []sig.Pair, samples: []const f32, channels: usize) void
     const open = if (channels != 0) true else if (e.host) |h| h.loud(out.len) else if (e.inlet) |x| x.begin(e.time, out.len) else false;
     if (playing or live.len > 0 or e.pad_repeat.count > 0 or open or outlet != null or e.turned()) e.quiet = 0;
     const rests = e.quiet > patience;
+    const profile = e.profile.begin(rests);
     if (rests) if (e.plan) |p| p.rest();
     defer _ = e.frames.fetchAdd(out.len, .monotonic);
     var heard: usize = 0;
@@ -558,7 +560,7 @@ fn play(e: *Engine, out: []sig.Pair, samples: []const f32, channels: usize) void
         e.room.talkback(&ctx);
         if (e.plan) |p| {
             if (e.host) |h| h.turn(p, done + ctx.frames, ctx.frames, e.rate);
-            p.run(&ctx, out[done..]);
+            p.runProfile(&ctx, out[done..], profile);
             e.dim(out[done..][0..ctx.frames], done, leaves);
             if (history) |bus| bus.push(&ctx, out[done..][0..ctx.frames]);
             e.retro.push(&ctx, out[done..][0..ctx.frames], p.late);

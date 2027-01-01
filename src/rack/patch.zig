@@ -20,6 +20,7 @@ const std = @import("std");
 const sig = @import("signal.zig");
 const Module = @import("module.zig");
 const Drum = @import("drum.zig");
+const Load = @import("load.zig");
 const Curves = @import("curves.zig");
 const Macros = Module.Macros;
 pub const Rein = Macros.Rein;
@@ -307,6 +308,7 @@ const Line = struct {
     }
 };
 pub const Node = struct {
+    meter: Load.Meter = .{},
     worker_frames: u32 = 0,
     module: *Module,
     edges: []Edge,
@@ -479,8 +481,12 @@ pub const Plan = struct {
     }
     /// Audio thread. Adds up to `sig.block` frames to `out`.
     pub fn run(p: *Plan, context: *const sig.Context, out: []sig.Pair) void {
+        p.runProfile(context, out, 0);
+    }
+    pub fn runProfile(p: *Plan, context: *const sig.Context, out: []sig.Pair, stamp: u32) void {
         var local = context.*;
         const ctx = &local;
+        const sample = stamp != 0 and p.block % 16 == 0 and context.frames != 0;
         p.block += 1;
         for (p.taps) |*x| x.tape.state.tape.look(ctx);
         var completed = false;
@@ -512,7 +518,16 @@ pub const Plan = struct {
                 if (!e.inside) voices = @max(voices, e.from.out[e.output].count());
             };
             p.inputs.voices = voices;
-            if (g.loop) {
+            if (sample) {
+                if (g.loop) {
+                    // Rotate one measured frame through the feedback loop. Never
+                    // call the timer at every sample or replay a stateful node.
+                    const at: usize = @intCast(((p.block - 1) / 16) % ctx.frames);
+                    for (0..at) |i| for (g.nodes) |*n| p.step(n, ctx, i, i + 1);
+                    for (g.nodes) |*n| p.timed(n, ctx, at, at + 1, stamp);
+                    for (at + 1..ctx.frames) |i| for (g.nodes) |*n| p.step(n, ctx, i, i + 1);
+                } else for (g.nodes) |*n| p.timed(n, ctx, 0, ctx.frames, stamp);
+            } else if (g.loop) {
                 for (0..ctx.frames) |i| for (g.nodes) |*n| p.step(n, ctx, i, i + 1);
             } else for (g.nodes) |*n| p.step(n, ctx, 0, ctx.frames);
             // Another sound has begun in the middle of the block.
@@ -787,6 +802,11 @@ pub const Plan = struct {
             n += 1;
         };
         return amp.module.opens(sources[0..n]);
+    }
+    fn timed(p: *Plan, n: *Node, ctx: *const sig.Context, from: usize, to: usize, stamp: u32) void {
+        const began = Load.now();
+        p.step(n, ctx, from, to);
+        n.meter.publish(stamp, Load.now() -| began, to - from, ctx.rate);
     }
     fn step(p: *Plan, n: *Node, ctx: *const sig.Context, from: usize, to: usize) void {
         p.stepWith(n, ctx, from, to, &p.inputs);

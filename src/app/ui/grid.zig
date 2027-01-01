@@ -253,6 +253,7 @@ fn drawTrack(ui: *Ui, s: *const Session, strip: *const Session.Strip, i: usize, 
     const midi = strip.sort() == .midi and !naming and !holds;
     const more: i32 = if (holds) 12 else if (midi) 17 else 0;
     g.text(.body, x + 7 + more, y + 7, if (chosen) style.back else color, fit(name, style.body(wide - more - (if (cross) @as(i32, 26) else 12) - (if (Groups.below(s, i) != null) @as(i32, 14) else 0))));
+    ui.profile.bar(ui, i, x + 4, y + 22, wide - 8);
     ui.hit(x, y, wide, 26, .{ .header = i });
     if (midi) Ui.Mix.Hardware.arrow(ui, s, i, x, y + 1, if (chosen) style.back else color, false);
     if (holds) {
@@ -632,6 +633,7 @@ fn drawMaster(ui: *Ui, s: *const Session, p: *const Shape, returns: *const [Modu
     g.rect(x - 4, p.area.y, 1, p.area.h, style.edge);
     Keycap.round(g, .{ .x = x, .y = y, .w = w, .h = 26 }, 4, if (ui.master) style.bright else style.raised);
     g.text(.body, x + 7, y + 7, if (ui.master) style.back else style.bright, "Master");
+    ui.profile.bar(ui, i, x + 4, y + 22, w - 8);
     ui.hit(x, y, w, 26, .{ .header = i });
     for (0..@intCast(p.rows)) |k| {
         const scene = k + @as(usize, @intCast(ui.scene));

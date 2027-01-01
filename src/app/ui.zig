@@ -166,6 +166,7 @@ pub const Action = union(enum) {
     pane: Workspace.Pane,
     generator_key: clip.GeneratorKey,
     show_browser,
+    show_load,
     show_detail,
     /// The edge between the clip or the devices and what is above them.
     split,
@@ -685,6 +686,7 @@ exports: Exports = .{},
 streams: Streams = .{},
 birds: Birds = .{},
 ice: Ice = .{},
+profile: @import("ui/load.zig") = .{},
 versions: Versions = .{},
 past: Past = .{},
 timeline: Timeline = .{},
@@ -1438,6 +1440,7 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
             if (t == .versions) Past.open(ui);
         },
         .show_browser => ui.perform(s, .browser),
+        .show_load => ui.status = if (s.engine.profile.toggle()) "Load is a share of the audio block. Select a track and open DEVICES for FREEZE." else "Device load meters off.",
         .show_detail => ui.perform(s, .detail),
         .split => if (twice) ui.sizePane(s, if (ui.workspace.pane == .maximum) .restore else .maximum) else {
             ui.drag = .{ .split = y };
@@ -4182,6 +4185,7 @@ fn copyDevice(ui: *Ui, s: *Session, id: u32) !void {
 
 pub fn draw(ui: *Ui, s: *const Session) void {
     ui.spectra.pending = false;
+    ui.profile.refresh(s);
     const g = &ui.screen;
     if (!g.ensure()) return;
     ui.count = 0;
@@ -4460,6 +4464,8 @@ fn drawFoot(ui: *Ui, s: *const Session) void {
     g.text(.small, right, f.y + 3, if (s.headroom.full) style.red else if (s.headroom.ease_graphics) style.cv else style.dim, load);
     right -= 84;
     ui.small(right, f.y + 1, 72, 18, "SETTINGS", if (ui.view_locked) style.off else style.audio, false, .{ .preferences = .open });
+    right -= 54;
+    ui.small(right, f.y + 1, 46, 18, "LOAD", style.teal, ui.profile.on, .show_load);
     if (ui.cvOff(right - 94, f.y)) right -= 94;
     var little: [32]u8 = undefined;
     if (Exports.brief(ui, &little)) |x| {

@@ -559,15 +559,21 @@ pub fn drawHead(ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32, w:
         right -= 32;
     }
     var buf: [128]u8 = undefined;
+    if (ui.profile.on and right - x >= voiceHeaderWidth(m.kind) + 62) {
+        ui.profile.badge(ui, s, m.id, right - 20, y + 11);
+        right -= 40;
+    }
     const focused = ui.focus == .device and ui.focus.device == m.id;
     const name = if (m.kind == .track or m.kind == .tape or m.kind == .channel) blk: {
         const i = s.stripOf(m.id) orelse break :blk m.title();
         var other: [@import("../../rack/label.zig").room + 8]u8 = undefined;
         break :blk style.print(&buf, "{s} · {s}", .{ s.title(i, &other), if (m.kind == .channel) "Channel" else "Clips" });
     } else m.title();
-    g.text(.body, x + 8, y + 4, if (focused) 0xffffff else style.bright, fit(name, style.body(right - x - 10)));
+    const reserve = if (ui.profile.on) voiceHeaderWidth(m.kind) else 0;
+    const shown = fit(name, style.body(right - x - 10 - reserve));
+    g.text(.body, x + 8, y + 4, if (focused) 0xffffff else style.bright, shown);
     // The name of a track can leave no room for what it is.
-    var at = x + 16 + Screen.measure(.body, name, 0);
+    var at = x + 16 + Screen.measure(.body, if (ui.profile.on) shown else name, 0);
     if (Module.voiceIndex(m.kind)) |index| {
         voiceButtons(ui, m, index, at, y);
         at += voiceHeaderWidth(m.kind) - 4;
