@@ -6,15 +6,17 @@ const panel = @import("panel.zig");
 pub const width = 756;
 pub fn draw(ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32) void {
     const g = &ui.screen;
-    const leto = m.kind == .leto;
-    const accent: u32 = if (leto) 0xffac65 else 0x7cedce;
-    const back: u32 = if (leto) 0x352531 else 0x10252e;
+    const paint = Ui.PolyVintage.paint(m.kind);
+    const accent = paint.accent;
+    const back = paint.metal;
     const page = m.state.poly_keys.page;
     g.rect(x, y, width, 106, back);
     g.rect(x + 3, y + 3, 145, 21, accent);
-    g.center(.body, x + 76, y + 14, 0x15202a, m.about.name, 0);
-    const tabs = [_][]const u8{ "VOICE", "OSC", "FILTER", "AMP / FX" };
-    for (tabs, 0..) |name, j| {
+    g.text(.small, x + 8, y + 8, 0x15202a, m.about.name);
+    g.text(.small, x + 101, y + 8, 0x15202a, "EXPAND");
+    ui.hit(x + 3, y + 3, 145, 21, .{ .poly_edit = .{ .id = m.id, .op = .open } });
+    const tabs = [_][]const u8{ "VOICE", "OSC", "FILTER", "AMP / FX", "ORCH" };
+    for (tabs[0 .. m.about.params.len / 12], 0..) |name, j| {
         const left = x + 4 + @as(i32, @intCast(j % 2)) * 72;
         const top = y + 28 + @as(i32, @intCast(j / 2)) * 26;
         g.rect(left, top, 69, 23, if (page == j) accent else 0x10141e);
@@ -23,7 +25,7 @@ pub fn draw(ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32) void {
     }
     const engine = m.about.params[2].labels.?[@intCast(m.nearest(2))];
     const mode = m.about.params[1].labels.?[@intCast(m.nearest(1))];
-    g.center(.small, x + 39, y + 91, accent, engine, 0);
+    if (m.kind != .traveler) g.center(.small, x + 39, y + 91, accent, engine, 0);
     g.center(.small, x + 110, y + 91, accent, mode, 0);
     for (0..12) |j| {
         const index = page * 12 + j;

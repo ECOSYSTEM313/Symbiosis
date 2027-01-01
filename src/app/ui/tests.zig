@@ -384,11 +384,13 @@ test "our devices have names of their own, and are found by what they are" {
         // So much fits into the mixer.
         if (effect) try expect(name.len <= 13);
     }
-    // A number says which one is meant, so no two devices end with the same one.
+    // Traveler 01 and CERES 01 share their first edition number by design.
+    // Other model codes still identify one device across the catalog.
     for (all, 0..) |kind, i| {
         const mine = code(Module.describe(kind).name) orelse continue;
         for (all[0..i]) |other| {
             const theirs = code(Module.describe(other).name) orelse continue;
+            if ((kind == .traveler and other == .ceres) or (kind == .ceres and other == .traveler)) continue;
             errdefer std.debug.print("{t} and {t}: {s}\n", .{ kind, other, mine });
             try expect(!std.mem.eql(u8, mine, theirs));
         }
@@ -2308,5 +2310,18 @@ test "native poly browser searches by model and role and opens an editable prese
             const k = Setting{ .id = m.id, .index = j };
             _ = try t.spot(if (m.about.params[j].labels != null) .{ .choice = .{ .setting = k, .by = 1 } } else .{ .knob = k });
         }
+    }
+}
+
+test "native poly model names and search distinguish both 01 instruments" {
+    const t = try Test.init();
+    defer t.deinit();
+    t.ui.low = false;
+    t.ui.screen.resize(1200, 900);
+    for ([_]Module.Kind{ .traveler, .ceres }, [_][]const u8{ "Traveler 01", "CERES 01" }) |kind, name| {
+        try std.testing.expectEqualStrings(name, Module.describe(kind).name);
+        try equal(kind, Module.kindNamed(Module.word(kind)).?);
+        _ = try t.spot(try t.pick(.{ .kind = kind }));
+        try t.gone(.{ .pick = .{ .item = .{ .kind = if (kind == .ceres) .traveler else .ceres } } });
     }
 }

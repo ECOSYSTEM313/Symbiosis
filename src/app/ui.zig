@@ -5,6 +5,7 @@ const std = @import("std");
 const clip_engine = @import("clip");
 pub const SliceX4 = @import("ui/slicex4.zig");
 pub const Spectral = @import("ui/spectral.zig");
+pub const PolyVintage = @import("ui/poly_vintage.zig");
 pub const IonP8 = @import("ui/ion_p8.zig");
 pub const Wave16 = @import("ui/wave16.zig");
 pub const SampleKeys = @import("ui/sample_keys.zig");
@@ -228,6 +229,7 @@ pub const Action = union(enum) {
     rein: Reins.Press,
     slice_x4: SliceX4.Action,
     spectral: Spectral.Action,
+    poly_edit: PolyVintage.Action,
     poly_page: struct { id: u32, page: usize },
     ion_p8: IonP8.Action,
     wave16: Wave16.Action,
@@ -583,6 +585,8 @@ slice_x4: ?u32 = null,
 slice_x4_live: bool = false,
 spectral: ?u32 = null,
 spectral_page: usize = 0,
+poly_editor: ?u32 = null,
+poly_display: u64 = 0,
 ion_p8: ?u32 = null,
 ion_p8_live: bool = false,
 wave16: ?u32 = null,
@@ -1557,9 +1561,10 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
         },
         .slice_x4 => |a| SliceX4.press(ui, s, a, h.at, x, y, twice),
         .spectral => |a| Spectral.press(ui, s, a, h.at, x, y, twice),
+        .poly_edit => |a| PolyVintage.press(ui, s, a),
         .poly_page => |a| {
             if (s.patch.find(a.id)) |m| {
-                if (m.state == .poly_keys and a.page < 4) m.state.poly_keys.page = a.page;
+                if (m.state == .poly_keys and a.page < m.about.params.len / 12) m.state.poly_keys.page = a.page;
             }
         },
         .ion_p8 => |a| IonP8.press(ui, s, a, h.at, x, y, twice),
@@ -2933,6 +2938,15 @@ pub fn tick(ui: *Ui, s: *Session) bool {
             } else ui.slice_x4 = null;
         } else ui.slice_x4 = null;
     }
+    if (ui.poly_editor) |id| {
+        if (s.patch.find(id)) |m| {
+            if (m.state == .poly_keys) {
+                const held = m.state.poly_keys.display.load(.monotonic);
+                if (held != ui.poly_display) changed = true;
+                ui.poly_display = held;
+            } else ui.poly_editor = null;
+        } else ui.poly_editor = null;
+    }
     if (ui.ion_p8) |id| {
         if (s.patch.find(id)) |m| {
             if (m.kind == .ion_p8) {
@@ -3358,6 +3372,17 @@ pub fn key(ui: *Ui, s: *Session, ch: u16, mods: Mods) bool {
         if (ch == 27) Spectral.close(ui, s) else if (ch == ' ') ui.playOrStop(s) else return false;
         return true;
     }
+    if (ui.poly_editor != null and ui.preferences.current == null) {
+        if (ch == 27) {
+            PolyVintage.close(ui, s);
+            return true;
+        }
+        if (ch == ' ') {
+            ui.playOrStop(s);
+            return true;
+        }
+        return ui.keys.on and ui.play(s, ch);
+    }
     if (ui.ion_p8 != null and ui.preferences.current == null) {
         if (ch == 27) {
             IonP8.close(ui, s);
@@ -3655,6 +3680,10 @@ pub fn command(ui: *Ui, s: *Session, what: Command) void {
     if (ui.spectral != null and ui.preferences.current == null) switch (what) {
         .undo, .redo, .keyboard => {},
         else => Spectral.close(ui, s),
+    };
+    if (ui.poly_editor != null and ui.preferences.current == null) switch (what) {
+        .undo, .redo, .keyboard => {},
+        else => PolyVintage.close(ui, s),
     };
     if (ui.ion_p8 != null and ui.preferences.current == null) switch (what) {
         .undo, .redo, .keyboard => {},
@@ -4155,6 +4184,10 @@ pub fn draw(ui: *Ui, s: *const Session) void {
     if (ui.slice_x4) |id| {
         if (s.patch.find(id)) |m| if (m.kind == .slice_x4) return SliceX4.draw(ui, s, m);
         ui.slice_x4 = null;
+    }
+    if (ui.poly_editor) |id| {
+        if (s.patch.find(id)) |m| if (m.state == .poly_keys) return PolyVintage.draw(ui, s, m);
+        ui.poly_editor = null;
     }
     if (ui.ion_p8) |id| {
         if (s.patch.find(id)) |m| if (m.kind == .ion_p8) return IonP8.draw(ui, s, m);

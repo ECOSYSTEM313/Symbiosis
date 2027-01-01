@@ -1285,7 +1285,7 @@ test "native poly sound bank restores one editable device and plays held notes" 
         try equal(1, ids.len);
         const loaded = copy.patch.find(ids[0]).?;
         try equal(m.kind, loaded.kind);
-        for (0..48) |j| try equal(m.get(j), loaded.get(j));
+        for (0..m.about.params.len) |j| try equal(m.get(j), loaded.get(j));
         for ([_]u7{ 48, 55, 59, 64 }) |pitch| try expect(copy.engine.inbox.push(.{ .time = 0, .pitch = pitch, .velocity = 105, .on = true }));
         copy.engine.render(samples);
         var peak: f32 = 0;
@@ -1295,17 +1295,17 @@ test "native poly sound bank restores one editable device and plays held notes" 
         }
         try expect(peak > 0.0001 and peak < 1);
         if (write) |v| if (std.mem.eql(u8, v, "1")) {
-            const path = try std.fmt.allocPrint(alloc, "Instruments/Poly/{s}/Sounds/{s}.symbiosis", .{ if (m.kind == .leto) "LETO" else "CERES", patch.name });
+            const path = try std.fmt.allocPrint(alloc, "Instruments/Poly/{s}/Sounds/{s}.symbiosis", .{ if (m.kind == .traveler) "Traveler" else if (m.kind == .leto) "LETO" else "CERES", patch.name });
             defer alloc.free(path);
             try Project.save(std.testing.io, alloc, path, text);
         };
         count += 1;
     }
-    try equal(16, count);
+    try equal(24, count);
 }
 
 test "native poly assignment preserves keys and arpeggiates by pitch across blocks" {
-    for ([_]Module.Kind{ .leto, .ceres }) |kind| {
+    for ([_]Module.Kind{ .traveler, .leto, .ceres }) |kind| {
         const s = try Session.create(alloc, 48000);
         defer s.destroy();
         const m = try s.load(0, .{ .kind = kind }, null);
@@ -1318,6 +1318,8 @@ test "native poly assignment preserves keys and arpeggiates by pitch across bloc
             s.engine.render(&frames);
             try equal(poly, x.poly);
             try equal(used, x.used);
+            const display = x.display.load(.monotonic);
+            for (0..8) |card| try equal(card < used, (display >> @intCast(card * 8)) & 255 != 0);
             for (x.cards[0..used]) |card| try expect(card.held);
         }
         m.set(46, 1);
@@ -1334,6 +1336,7 @@ test "native poly assignment preserves keys and arpeggiates by pitch across bloc
         for ([_]u7{ 67, 48, 62, 55, 71, 76, 80, 84 }) |pitch| try expect(s.engine.inbox.push(.{ .time = 0, .on = false, .pitch = pitch }));
         for (0..200) |_| s.engine.render(&frames);
         try equal(0, x.keys.count);
+        try equal(0, x.display.load(.monotonic));
         for (frames) |frame| try expect(@reduce(.Max, @abs(frame)) < 0.0001);
     }
 }

@@ -12,7 +12,10 @@ const Axis = @import("midi").Mpe.Axis;
 fn fl(x: anytype) f32 {
     return @floatFromInt(x);
 }
+const Traveler = @import("traveler.zig");
 const Card = struct {
+    traveler: Traveler.Voice = .{},
+    note: u7 = 60,
     osc: [3]c.Osc = @splat(.{}),
     filter: [2]c.Filter = @splat(.{}),
     amp: c.Env = .{},
@@ -27,7 +30,7 @@ const Card = struct {
     sample: f32 = 0,
     cut: f32 = 0,
     dac: f32 = 0,
-    fn tick(v: *Card, ceres: bool, p: *const [48]f32, sr: f32, engine: i32, lf: f32, hz: f32, fc: f32) f32 {
+    fn tick(v: *Card, ceres: bool, p: []const f32, sr: f32, engine: i32, lf: f32, hz: f32, fc: f32) f32 {
         const pw = lf * p[35] * 0.004;
         const a = v.osc[0].tick(hz / sr, p[14] * 0.01 + pw, ceres);
         const b = v.osc[1].tick(hz / sr * @exp2((p[19] + p[20] * 0.01) / 12), p[18] * 0.01 - pw, ceres);
@@ -58,6 +61,8 @@ const Card = struct {
     }
 };
 
+// Each byte is a sounding MIDI key plus one, or zero for a closed gate.
+display: std.atomic.Value(u64) = .init(0),
 keys: Voices = .{ .cards = .turn },
 cards: [8]Card = @splat(.{}),
 fx: c.Ensemble = .{},
@@ -65,7 +70,8 @@ page: usize = 0, // UI thread only
 used: usize = 0,
 poly: usize = 0,
 mode: i32 = -1,
-p: [48]f32 = undefined,
+p: [60]f32 = undefined,
+choir: Traveler.Choir = .{},
 lfo: f32 = 0,
 clock: f64 = 0,
 step: usize = 0,
@@ -82,13 +88,14 @@ fn prepare(x: *Self, m: *Module, in: *const Module.Inputs, ctx: *const sig.Conte
         x.keys.clear();
         x.used = 0;
         x.fx = .{};
+        x.choir = .{};
         x.lfo = 0;
         x.clock = 0;
         x.step = 0;
     }
     _ = x.keys.retune(ctx.tuning);
     _ = m.follow(ctx.frames);
-    for (&x.p, m.about.params, 0..) |*p, desc, j| p.* = if (desc.log) @exp2(m.smooth[j]) else m.smooth[j];
+    for (x.p[0..m.about.params.len], m.about.params, 0..) |*p, desc, j| p.* = if (desc.log) @exp2(m.smooth[j]) else m.smooth[j];
     const limit: usize = @intCast(m.nearest(0));
     const mode = m.nearest(1);
     const used = switch (mode) {
@@ -155,6 +162,7 @@ pub fn process(x: *Self, m: *Module, in: *const Module.Inputs, ctx: *const sig.C
         x.lfo += p[40] * 0.1 / sr;
         x.lfo -= @floor(x.lfo);
         const lf = @sin(std.math.tau * x.lfo);
+        if (m.kind == .traveler) x.choir.advance(sr, @exp2(lf * p[41] / 4000));
         var sum = both(0);
         for (x.cards[0..x.used], 0..) |*v, k| {
             const key = &x.keys.list[k % x.poly];
@@ -170,6 +178,7 @@ pub fn process(x: *Self, m: *Module, in: *const Module.Inputs, ctx: *const sig.C
                 v.pitch += (target - v.pitch) * glide;
             }
             if (start) {
+                v.note = @intFromFloat(clamp(@round(x.keys.pitchOf(key.note.?.pitch) + if (x.mode == 3 and k != 0) p[7 + k] else 0), 0, 127));
                 v.since = key.since;
                 v.velocity = key.velocity;
                 v.dac = 1;
@@ -194,8 +203,8 @@ pub fn process(x: *Self, m: *Module, in: *const Module.Inputs, ctx: *const sig.C
             v.cut += (v.sample - v.cut) * (if (dac < sr) 1 - @exp(-4200 / sr) else 1);
             const sweep = (pitch - 60) * p[27] / 1200 + p[28] * 0.06 * v.cut + v.pressure * p[33] * 0.04 + in.cvAt(2, 0, i) + if (ceres) 0 else lf * p[42] * 0.015;
             const fc = p[24] * @exp2(clamp(sweep, -12, 12));
-            const y = v.tick(ceres, p, sr, engine, lf, hz, fc);
-            const gain = amp * (1 + (v.velocity - 1) * p[34] * 0.01) * (1 + v.pressure * 0.2);
+            const y = if (m.kind == .traveler) v.traveler.tick(p, sr, hz, fc, lf, x.choir.phase(v.note), start, v.velocity, v.pressure) else v.tick(ceres, p, sr, engine, lf, hz, fc);
+            const gain = amp * (1 + (v.velocity - 1) * p[34] * 0.01) * (1 + v.pressure * @as(f32, if (m.kind == .traveler) 0.32 else 0.2));
             const pan = spread * p[6] * 0.009;
             sum += sig.Pair{ @sqrt(1 - pan), @sqrt(1 + pan) } * both(y * gain);
         }
@@ -209,5 +218,13 @@ pub fn process(x: *Self, m: *Module, in: *const Module.Inputs, ctx: *const sig.C
         const wet = x.fx.tick(sr, sum, fx, p[44] * 0.01, p[45] * 0.01);
         const out = wet * both(p[11] * 0.006 / @sqrt(fl(x.used / x.poly)));
         m.out[0].audio.data[0][i] = Module.finite(out / @sqrt(both(1) + out * out));
+    }
+
+    if (to == ctx.frames) {
+        var notes_on: u64 = 0;
+        for (x.cards[0..x.used], 0..) |v, k| if (v.held) {
+            notes_on |= (@as(u64, v.note) + 1) << @intCast(8 * k);
+        };
+        x.display.store(notes_on, .monotonic);
     }
 }

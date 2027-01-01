@@ -1,13 +1,21 @@
 # Native poly hub
 
-[LETO X Poly](LETO/README.md) and [CERES 01](CERES/README.md) each load as one stereo instrument. Choose a model under **Instruments → Poly** or open a sound folder there. To play an example from disk, build with `CL1/Tools/zig build install` at the Symbiosis root and use the launcher inside either model folder on macOS.
+[Traveler 01](Traveler/README.md), [LETO X Poly](LETO/README.md) and [CERES 01](CERES/README.md) each load as one stereo instrument. Choose a model under **Instruments → Poly** or open a sound folder there. To play an example from disk, build with `CL1/Tools/zig build install` at the Symbiosis root and use the launcher inside each model folder on macOS.
 
-| Sound | LETO X Poly | CERES 01 |
-| --- | --- | --- |
-| Lead | Scream, Brass | Wire, Volt |
-| Pad | Silk, Swell, Orbit | Glass, Film |
-| Arp | Stab, Cascade | Relay, Lattice |
-| Bass | Velvet | Carbon, Ember |
+| Sound | LETO X Poly | CERES 01 | Traveler 01 |
+| --- | --- | --- | --- |
+| Lead | Scream, Brass | Wire, Volt | Spire, Torch |
+| Pad | Silk, Swell, Orbit | Glass, Film | Transit, Lagoon, Ivory |
+| Arp | Stab, Cascade | Relay, Lattice | Steps, Flight |
+| Bass | Velvet | Carbon, Ember | Vapor |
+
+## Expanded panels
+
+Choose **Devices** and click **Expand** on the instrument nameplate. Each editor shows the whole instrument, eight factory programs, voice activity lamps and four octaves of playable keys. On wider screens the two contour displays follow the filter and amplifier settings. Drag dials or faders vertically. Click the left or right half of a selector to step through its choices. Press **Esc** or **Close** to return.
+
+The preset row loads a complete set of base values into the current device. Undo recalls your previous edits. The compact and expanded panels share the same parameters and automation. A changed preset reads **Edited** until its settings match a factory sound again.
+
+[Traveler panel](Traveler/Expanded.png) · [LETO panel](LETO/Expanded.png) · [CERES panel](CERES/Expanded.png)
 
 ## Playing the panel
 

@@ -1296,10 +1296,11 @@ With clip automation selected, choose **LATCH** and click **WRITE** in [**MIX**]
 
 ## Instruments
 
-Browse [Poly, Mono and Modular](../Instruments/README.md) under Instruments. Poly also groups factory sounds by **Lead, Pad, Arp and Bass**. Search even when the folders are closed. Try `leto pad` or `ceres arp`. Double-click to load the sound, then edit Voice, Osc, Filter and Amp / FX. Hold several notes to play the arpeggiator.
+Browse [Poly, Mono and Modular](../Instruments/README.md) under Instruments. Poly also groups factory sounds by **Lead, Pad, Arp and Bass**. Search even when the folders are closed. Try `leto pad` or `ceres arp`. Double-click to load the sound. In Devices click **Expand** on Traveler, LETO or CERES for all controls, preset buttons and a playable keyboard. Press **Esc** to return to the strip. Hold several notes to play the arpeggiator.
 
 | Instrument | What it is |
 | --- | --- |
+| [Traveler 01](../Instruments/Poly/Traveler/README.md) | Stepped oscillators, a routable dual filter and a divide-down orchestra with violin, cello, piano and brass |
 | [LETO X Poly](../Instruments/Poly/LETO/README.md) | Two oscillators, three filter responses, pressure, chord memory intervals and a triple ensemble |
 | [CERES 01](../Instruments/Poly/CERES/README.md) | Parallel DCO and VCO voices with adjustable envelope update rate and filter FM |
 | Vela 08 | A model of the circuits of the Roland SH-101: the CEM3340 oscillator, the mixer, the IR3109 filter, the envelope, the BA662 amplifier and the keys, in volts. **AGE** sets how far the parts have drifted |

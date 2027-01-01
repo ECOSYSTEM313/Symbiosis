@@ -1,8 +1,12 @@
 # LETO X Poly
 
-[Open Silk](Open%20LETO.command) · [Panel](Panel.png) · [Poly hub](../README.md)
+[Open Silk](Open%20LETO.command) · [Compact](Panel.png) · [Expanded editor](Expanded.png) · [Poly hub](../README.md)
 
 Start in **Instruments → Poly → Pad** and double-click **LETO Silk**. Hold a chord. Add pressure to a single note, then turn up the wheel for vibrato. Set Voice → Assign to Dual and increase Detune to make each note a stereo pair.
+
+Click **Expand** in Devices for all 48 controls and the playable keyboard. **Esc** returns to the strip.
+
+![Expanded LETO panel](Expanded.png)
 
 ## Sound bank
 
