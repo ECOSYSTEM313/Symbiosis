@@ -2,11 +2,11 @@
 
 A review of 1 January 2027: what slows Symbiosis down in large songs, what it lacks next to Live, Bitwig, Logic, Cubase, Studio One and REAPER, and what to build first. Our side was measured or read in the code. The other programs were not run. What they do is taken from their manuals, reviews and forums, linked below.
 
-## What to build, in this order
+## Priorities and progress
 
 | | What | Why | Size |
 | --- | --- | --- | --- |
-| 1 | [Show the load of each track and device](#1-show-the-load-of-each-track-and-device) | Nobody can see what makes a song heavy | Small to medium |
+| 1 | [Show the load of each track and device](#1-show-the-load-of-each-track-and-device) | **Implemented.** [LOAD](Load.md) identifies expensive devices during playback | Small to medium |
 | 2 | [Let silent effects sleep](#2-let-silent-effects-sleep) | In playback, effects that have nothing to do cost the full price | Medium |
 | 3 | [Play live on several cores](#3-play-live-on-several-cores) | The biggest gain, and the biggest job | Large |
 | 4 | [Favourites in the browser](#4-favourites-in-the-browser) | The browser has hundreds of entries and no way to keep a short list | Small |
@@ -14,7 +14,7 @@ A review of 1 January 2027: what slows Symbiosis down in large songs, what it la
 | 6 | [An edge drag that ripples, and linked timeline blocks](#6-two-steps-on-the-timeline) | Already first and second in [clip editing](CLIP_EDITING.md#what-to-build-next-by-value-for-the-effort) | Medium each |
 | 7 | [Play long sounds from disk](#7-play-long-sounds-from-disk) | Every sound is held in memory whole | Large |
 
-Number 1 comes first because it shows whether 2 and 3 help in real songs.
+Next, verify sleep and wake behavior per effect. Use LOAD to choose a representative song and the overall audio meter to compare callback cost before and after each change.
 
 ## Measured
 
@@ -34,7 +34,7 @@ On an M3 Pro, ReleaseSafe, 48 kHz. A block of 512 frames has 10.67 ms.
 
 The [Audio panel](GUIDE.md#audio-interfaces) shows the load of the whole engine, not where it comes from. Live has a [meter for each track](https://www.ableton.com/en/live-manual/12/computer-audio-resources-and-strategies/), and REAPER's performance meter [lists the tracks one by one](https://www.musicradar.com/tuition/tech/how-to-free-up-cpu-power-in-your-daw-617723).
 
-**To build:** time each module in one of every few blocks, so that the clock itself costs nothing worth mentioning. Show a small bar on the track and a figure on the device, with **FREEZE** beside the heaviest ones.
+**Implemented in `5e16d61`.** Turn on [LOAD](Load.md) beside **SETTINGS**. Track bars and device percentages estimate processing time from one in sixteen internal blocks. The **DEVICES** card names the heaviest device and offers **FREEZE** on eligible tracks. A feedback path uses one rotating frame per sampled block, so its estimate is less precise.
 
 ## 2. Let silent effects sleep
 
