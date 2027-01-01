@@ -1303,6 +1303,133 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | M4 SOURCE | Sine, Triangle, Pluck, Swell*, Velocity, Pressure, Open, Drive, Body, String |
 | M4 TARGET | Cutoff, Reso, Drive, Drift, Unison, Detune, Body*, String, Damping, Grain |
 | M4 DEPTH | -100 to 100, 0 |
+| BLOOM | 0 to 100, 0 |
+| FOCUS | 0 to 100, 22 |
+| BANDWIDTH | 0 to 100, 46 |
+| EVEN | -100 to 100, 0 |
+| SWEEP | -100 to 100, 0 |
+| SPEED | 0 to 100, 18 |
+| STRIKE | -100 to 100, 0 |
+| FALL | 0 to 100, 32 |
+| FINE | -100 to 100, 0 |
+| TOUCH | -100 to 100, 0 |
+| VEL TONE | -100 to 100, 0 |
+| CIRCUIT | 0 to 100, 0 |
+| HEAT | 0 to 100, 28 |
+| BIAS | -100 to 100, 0 |
+| FEEDBACK | 0 to 100, 0 |
+| RESPONSE | 0 to 100, 0 |
+| PAD MIX | 0 to 100, 0 |
+| VECTOR X | 0 to 100, 50 |
+| VECTOR Y | 0 to 100, 50 |
+| VECTOR AMT | 0 to 100, 100 |
+| DIVIDER | 0 to 100, 75 |
+| SCAN WAVE | 0 to 100, 64 |
+| CHOIR | 0 to 100, 68 |
+| PHYSICAL | 0 to 100, 65 |
+| TERRAIN | 0 to 100, 0 |
+| PCM 16 | 0 to 100, 25 |
+| PAD TONE | 0 to 100, 72 |
+| PAD WIDTH | 0 to 100, 64 |
+| DIV WAVE | Saw*, Square, Pulse, Triangle |
+| DIV DRIFT | 0 to 100, 28 |
+| DIV PEAKS | 0 to 100, 35 |
+| DIV PWM | 0 to 100, 18 |
+| TABLE ID | Sine, Triangle, Saw, Square, Pulse, Half sine, Abs sine, Sine cube, Hollow odd*, Even glass, Vocal A, Metallic, Sync saw, Reso fold, Noisy |
+| SCAN | 0 to 100, 30 |
+| WARP TYPE | Off, Bend +, Bend -, Bend both, Mirror, Sync, Window, Quantize, Fold, Formant, PD saw*, PD square, PD pulse, PD reso, PD voice |
+| WARP | 0 to 100, 25 |
+| WT DETUNE | 0 to 100, 20 |
+| WT SPREAD | 0 to 100, 80 |
+| LAND PATH | Circle, Ellipse, Lissajous*, Spiral, Line, Drift |
+| LAND MORPH | 0 to 100, 35 |
+| VOWEL | 0 to 100, 30 |
+| REGISTER | 0 to 100, 65 |
+| BREATH | 0 to 100, 17 |
+| HALO | 0 to 100, 36 |
+| VIBRATO | 0 to 100, 27 |
+| VOWEL PATH | Still*, Round, Return, Once |
+| VOWEL HOLD | 0 to 100, 35 |
+| VOWEL GLIDE | 0 to 100, 46 |
+| MATERIAL | Wood bar, Metal bar, Tine, Reed, Tube, Plate, Bowl*, String |
+| EXCITER | Mallet, Bow* |
+| HARDNESS | 0 to 100, 46 |
+| WEIGHT | 0 to 100, 45 |
+| STRIKE POS | 0 to 100, 34 |
+| RING | 0 to 100, 60 |
+| DAMP | 0 to 100, 35 |
+| SPLIT | 0 to 100, 14 |
+| PIPE MIX | 0 to 100, 25 |
+| WIND TYPE | Reed*, Lips, Air jet |
+| AIR | 0 to 100, 17 |
+| MOUTH | 0 to 100, 42 |
+| BELL | 0 to 100, 58 |
+| BLARE | 0 to 100, 9 |
+| WIND SWAY | 0 to 100, 34 |
+| WIND POWER | 0 to 100, 50 |
+| X SHAPE | Sine*, Triangle, Saw up, Saw down, Square, Pulse 10, Pulse 25, Pulse 75, Ramp expo, Ramp log, Sine fold, Sine abs, Sine half, Sine x2, Sine x3, Cosine, Step 2, Step 3, Step 4, Step 5, Step 8, Stair up, Stair down, Rnd hold, Rnd glide, Chaos, Drift, Bounce, Ping pong, Spike up, Spike down, Gate, Trapezoid, S&H soft, Wobble, Complex |
+| X CYCLE | 1/64, 1/32, 1/16, 1/8, 1/4, 1/2, 1 bar, 2 bars, 4 bars, 8 bars* |
+| X DEPTH | -100 to 100, 28 |
+| Y SHAPE | Sine, Triangle*, Saw up, Saw down, Square, Pulse 10, Pulse 25, Pulse 75, Ramp expo, Ramp log, Sine fold, Sine abs, Sine half, Sine x2, Sine x3, Cosine, Step 2, Step 3, Step 4, Step 5, Step 8, Stair up, Stair down, Rnd hold, Rnd glide, Chaos, Drift, Bounce, Ping pong, Spike up, Spike down, Gate, Trapezoid, S&H soft, Wobble, Complex |
+| Y CYCLE | 1/64, 1/32, 1/16, 1/8, 1/4, 1/2, 1 bar, 2 bars, 4 bars*, 8 bars |
+| Y DEPTH | -100 to 100, 25 |
+| STEP TIME | 1/64, 1/32, 1/16, 1/8, 1/4, 1/2*, 1 bar, 2 bars, 4 bars, 8 bars |
+| CHANCE | 0 to 100, 72 |
+| STEP 1 | -100 to 100, -36 |
+| STEP 2 | -100 to 100, 18 |
+| STEP 3 | -100 to 100, 62 |
+| STEP 4 | -100 to 100, 27 |
+| STEP 5 | -100 to 100, -52 |
+| STEP 6 | -100 to 100, 35 |
+| STEP 7 | -100 to 100, -21 |
+| STEP 8 | -100 to 100, 6 |
+| PAD DELAY | 0 to 100, 0 |
+| PAD ATTACK | 0 to 100, 30 |
+| PAD HOLD | 0 to 100, 12 |
+| PAD DECAY | 0 to 100, 39 |
+| PAD SUSTAIN | 0 to 100, 66 |
+| SECOND RISE | 0 to 100, 51 |
+| LATE LEVEL | 0 to 100, 82 |
+| PAD RELEASE | 0 to 100, 44 |
+| PAD CURVE | -100 to 100, 20 |
+| STEP GLIDE | 0 to 100, 40 |
+| STEP TO X | -100 to 100, 18 |
+| STEP TO Y | -100 to 100, -22 |
+| LFO SCAN | -100 to 100, 32 |
+| LFO VOWEL | -100 to 100, 28 |
+| SLIDE SCAN | -100 to 100, 26 |
+| PATTERN SEED | 0 to 100, 42 |
+| PLAY MODE | Poly*, Mono, Legato |
+| STACK | 1 to 6, 3 |
+| STACK CENTS | 0 to 50, 12 |
+| STACK PAN | 0 to 100, 68 |
+| DUAL MIX | 0 to 100, 0 |
+| OSC 1 TYPE | Analog, Table*, FM pair, Phase mod, Triple, White, Pink, Grains |
+| WAVE 1 | 1 to 32, 5 |
+| PHASE OFFSET | -100 to 100, 0 |
+| OSC 2 TYPE | Analog, Table, FM pair, Phase mod, Triple, White, Pink, Grains* |
+| WAVE 2 | 1 to 32, 11 |
+| OSC 2 TUNE | -24 to 24, 0 |
+| CROSS MOD | 0 to 100, 12 |
+| GRAIN RATE | -100 to 100, 28 |
+| OSC BALANCE | 0 to 100, 45 |
+| DUAL FILTER | Off, Low pass*, Band pass, High pass, Notch, Ladder, Comb, Vowel |
+| DUAL CUTOFF | 0 to 100, 73 |
+| FINE A | -50 to 50, 0 |
+| FINE B | -50 to 50, 0 |
+| FINE DIV | -50 to 50, 0 |
+| FINE TABLE | -50 to 50, 0 |
+| FINE LAND | -50 to 50, 0 |
+| FINE CHOIR | -50 to 50, 0 |
+| FINE BODY | -50 to 50, 0 |
+| FINE PIPE | -50 to 50, 0 |
+| FINE OSC 1 to 2 | -50 to 50, 0 |
+| FAN CENTS | 0 to 25, 0 |
+| SLOW DRIFT | 0 to 100, 0 |
+| WARMTH | 0 to 100, 0 |
+| ASYMMETRY | -100 to 100, 0 |
+| HF SOFTEN | 0 to 100, 0 |
+| TRIM DB | -18 to 6, 0 |
 
 ### Wave 16, Spectral wavetable synth
 
@@ -1450,6 +1577,203 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | MOD 32 FROM | Off*, LFO 1, LFO 2, Amp env, Mod env, Velocity, Key track, Wheel, Pressure, Slide, CV X, CV Y, Macro 1, Macro 2, Random, Timbre |
 | MOD 32 TO | A frame*, B frame, A warp, B warp, Cutoff, Resonance, Pitch, B to A, A level, B level, Pan, Drive, Volume |
 | MOD 32 DEPTH | -100 to 100, 0 |
+
+### Ion P8, Four dual-oscillator cards
+
+**In:** Notes (notes), Pitch (cv), Cutoff (cv), X (cv), Y (cv)  
+**Out:** Out (audio), Env (cv), LFO (cv), Motion (cv)
+
+| Setting | Values |
+| --- | --- |
+| VOICES | 1 to 8, 8 |
+| ASSIGN | Poly*, Mono, Legato, Unison, Rotate |
+| SPREAD | 0 to 100, 51 |
+| GLIDE | 0 to 2000, 0 |
+| BEND | 0 to 24, 2 |
+| VELOCITY | 0 to 100, 58 |
+| VOLUME | 0 to 100, 76 |
+| VARIATION | 0 to 100, 39 |
+| DRIFT | 0 to 100, 26 |
+| DRIVE | 0 to 100, 22 |
+| SYNC | Off*, Single, Pairs |
+| X-MOD | 0 to 100, 0 |
+| NOISE | 0 to 100, 1 |
+| COLOR | 0 to 100, 44 |
+| RING | 0 to 100, 0 |
+| NOISE TO B | 0 to 100, 54 |
+| RING TO B | 0 to 100, 42 |
+| ROUTING | Parallel*, Series |
+| BALANCE | 0 to 100, 32 |
+| MACRO 1 to 2 | 0 to 100, 0 |
+| CHORUS | 0 to 100, 12 |
+| DELAY | 0 to 100, 0 |
+| TIME | 1/8D*, 1/32, 1/16T, 1/16, 1/8T, 1/8, 1/4, 1/2, 1 bar, 2 bars, 4 bars |
+| FEEDBACK | 0 to 100, 36 |
+| REVERB | 0 to 100, 12 |
+| SIZE | 0 to 100, 51 |
+| BASS | -12 to 12, 0 |
+| TREBLE | -12 to 12, 0 |
+| VCO 1 WAVE | Saw*, Pulse, Triangle, Sine, Saw+Pulse, Tri+Saw, Twin saw, Digital, Fold, Shape, Organ, Phase |
+| VCO 1 TUNE | -36 to 36, 0 |
+| VCO 1 FINE | -100 to 100, -4 |
+| VCO 1 SHAPE | 0 to 100, 48 |
+| VCO 1 LEVEL | 0 to 100, 73 |
+| VCO 1 TO B | 0 to 100, 24 |
+| VCO 2 WAVE | Saw, Pulse*, Triangle, Sine, Saw+Pulse, Tri+Saw, Twin saw, Digital, Fold, Shape, Organ, Phase |
+| VCO 2 TUNE | -36 to 36, 0 |
+| VCO 2 FINE | -100 to 100, 5 |
+| VCO 2 SHAPE | 0 to 100, 37 |
+| VCO 2 LEVEL | 0 to 100, 58 |
+| VCO 2 TO B | 0 to 100, 42 |
+| VCO 3 WAVE | Saw, Pulse, Triangle*, Sine, Saw+Pulse, Tri+Saw, Twin saw, Digital, Fold, Shape, Organ, Phase |
+| VCO 3 TUNE | -36 to 36, -12 |
+| VCO 3 FINE | -100 to 100, 0 |
+| VCO 3 SHAPE | 0 to 100, 48 |
+| VCO 3 LEVEL | 0 to 100, 54 |
+| VCO 3 TO B | 0 to 100, 33 |
+| VCO 4 WAVE | Saw, Pulse, Triangle, Sine, Saw+Pulse*, Tri+Saw, Twin saw, Digital, Fold, Shape, Organ, Phase |
+| VCO 4 TUNE | -36 to 36, 12 |
+| VCO 4 FINE | -100 to 100, 2 |
+| VCO 4 SHAPE | 0 to 100, 60 |
+| VCO 4 LEVEL | 0 to 100, 28 |
+| VCO 4 TO B | 0 to 100, 76 |
+| A MODEL | OTA 24*, Ladder, LP 12, HP 12, BP 12, Morph, Bypass |
+| A CUTOFF | 20 to 20000, 1280 |
+| A RES | 0 to 100, 23 |
+| A DRIVE | 0 to 100, 24 |
+| A MORPH | 0 to 100, 40 |
+| A ENV | -100 to 100, 38 |
+| A KEY | -100 to 100, 38 |
+| B MODEL | OTA 24, Ladder, LP 12*, HP 12, BP 12, Morph, Bypass |
+| B CUTOFF | 20 to 20000, 3120 |
+| B RES | 0 to 100, 14 |
+| B DRIVE | 0 to 100, 24 |
+| B MORPH | 0 to 100, 40 |
+| B ENV | -100 to 100, 20 |
+| B KEY | -100 to 100, 38 |
+| AMP DELAY | 0 to 5000, 0 |
+| AMP ATTACK | 1 to 10000, 7 |
+| AMP HOLD | 0 to 5000, 0 |
+| AMP DECAY | 1 to 10000, 630 |
+| AMP SUSTAIN | 0 to 100, 72 |
+| AMP RELEASE | 1 to 15000, 370 |
+| AMP CURVE | -100 to 100, 45 |
+| AMP LOOP | Off*, On |
+| VCF DELAY | 0 to 5000, 0 |
+| VCF ATTACK | 1 to 10000, 14 |
+| VCF HOLD | 0 to 5000, 0 |
+| VCF DECAY | 1 to 10000, 470 |
+| VCF SUSTAIN | 0 to 100, 26 |
+| VCF RELEASE | 1 to 15000, 540 |
+| VCF CURVE | -100 to 100, 45 |
+| VCF LOOP | Off*, On |
+| AUX 1 DELAY | 0 to 5000, 0 |
+| AUX 1 ATTACK | 1 to 10000, 220 |
+| AUX 1 HOLD | 0 to 5000, 0 |
+| AUX 1 DECAY | 1 to 10000, 470 |
+| AUX 1 SUSTAIN | 0 to 100, 26 |
+| AUX 1 RELEASE | 1 to 15000, 540 |
+| AUX 1 CURVE | -100 to 100, 45 |
+| AUX 1 LOOP | Off*, On |
+| AUX 2 DELAY | 0 to 5000, 0 |
+| AUX 2 ATTACK | 1 to 10000, 820 |
+| AUX 2 HOLD | 0 to 5000, 0 |
+| AUX 2 DECAY | 1 to 10000, 470 |
+| AUX 2 SUSTAIN | 0 to 100, 26 |
+| AUX 2 RELEASE | 1 to 15000, 540 |
+| AUX 2 CURVE | -100 to 100, 45 |
+| AUX 2 LOOP | Off*, On |
+| LFO 1 WAVE | Sine*, Triangle, Saw, Square, S & H |
+| LFO 1 HZ | 0.01 to 40, 5.22 |
+| LFO 1 SYNC | Free*, 1/32, 1/16T, 1/16, 1/8T, 1/8, 1/4, 1/2, 1 bar, 2 bars, 4 bars |
+| LFO 2 WAVE | Sine, Triangle*, Saw, Square, S & H |
+| LFO 2 HZ | 0.01 to 40, 0.38 |
+| LFO 2 SYNC | Free*, 1/32, 1/16T, 1/16, 1/8T, 1/8, 1/4, 1/2, 1 bar, 2 bars, 4 bars |
+| LFO 3 WAVE | Sine, Triangle, Saw*, Square, S & H |
+| LFO 3 HZ | 0.01 to 40, 1.7 |
+| LFO 3 SYNC | Free*, 1/32, 1/16T, 1/16, 1/8T, 1/8, 1/4, 1/2, 1 bar, 2 bars, 4 bars |
+| LFO 4 WAVE | Sine, Triangle, Saw, Square*, S & H |
+| LFO 4 HZ | 0.01 to 40, 0.85 |
+| LFO 4 SYNC | Free*, 1/32, 1/16T, 1/16, 1/8T, 1/8, 1/4, 1/2, 1 bar, 2 bars, 4 bars |
+| LFO 5 WAVE | Sine, Triangle, Saw, Square, S & H* |
+| LFO 5 HZ | 0.01 to 40, 3.37 |
+| LFO 5 SYNC | Free*, 1/32, 1/16T, 1/16, 1/8T, 1/8, 1/4, 1/2, 1 bar, 2 bars, 4 bars |
+| LANE A LENGTH | 1 to 16, 16 |
+| LANE A RATE | Off, 1/32, 1/16T, 1/16*, 1/8T, 1/8, 1/4, 1/2, 1 bar, 2 bars, 4 bars |
+| LANE A CHANCE | 0 to 100, 100 |
+| LANE B LENGTH | 1 to 16, 16 |
+| LANE B RATE | Off, 1/32, 1/16T, 1/16*, 1/8T, 1/8, 1/4, 1/2, 1 bar, 2 bars, 4 bars |
+| LANE B CHANCE | 0 to 100, 100 |
+| LANE C LENGTH | 1 to 16, 16 |
+| LANE C RATE | Off, 1/32, 1/16T, 1/16*, 1/8T, 1/8, 1/4, 1/2, 1 bar, 2 bars, 4 bars |
+| LANE C CHANCE | 0 to 100, 100 |
+| LANE D LENGTH | 1 to 16, 16 |
+| LANE D RATE | Off, 1/32, 1/16T, 1/16*, 1/8T, 1/8, 1/4, 1/2, 1 bar, 2 bars, 4 bars |
+| LANE D CHANCE | 0 to 100, 100 |
+| CARD 1 WAVE | Saw, Pulse*, Blend, Triangle |
+| CARD 1 TUNE | -36 to 36, 0 |
+| CARD 1 FINE | -100 to 100, 10 |
+| CARD 1 SHAPE | 0 to 100, 57 |
+| CARD 1 LEVEL | 0 to 100, 42 |
+| CARD 1 SYNC | Off*, Sync |
+| CARD 1 MODE | Bypass, Morph*, Band |
+| CARD 1 CUTOFF | 20 to 20000, 4400 |
+| CARD 1 RES | 0 to 100, 18 |
+| CARD 1 SWEEP | 0 to 100, 0 |
+| CARD 1 ENV | -100 to 100, 24 |
+| CARD 1 ATTACK | 1 to 10000, 3 |
+| CARD 1 DECAY | 1 to 10000, 340 |
+| CARD 1 SUSTAIN | 0 to 100, 72 |
+| CARD 1 RELEASE | 1 to 15000, 540 |
+| CARD 1 VCA | 0 to 100, 37 |
+| CARD 2 WAVE | Saw*, Pulse, Blend, Triangle |
+| CARD 2 TUNE | -36 to 36, 0 |
+| CARD 2 FINE | -100 to 100, -11 |
+| CARD 2 SHAPE | 0 to 100, 39 |
+| CARD 2 LEVEL | 0 to 100, 34 |
+| CARD 2 SYNC | Off*, Sync |
+| CARD 2 MODE | Bypass, Morph*, Band |
+| CARD 2 CUTOFF | 20 to 20000, 2750 |
+| CARD 2 RES | 0 to 100, 18 |
+| CARD 2 SWEEP | 0 to 100, 17 |
+| CARD 2 ENV | -100 to 100, 24 |
+| CARD 2 ATTACK | 1 to 10000, 19 |
+| CARD 2 DECAY | 1 to 10000, 580 |
+| CARD 2 SUSTAIN | 0 to 100, 72 |
+| CARD 2 RELEASE | 1 to 15000, 540 |
+| CARD 2 VCA | 0 to 100, 37 |
+| CARD 3 WAVE | Saw, Pulse, Blend*, Triangle |
+| CARD 3 TUNE | -36 to 36, 0 |
+| CARD 3 FINE | -100 to 100, 6 |
+| CARD 3 SHAPE | 0 to 100, 66 |
+| CARD 3 LEVEL | 0 to 100, 31 |
+| CARD 3 SYNC | Off*, Sync |
+| CARD 3 MODE | Bypass, Morph*, Band |
+| CARD 3 CUTOFF | 20 to 20000, 3200 |
+| CARD 3 RES | 0 to 100, 18 |
+| CARD 3 SWEEP | 0 to 100, 0 |
+| CARD 3 ENV | -100 to 100, 24 |
+| CARD 3 ATTACK | 1 to 10000, 6 |
+| CARD 3 DECAY | 1 to 10000, 450 |
+| CARD 3 SUSTAIN | 0 to 100, 72 |
+| CARD 3 RELEASE | 1 to 15000, 540 |
+| CARD 3 VCA | 0 to 100, 37 |
+| CARD 4 WAVE | Saw, Pulse, Blend, Triangle* |
+| CARD 4 TUNE | -36 to 36, 0 |
+| CARD 4 FINE | -100 to 100, -8 |
+| CARD 4 SHAPE | 0 to 100, 28 |
+| CARD 4 LEVEL | 0 to 100, 25 |
+| CARD 4 SYNC | Off*, Sync |
+| CARD 4 MODE | Bypass, Morph*, Band |
+| CARD 4 CUTOFF | 20 to 20000, 6800 |
+| CARD 4 RES | 0 to 100, 18 |
+| CARD 4 SWEEP | 0 to 100, 41 |
+| CARD 4 ENV | -100 to 100, 24 |
+| CARD 4 ATTACK | 1 to 10000, 54 |
+| CARD 4 DECAY | 1 to 10000, 220 |
+| CARD 4 SUSTAIN | 0 to 100, 72 |
+| CARD 4 RELEASE | 1 to 15000, 540 |
+| CARD 4 VCA | 0 to 100, 37 |
 
 ## Drums
 
@@ -3390,6 +3714,28 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | MACRO 1 to 8 | 0 to 100, 0 |
 | CV 1 to 8 AMT | -100 to 100, 100 |
 
+### D1 Pressure, Curve compressor
+
+**In:** In (audio), Key (audio)  
+**Out:** Out (audio), GR (cv)
+
+| Setting | Values |
+| --- | --- |
+| INPUT DB | -24 to 36, 0 |
+| RATIO | 1:1, 2:1, 3:1, 4:1*, 6:1, 10 Opto, 20:1, Nuke |
+| ATTACK MS | 0.05 to 30, 10 |
+| RELEASE MS | 50 to 3500, 200 |
+| DETECTOR | Forward, Feedback* |
+| KEY HP | Off*, On |
+| KEY BAND | Off*, On |
+| LINK | Off, On* |
+| HARMONICS | Clean*, Dist 2, Dist 3 |
+| COLOR | 0 to 100, 50 |
+| AUDIO HP | Off*, On |
+| MATCH | Off*, On |
+| OUT DB | -36 to 18, 0 |
+| MIX | 0 to 100, 100 |
+
 ## EQ and filters
 
 ### Lumen E19, Low-pass gate
@@ -4140,6 +4486,30 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | HEAT | 0 to 100, 50 |
 | MIX | 0 to 100, 100 |
 
+### C4 Forge, 3-band drive
+
+**In:** In (audio)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| CIRCUIT | Tape*, Valve, Diode, Fold |
+| DRIVE DB | -12 to 30, 8 |
+| LOW DB | -18 to 18, 0 |
+| MID DB | -18 to 18, 0 |
+| HIGH DB | -18 to 18, 0 |
+| LOW HZ | 50 to 700, 180 |
+| HIGH HZ | 1000 to 12000, 3800 |
+| BIAS | -100 to 100, 0 |
+| MEMORY | 0 to 100, 30 |
+| PROTECT | 0 to 100, 50 |
+| CLEAN BASS | 0 to 100, 25 |
+| STEREO | L/R*, M/S |
+| SIDE DB | -12 to 12, 0 |
+| MATCH | Off*, On |
+| OUT DB | -36 to 12, -3 |
+| MIX | 0 to 100, 100 |
+
 ## Modulation
 
 ### Flock M01, Chorus
@@ -4265,6 +4635,32 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | LOW CUT | 20 to 2000, 80 |
 | CV AMT | -100 to 100, 50 |
 | MIX | 0 to 100, 50 |
+
+### Warble M10, Tape transport
+
+**In:** In (audio), Speed (cv)  
+**Out:** Out (audio), Pitch (cv)
+
+| Setting | Values |
+| --- | --- |
+| WOW | 0 to 200, 12 |
+| WOW HZ | 0.05 to 10, 0.55 |
+| SYNC | Off*, 1/32, 1/16T, 1/16, 1/8T, 1/16., 1/8, 1/4T, 1/8., 1/4, 1/4., 1/2, 1/2., 1 bar, 2 bars, 4 bars, 8 bars |
+| SHAPE | Reel*, Sine, Triangle, Square, Warped disc, Chance |
+| CHANCE | 0 to 100, 35 |
+| FLUTTER | 0 to 100, 3 |
+| FLUT HZ | 4 to 100, 9.6 |
+| SCRAPE | 0 to 100, 10 |
+| SPREAD | 0 to 100, 0 |
+| TILT | 0 to 100, 0 |
+| SNAGS | 0 to 100, 0 |
+| DROPS | 0 to 100, 0 |
+| REEL | 1 to 16, 1 |
+| LOOP | Off*, 1 bar, 2 bars, 4 bars, 8 bars |
+| TOP HZ | 1000 to 20000, 20000 |
+| ROOM | Tight, Usual*, Deep |
+| CV AMT | -100 to 100, 50 |
+| MIX | 0 to 100, 100 |
 
 ### Mercury M04, Phaser
 

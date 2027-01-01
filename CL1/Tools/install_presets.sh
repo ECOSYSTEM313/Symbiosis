@@ -6,6 +6,8 @@ for file in Presets/*.symbiosis-preset; do
     kind=$(plutil -extract device.kind raw -o - "$file")
     case "$kind" in
         cl1_morph) device="CL1 Morph" ;;
+        r_vco) device="R Series VCO" ;;
+        r_vcf) device="R Series VCF" ;;
         ir3109) device="Lyra F46" ;;
         c4_forge) device="C4 Forge" ;;
         d1_pressure) device="D1 Pressure" ;;

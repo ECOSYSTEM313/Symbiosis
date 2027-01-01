@@ -46,7 +46,8 @@ pub fn width(kind: Module.Kind) i32 {
         .filter_cube => 178,
         .five_band_comp => 140,
         .whirlpool => 130,
-        .trident, .geyser, .spillway, .headwaters => 118,
+        .mesa960 => 184,
+        .trident, .geyser, .spillway, .headwaters, .twin_lag, .prism_cv => 118,
         else => 0,
     };
 }
@@ -92,10 +93,13 @@ pub fn draw(ui: *Ui, m: *const Module, x: i32, y: i32, lines: i32) void {
         .works => whirl(ui, m, x, y + 2, w, h),
         .bench => |b| if (b.state == .dual_scope) screen(ui, m, b, x, y + 2, w, h),
         .cabinet => switch (Module.cabinetOf(m.kind).?) {
+            .mesa960 => stages(ui, m, x, y + 2, w, h),
+            .relay962 => {},
             .trident => pitches(ui, m, x, y + 2, w, h),
             .geyser => contour(ui, m, x, y + 2, w, h),
             .spillway => saturation(ui, m, x, y + 2, w, h),
             .headwaters => gains(ui, m, x, y + 2, w, h),
+            .twin_lag, .prism_cv => routing(ui, m, x, y + 2, w, h),
         },
         .wilds => |b| switch (b.state) {
             .dragonfly => wings(ui, m, x, y + 2, w, h),
@@ -1406,6 +1410,51 @@ fn tuner(ui: *Ui, m: *const Module, r: Module.Tuner.Reading, x: i32, y: i32, w: 
         for (keys, 0..) |k, i| {
             const goal = k - T.offset;
             ui.small(x + 61 + stride * @as(i32, @intCast(i)), at, stride - 3, 21, T.targets[goal], if (set.lock == goal) style.audio else if (key == k) ink else style.dim, key == k, .{ .choice = .{ .setting = which, .by = @as(i32, goal) - set.lock } });
+        }
+    }
+}
+
+fn routing(ui: *Ui, m: *const Module, x: i32, y: i32, w: i32, h: i32) void {
+    const g = &ui.screen;
+    const lag = m.kind == .twin_lag;
+    const a = m.nearest(0);
+    const b = m.nearest(1) + if (lag and m.nearest(2) == 1) a else 0;
+    g.text(.small, x + 6, y + 5, style.dim, if (lag) "GATE ONSETS / MS" else "CV DEPTH / %");
+    const n: usize = if (lag) 2 else 5;
+    const row = @divTrunc(h - 20, @as(i32, @intCast(n)));
+    for (0..n) |i| {
+        const v = if (lag and i == 1) b else m.nearest(i);
+        const top = y + 19 + @as(i32, @intCast(i)) * row;
+        const left = x + 22;
+        const span_px = w - 70;
+        const zero = if (lag) left else left + @divTrunc(span_px, 2);
+        const end = zero + @divTrunc(span_px * v, if (lag) @max(100, a, b) else @as(i32, 200));
+        const ink: u32 = if (v < 0 or (lag and i == 1)) style.cv else style.teal;
+        var buf: [16]u8 = undefined;
+        g.text(.small, x + 6, top, ink, if (i == 4) "DC" else "ABCD"[i..][0..1]);
+        g.text(.small, x + w - 41, top, ink, style.print(&buf, "{d}", .{v}));
+        g.rect(left, top + 5, span_px, 1, style.edge);
+        g.rect(@min(zero, end), top + 4, @intCast(@abs(end - zero)), 3, ink);
+        g.rect(end, top + 2, 1, 7, style.bright);
+    }
+}
+
+fn stages(ui: *Ui, m: *const Module, x: i32, y: i32, w: i32, h: i32) void {
+    const g = &ui.screen;
+    const stride = @divTrunc(w - 18, 8);
+    const row_h = @divTrunc(h - 16, 3);
+    for (0..3) |r| {
+        const mid = y + 16 + row_h * @as(i32, @intCast(r)) + @divTrunc(row_h, 2);
+        g.text(.small, x + 3, mid - 5, style.dim, "ABC"[r..][0..1]);
+        g.rect(x + 14, mid, w - 18, 1, style.edge);
+        for (0..8) |j| {
+            const at = x + 15 + stride * @as(i32, @intCast(j));
+            const mode = m.nearest(27 + j);
+            const enabled = j < @as(usize, @intCast(m.nearest(1))) and mode != 1;
+            const ink: u32 = if (!enabled) style.dim else if (r == 1) style.cv else style.teal;
+            if (r == 0) g.text(.small, at, y + 2, ink, if (mode == 1) "-" else if (mode == 2) "S" else "12345678"[j..][0..1]);
+            const dy = @divTrunc(m.nearest(3 + r * 8 + j) * (row_h - 4), 200);
+            g.rect(at, @min(mid, mid - dy), stride - 4, @max(1, @as(i32, @intCast(@abs(dy)))), ink);
         }
     }
 }

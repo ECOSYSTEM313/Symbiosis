@@ -1,5 +1,11 @@
 # CL1 for Symbiosis
 
+[Open R Series](Open%20R%20Series.command) · [Six mono patches and two switchable circuit modules](Guides/R%20Series.md)
+
+[Open Atlas Six](Open%20Atlas%20Six.command) · [Six oscillators, sequencing and spring routing](Guides/Atlas%20Six.md)
+
+[Open Atlas 55](Open%20Atlas%2055.command) · [Modular cabinet patch and controls](Guides/Atlas%2055.md)
+
 [Launch the S5 → C4 → D1 rack](Open%20CL1%20Signal%20Chain.command) · [Signal chain guide](Guides/Signal%20Chain.md)
 
 [Launch S5.5 Stack](Open%20S5%20Stack.command) · [Mono, unison, fine tuning and warmth](Guides/S5%20Stack.md)

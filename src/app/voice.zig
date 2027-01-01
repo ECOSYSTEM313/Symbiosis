@@ -129,6 +129,11 @@ fn recipe(osc: Module.Kind) Recipe {
             .envelope = .{ .kind = .rc_envelope, .set = &.{ .{ "ATTACK", 12 }, .{ "DECAY", 900 }, .{ "SUSTAIN", 45 }, .{ "RELEASE", 300 } } },
             .amp = .{ .kind = .ba662, .set = &.{.{ "LEVEL", 40 }} },
         },
+        .r_vco => .{
+            .filters = &.{.{ .kind = .r_vcf }},
+            .envelope = .{ .kind = .rc_envelope },
+            .amp = .{ .kind = .ba662, .set = &.{.{ "LEVEL", 55 }} },
+        },
         .cem3340 => .{
             .osc = &.{ .{ "SAW", 70 }, .{ "PULSE", 40 }, .{ "SUB", 35 }, .{ "WIDTH", 42 } },
             .filters = &.{.{ .kind = .ladder, .set = &.{ .{ "CUTOFF", 420 }, .{ "RESO", 32 }, .{ "CV AMT", 42 }, .{ "KEY", 40 }, .{ "DRIVE DB", 4 } } }},
@@ -324,8 +329,17 @@ pub const Ready = enum {
     umbriel,
     slide_m3,
     drift_v8,
+    atlas55,
+    atlas_six,
+    r_system1,
+    r_system100,
+    r_sh1,
+    r_sh2,
+    r_sh5,
+    r_sh101,
 };
-pub const cabinets = std.enums.values(Ready)[@backingInt(Ready.enceladus) .. @backingInt(Ready.hyperion) + 1];
+pub const r_series = &[_]Ready{ .r_system1, .r_system100, .r_sh1, .r_sh2, .r_sh5, .r_sh101 };
+pub const cabinets = &[_]Ready{ .enceladus, .miranda, .nereid, .pleiades, .rigel, .hyperion, .atlas55, .atlas_six };
 pub const celestial = std.enums.values(Ready)[@backingInt(Ready.io) .. @backingInt(Ready.andromeda) + 1];
 pub const About = struct { name: []const u8, what: []const u8, words: []const u8, patch: Patch };
 pub fn legacyReadyName(x: Ready) []const u8 {
@@ -371,7 +385,7 @@ const catalog = blk: {
             .neptune => "66",
             .europa => "67",
             .vega => "68",
-            .kepler_16b, .slide_m3, .drift_v8 => continue,
+            .kepler_16b, .slide_m3, .drift_v8, .atlas55, .atlas_six, .r_system1, .r_system100, .r_sh1, .r_sh2, .r_sh5, .r_sh101 => continue,
             .oberon => "70",
             .helix => "71",
             .andromeda => "72",
@@ -484,6 +498,15 @@ const ready = blk: {
         .pleiades = moog.pleiades,
         .rigel = moog.rigel,
         .hyperion = moog.hyperion,
+        .atlas55 = moog.atlas55,
+        .atlas_six = moog.atlas_six,
+        .r_system1 = @import("r_patches.zig").make(.system1),
+        .r_system100 = @import("r_patches.zig").make(.system100),
+        .r_sh1 = @import("r_patches.zig").make(.sh1),
+        .r_sh2 = @import("r_patches.zig").make(.sh2),
+        .r_sh5 = @import("r_patches.zig").make(.sh5),
+        .r_sh101 = @import("r_patches.zig").make(.sh101),
+
         .vostok = odd.vostok,
         .mimas = odd.mimas,
         .umbriel = odd.umbriel,

@@ -186,7 +186,7 @@ Many instruments are patches of rack modules, so every cable can be changed. The
 | **Nightjar 54, Loon 55, Trumpeter 56** | Bowed strings, woodwind and brass from physical models |
 | **Red Fox 57, Luna Moth 58, Ant Colony 59, Marsh Frogs 60** | Acid bass, evolving pad, self-playing patches |
 | **Hornbill 90** to **Lantern 97** | Eight more polysynths |
-| **Celestial, Cabinets** | Twelve analog patches, and six patchable instruments after ARP and Moog cabinets |
+| **Celestial, Cabinets** | Twelve analog patches, and eight patchable instruments after ARP and Moog cabinets |
 | **Grain 24** | Granular instrument with freeze, tempo fit, ratchets, drums and your own sounds |
 | **Wolf 16** | 16-bit sampler with several models of old samplers, loops and velocity layers |
 | [**Ion P8**](Docs/IonP8/README.md) | Eight voices with four dual-oscillator cards apiece, local filters and ADSRs, paired main filters, 64 modulation routes and 16 programs |
@@ -210,7 +210,7 @@ Drag an effect onto a track, a return, a group or the master. The sound passes f
 | Dynamics | Boa D01, Vintage D02, Airlock D08 (gate), Firmament D09 (limiter), Tidemark D14 (loudness meter), and fourteen compressors named after stars |
 | EQ and filters | Peaks E08 (8 bands, with old equalizer models), Rivers E03, Passive E12, Moon Tide E14, Cube E16 |
 | Drive and amps | Glowworm X02 (preamp), Lodestone X03 (tape), Pedals X06, Tube Amp X07, Cabinet X08, Buttes X18 and Whales X19 (two amps at once) |
-| Modulation | Flock M01, Grass M08, Twin Jets M09, Jetstream M03, Mercury M04 (phaser), Vane M05, Maple M06 (turning speaker) |
+| Modulation | Flock M01, Grass M08, Twin Jets M09, Jetstream M03, Mercury M04 (phaser), Vane M05, Maple M06 (turning speaker), Warble M10 (tape wobble) |
 | Delay and reverb | Valley T01, Binary T02, Canyon T04, Temple R01, Basin R03, Glacier R05 (plate), Spring R06, Fossil R07 (convolution) |
 | Time and stutter | [Slice X4](Docs/SliceX4/README.md), Freeze R09, Rattle T07, DICE T11, Scramble T08, Bender T09, [Ricochet T15 and Flecks T16](Docs/GUIDE.md#ricochet-flecks-and-grain) |
 | Pitch and resonance | Doppler P01, Wind Harp P02, North P07 (tuner), Starling P06, Concord P16 (pitch mapping of whole chords) |

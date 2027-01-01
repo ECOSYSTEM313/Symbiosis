@@ -1,0 +1,73 @@
+{
+  "symbiosis_preset": 1,
+  "device": {
+    "id": 0,
+    "kind": "r_vcf",
+    "row": 0,
+    "track": 0,
+    "off": false,
+    "settings": [
+      {
+        "name": "MODEL",
+        "value": 1
+      },
+      {
+        "name": "CUTOFF",
+        "value": 495
+      },
+      {
+        "name": "RESO",
+        "value": 41
+      },
+      {
+        "name": "CV AMT",
+        "value": 36
+      },
+      {
+        "name": "KEY",
+        "value": 55
+      },
+      {
+        "name": "DRIVE DB",
+        "value": 3
+      },
+      {
+        "name": "HP HZ",
+        "value": 24
+      },
+      {
+        "name": "BAND HZ",
+        "value": 1080
+      },
+      {
+        "name": "BAND Q",
+        "value": 54
+      },
+      {
+        "name": "BAND MIX",
+        "value": 0
+      },
+      {
+        "name": "MODE",
+        "value": 0
+      },
+      {
+        "name": "SLOPE",
+        "value": 0
+      },
+      {
+        "name": "TOLERANCE",
+        "value": 25
+      },
+      {
+        "name": "OUT DB",
+        "value": 0
+      }
+    ],
+    "pads": [],
+    "plugin": null,
+    "sample": null,
+    "protein": null,
+    "device": ""
+  }
+}

@@ -13,7 +13,7 @@ A shop list of well-known effects, compared on 1 January 2027 with what Symbiosi
 | PITCHMAP, PITCHMAP::COLORS | Moves the notes inside a mix | Concord P16 | **Built now** |
 | MAutoAlign | Lines up several microphones in time and phase | None as a device. Interfaces can be aligned on the audio page | **Gap, next** |
 | Snapback | Adds a sample at each drum hit | None as one device. Starling P06 hears beats and can play pads | **Gap** |
-| RC-20 Retro Color | Noise, wobble, drive, bits, space and dropouts in one | Lodestone X03, Crusher X10, Regolith X12 and a reverb, as a chain | One panel for all is missing |
+| RC-20 Retro Color | Noise, wobble, drive, bits, space and dropouts in one | Lodestone X03, Warble M10, Crusher X10, Regolith X12 and a reverb, as a chain | One panel for all is missing |
 | ShaperBox 3 | Drawn curves for many effects at once | Steps M07 (level, filter, pan, drive), Drawn Ducker, Time Bender | One curve at a time, no width or reverb |
 | MORPH 3 PRO | Blends two sounds into one | Amethyst P08 | Covered in part |
 | Little AlterBoy, Monstrum | Pitch and throat of a voice | Philomel P11, Kelpie P13 | Covered |
@@ -38,3 +38,19 @@ A shop list of well-known effects, compared on 1 January 2027 with what Symbiosi
 1. **Aligning microphones**: the measuring part exists for interfaces in `src/rack/input_alignment.zig`. It would need to work on recorded clips.
 2. **A sample at each hit**, for drums that lack punch.
 3. **One panel of wear**: noise, wobble, drive, bits, space and dropouts, with one knob for all of them.
+
+## Tape modulation
+
+A second look, at plug-ins that wobble. Of these we read the [manual of Wow Control](https://goodhertz.com/wow-ctrl/manual/?v=3.7) and the [page of Wavesfactory Cassette](https://www.wavesfactory.com/audio-plugins/cassette/). The pages of SketchCassette and CHOW Tape Model didn't load, so those two are left out. Before this, we had two knobs for it on Lodestone X03, without a rate, and a few echoes that waver.
+
+| What they offer | Wow Control | Cassette | Warble M10 |
+| --- | --- | --- | --- |
+| Rate, free and in time with the song | Yes | Not named | Yes |
+| Shape of the sway | Square to sine to triangle | Not named | Six, with a reel and a warped record |
+| Chance | For one control at a time | Yes | Yes, and the same each time the song is played |
+| Sides against each other | Yes | Imbalance and crosstalk | Yes, and a tilted head |
+| Tape that sticks | Not named | Yes | Yes |
+| Lost treble and holes | Not named | Treble | Yes |
+| The same wobble on several tracks | A seed for chance | Not named | Yes, by the number of the reel |
+| A loop that repeats its flaws | Not named | Not named | Yes |
+| Color, saturation and hiss of the tape | Yes | Yes | No, that is Lodestone X03 |

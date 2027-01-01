@@ -1,5 +1,6 @@
 //! Patchable building blocks for a bank of oscillators and two independent
-//! contours. Only the contour keeps history. All native jacks run per sample.
+//! contours. All native jacks run per sample.
+const seq = @import("cabinet_sequence.zig");
 const std = @import("std");
 const sig = @import("signal.zig");
 const Module = @import("module.zig");
@@ -12,10 +13,28 @@ const curved = vintage.curved;
 const both = sig.both;
 const clamp = std.math.clamp;
 
-pub const Kind = enum { trident, geyser, spillway, headwaters };
+pub const Kind = enum { trident, geyser, spillway, headwaters, twin_lag, prism_cv, mesa960, relay962 };
 
 pub fn describe(kind: Kind) *const Module.Descriptor {
     const table = comptime std.enums.EnumArray(Kind, Module.Descriptor).init(.{
+        .mesa960 = seq.sequencer,
+        .relay962 = seq.router,
+        .twin_lag = .{
+            .name = "Twin Lag",
+            .what = "Dual gate delay",
+            .words = "cabinet moog modular 911A trigger delay gate cascade parallel",
+            .in = &.{ cv("Gate"), cv("Time"), cv("Reset") },
+            .out = &.{ cv("A"), cv("B") },
+            .params = &.{ range("A MS", 0, 4000, 95), range("B MS", 0, 4000, 480), vintage.choice("MODE", &.{ "Parallel", "Series" }, 0), range("TIME CV", -100, 100, 50) },
+        },
+        .prism_cv = .{
+            .name = "Prism CV",
+            .what = "Filter CV mixer",
+            .words = "cabinet moog modular 992 routing attenuverter inversion offset",
+            .in = &.{ cv("A"), cv("B"), cv("C"), cv("D") },
+            .out = &.{ cv("Sum"), cv("Inverse") },
+            .params = &.{ range("A", -100, 100, 100), range("B", -100, 100, 50), range("C", -100, 100, 25), range("D", -100, 100, 25), range("BIAS", -100, 100, 0) },
+        },
         .trident = .{
             .name = "Trident",
             .what = "Three pitches + PWM",
@@ -57,9 +76,16 @@ pub const State = union(Kind) {
     geyser: [sig.voices]Contour,
     spillway,
     headwaters,
+    twin_lag: [sig.voices]Lag,
+    prism_cv,
+    mesa960: [sig.voices]seq.Lane,
+    relay962: [sig.voices]seq.Switch,
 
     pub fn init(kind: Kind) State {
         return switch (kind) {
+            .mesa960 => .{ .mesa960 = @splat(.{}) },
+            .relay962 => .{ .relay962 = @splat(.{}) },
+            .twin_lag => .{ .twin_lag = @splat(.{}) },
             .geyser => .{ .geyser = @splat(.{}) },
             inline else => |k| @unionInit(State, @tagName(k), {}),
         };
@@ -69,6 +95,39 @@ pub const State = union(Kind) {
         if (from == 0) _ = m.follow(ctx.frames);
         const s = m.smooth;
         switch (state.*) {
+            .mesa960 => |*lanes| seq.run(lanes, m, in, ctx, from, to),
+            .relay962 => |*lanes| seq.route(lanes, m, in, ctx, from, to),
+            .twin_lag => |*voices| {
+                @memset(voices[in.voices..], .{});
+                for (voices[0..in.voices], 0..) |*lag, v| {
+                    for (from..to) |i| {
+                        const gate = read(in, 0, v, i) >= 0.5;
+                        if (!gate or read(in, 2, v, i) >= 0.5) {
+                            lag.* = .{ .held = gate };
+                        } else if (!lag.held) {
+                            // Latch timing on note-on so automation cannot retrigger a held key.
+                            const scale = m.rate * 0.001 * @exp2(clamp(read(in, 1, v, i) * s[3] * 0.02, -2, 2));
+                            lag.held = true;
+                            lag.a = @intFromFloat(@round(s[0] * scale));
+                            lag.b = @as(u32, @intFromFloat(@round(s[1] * scale))) + if (m.nearest(2) == 1) lag.a else 0;
+                        }
+                        m.out[0].cv.data[v][i] = if (gate and lag.elapsed >= lag.a) 1 else 0;
+                        m.out[1].cv.data[v][i] = if (gate and lag.elapsed >= lag.b) 1 else 0;
+                        if (gate and lag.elapsed < @max(lag.a, lag.b) and lag.a != std.math.maxInt(u32)) lag.elapsed += 1;
+                    }
+                }
+            },
+            .prism_cv => {
+                for (0..in.voices) |v| {
+                    for (from..to) |i| {
+                        var total = s[4];
+                        inline for (0..4) |j| total += s[j] * read(in, j, v, i);
+                        const sum = clamp(total * 0.01, -1, 1);
+                        m.out[0].cv.data[v][i] = sum;
+                        m.out[1].cv.data[v][i] = -sum;
+                    }
+                }
+            },
             .trident => {
                 const tune_b = s[0] / 12;
                 const tune_c = s[1] / 12;
@@ -151,6 +210,13 @@ pub const State = union(Kind) {
             },
         }
     }
+};
+
+const Lag = struct {
+    held: bool = false,
+    elapsed: u32 = 0,
+    a: u32 = std.math.maxInt(u32),
+    b: u32 = std.math.maxInt(u32),
 };
 
 fn read(in: *const Module.Inputs, jack: usize, v: usize, i: usize) f32 {

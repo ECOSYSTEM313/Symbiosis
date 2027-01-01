@@ -1,0 +1,36 @@
+# Atlas 55
+
+![Atlas 55 in the native 3U rack](../Preview/Atlas-55.png)
+
+[Open the assembled rack](../Open%20Atlas%2055.command) or double-click **Instruments → Cabinets → Atlas 55** on a MIDI track. Select the track, then play a MIDI keyboard or press **M**. The project has an empty clip for your own playing. Open **Rack → Cables** to trace or replace any connection.
+
+Play one short note, then hold the same key for four seconds. The first envelope starts the sound immediately. A second opens the filter after 125 ms. A third starts closing it after 905 ms. A short note cancels the pending stages. Turn up the wheel before playing to bring those stages closer together. During the note the wheel moves two pulse widths in opposite directions and speeds the LFO. Pressure opens the ladder.
+
+## Follow the patch
+
+| Group | Signal path |
+|---|---|
+| Pitch | Voices feeds Trident. The three Hydra 42 oscillators play at concert pitch, eight cents flat and an octave down plus eight cents. |
+| Audio | Spillway blends the three oscillators and adds drive. Hydra F42 filters the mix. Headwaters follows velocity and stereo spread. |
+| Timing | The keyboard gate starts one Hydra A42 and Twin Lag. The two delayed gates start the remaining A42 envelopes. |
+| Cutoff | Prism CV mixes the immediate, rising and falling contours with pressure. Its Sum output goes to Cutoff. Pitch tracks the keys separately. |
+| Motion | The slow LFO and wheel share Trident’s PWM input. The two upper oscillators have opposite PWM depths. |
+
+## Repatch the two new modules
+
+Both live under **Modules → Envelopes and LFOs**. The graphs show panel settings before incoming modulation.
+
+**Twin Lag** delays gate openings independently in Parallel mode. In Series, B waits for A and then its own interval. Time CV scales both intervals at note-on. Reset cancels both outputs until a new gate. Each key has its own timer. For a faster second swell, set B to 250 ms.
+
+**Prism CV** mixes four signed amounts and a DC bias. Sum is limited to ±1. Inverse is its opposite. Change C from −44 to +25 to turn the last darkening into a second lift. Set B and C to zero to hear only the immediate envelope and pressure.
+
+Atlas 55 is a Symbiosis interpretation of a modular cabinet. The modules have modern polyphonic routing and have not been calibrated against an original hardware system. The project runs locally without external plug-ins.
+
+## Build from the Symbiosis root
+
+```sh
+CL1/Tools/zig build install
+CL1/Tools/zig build test-app -- cabinet
+```
+
+The native recipe lives in `src/app/cabinet_moog.zig`. Regenerate the standalone starter with `SYMBIOSIS_WRITE_ATLAS=1 CL1/Tools/zig build test-app -- 'Atlas 55 starter'`.

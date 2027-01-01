@@ -326,7 +326,7 @@ Drag an effect onto a track, a return, a group or the master. Order matters: the
 | Dynamics | Boa D01 (compressor), Vintage D02, Airlock D08 (gate), Firmament D09 (limiter), Tidemark D14 (loudness meter), Hush D18 (noise reduction), the star compressors |
 | EQ and filters | Peaks E08 (8 bands), Rivers E03 (3 bands), Passive E12, Moon Tide E14 (moving filter) |
 | Drive | Glowworm X02 (preamp), Lodestone X03 (tape), Hearth X04, Pedals X06 (pedals), Buttes X18 (guitar amps), Whales X19 (bass amps) |
-| Modulation | Flock M01 (chorus), Jetstream M03 (flanger), Twin Jets M09, Mercury M04 (phaser), Vane M05, Maple M06 (rotary speaker) |
+| Modulation | Flock M01 (chorus), Jetstream M03 (flanger), Twin Jets M09, Mercury M04 (phaser), Vane M05, Maple M06 (rotary speaker), Warble M10 (tape wobble) |
 | Delay and reverb | Valley T01 (echo), Binary T02, Canyon T04, Temple R01, Basin R03, Glacier R05 (plate), Spring R06, Fossil R07 (convolution) |
 | Time and stutter | Rattle T07, DICE T11, Scramble T08, Bender T09, Freeze R09, Ricochet T15, Flecks T16 |
 | Pitch and resonance | Doppler P01, Wind Harp P02, Cobweb P03, Shell P04, North P07 (tuner), Starling P06, Concord P16 (pitch mapping of whole chords) |

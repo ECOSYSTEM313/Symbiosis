@@ -283,6 +283,7 @@ They have numbers of their own, written with a line, and are not part of the X s
 | Vane M05 | Pan and tremolo |
 | Maple M06 | Turning speaker |
 | Steps M07 | Drawn steps |
+| Warble M10 | Tape transport |
 
 ## T · Delay and time effects
 

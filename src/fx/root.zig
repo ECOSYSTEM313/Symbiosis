@@ -46,6 +46,7 @@ pub const Narrator = @import("narrator.zig");
 pub const Utterance = @import("utterance.zig");
 pub const Hush = @import("hush.zig");
 pub const Concord = @import("concord.zig");
+pub const Warble = @import("warble.zig");
 pub const Kelpie = @import("kelpie.zig");
 pub const Still = @import("still.zig");
 pub const Foghorn = @import("foghorn.zig");
@@ -85,7 +86,7 @@ const Pair = dsp.Pair;
 const both = dsp.both;
 
 /// The order of the menu.
-pub const Kind = enum { eq8, eq3, passive_eq, auto_filter, filter_bank, filter_cube, tuned_bands, utility, compressor, vintage_comp, dual_compressor, five_band_comp, spectral_comp, river_stone, drawn_ducker, procyon, sirius, polaris, regulus, scorpius, altair, spica, algol, capella, canopus, deneb, arcturus, perseids, almanac, gate, limiter, microdynamics, clipper, bass_manager, multiband, drum_bus, console, loudness, preamp, tape_machine, saturator, pedal, fuzz_pedals, tube_amp, mic_cabinet, twin_buttes, two_whales, wildfire, crusher, bit_logic, garnet, erosion, chorus, bbd_chorus, tall_grass, flanger, jet_stream, phaser, auto_pan, maple_seed, drawn_steps, shifter, echo, twin_delay, pollen, echo_canyon, oil_can, horizon80, cricket, mockingbird, reverb, crystal_caves, great_basin, cistern, frozen_lake, hot_spring, chamber, vesper80, fossil, sapphire, spectral_freeze, beat_repeat, memory_scramble, time_bender, resonators, cobweb, body, vocoder, vox330, howler, nightingale, dawn, kelpie, still_water, denoiser, foghorn, utterance, narrator, pitch_map, amethyst, wolf_space, elder_bus, z1_chain, ricochet, flecks, cl1_repeat, cl1_memory, rev, c2_saturation, c3_dynamics, c4_forge, d1_pressure };
+pub const Kind = enum { eq8, eq3, passive_eq, auto_filter, filter_bank, filter_cube, tuned_bands, utility, compressor, vintage_comp, dual_compressor, five_band_comp, spectral_comp, river_stone, drawn_ducker, procyon, sirius, polaris, regulus, scorpius, altair, spica, algol, capella, canopus, deneb, arcturus, perseids, almanac, gate, limiter, microdynamics, clipper, bass_manager, multiband, drum_bus, console, loudness, preamp, tape_machine, saturator, pedal, fuzz_pedals, tube_amp, mic_cabinet, twin_buttes, two_whales, wildfire, crusher, bit_logic, garnet, erosion, chorus, bbd_chorus, tall_grass, flanger, jet_stream, tape_wobble, phaser, auto_pan, maple_seed, drawn_steps, shifter, echo, twin_delay, pollen, echo_canyon, oil_can, horizon80, cricket, mockingbird, reverb, crystal_caves, great_basin, cistern, frozen_lake, hot_spring, chamber, vesper80, fossil, sapphire, spectral_freeze, beat_repeat, memory_scramble, time_bender, resonators, cobweb, body, vocoder, vox330, howler, nightingale, dawn, kelpie, still_water, denoiser, foghorn, utterance, narrator, pitch_map, amethyst, wolf_space, elder_bus, z1_chain, ricochet, flecks, cl1_repeat, cl1_memory, rev, c2_saturation, c3_dynamics, c4_forge, d1_pressure };
 pub const count = std.enums.values(Kind).len;
 fn Type(comptime kind: Kind) type {
     return switch (kind) {
@@ -180,6 +181,7 @@ fn Type(comptime kind: Kind) type {
         .still_water => Still,
         .denoiser => Hush,
         .pitch_map => Concord,
+        .tape_wobble => Warble,
         .foghorn => Foghorn,
         .utterance => Utterance,
         .narrator => Narrator,
@@ -351,6 +353,7 @@ test {
     _ = @import("gem_tests.zig");
     _ = @import("hush_tests.zig");
     _ = @import("concord_tests.zig");
+    _ = @import("warble_tests.zig");
     _ = RevFit;
     _ = BasinFit;
     _ = @import("press_tests.zig");

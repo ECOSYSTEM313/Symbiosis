@@ -29,8 +29,8 @@ test "cabinet folder closes and double clicking a search result replaces the ins
     try equal(.pleiades, t.s.strip().made.?.ready);
 }
 
-test "cabinet searches separate the three ARP and three Moog instruments" {
-    try std.testing.expectEqualSlices(voice.Ready, &.{ .enceladus, .miranda, .nereid, .pleiades, .rigel, .hyperion }, voice.cabinets);
+test "cabinet searches separate the three ARP and five Moog instruments" {
+    try std.testing.expectEqualSlices(voice.Ready, &.{ .enceladus, .miranda, .nereid, .pleiades, .rigel, .hyperion, .atlas55, .atlas_six }, voice.cabinets);
     for ([_][]const u8{ "cabinet arp 2600", "cabinet moog" }, 0..) |query, family| {
         const t = try Test.init();
         defer t.deinit();
@@ -41,7 +41,7 @@ test "cabinet searches separate the three ARP and three Moog instruments" {
         for (voice.cabinets, 0..) |key, i| {
             errdefer std.debug.print("{s}: {t}\n", .{ query, key });
             const item = Ui.Action{ .pick = .{ .item = .{ .ready = key } } };
-            if (i / 3 == family) {
+            if (@as(usize, @intFromBool(i >= 3)) == family) {
                 _ = try t.spot(item);
             } else try t.gone(item);
         }
@@ -89,11 +89,11 @@ fn check(s: *Session, i: usize, key: voice.Ready) !void {
 
 // Regenerate the playable example with
 // SYMBIOSIS_WRITE_CABINETS=1 zig build test-app -- 'cabinet showcase'
-test "cabinet showcase recalls six empty clips and every connected module and setting" {
+test "cabinet showcase recalls eight empty clips and every connected module and setting" {
     const s = try blank();
     defer s.destroy();
-    // Short enough for all six titles to fit in the default grid columns.
-    const names = [_][]const u8{ "Brass", "Ring reed", "Tidal pad", "Three ranks", "FM tines", "Reed choir" };
+    // Short enough for all eight titles to fit in the default grid columns.
+    const names = [_][]const u8{ "Brass", "Ring reed", "Tidal pad", "Three ranks", "FM tines", "Reed choir", "Atlas 55", "Atlas Six" };
     for (voice.cabinets, names) |key, title| {
         const i = try s.addTrack(.midi);
         _ = try s.load(i, .{ .ready = key }, null);
@@ -252,4 +252,98 @@ test "cabinet zones take the first layer on a blank MIDI track and a new one aft
     try equal(null, s.patch.find(id));
     try equal(i, s.chainOf(chord.id));
     try check(s, i, .enceladus);
+}
+
+test "Atlas 55 starter opens as a fully patched instrument" {
+    const s = try blank();
+    defer s.destroy();
+    const i = try s.addTrack(.midi);
+    _ = try s.load(i, .{ .ready = .atlas55 }, null);
+    try s.newClip(.{ .strip = i, .scene = 0 });
+    s.opened().?.name = .from("Atlas 55");
+    s.pick(i);
+    const text = try Project.write(alloc, s);
+    defer alloc.free(text);
+    const recalled = try Project.read(alloc, 48000, text);
+    defer recalled.destroy();
+    try check(recalled, i, .atlas55);
+    const write = std.testing.environ.getAlloc(alloc, "SYMBIOSIS_WRITE_ATLAS") catch |e| switch (e) {
+        error.EnvironmentVariableMissing => return,
+        else => return e,
+    };
+    defer alloc.free(write);
+    if (std.mem.eql(u8, write, "1")) try Project.save(std.testing.io, alloc, "CL1/Atlas 55.symbiosis", text);
+}
+
+test "Atlas Six starter opens as a fully patched instrument" {
+    const s = try blank();
+    defer s.destroy();
+    const i = try s.addTrack(.midi);
+    _ = try s.load(i, .{ .ready = .atlas_six }, null);
+    try s.newClip(.{ .strip = i, .scene = 0 });
+    s.opened().?.name = .from("Atlas Six");
+    s.pick(i);
+    const text = try Project.write(alloc, s);
+    defer alloc.free(text);
+    const recalled = try Project.read(alloc, 48000, text);
+    defer recalled.destroy();
+    try check(recalled, i, .atlas_six);
+    const write = std.testing.environ.getAlloc(alloc, "SYMBIOSIS_WRITE_ATLAS_SIX") catch |e| switch (e) {
+        error.EnvironmentVariableMissing => return,
+        else => return e,
+    };
+    defer alloc.free(write);
+    if (std.mem.eql(u8, write, "1")) try Project.save(std.testing.io, alloc, "CL1/Atlas Six.symbiosis", text);
+}
+
+test "R Series six mono racks reopen with their exact circuits and cables" {
+    const s = try blank();
+    defer s.destroy();
+    const names = [_][]const u8{ "Glass", "Wire", "Reed", "Weight", "Ember", "Flick" };
+    for (voice.r_series, names) |key, title| {
+        const i = try s.addTrack(.midi);
+        _ = try s.load(i, .{ .ready = key }, null);
+        try s.newClip(.{ .strip = i, .scene = 0 });
+        s.opened().?.name = .from(title);
+    }
+    s.pick(1);
+    const text = try Project.write(alloc, s);
+    defer alloc.free(text);
+    const copy = try Project.read(alloc, 48000, text);
+    defer copy.destroy();
+    for (voice.r_series, 0..) |key, i| try check(copy, i, key);
+    const write = std.testing.environ.getAlloc(alloc, "SYMBIOSIS_WRITE_R_SERIES") catch |e| switch (e) {
+        error.EnvironmentVariableMissing => return,
+        else => return e,
+    };
+    defer alloc.free(write);
+    if (std.mem.eql(u8, write, "1")) try Project.save(std.testing.io, alloc, "CL1/R Series.symbiosis", text);
+}
+
+test "R Series sounds differ and recall, then the VCA closes" {
+    const frames = 4096;
+    const bank = try alloc.alloc([frames]Pair, voice.r_series.len);
+    defer alloc.free(bank);
+    const heard = try alloc.alloc(Pair, frames);
+    defer alloc.free(heard);
+    for (voice.r_series, 0..) |key, i| {
+        errdefer std.debug.print("{t}\n", .{key});
+        const s = try blank();
+        defer s.destroy();
+        _ = try s.addTrack(.midi);
+        _ = try s.load(0, .{ .ready = key }, null);
+        const text = try Project.write(alloc, s);
+        defer alloc.free(text);
+        const copy = try Project.read(alloc, rate, text);
+        defer copy.destroy();
+        try play(s, 108, false, &bank[i]);
+        try play(copy, 108, false, heard);
+        try std.testing.expectEqualSlices(Pair, &bank[i], heard);
+        for (bank[0..i]) |*other| try expect(differs(other, heard));
+        try expect(s.engine.inbox.push(.{ .time = 0, .on = false, .pitch = 57 }));
+        for (0..32) |_| {
+            s.engine.render(heard);
+            if (try peak(heard) < 0.0001) break;
+        } else return error.StuckVoice;
+    }
 }

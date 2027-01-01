@@ -306,3 +306,28 @@ test "CL1 Signal Chain saves S5 C4 and D1 and loads the factory patches" {
         }
     }
 }
+
+test "R Series loads all sixteen native module presets into the rack" {
+    const s = try Project.load(T.io, a, 48000, "CL1/R Series.symbiosis");
+    defer s.destroy();
+    const names = [_][]const u8{ "SYSTEM-1", "System 100", "SH-1", "SH-2", "SH-5", "SH-101" };
+    var count: usize = 0;
+    for ([_]Module.Kind{ .r_vco, .r_vcf }) |kind| {
+        var id = (try find(s, kind)).id;
+        for (names, 0..) |name, index| {
+            const dual = kind == .r_vco and index != 2 and index != 5;
+            for (0..if (dual) @as(usize, 2) else 1) |part| {
+                var buf: [128]u8 = undefined;
+                const path = try std.fmt.bufPrint(&buf, "CL1/Presets/R {s} {s}{s}.symbiosis-preset", .{ if (kind == .r_vco) "VCO" else "VCF", name, if (part == 0) "" else " B" });
+                const text = try Project.readText(T.io, a, path);
+                defer a.free(text);
+                id = try Project.takePreset(a, s, id, text);
+                const loaded = s.patch.find(id).?;
+                try T.expectEqual(kind, loaded.kind);
+                try T.expectEqual(@as(i32, @intCast(index)), loaded.get(0));
+                count += 1;
+            }
+        }
+    }
+    try T.expectEqual(16, count);
+}

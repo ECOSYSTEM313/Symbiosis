@@ -1326,7 +1326,7 @@ With clip automation selected, choose **LATCH** and click **WRITE** in [**MIX**]
 | Voices | A patch of single modules for each oscillator, for up to eight notes at a time |
 | Hornbill, Stork, Fjord, Monsoon | [Four polysynths around 1981 to 1984](#eight-more-polysynths): cross modulation and sync, a clocked hybrid, two filters that are routed freely, and a sync poly with ring modulation |
 | Tidepool, Baobab, Firefly, Lantern | [Four more](#eight-more-polysynths): organ, strings and brass from one divider, four oscillators on one note, bent wavetables, and added partials |
-| [Cabinets](#cabinets) | Six patchable instruments built around three-oscillator banks, ring modulation, crossed envelopes and linear FM |
+| [Cabinets](#cabinets) | Eight patchable instruments built around three-oscillator banks, ring modulation, crossed envelopes and linear FM |
 | [Celestial](#celestial) | Twelve playable analog patches, from single-voice basses and leads to eight-voice organs, pads and bells |
 | [DRUM CANYON](#drum-canyon) | 48 drum pads for keys 36 to 83, each with a drum synth or a sound of yours |
 
@@ -1372,13 +1372,17 @@ To try them side by side, open [Celestial](Celestial.symbiosis). Each track has 
 | Helix | Three 921s tuned as organ stops, with a short percussion envelope | Hold a chord and raise the wheel to speed up the movement across the speakers. |
 | Andromeda | A separate vector path for each key moves among SSM, Curtis, Juno and discrete oscillators | Let a chord evolve. Use the wheel to steer across the mix and [MPE timbre](#mpe-and-per-note-expression) to move up and down. |
 
+### R Series
+
+[Open six R Series monos](../CL1/R%20Series.symbiosis) and play the selected System 100 track. In **Modules → Vintage circuits**, the R Series VCO and VCF each offer independent SYSTEM-1, System 100, SH-1, SH-2, SH-5 and SH-101 settings. See the [patch guide](../CL1/Guides/R%20Series.md) for CV routing and model limits.
+
 ### Cabinets
 
 Open [Cabinets.symbiosis](Cabinets.symbiosis), select a track and play. Each has an empty clip for your own performance. To use a patch in another project, open **Instruments → Cabinets** on a MIDI track and double-click its name. **⌘F** also finds them by `cabinets`, `arp 2600` or `moog modular`.
 
 ![The Cabinets folder and six playable tracks, with the voices and oscillators of Enceladus in Devices](../src/app/assets/cabinets.png)
 
-The first three take their cues from the [ARP 2600](https://www.korg.com/caen/products/synthesizers/arp2600_fs/specifications.php), especially its separate AR and ADSR envelopes, two ways to control gain, ring modulator and sample-and-hold. The other three use a shared pitch controller and a bank of 921 oscillators inspired by [Moog modular systems](https://api.moogmusic.com/sites/default/files/2018-11/Model_15_Tutorial_Reference.pdf). These are original Symbiosis patches. **Rack → CABLES** lets you trace, mute and replace the connections.
+The first three take their cues from the [ARP 2600](https://www.korg.com/caen/products/synthesizers/arp2600_fs/specifications.php), especially its separate AR and ADSR envelopes, two ways to control gain, ring modulator and sample-and-hold. The other five use a shared pitch controller and a bank of 921 oscillators inspired by [Moog modular systems](https://api.moogmusic.com/sites/default/files/2018-11/Model_15_Tutorial_Reference.pdf). These are original Symbiosis patches. **Rack → CABLES** lets you trace, mute and replace the connections.
 
 | Instrument | How it works | Play it |
 | --- | --- | --- |
@@ -1388,11 +1392,17 @@ The first three take their cues from the [ARP 2600](https://www.korg.com/caen/pr
 | **Pleiades** | Two 921s at concert pitch and one an octave below feed a 904 ladder. Two 911 envelopes shape the filter and loudness. | Slide between notes. The wheel moves the two pulse widths in opposite directions. Press for vibrato and a brighter tone. |
 | **Rigel** | Two oscillators modulate a third through its linear FM jack. One is an octave above it, the other a twelfth. | Play softly for round tines. Strike harder for a sharp hammer, press to sustain the octave modulation and lift the wheel to introduce the twelfth. |
 | **Hyperion** | Two reeds pass through a moving notch. A high flute takes a separate path around the filter. | Hold a chord for the flute to come in. Raise the wheel to narrow the notch and speed up the pulse movement. Pressure moves the notch higher. |
+| **[Atlas 55](../CL1/Guides/Atlas%2055.md)** | Three oscillators through a driven mixer and ladder. Twin Lag staggers three envelopes. Prism CV combines them with pressure. | Play short notes, then hold a chord to hear the delayed filter sweep. |
+| **[Atlas Six](../CL1/Guides/Atlas%20Six.md)** | Six oscillators, three rows of sequenced modulation, fixed filters and a parallel spring return. | Hold a note for three cycles. Change Relay Depth to hear how much movement comes from the sequencer. |
 
-#### Four modules to reuse
+#### Eight modules to reuse
 
-Find **Geyser** in **Modules → Envelopes and LFOs** and the other three in **Modules → Vintage circuits**. Each works on up to eight voices. The small graphs show how the knobs shape the signal. They leave out the changing voltages at the native jacks.
+Find **Mesa 960**, **Relay 962**, **Geyser**, **Twin Lag** and **Prism CV** in **Modules → Envelopes and LFOs** and the other three in **Modules → Vintage circuits**. Each works on up to eight voices. The small graphs show how the knobs shape the signal. They leave out the changing voltages at the native jacks.
 
+- **Mesa 960** clocks three rows of eight signed CV settings together. Its Cycle pulse advances another module when the pattern wraps.
+- **Relay 962** selects one of three CV inputs. It also routes Send to the corresponding output.
+- **Twin Lag** opens two gates after independently chosen delays. Series mode adds the first interval to the second. Reset cancels pending gates.
+- **Prism CV** adds four signed CV signals and a bias. Use Sum and Inverse to sweep two destinations in opposite directions.
 - **Trident** takes **Pitch** in octaves. **Bend** moves all three outputs by the number of semitones set on the panel per unit of CV. **B TUNE** and **C TUNE** set intervals. **DETUNE** shifts B down and C up in cents, and **Spread** adds 50 cents at +1. Patch **Width** to several PWM inputs for one shared sweep.
 - **Geyser** rises on a gate or trigger. **Gate** holds at the peak until release, **One shot** completes both stages, and **Cycle** repeats while held. A trigger alone plays a complete shot. **Time** at +1 runs 16 times faster, −1 runs 16 times slower. **Inverse** is the negative envelope. **End** sends a one-sample pulse each time the release finishes.
 - **Spillway** mixes four stereo inputs. **Clean** takes the sum before saturation and output level. **Drive** adds up to 12 dB at +1, **BIAS** changes which side rounds off first and **Inverse** flips the polarity of **Out**.
@@ -1615,6 +1625,7 @@ In the rack, each zone is a jack with notes, so it can also lead to a MIDI effec
 | Vane M05 | Pan and tremolo | Free or in time with the song |
 | Maple M06 | Turning speaker | A horn and a drum that turn before two microphones, each with its own weight. A gate on **Fast** speeds them up |
 | Steps M07 | Drawn steps | [Sixteen steps that you draw](#time-that-is-drawn-stopped-and-held) move the level, a filter, the place or the drive |
+| Warble M10 | Tape transport | [Only the movement of a tape machine](#a-tape-that-wobbles): wow, flutter, scrape, snags and holes, the same on every track that shares a reel |
 | Doppler P01 | Frequency shift | Shifts every overtone by the same number of hertz, or rings |
 | Valley T01 | Echo | In time or free, ping pong, worn tape, and ducked by the sound itself |
 | Binary T02 | Delay | A time of its own for each side, as a clean, tape, bucket brigade or sampler delay. **HOLD** keeps what is in it, and it can play backwards |
@@ -1779,6 +1790,35 @@ The stages are solved in volts and amperes at four times the sample rate, from t
 **Twin Jets M09** does the same for flangers. **Tape TZ** has two reels that overtake each other. With **REGEN** below zero the copy is upside down, and where the reels meet, nothing is left. That needs 2.7 ms, which Symbiosis makes up for on the other tracks. **ROUTING** has series, parallel, one on each side, and **Cross FB**, where each feeds the other. **STEREO** moves the right side later than the left one, **LOW CUT** keeps the bass out of the feedback, and **ENV MOD** lets loud notes push the sweep.
 
 The speeds and delays of **Poly synth** were measured on such an instrument by [others](https://github.com/pendragon-andyh/Juno60). The numbers of the other models are set by ear, and none was compared with the real machine.
+
+### A tape that wobbles
+
+![Warble M10](../src/app/assets/warble.png)
+
+**Warble M10** is the part of a tape machine that moves the tape, without its sound. For the sound of the tape itself, put **Lodestone X03** in front of it and turn the **WOW** and **FLUTTER** of Lodestone down.
+
+- **WOW** is the slow sway and **FLUTTER** the quick shiver, both in cents. The depth stays the same when you change **WOW HZ** or **FLUT HZ**. **SYNC** ties the sway to the song.
+- **SHAPE** says what goes around: a reel that is off its centre, a warped record, plain waves, or only chance. **CHANCE** makes any of them less regular. A record at 33⅓ turns at 0.55 Hz.
+- **SCRAPE** is the tape rubbing over the head. It roughens held notes, like a bow.
+- **SNAGS** lets the tape stick and catch up again. **DROPS** makes holes that are quiet and dull, sometimes on one side only. **TILT** turns the head, so that the right side comes a little late and wanders. In mono, that takes treble away.
+- **SPREAD** at 0 moves both sides together, as on a real machine. At 100 they sway against each other, which sounds wide.
+- **REEL** is the tape itself. Tracks with the same number and the same settings wobble as one, as if they had been recorded on one machine, and a song bends the same way each time it starts from the same place. Another number is another tape.
+- **LOOP** makes a loop of tape of one to eight bars. Each snag, hole and bend returns on every pass.
+- **MIX** at 50 doubles a voice, as with two machines that run side by side.
+
+The **Speed** jack pushes the tape from outside: one volt is two semitones with **CV AMT** at 100. It cannot hold another pitch, because the tape is always pulled back to its place. The **Pitch** jack sends the bend that you hear, one volt for an octave, so a synthesizer can wobble along.
+
+| To get | Turn |
+| --- | --- |
+| A good studio machine | WOW 1, FLUTTER 1, SCRAPE 10 |
+| A worn cassette | WOW 15, WOW HZ 0.8, CHANCE 60, FLUTTER 8, DROPS 30, TILT 30 |
+| A warped record | SHAPE Warped disc, WOW 25, WOW HZ 0.55, CHANCE 10, FLUTTER 0 |
+| A broken machine | SHAPE Chance, WOW 90, SNAGS 70, DROPS 60 |
+| A lo-fi loop | The cassette, with LOOP on the length of your loop |
+
+**ROOM** is how far the tape may run ahead or fall behind. **Usual** delays the sound by 25 ms, **Tight** by 8 and **Deep** by 90. Symbiosis makes up for that when a song plays, but not when you play live. A slow and deep sway needs a large room, and gets shallower in a small one.
+
+The figures of these settings are set by ear and by what is known of such machines. None was measured on a real one, and nobody has judged the sound yet.
 
 ### Compressor, equalizer and what listens to the spectrum
 
@@ -2059,7 +2099,7 @@ SYMBIOSIS_TEST_WORKER="$PWD/zig-out/Symbiosis.app/Contents/MacOS/Symbiosis" \
 
 ![Bison as a plug-in: the ten parts of the synth in three rows, below its name](../src/app/assets/guest.png)
 
-Symbiosis provides 132 instruments and drums, including the six [Cabinets](#cabinets) patches, and 109 effects as **VST3**, **Audio Unit** and **CLAP** plug-ins. Each uses the same devices as its rack counterpart.
+Symbiosis provides 134 instruments and drums, including the eight [Cabinets](#cabinets) patches, and 109 effects as **VST3**, **Audio Unit** and **CLAP** plug-ins. Each uses the same devices as its rack counterpart.
 
 ```sh
 zig build plugins -Doptimize=ReleaseFast           # zig-out/Symbiosis.vst3, .component and .clap
@@ -3601,6 +3641,7 @@ Device names are Symbiosis names. Aliases: Mockingbird is Mimic T06; Rattlesnake
 | Vane M05 (pan and tremolo) | Moves the sound left and right or pulses its level on a chosen wave, free or synced. | AMOUNT, RATE HZ, SHAPE, PHASE |
 | Maple M06 (turning speaker) | Simulates a rotating Leslie-style speaker with slow and fast speeds, stop, and inertia. | SPEED, INERTIA, DOPPLER, ANGLE |
 | Steps M07 (drawn steps) | Steps level, filter, pan, drive or only CV through a 16-step pattern on the beat. | MOVES, STEP, STEPS, AMOUNT |
+| Warble M10 (tape transport) | Bends the pitch the way an uneven tape machine, cassette or warped record does. | WOW, WOW HZ, SHAPE, CHANCE, FLUTTER, REEL, LOOP |
 | Doppler P01 (frequency shift) | Shifts every frequency up or down by a set amount, or rings the sound against a tone. | MODE, FREQ, FEEDBACK, MIX |
 
 #### Delays and echoes
