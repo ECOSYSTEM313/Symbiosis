@@ -1150,3 +1150,42 @@ test "A1 Motion rejects stale, missing, occupied, writing and full targets" {
     Automation.gesture(ui, s, .keep);
     try expect(ui.auto.preview == null and s.opened().?.curves().count == 0);
 }
+
+test "A1 Motion lane changes stop only their own audition" {
+    const t = try Test.init();
+    defer t.deinit();
+    const s = t.s;
+    try s.unload(0);
+    const m = try s.load(0, .{ .kind = .cl1_morph }, null);
+    try s.newClip(.{ .strip = 0, .scene = 0 });
+    s.setLength(16);
+    try expect(s.slot().?.clip.add(.{ .start = 0, .length = 3600, .lane = 0, .pitch = 57, .velocity = 90 }));
+    try t.click(.automate);
+    const open = Which{ .knob = .{ .id = m.id, .index = @intCast(index(m, "OPEN")) } };
+    const morph = Which{ .knob = .{ .id = m.id, .index = @intCast(index(m, "MORPH")) } };
+    const bus = &s.engine.preview;
+    Automation.choose(t.ui, s, open);
+    Automation.gesture(t.ui, s, .start);
+    const before = bus.serial;
+    Automation.gesture(t.ui, s, .hear);
+    try equal(before + 1, bus.serial);
+    var audio: [1024]Pair = @splat(@splat(0));
+    bus.mix(48000, &audio); // Adopt the audition.
+    bus.mix(48000, &audio);
+    const silence: [1024]Pair = @splat(@splat(0));
+    try expect(!std.mem.eql(u8, std.mem.asBytes(&silence), std.mem.asBytes(&audio)));
+    Automation.choose(t.ui, s, morph);
+    try equal(before + 2, bus.serial);
+    bus.mix(48000, &audio); // Finish the normal preview fade.
+    audio = silence;
+    bus.mix(48000, &audio);
+    try expect(std.mem.eql(u8, std.mem.asBytes(&silence), std.mem.asBytes(&audio)));
+    try expect(t.ui.auto.preview == null);
+    Automation.gesture(t.ui, s, .start);
+    Automation.gesture(t.ui, s, .original);
+    try equal(before + 3, bus.serial);
+    bus.give(try @import("motion_preview.zig").render(s, open.knob, null));
+    Automation.choose(t.ui, s, open);
+    try equal(before + 4, bus.serial);
+    try expect(t.ui.auto.preview == null);
+}

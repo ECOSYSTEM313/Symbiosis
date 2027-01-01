@@ -73,7 +73,8 @@ partial: bool = false,
 span: ?[2]u32 = null,
 
 /// Another project is open. The tool and the view stay.
-pub fn forget(x: *Automation) void {
+pub fn forget(x: *Automation, s: *const Session) void {
+    x.stopAudition(s);
     x.explicit_clip = null;
     x.preview = null;
     x.chosen = null;
@@ -257,6 +258,7 @@ pub fn choose(ui: *Ui, s: *const Session, x: Which) void {
 }
 /// Shows it, and where it is in the list.
 fn show(ui: *Ui, s: *const Session, x: Which) void {
+    ui.auto.stopAudition(s);
     ui.auto.explicit_clip = null;
     ui.auto.preview = null;
     ui.auto.chosen = x;
@@ -322,6 +324,10 @@ pub fn follow(ui: *Ui, s: *const Session) void {
     const x = &ui.auto;
     const id = s.strip().module.id;
     const c = if (clipOf(s)) |y| y.id() else 0;
+    if (x.preview) |draft| if (draft.target.clip_id != c) {
+        x.stopAudition(s);
+        x.preview = null;
+    };
     if (x.home == id and (x.meant or x.entry == c)) return;
     const before = x.home;
     x.home = id;
@@ -752,7 +758,8 @@ fn titleOf(s: *const Session, x: Fold, buf: *[96]u8) []const u8 {
 const motion = @import("../../cl1/gesture.zig");
 pub const Gesture = enum { start, shape, depth, timing, tail, original, hear, keep, cancel };
 const Target = struct { revision: u64, clip_id: u32, knob: Knob, length: u32, step: u32, rest: i16 };
-const Preview = struct { serial: ?u32 = null, target: Target, request: motion.Request = .{}, points: [5]Curves.Point = undefined };
+const Audition = struct { bus: *@import("../../rack/preview.zig"), serial: u32 };
+const Preview = struct { audition: ?Audition = null, target: Target, request: motion.Request = .{}, points: [5]Curves.Point = undefined };
 
 fn target(ui: *const Ui, s: *const Session) !Target {
     if (!ui.auto.on or !ui.auto.meant or s.time.write_song) return error.Select;
@@ -779,11 +786,17 @@ fn target(ui: *const Ui, s: *const Session) !Target {
     return .{ .revision = s.history.count, .clip_id = doc.number, .knob = k, .length = @intCast(doc.length()), .step = notes.gridOf(ui), .rest = a.rest orelse return error.Select };
 }
 
+// A lane change can come from a read-only view. Retain the playback
+// handle from Hear and never silence a later use of the shared preview bus.
+fn stopAudition(x: *Automation, s: *const Session) void {
+    const draft = if (x.preview) |*p| p else return;
+    const playing = draft.audition orelse return;
+    draft.audition = null;
+    if (playing.bus == &s.engine.preview and playing.serial == s.engine.preview.serial) playing.bus.give(null);
+}
+
 pub fn gesture(ui: *Ui, s: *Session, action: Gesture) void {
-    if (ui.auto.preview) |*old| {
-        if (old.serial == s.engine.preview.serial) s.engine.preview.give(null);
-        old.serial = null;
-    }
+    ui.auto.stopAudition(s);
     if (action == .cancel) {
         ui.auto.preview = null;
         return;
@@ -827,7 +840,7 @@ pub fn gesture(ui: *Ui, s: *Session, action: Gesture) void {
                 return;
             };
             s.engine.preview.give(sound);
-            ui.auto.preview.?.serial = s.engine.preview.serial;
+            ui.auto.preview.?.audition = .{ .bus = &s.engine.preview, .serial = s.engine.preview.serial };
             return;
         },
         .keep => {

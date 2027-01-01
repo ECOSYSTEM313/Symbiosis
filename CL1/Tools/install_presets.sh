@@ -2,9 +2,16 @@
 # The native preset browser scans this subfolder. Preserve any edited copies.
 set -eu
 cd "$(dirname "$0")/.."
-target="$HOME/Music/Symbiosis/Presets/CL1 Morph/CL1"
-mkdir -p "$target"
 for file in Presets/*.symbiosis-preset; do
+    kind=$(plutil -extract device.kind raw -o - "$file")
+    case "$kind" in
+        cl1_morph) device="CL1 Morph" ;;
+        ir3109) device="Lyra F46" ;;
+        rev) device="Rev" ;;
+        *) printf 'Unknown preset device %s in %s\n' "$kind" "$file" >&2; exit 1 ;;
+    esac
+    target="$HOME/Music/Symbiosis/Presets/$device/CL1"
+    mkdir -p "$target"
     dest="$target/${file##*/}"
     if [ -e "$dest" ] || [ -L "$dest" ]; then
         cmp -s "$file" "$dest" || printf 'Kept edited preset %s\n' "$dest"

@@ -767,7 +767,7 @@ pub fn reset(ui: *Ui, s: *Session) void {
     // Its hand holds nothing of the new song.
     ui.control = .{ .id = ui.control.id, .stale = true };
     ui.stack = .{};
-    ui.auto.forget();
+    ui.auto.forget(s);
     ui.score.forget(s.engine.alloc);
     ui.chords.reset();
     ui.verse.reset(s.engine.alloc);
@@ -804,7 +804,7 @@ pub fn renew(ui: *Ui, s: *const Session) void {
     ui.controls_page.learning = null;
     ui.work.known = null;
     ui.stack = .{};
-    ui.auto.forget();
+    ui.auto.forget(s);
     ui.exports.known = null;
     if (ui.focus == .device and s.patch.find(ui.focus.device) == null) ui.focus = .track;
     if (ui.map.chosen) |to| if (Remote.sortOf(s, to) == null) {
@@ -2182,6 +2182,7 @@ pub fn songLanes(ui: *Ui, s: *Session) void {
 }
 /// Shows what moves with the open clip, or what was there before.
 pub fn automate(ui: *Ui, s: *Session, on: bool) void {
+    if (!on) Automation.gesture(ui, s, .cancel);
     if (on) {
         Tracker.letGo(ui, s);
         ui.tracker.on = false;

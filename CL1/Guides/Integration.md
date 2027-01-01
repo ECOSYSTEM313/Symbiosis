@@ -27,7 +27,9 @@ CL1/Tools/install_presets.sh
 "./CL1/Open R1 and R2.command"
 ```
 
-All launchers prefer the same app in `zig-out/cl1`. [Compare R1 and R2](../README.md) on a loop, open the [analysis starter](Analysis.md), or launch [Morph](../Open%20CL1%20Morph.command) alone. The individual device launchers also recognize their earlier preview builds. The preset installer adds six Morph, six Repeat and eight Memory presets under `~/Music/Symbiosis/Presets/<device>/CL1/` and keeps edited copies.
+The installer reads each preset’s device ID. Look under **CL1** in the device’s preset browser. Morph uses **CL1 Morph**, C1 uses **Lyra F46** (IR3109), and the neural room uses **Rev**. Existing copies are preserved. The installer leaves any previously misplaced copies alone. Run `CL1/Tools/test_install_presets.sh` for an isolated installation check.
+
+The Motion and Rev launchers use `zig-out/cl1-motion` and `zig-out/cl1-rev` respectively. The following launchers prefer `zig-out/cl1`. [Compare R1 and R2](../README.md) on a loop, open the [analysis starter](Analysis.md), or launch [Morph](../Open%20CL1%20Morph.command) alone. The individual device launchers also recognize their earlier preview builds. The preset installer adds six Morph, six Repeat and eight Memory presets under `~/Music/Symbiosis/Presets/<device>/CL1/` and keeps edited copies.
 
 The app and plug-ins are staged locally. For an app-only build, omit `plugins` and run the verifier without `--plugins`. The full verifier checks the three plug-in signatures and runs both CLAP effects on diagnostic audio in temporary files. It compares the results against the supplied WAV files.
 

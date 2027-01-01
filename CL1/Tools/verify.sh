@@ -7,6 +7,7 @@ cd "$(dirname "$0")/../.."
 (cd CL1 && shasum -a 256 -c SHA256SUMS)
 (cd CL1/Repeater && shasum -a 256 -c SHA256SUMS)
 (cd CL1/Memory && shasum -a 256 -c SHA256SUMS)
+CL1/Tools/test_install_presets.sh
 CL1/Tools/zig test src/rack/cl1/flagship.zig
 CL1/Tools/zig test src/cl1/transcribe.zig -OReleaseSafe
 CL1/Tools/zig test src/cl1/drums.zig -OReleaseSafe

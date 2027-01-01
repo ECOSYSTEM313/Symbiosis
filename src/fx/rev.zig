@@ -45,7 +45,8 @@ fn reflect(m: usize) f32 {
 pub fn begin(s: *Rev, p: d.Reader(info.params), c: *const d.Clock) void {
     const r = model.Room{ .metres = .{ p.get("ROOM W"), p.get("ROOM D"), p.get("ROOM H") }, .wall = p.pick("WALLS"), .floor = p.pick("FLOOR"), .ceiling = p.pick("CEILING") };
     const changed = s.room == null or !std.meta.eql(s.room.?, r);
-    const first = s.room == null;
+    const previous = s.room;
+    const first = previous == null;
     if (changed) {
         s.seconds = r.decay(true) orelse return;
         s.room = r;
@@ -60,6 +61,11 @@ pub fn begin(s: *Rev, p: d.Reader(info.params), c: *const d.Clock) void {
     s.amount = p.part("RESONANCE") * p.part("EARLY");
     if (!changed) return;
     for ([_]usize{ r.wall, r.floor, r.ceiling }, 0..) |id, i| {
+        // A moving wall changes path lengths, not the material already ringing.
+        if (previous) |old| {
+            const ids = [_]usize{ old.wall, old.floor, old.ceiling };
+            if (ids[i] == id) continue;
+        }
         const m = model.materials[id];
         s.setups[i] = .init(.band, m.hz, m.q, 0, c.rate);
         s.levels[i] = m.ring;
@@ -98,4 +104,31 @@ pub fn tick(s: *Rev, in: Pair, side: Pair, cv: f32) Pair {
     var ring = d.both(0);
     for (&s.bands, &s.setups, drive, s.levels) |*band, *setup, x, level| ring += band.tick(setup, x) * d.both(level);
     return base + d.widen(ring, b.width) * d.both(0.35 * s.amount);
+}
+
+test "Rev dimensions preserve ringing and a surface change resets only its own mode" {
+    const t = std.testing;
+    var rev = try Rev.init(t.allocator, 48000);
+    defer rev.deinit(t.allocator);
+    var values: [info.params.len]f32 = undefined;
+    for (&values, info.params) |*v, param| v.* = @floatFromInt(param.initial);
+    const clock = d.Clock{ .rate = 48000, .frames = 64 };
+    rev.begin(.{ .v = &values }, &clock);
+    for (&rev.bands, &rev.setups) |*band, *setup| {
+        _ = band.tick(setup, d.both(0.75));
+        try t.expect(band.one[0] != 0);
+    }
+    const ringing = rev.bands;
+    const times = rev.seconds;
+    inline for (.{ "ROOM W", "ROOM D", "ROOM H" }) |name| {
+        values[index(name)] += 10;
+        rev.begin(.{ .v = &values }, &clock);
+        try t.expectEqualDeep(ringing, rev.bands);
+    }
+    try t.expect(!std.meta.eql(times, rev.seconds));
+    values[index("FLOOR")] = 7;
+    rev.begin(.{ .v = &values }, &clock);
+    try t.expectEqualDeep(ringing[0], rev.bands[0]);
+    try t.expectEqualDeep(d.Svf{}, rev.bands[1]);
+    try t.expectEqualDeep(ringing[2], rev.bands[2]);
 }

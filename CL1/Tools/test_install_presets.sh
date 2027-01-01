@@ -1,0 +1,23 @@
+#!/bin/sh
+# Exercise the real installer without touching the user's preset library.
+set -eu
+cd "$(dirname "$0")/.."
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+export HOME="$tmp"
+root="$HOME/Music/Symbiosis/Presets"
+./Tools/install_presets.sh >/dev/null
+for file in Presets/*.symbiosis-preset; do
+    case "${file##*/}" in
+        C1.symbiosis-preset) folder="Lyra F46" ;;
+        Rev.symbiosis-preset) folder="Rev" ;;
+        *) folder="CL1 Morph" ;;
+    esac
+    cmp "$file" "$root/$folder/CL1/${file##*/}"
+done
+test ! -e "$root/CL1 Morph/CL1/Rev.symbiosis-preset"
+test ! -e "$root/CL1 Morph/CL1/C1.symbiosis-preset"
+printf 'artist edit\n' > "$root/Rev/CL1/Rev.symbiosis-preset"
+./Tools/install_presets.sh >/dev/null
+test "$(cat "$root/Rev/CL1/Rev.symbiosis-preset")" = "artist edit"
+echo "Preset routing and preservation passed"
