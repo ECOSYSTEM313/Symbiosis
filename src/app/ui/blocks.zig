@@ -113,6 +113,10 @@ pub fn draw(ui: *Ui, s: *const Session) void {
     View.scroll(ui, s, 0, 0);
     const p = View.shape(ui);
     const n = s.strips.items.len;
+    var tops: View.Tops = undefined;
+    View.measure(ui, s, &tops);
+    ui.timeline.tops = &tops;
+    defer ui.timeline.tops = null;
     ui.within(p.field);
     for (0..n + 1) |i| if (sees(ui, s, p.field, i)) |r| drawLine(ui, s, i, r);
     drawBars(ui, s, p.field);

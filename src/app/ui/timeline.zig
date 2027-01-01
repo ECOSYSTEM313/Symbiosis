@@ -135,6 +135,8 @@ before: ?[2]f64 = null,
 /// How far the tracks are scrolled, and how tall they are.
 under: i32 = 0,
 tall: i32 = 58,
+/// Where every line begins, while a picture is drawn.
+tops: ?*const Tops = null,
 /// What somebody has marked. Without a length it is a place on some tracks.
 pending: ?*Timeline.Edit = null,
 range: Range = .{ .from = 0, .to = 0, .first = 0, .last = 0 },
@@ -188,11 +190,19 @@ fn tallOf(ui: *const Ui, s: *const Session, i: usize) i32 {
 }
 /// How far down the line of a track begins, if nothing is scrolled.
 fn above(ui: *const Ui, s: *const Session, i: usize) i32 {
+    if (ui.timeline.tops) |tops| return tops[i];
     var y: i32 = 0;
     for (0..i) |k| if (k == s.strips.items.len or !Groups.hidden(s, k)) {
         y += tallOf(ui, s, k) + gap;
     };
     return y;
+}
+pub const Tops = [Session.max_strips + 2]i32;
+/// The same for all of them at once, for as long as a picture is drawn. Without it every
+/// line adds up all those over it, and a large song takes the time of all lines squared.
+pub fn measure(ui: *const Ui, s: *const Session, to: *Tops) void {
+    to[0] = 0;
+    for (0..s.strips.items.len + 1) |k| to[k + 1] = to[k] + if (k == s.strips.items.len or !Groups.hidden(s, k)) tallOf(ui, s, k) + gap else 0;
 }
 /// How tall everything is, with the returns and the master.
 fn total(ui: *const Ui, s: *const Session) i32 {

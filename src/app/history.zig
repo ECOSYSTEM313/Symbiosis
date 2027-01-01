@@ -262,11 +262,11 @@ fn keep(h: *const History, s: *const Session) !*State {
     x.scene_settings = s.scene_settings;
     x.lyrics = try a.dupe(u8, s.lyrics.text.items);
     x.burst = s.lyrics.burst;
-    for (x.strips, x.clips) |*strip, *row| for (&strip.clips, row) |*from, *to| {
+    for (x.strips, x.clips, 0..) |*strip, *row, i| for (&strip.clips, row, 0..) |*from, *to, scene| {
         const slot = from.* orelse continue;
         from.* = null;
         if (slot.recording()) continue;
-        if (h.known(slot)) |k| {
+        if (h.known(slot, i, scene)) |k| {
             k.refs += 1;
             to.* = k;
             continue;
@@ -295,10 +295,13 @@ fn keep(h: *const History, s: *const Session) !*State {
     };
     return x;
 }
-/// The copy of a clip that the last state has.
-fn known(h: *const History, slot: *const Session.Slot) ?*Kept {
+/// The copy of a clip that the last state has. Nearly all of them are still where they
+/// were, so a large song does not look for each one among all the others.
+fn known(h: *const History, slot: *const Session.Slot, strip: usize, scene: usize) ?*Kept {
     if (h.states.items.len == 0) return null;
-    for (h.states.items[h.now].clips) |row| for (row) |entry| if (entry) |k| {
+    const clips = h.states.items[h.now].clips;
+    if (strip < clips.len) if (clips[strip][scene]) |k| if (alike(&k.slot, slot, true)) return k;
+    for (clips) |row| for (row) |entry| if (entry) |k| {
         if (alike(&k.slot, slot, true)) return k;
     };
     return null;
@@ -425,7 +428,8 @@ fn restore(h: *History, s: *Session, to: usize) !void {
     var fresh: std.ArrayList(*Session.Slot) = .empty;
     defer fresh.deinit(alloc);
     errdefer for (fresh.items) |c| alloc.destroy(c);
-    for (x.clips) |row| for (row) |entry| if (entry) |k| {
+    for (x.clips, 0..) |row, i| for (row, 0..) |entry, scene| if (entry) |k| {
+        if (i < s.strips.items.len) if (s.strips.items[i].clips[scene]) |c| if (alike(c, &k.slot, true)) continue;
         if (find(s, k.slot.id())) |c| if (alike(c, &k.slot, true)) continue;
         try fresh.ensureUnusedCapacity(alloc, 1);
         fresh.appendAssumeCapacity(try alloc.create(Session.Slot));
@@ -496,7 +500,7 @@ fn restore(h: *History, s: *Session, to: usize) !void {
     s.strips.clearRetainingCapacity();
     var used = std.StaticBitSet(Session.max_strips * Session.scenes).empty;
     var n: usize = 0;
-    for (x.strips, x.clips, lines[0..x.lines.len]) |*from, *row, *line| {
+    for (x.strips, x.clips, lines[0..x.lines.len], 0..) |*from, *row, *line, here| {
         var strip = from.*;
         strip.line = line.*;
         line.* = .empty;
@@ -520,6 +524,10 @@ fn restore(h: *History, s: *Session, to: usize) !void {
         for (&strip.clips, row, 0..) |*to_place, entry, scene| {
             const k = entry orelse continue;
             to_place.* = blk: {
+                if (here < had) if (old[here].clips[scene]) |slot| if (alike(slot, &k.slot, true)) {
+                    used.set(here * Session.scenes + scene);
+                    break :blk slot;
+                };
                 for (old[0..had], 0..) |*o, a| for (o.clips, 0..) |c, b| if (c) |slot| if (alike(slot, &k.slot, true)) {
                     used.set(a * Session.scenes + b);
                     break :blk slot;

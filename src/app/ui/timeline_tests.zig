@@ -1979,3 +1979,56 @@ test "a mark that is dragged past a set list entry leaves that entry where it is
     try equal(bar, s.time.set.all()[0].at);
     try equal(4 * bar, s.time.set.all()[1].at);
 }
+
+test "every line lies where it did, whether all are measured at once or one by one" {
+    const t = try Test.init();
+    defer t.deinit();
+    const s = t.s;
+    for (0..9) |i| _ = try s.addTrack(if (i % 2 == 0) .midi else .audio);
+    _ = try s.addTrack(.back);
+    const g = try Session.Groups.gather(s, Session.bit(2) | Session.bit(3) | Session.bit(6));
+    try t.click(.{ .view = .timeline });
+    for ([_]bool{ false, true, false }) |folded| {
+        Session.Groups.fold(s, g, folded);
+        var tops: View.Tops = undefined;
+        View.measure(t.ui, s, &tops);
+        for (0..s.strips.items.len + 1) |i| {
+            const one = View.rowOf(t.ui, s, i);
+            t.ui.timeline.tops = &tops;
+            defer t.ui.timeline.tops = null;
+            try equal(one, View.rowOf(t.ui, s, i));
+        }
+        t.ui.draw(s);
+        // Whoever asks between two pictures gets what is true then.
+        try equal(null, t.ui.timeline.tops);
+    }
+}
+
+test "undo finds the clips of tracks that have changed places" {
+    const t = try Test.init();
+    defer t.deinit();
+    const s = t.s;
+    for (0..4) |_| _ = try s.addTrack(.midi);
+    for (1..5) |i| for (0..3) |scene| try s.newClip(.{ .strip = i, .scene = scene });
+    try s.history.mark(s);
+    const kept = s.history.states.items[s.history.now].clips;
+    const first = s.strips.items[1].clips[0].?;
+    // A track less, so all that follow stand one further up, and a clip elsewhere.
+    try s.moveClip(.{ .strip = 4, .scene = 2 }, .{ .strip = 4, .scene = 7 });
+    try s.removeStrip(2);
+    try s.history.mark(s);
+    const now = s.history.states.items[s.history.now].clips;
+    // Nothing was copied for that.
+    try equal(kept[3][1].?, now[2][1].?);
+    try equal(kept[4][2].?, now[3][7].?);
+    try expect(try s.history.undo(s));
+    try equal(5, s.strips.items.len);
+    try equal(first, s.strips.items[1].clips[0].?);
+    for (kept, s.strips.items) |row, *x| for (row, x.clips) |k, c| {
+        try equal(k == null, c == null);
+        if (k) |y| try equal(y.slot.id(), c.?.id());
+    };
+    try expect(try s.history.redo(s));
+    try equal(4, s.strips.items.len);
+    try expect(s.strips.items[3].clips[7] != null);
+}
