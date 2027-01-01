@@ -1,0 +1,13 @@
+# Symbiosis instruments
+
+Open **Instruments** in the browser. Choose the way you want to play, or type a sound into Search.
+
+| Group | Starting point |
+| --- | --- |
+| [Poly](Poly/README.md) | Chords, stacked voices, evolving textures and native keyboard models |
+| [Mono](Mono/README.md) | Single-note lines, portamento and bass |
+| [Modular](Modular/README.md) | Wired instruments and oscillator starter patches |
+
+**Lead, Pad, Arp and Bass** describe sounds. **Poly, Mono and Modular** describe instruments. A polyphonic keyboard can have a solo bass program. The new sounds live under **Instruments → Poly**, grouped by sound. Search works even with the folders closed. Try `leto pad`, `ceres arp`, `poly lead` or `ceres bass`.
+
+Double-click a sound to replace the instrument on the current MIDI track or drag it to a track. Opening a linked project from disk instead opens a session with one playable instrument and a blank clip. The original Celestial and Cabinets collections retain their own browser folders.

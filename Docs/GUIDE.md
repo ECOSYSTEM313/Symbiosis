@@ -1296,8 +1296,12 @@ With clip automation selected, choose **LATCH** and click **WRITE** in [**MIX**]
 
 ## Instruments
 
+Browse [Poly, Mono and Modular](../Instruments/README.md) under Instruments. Poly also groups factory sounds by **Lead, Pad, Arp and Bass**. Search even when the folders are closed. Try `leto pad` or `ceres arp`. Double-click to load the sound, then edit Voice, Osc, Filter and Amp / FX. Hold several notes to play the arpeggiator.
+
 | Instrument | What it is |
 | --- | --- |
+| [LETO X Poly](../Instruments/Poly/LETO/README.md) | Two oscillators, three filter responses, pressure, chord memory intervals and a triple ensemble |
+| [CERES 01](../Instruments/Poly/CERES/README.md) | Parallel DCO and VCO voices with adjustable envelope update rate and filter FM |
 | Vela 08 | A model of the circuits of the Roland SH-101: the CEM3340 oscillator, the mixer, the IR3109 filter, the envelope, the BA662 amplifier and the keys, in volts. **AGE** sets how far the parts have drifted |
 | Grain 24 | A granular instrument with drums. It also takes its grains from a [sound of yours](#sounds-of-your-own-and-two-more-oscillators) |
 | Sample Keys E1 | A [sampling keyboard](#sample-keys-your-own-sounds-on-the-keys) for your own sounds, folders, `.sfz` and `.multisample` instruments. It tunes and loops them by listening |
@@ -1377,13 +1381,13 @@ To try them side by side, open [Celestial](Celestial.symbiosis). Each track has 
 
 ### Vulcan1
 
-Open **Instruments → [Apollo1](../Rack/Apollo1/README.md)** for two pressure-sensitive layers per note. Adjust Meridian's sine returns to keep the low end steady through filter sweeps.
+Open **Instruments → Modular → [Apollo1](../Rack/Apollo1/README.md)** for two pressure-sensitive layers per note. Adjust Meridian's sine returns to keep the low end steady through filter sweeps.
 
-Open **Instruments → [Primo1](../Rack/Primo1/README.md)** for dual capacitor oscillators. Switch Flint to Raw and adjust Reset to hear discharge time affect the upper register.
+Open **Instruments → Modular → [Primo1](../Rack/Primo1/README.md)** for dual capacitor oscillators. Switch Flint to Raw and adjust Reset to hear discharge time affect the upper register.
 
-Open **Instruments → [Minerva1](../Rack/Minerva1/README.md)** to play two triangle-core oscillators through a timed switch and a continuously variable filter. In **Rack → 3U**, change the two dwell times on Relay. The wheel brings in the ring product.
+Open **Instruments → Modular → [Minerva1](../Rack/Minerva1/README.md)** to play two triangle-core oscillators through a timed switch and a continuously variable filter. In **Rack → 3U**, change the two dwell times on Relay. The wheel brings in the ring product.
 
-Open **Instruments → [Romulus1](../Rack/Romulus1/README.md)** for a dual-oscillator cabinet with parallel filters. Use Cell to blend them, or patch either filter output directly. Choose **[Romulus1 Strings](../Rack/Romulus1/Strings.md)** for the experimental string cabinet. Reduce Driver on both strings to hear their natural decay. Move the wheel to emphasize the six body resonances. Choose Wood, Brass or Clay on Body.
+Open **Instruments → Modular → [Romulus1](../Rack/Romulus1/README.md)** for a dual-oscillator cabinet with parallel filters. Use Cell to blend them, or patch either filter output directly. Choose **[Romulus1 Strings](../Rack/Romulus1/Strings.md)** for the experimental string cabinet. Reduce Driver on both strings to hear their natural decay. Move the wheel to emphasize the six body resonances. Choose Wood, Brass or Clay on Body.
 
 Search Instruments for **[Vulcan1](../Rack/Vulcan1/README.md)**. It cables three sound sources, probability lanes, a four-corner mixer, folding, a dual filter, an optical gate and a stereo ensemble into one six-voice patch. Open Rack → 3U to edit the individual panels.
 

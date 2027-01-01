@@ -116,24 +116,27 @@ pub const Shelf = enum {
         };
     }
 };
-/// Null for what comes with a track, and for plugins, which have their own list.
-pub fn folder(k: voice.Ready) Shelf {
+/// A factory sound belongs to one browser folder, even when it has several tags.
+pub fn instrumentGroup(k: voice.Ready) Shelf {
     if (voice.programRole(k)) |role| return switch (role) {
         .lead => .lead,
         .pad => .pad,
         .bass => .bass,
         .arp => .arp,
     };
-    const a = voice.about(k);
-    for (a.patch.parts) |p| if (p.kind == .voices) {
-        for (p.set) |v| if (std.mem.eql(u8, v[0], "VOICES") and v[1] == 1) return .mono;
-        break;
-    };
+
     return switch (k) {
         .pales3, .cardea6, .fons4, .consus7, .minerva1, .romulus1, .romulus1_strings, .primo1, .apollo1, .vulcan1, .vesta1_brass, .vesta1_orbit, .pluto1_glass, .pluto1_wire, .pluto1_reed, .pluto1_weight, .pluto1_ember, .pluto1_flick => .modular,
-        else => .poly,
+        else => {
+            for (voice.about(k).patch.parts) |p| if (p.kind == .voices) {
+                for (p.set) |v| if (std.mem.eql(u8, v[0], "VOICES") and v[1] == 1) return .mono;
+                break;
+            };
+            return .poly;
+        },
     };
 }
+/// Null for what comes with a track, and for plugins, which have their own list.
 pub fn shelfOf(kind: Module.Kind) ?Shelf {
     return switch (kind) {
         .track, .tape, .channel, .out, .plugin => null,
@@ -420,12 +423,13 @@ const Walk = struct {
         w.ui.hit(w.area.x, y, w.area.w, line, .{ .mapping = to });
     }
     fn shelf(w: *Walk, x: Shelf) void {
+        const kinds = std.enums.values(Module.Kind);
         const b = &w.ui.browser;
         if (!w.fold(.{ .shelf = x }, x.name(), b.open.contains(x))) return;
         w.depth += 1;
         defer w.depth -= 1;
         for (std.enums.values(Shelf)) |y| if (y.above() == x) w.shelf(y);
-        for (std.enums.values(Module.Kind)) |k| if (shelfOf(k) == x) w.item(.{ .item = .{ .kind = k } }, x.name());
+        for (kinds) |k| if (shelfOf(k) == x) w.item(.{ .item = .{ .kind = k } }, x.name());
         switch (x) {
             .mappings => for (std.enums.values(Mappings.Company)) |c| {
                 if (!w.fold(.{ .company = c }, c.name(), b.companies.contains(c))) continue;
@@ -443,11 +447,11 @@ const Walk = struct {
             // Whole synthesizers, and each oscillator, ready to play.
             .poly, .mono, .modular, .lead, .pad, .arp, .bass => {
                 for (std.enums.values(voice.Ready)) |k| {
-                    if (folder(k) != x) continue;
+                    if (instrumentGroup(k) != x) continue;
                     if (std.mem.findScalar(voice.Ready, voice.celestial, k) == null and std.mem.findScalar(voice.Ready, voice.cabinets, k) == null)
                         w.item(.{ .item = .{ .ready = k } }, x.name());
                 }
-                if (x == .modular) for (std.enums.values(Module.Kind)) |k| if (Module.oscillates(k)) w.item(.{ .item = .{ .voice = k } }, x.name());
+                if (x == .modular) for (kinds) |k| if (Module.oscillates(k)) w.item(.{ .item = .{ .voice = k } }, x.name());
             },
             .plugins => {
                 w.foldersLink("Plug-in folders…", .{ .preferences = .{ .page = .plugins } });

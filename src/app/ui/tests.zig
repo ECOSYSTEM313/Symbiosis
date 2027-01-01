@@ -2281,3 +2281,32 @@ test "voice selectors change note capacity from the device header and survive un
         if (restored.kind == .voices) try equal(copies, restored.get(4));
     }
 }
+
+test "native poly browser searches by model and role and opens an editable preset" {
+    const t = try Test.init();
+    defer t.deinit();
+    t.ui.low = false;
+    t.ui.screen.resize(1200, 900);
+    try t.click(.search);
+    t.type_("ceres arp");
+    const pick = Action{ .pick = .{ .item = .{ .ready = .ceres_relay } } };
+    try t.gone(.{ .pick = .{ .item = .{ .ready = .ceres_glass } } });
+    try t.gone(.{ .pick = .{ .item = .{ .ready = .leto_stab } } });
+    try t.press(pick, 2);
+    var room: [Session.longest]u32 = undefined;
+    const ids = t.s.instrument(t.s.open.strip, &room);
+    try equal(1, ids.len);
+    const m = t.s.patch.find(ids[0]).?;
+    try equal(.ceres, m.kind);
+    try equal(2, m.get(46));
+    t.ui.view = .rack;
+    rack.reveal(t.ui, t.s, m.id);
+    for (0..4) |page| {
+        try t.click(.{ .poly_page = .{ .id = m.id, .page = page } });
+        try equal(page, m.state.poly_keys.page);
+        for (page * 12..page * 12 + 12) |j| {
+            const k = Setting{ .id = m.id, .index = j };
+            _ = try t.spot(if (m.about.params[j].labels != null) .{ .choice = .{ .setting = k, .by = 1 } } else .{ .knob = k });
+        }
+    }
+}

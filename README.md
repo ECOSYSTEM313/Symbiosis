@@ -1,5 +1,7 @@
 # Symbiosis
 
+[Instrument browser](Instruments/README.md) · [Native poly hub](Instruments/Poly/README.md) · [Modular library](Rack/README.md)
+
 A music workstation built around clips, a timeline and a modular rack. The full editor runs on macOS. Players for Windows, Linux and handhelds, a tablet app and builds for custom hardware go with it.
 
 You set the timing, the dynamics and the arrangement. The sequencers and modulation devices follow rules that you set. Stem separation, [CL1 clip analysis](CL1/Guides/Analysis.md) and the [CL1 Morph instrument](CL1/README.md#cl1-morph) run locally on your Mac.

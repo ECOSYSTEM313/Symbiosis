@@ -1252,3 +1252,88 @@ test "linked clips change together, keep their own launch, and stay linked in th
     Linked.sync(back);
     try std.testing.expectEqualStrings("Verse", b.name.text());
 }
+
+test "native poly sound bank restores one editable device and plays held notes" {
+    const write = std.testing.environ.getAlloc(alloc, "WRITE_POLY") catch |e| switch (e) {
+        error.EnvironmentVariableMissing => null,
+        else => return e,
+    };
+    defer if (write) |v| alloc.free(v);
+    const samples = try alloc.alloc(Pair, 16000);
+    defer alloc.free(samples);
+    var count: usize = 0;
+    for (std.enums.values(voice.Ready)) |id| {
+        const role = voice.programRole(id) orelse continue;
+        const patch = voice.about(id);
+        errdefer std.debug.print("program {s}\n", .{patch.name});
+        const s = try Session.blank(alloc, 48000);
+        defer s.destroy();
+        s.out = try s.put(.out, 0, 0);
+        const i = try s.addTrack(.midi);
+        const m = try s.load(i, .{ .ready = id }, null);
+        try s.newClip(.{ .strip = i, .scene = 0 });
+        s.opened().?.name = .from(patch.name);
+        s.pick(i);
+        try expect(m.state == .poly_keys);
+        try equal(role == .arp, m.get(46) != 0);
+        const text = try Project.write(alloc, s);
+        defer alloc.free(text);
+        const copy = try Project.read(alloc, ([_]f64{ 44100, 48000, 96000 })[count % 3], text);
+        defer copy.destroy();
+        var room: [Session.longest]u32 = undefined;
+        const ids = copy.instrument(i, &room);
+        try equal(1, ids.len);
+        const loaded = copy.patch.find(ids[0]).?;
+        try equal(m.kind, loaded.kind);
+        for (0..48) |j| try equal(m.get(j), loaded.get(j));
+        for ([_]u7{ 48, 55, 59, 64 }) |pitch| try expect(copy.engine.inbox.push(.{ .time = 0, .pitch = pitch, .velocity = 105, .on = true }));
+        copy.engine.render(samples);
+        var peak: f32 = 0;
+        for (samples) |frame| {
+            try expect(std.math.isFinite(frame[0]) and std.math.isFinite(frame[1]));
+            peak = @max(peak, @reduce(.Max, @abs(frame)));
+        }
+        try expect(peak > 0.0001 and peak < 1);
+        if (write) |v| if (std.mem.eql(u8, v, "1")) {
+            const path = try std.fmt.allocPrint(alloc, "Instruments/Poly/{s}/Sounds/{s}.symbiosis", .{ if (m.kind == .leto) "LETO" else "CERES", patch.name });
+            defer alloc.free(path);
+            try Project.save(std.testing.io, alloc, path, text);
+        };
+        count += 1;
+    }
+    try equal(16, count);
+}
+
+test "native poly assignment preserves keys and arpeggiates by pitch across blocks" {
+    for ([_]Module.Kind{ .leto, .ceres }) |kind| {
+        const s = try Session.create(alloc, 48000);
+        defer s.destroy();
+        const m = try s.load(0, .{ .kind = kind }, null);
+        const x = m.state.poly_keys;
+        var frames: [257]Pair = undefined;
+        for ([_]u7{ 67, 48, 62, 55, 71, 76, 80, 84 }) |pitch| try expect(s.engine.inbox.push(.{ .time = 0, .on = true, .pitch = pitch, .velocity = 110 }));
+        s.engine.render(&frames);
+        for ([_]usize{ 8, 4, 4, 1, 1, 1, 8 }, [_]usize{ 8, 4, 8, 4, 1, 8, 8 }, 0..) |poly, used, j| {
+            m.set(1, @intCast(j % 6));
+            s.engine.render(&frames);
+            try equal(poly, x.poly);
+            try equal(used, x.used);
+            for (x.cards[0..used]) |card| try expect(card.held);
+        }
+        m.set(46, 1);
+        m.set(47, 2);
+        s.engine.render(&frames);
+        try equal(48, x.keys.list[1].note.?.pitch);
+        try expect(x.cards[1].held and !x.cards[0].held);
+        for (0..50) |_| {
+            s.engine.render(&frames);
+            if (x.step == 1) break;
+        }
+        try equal(1, x.step);
+        try expect(x.cards[3].held and !x.cards[1].held);
+        for ([_]u7{ 67, 48, 62, 55, 71, 76, 80, 84 }) |pitch| try expect(s.engine.inbox.push(.{ .time = 0, .on = false, .pitch = pitch }));
+        for (0..200) |_| s.engine.render(&frames);
+        try equal(0, x.keys.count);
+        for (frames) |frame| try expect(@reduce(.Max, @abs(frame)) < 0.0001);
+    }
+}
