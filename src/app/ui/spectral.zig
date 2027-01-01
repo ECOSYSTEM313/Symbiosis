@@ -149,7 +149,7 @@ const Draw = struct {
                 const left: i32 = @intFromFloat(fl(w - 12) * @min(zero, share));
                 g.rect(x + 6 + left, cy, @max(1, @as(i32, @intFromFloat(fl(w - 12) * @abs(share - zero)))), 3, hue);
             } else {
-                const r = std.math.clamp(@min(div(w - 16, 2), div(h - 38, 2)), 10, 34);
+                const r = std.math.clamp(@min(div(w - 16, 2), div(h - 38, 2)), 10, 32);
                 dial(&d.ui.wave16_dials, g, cx, cy, r, zero, share, hue, hot);
             }
             g.center(.small, cx, y + h - 10, hue, txt, 0);
@@ -193,7 +193,11 @@ const Draw = struct {
         var last = fl(mid);
         for (wave[1..], 0..) |z, k| {
             const next = fl(mid) - z / peak * fl(half - 3);
-            g.line(fl(left) + fl(wide) * fl(k) / 256, last, fl(left) + fl(wide) * fl(k + 1) / 256, next, 1.7, hue);
+            // Screen.line uses backing pixels, unlike rect and text.
+            const scale: f32 = Screen.scale;
+            const dx = fl(wide) * scale / 256;
+            const x0 = fl(left) * scale + dx * fl(k);
+            g.line(x0, last * scale, x0 + dx, next * scale, 1.65 * scale, hue);
             last = next;
         }
         g.rect(left, top, wide, tall, ink);
@@ -309,9 +313,27 @@ test "S5.2 paint one layer, undo stroke and assign matrix" {
     t.ui.command(s, .undo);
     const restored = s.patch.find(id).?;
     for (64..128) |i| try std.testing.expectEqual(0, restored.get(i));
-    try t.click(.{ .spectral = .{ .id = id, .what = .page, .value = 4 } });
+    t.ui.command(s, .redo);
+    const active = s.patch.find(id).?;
+    try std.testing.expectEqual(-60, active.get(95));
+    try t.click(.{ .spectral = .{ .id = id, .what = .clear } });
+    for (64..96) |i| try std.testing.expectEqual(0, active.get(i));
+    var seen: [Morph.params.len]bool = @splat(false);
+    for (0..5) |page| {
+        try t.click(.{ .spectral = .{ .id = id, .what = .page, .value = page } });
+        t.ui.draw(s);
+        for (t.ui.hits[0..t.ui.count]) |hit| switch (hit.action) {
+            .knob => |k| seen[k.index] = true,
+            .choice => |c| seen[c.setting.index] = true,
+            .spectral => |a2| if (a2.what == .paint) {
+                @memset(seen[first(a2.value)..][0..32], true);
+            },
+            else => {},
+        };
+    }
+    for (seen) |visible| try std.testing.expect(visible);
     try t.click(.{ .choice = .{ .setting = .{ .id = id, .index = 128 }, .by = 1 } });
-    try std.testing.expectEqual(1, restored.get(128));
+    try std.testing.expectEqual(1, active.get(128));
     try t.click(.{ .spectral = .{ .id = id, .what = .close } });
     try std.testing.expect(t.ui.spectral == null);
 }

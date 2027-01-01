@@ -1,5 +1,7 @@
 # CL1 for Symbiosis
 
+[Open the S5.2 Spectral Workstation guide](Guides/S5%20Workstation.md) for the native two-layer editor and Prismatic starter.
+
 **[Open C3 Dynamics](Open%20C3%20Dynamics.command)** to compare static saturation with capacitor memory, power-supply sag and thermal drift. [Five-row listening guide](Guides/C3%20Dynamics.md).
 
 **[Open C2 Saturation](Open%20C2%20Saturation.command)** to compare dry, transistor and diode responses. [Controls and presets](Guides/C2%20Saturation.md).
@@ -60,4 +62,4 @@ The rack and browser use the same frozen controller and three S5 scenes. The rac
 
 **[Open A3 Motion](Open%20A3%20Motion.command)** to audition a coordinated six-lane Morph gesture and keep it in one undo step. [A3 listening guide](Guides/A3%20Motion.md).
 
-**[Open S5 Studio](Open%20S5%20Studio.command)** for the 64-control Morph instrument and eight presets. [Listening guide](Guides/S5%20Studio.md) · [Analyze a note](Analyze%20S5%20Note.command) · [Draw harmonic gains](S5%20Spectrum.html).
+**[Open S5 Studio](Open%20S5%20Studio.command)** for the Afterglow starter and eight original Studio presets. [Open S5 Workstation](Open%20S5%20Workstation.command) starts on Prismatic with all 140 settings available. [Listening guide](Guides/S5%20Studio.md) · [Analyze a note](Analyze%20S5%20Note.command) · [Draw harmonic gains](S5%20Spectrum.html).

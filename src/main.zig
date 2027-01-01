@@ -558,12 +558,12 @@ fn picture(init: std.process.Init, alloc: std.mem.Allocator, path: []const u8, h
             } else ui.slice_x4 = m.id;
             continue;
         }
-        if(std.mem.eql(u8,x,"s5") or std.mem.eql(u8,x,"s5-matrix")){
-            const synth=for(s.patch.modules.items) |module| {
-                if(module.kind==.cl1_morph) break module;
-            } else try s.load(0,.{.kind=.cl1_morph},null);
-            ui.spectral=synth.id;
-            ui.spectral_page=if(std.mem.eql(u8,x,"s5-matrix")) 4 else 0;
+        if (std.mem.eql(u8, x, "s5") or std.mem.eql(u8, x, "s5-matrix")) {
+            const synth = for (s.patch.modules.items) |module| {
+                if (module.kind == .cl1_morph) break module;
+            } else try s.load(0, .{ .kind = .cl1_morph }, null);
+            ui.spectral = synth.id;
+            ui.spectral_page = if (std.mem.eql(u8, x, "s5-matrix")) 4 else 0;
             continue;
         }
         if (std.mem.eql(u8, x, "wave16") or std.mem.eql(u8, x, "wave16-matrix") or std.mem.eql(u8, x, "wave16-presets") or std.mem.eql(u8, x, "wave16-rack")) {

@@ -1,6 +1,8 @@
 # S5 Studio
 
-Open **CL1 → Open S5 Studio.command**. Select CL1 Morph in **Devices** to reach all 64 settings. The compact rack strip shows eight performance controls. The starter opens on Afterglow with no clips, ready for your keyboard. The original twelve parameter slots still work with A1, A2 and A3. Start at a comfortable monitoring level.
+See [S5.2 Spectral Workstation](S5%20Workstation.md) for the expanded native editor and four additional modulation routes.
+
+Open **CL1 → Open S5 Studio.command**. Select CL1 Morph in **Devices** and click **S5 / Expand**. The first four tabs cover all 64 Studio settings. The rack shows twelve controls per full page. The starter opens on Afterglow with no clips, ready for your keyboard. The original twelve parameter slots still work with A1, A2 and A3. Start at a comfortable monitoring level.
 
 ## First minute
 

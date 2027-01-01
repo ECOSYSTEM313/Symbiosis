@@ -425,7 +425,7 @@ pub const Drag = union(enum) {
     retrace: usize,
     /// The setting as a share of the way, before it snaps to a value.
     knob: struct { what: union(enum) { mix: Mix.Slide, tempo: usize, setting: Setting, fader: u32, clip: clip.Handle, offset: Ports.Port, bound: Bound, start, click, inside: struct { id: u32, index: u32 }, rein: struct { of: Setting, part: Reins.Part } }, value: f32, x: i32, y: i32, way: f32 = 180, held: bool = false, vertical: bool = false, spring: bool = false },
-    partials:Spectral.Grip,
+    partials: Spectral.Grip,
     sx_lock: SliceX4.Grip,
     stick: stick.Grip,
     bars: bars.Grip,
@@ -572,8 +572,8 @@ effects: u32 = 0,
 /// What Delete, Duplicate and Rename are about.
 slice_x4: ?u32 = null,
 slice_x4_live: bool = false,
-spectral:?u32=null,
-spectral_page:usize=0,
+spectral: ?u32 = null,
+spectral_page: usize = 0,
 wave16: ?u32 = null,
 wave16_live: bool = false,
 wave16_dials: Wave16.Dials = .{},
@@ -1533,7 +1533,7 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
             if (Stacks.has(m.kind)) m.chosen = r.head;
         },
         .slice_x4 => |a| SliceX4.press(ui, s, a, h.at, x, y, twice),
-        .spectral => |a| Spectral.press(ui,s,a,h.at,x,y,twice),
+        .spectral => |a| Spectral.press(ui, s, a, h.at, x, y, twice),
         .wave16 => |a| Wave16.press(ui, s, a, h.at, x, y, twice),
         .parsec => |a| Parsec.press(ui, s, a),
         .look => |p| Dresser.press(ui, s, p, x, y),
@@ -1956,14 +1956,14 @@ fn unhand(ui: *Ui, s: *Session) void {
         Hands.leave(s, k);
     };
     if (ui.drag == .stick) stick.leave(s, &ui.drag.stick);
-    if(ui.drag==.partials)Spectral.leave(s,&ui.drag.partials);
+    if (ui.drag == .partials) Spectral.leave(s, &ui.drag.partials);
     if (ui.drag == .bars) bars.leave(s, &ui.drag.bars);
 }
 /// Up and right both turn a knob clockwise.
 pub fn move(ui: *Ui, s: *Session, x: i32, y: i32) void {
     switch (ui.drag) {
         .none => {},
-        .partials => |*grip| Spectral.move(ui,s,grip,x,y),
+        .partials => |*grip| Spectral.move(ui, s, grip, x, y),
         .sx_lock => |grip| SliceX4.move(ui, s, grip, x, y),
         .analog => |grip| ui.preferences.synth.analog.move(grip, x, y, ui.fine),
         .bubble => |grip| Board.move(ui, s, grip, x, y),
@@ -3291,8 +3291,8 @@ pub fn key(ui: *Ui, s: *Session, ch: u16, mods: Mods) bool {
         if (ch == 27) SliceX4.close(ui, s) else if (ch == ' ') ui.playOrStop(s) else return false;
         return true;
     }
-    if(ui.spectral!=null and ui.preferences.current==null){
-        if(ch==27) Spectral.close(ui,s) else if(ch==' ') ui.playOrStop(s) else return false;
+    if (ui.spectral != null and ui.preferences.current == null) {
+        if (ch == 27) Spectral.close(ui, s) else if (ch == ' ') ui.playOrStop(s) else return false;
         return true;
     }
     if (ui.wave16 != null and ui.preferences.current == null) {
@@ -3567,9 +3567,9 @@ pub fn command(ui: *Ui, s: *Session, what: Command) void {
         .undo, .redo => {},
         else => SliceX4.close(ui, s),
     };
-    if(ui.spectral!=null and ui.preferences.current==null) switch(what){
-        .undo,.redo,.keyboard=>{},
-        else=>Spectral.close(ui,s),
+    if (ui.spectral != null and ui.preferences.current == null) switch (what) {
+        .undo, .redo, .keyboard => {},
+        else => Spectral.close(ui, s),
     };
     if (ui.wave16 != null and ui.preferences.current == null) switch (what) {
         .undo, .redo, .keyboard => {},
@@ -4053,9 +4053,9 @@ pub fn draw(ui: *Ui, s: *const Session) void {
     ui.count = 0;
     ui.window = null;
     ui.look.begin(g);
-    if(ui.spectral) |id| if(ui.preferences.current==null) {
-        if(s.patch.find(id)) |m| if(m.kind==.cl1_morph)return Spectral.draw(ui,s,m);
-        ui.spectral=null;
+    if (ui.spectral) |id| if (ui.preferences.current == null) {
+        if (s.patch.find(id)) |m| if (m.kind == .cl1_morph) return Spectral.draw(ui, s, m);
+        ui.spectral = null;
     };
     if (ui.preferences.current != null) return Preferences.draw(ui, s);
     if (ui.slice_x4) |id| {
