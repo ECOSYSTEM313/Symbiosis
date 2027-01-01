@@ -17,7 +17,7 @@ Requires **Zig 0.17.1** (and Apple Command Line Tools on macOS). On the first ma
 | --- | --- | --- |
 | **macOS Full DAW** | `zig build -Doptimize=ReleaseSafe` | `zig-out/Symbiosis.app` — full editor, rack, GPU UI, plug-ins, CoreAudio/CoreMIDI, Watershed |
 | **Run Directly (macOS)** | `zig build run` | Opens the window with the starter song (`-- help` lists CLI commands). Builds are ReleaseSafe unless `-Doptimize` says otherwise; a Debug build is too slow to play sound |
-| **VST3, CLAP & AU Plug-ins** | `zig build plugins -Doptimize=ReleaseFast` | Builds 238 Symbiosis devices as plug-ins. Run `zig build install-plugins` to install them locally |
+| **VST3, CLAP & AU Plug-ins** | `zig build plugins -Doptimize=ReleaseFast` | Builds 240 Symbiosis devices as plug-ins. Run `zig build install-plugins` to install them locally |
 | **Akai MPC Plug-ins** | `zig build mpc` | 73 effects and 24 instruments for standalone MPCs, and the effects for the MPC Sample ([guide](MPC.md)). Not tried on a real MPC yet |
 | **Windows Player** | `zig build player -Dtarget=x86_64-windows -Doptimize=ReleaseFast` | `zig-out/bin/symbiosis-player.exe` — WASAPI playback (also supports `aarch64-windows`) |
 | **Linux Desktop & Appliance** | `zig build player -Dtarget=x86_64-linux-gnu -Doptimize=ReleaseFast` | `zig-out/bin/symbiosis-player` — ALSA/JACK, live input, WAV recording, ALSA MIDI, touch/fb0 (use `aarch64-linux-gnu` for ARM64) |
@@ -69,7 +69,7 @@ Requires **Zig 0.17.1** (and Apple Command Line Tools on macOS). On the first ma
 - **Automation** of every knob, fader, send and wheel, drawn with the mouse or recorded while you turn it
 - **Over 100 audio effects**, return tracks, and 48 pads for 24 drum synths and Wolf 16 samplers
 - **MegaParsec** eight-slot hybrid synthesizer with six oscillator engines, Karplus-Strong & Modal Brigade resonators, 30 LFOs, 62 modulation routes, arpeggiator, `Excite` audio input and 6-node feedback bus
-- **Plug-ins** as Audio Units, CLAP and VST3, with a patch bay that gives any of their settings, meters and extra sounds a jack in the rack, four snapshots to move between, and 238 Symbiosis instruments and effects available in other programs
+- **Plug-ins** as Audio Units, CLAP and VST3, with a patch bay that gives any of their settings, meters and extra sounds a jack in the rack, four snapshots to move between, and 240 Symbiosis instruments and effects available in other programs
 - [**Pure Data**](#pure-data) patches as instruments, effects and note makers, with an editor for them, their sliders as knobs, saved inside the song
 - **Macros** that turn many knobs at once, **zones** that split and layer instruments, and **presets** for every device
 - **Export** of the song, of scenes and clips or of a live set as WAV, AIFF, FLAC or M4A, in one file or track by track
@@ -2013,7 +2013,7 @@ SYMBIOSIS_TEST_WORKER="$PWD/zig-out/Symbiosis.app/Contents/MacOS/Symbiosis" \
 
 ![Bison as a plug-in: the ten parts of the synth in three rows, below its name](../src/app/assets/guest.png)
 
-Symbiosis provides 130 instruments and drums, including the six [Cabinets](#cabinets) patches, and 108 effects as **VST3**, **Audio Unit** and **CLAP** plug-ins. Each uses the same devices as its rack counterpart.
+Symbiosis provides 132 instruments and drums, including the six [Cabinets](#cabinets) patches, and 108 effects as **VST3**, **Audio Unit** and **CLAP** plug-ins. Each uses the same devices as its rack counterpart.
 
 ```sh
 zig build plugins -Doptimize=ReleaseFast           # zig-out/Symbiosis.vst3, .component and .clap
@@ -2039,10 +2039,31 @@ Each of the three is one file with all devices in it. Your program lists them on
 
 ![The rack: the same song as modules with cables](../src/app/assets/rack.png)
 
-**Tab** turns the song into its modules and cables. Nothing is hidden: tracks, voices, effects and the mixer are all here, and what you change here also changes in the grid as far as the grid can show it.
+Press **⌘6** to open the rack. **Tab** switches between the grid and the timeline. All four rack views share the same devices, controls and cables.
 
-- **Cables:** drag from jack to jack. Pull a cable out at its input. Jacks where it fits light up.
-- **Modules:** drag them in from the browser, move them by their title, remove them with **×**. The cables on both sides of an effect are joined when it goes. Scroll or drag the background to see the rest.
+### Rack views and zoom
+
+![CORE shows seven horizontal channel rows, live levels and the selected synth in the device pane](../src/app/assets/rack-core.png)
+
+| View | What you see |
+| --- | --- |
+| **WIDE** | The original wide panels, with inputs and outputs together along the bottom. |
+| **3U** | Tall panels between rails with all jacks visible. Inputs sit above the outputs. The **3U** button replaces **FACEPLATES**. |
+| **CORE** | One horizontal row for each channel and one for the master. Each row shows the main controls of its MIDI devices, patch modules and audio inserts, in that order. The channel strip stays on the left as you scroll across the devices. |
+| **STRIPS** | Just the channel strips and master. Each channel has level, pan, mute, solo and a meter. The master has level, trim and a meter. |
+
+In **CORE** or **STRIPS**, click **+** beside a strip to show that row’s devices and **−** to fold it. Click a device title to open its full **3U** panel. Drag a MIDI device or effect by its title to move it to another row. Drop it on the left half of an existing insert to place it just before that insert, or drop it on the strip to append it. Dragging a CV helper from the browser onto a row adds it to that channel’s patch. Open **3U** to connect it.
+
+The horizontal rows draw on [Reason’s Combinator](https://docs.reasonstudios.com/rackplugin13/the-combinator) and [Reaktor Blocks](https://docs.native-instruments.com/pdf-guides/REAKTOR_BLOCKS_Manual_English_072220.pdf). You can adjust an envelope or filter in **CORE** and switch to **3U** for the rest of the controls. Symbiosis remembers the last rack view between launches.
+
+The toolbar’s **−** and **+** change the rack zoom by 25 percentage points, from 50% to 200%. Click the percentage to reset to 100%. To zoom around a jack or control, point at it and pinch or hold **⌘** and scroll.
+
+At 100%, a **3U** panel stands 380 points high, following the [Eurorack proportions in VCV’s panel guide](https://vcvrack.com/manual/Panel). Each horizontal pitch (HP) is 15 points wide. Panels use as many 12 HP bays as they need, so widths start at 12, 24 and 36 HP.
+
+### Patching in WIDE and 3U
+
+- Drag a **cable** from jack to jack. Compatible jacks light up. To repatch a cable, pull it out at its input.
+- Drag a **module** from the browser, move it by its title or remove it with **×**. When you remove an effect, the rack joins the cables on either side. Scroll or drag the background to see the rest.
 - One cable carries up to eight voices. Pitch is one unit per octave with 0 at middle C, and gates run from 0 to 1.
 
 ### CV on device controls
@@ -2192,6 +2213,23 @@ One oscillator with eighteen engines, after the idea of the macro oscillators in
 - **Two waves**, **Folded**, **FM**, **Formants**, **Overtones**, **Bent phase**, **Chord**, **Vowels**, **Swarm**, **Noise**, **Dust**, **Chaos** and **Bits** sound for as long as the envelope behind them is open.
 - **String**, **Bell**, **Kick**, **Snare** and **Hat** are struck by the gate and die away by themselves, after **DECAY MS**.
 
+### Voltage Garden
+
+![Slide M3 with Shift R8 and Gate Echo D4 patched to its oscillator and filter in the 3U rack](../src/app/assets/voltage-garden.png)
+
+Open [Voltage Garden](Voltage%20Garden.symbiosis), start playback and play on the selected track. Both clips are empty so you can record your own part. Use **CORE** to follow the two patches and **3U** to trace the cables.
+
+- **Slide M3** is a monophonic acid bass. Overlap two keys for legato glide. Velocity changes the accent, oscillator shape and diode ladder response. Shift R8 samples an LFO every sixteenth note. The first and third taps move the filter and waveform at different times. Play a short note to hear Gate Echo D4 raise the resonance on the tail. Inspect its **Repeat** cable in **CABLES → PARAM CV** to change the depth.
+- **Drift V8** is an eight-voice stereo synth with two detuned oscillators per voice. Hold a chord to hear the opposing pulse-width movement. Fan Q7 moves the two filters and pans around the center.
+
+Both patches are in **Instruments**. The following three polyphonic helpers live in **Envelopes and LFOs**. These native designs draw on Count Modula’s [Analogue Shift Register](https://library.vcvrack.com/CountModula/AnalogueShiftRegister), [CV Spreader](https://library.vcvrack.com/CountModula/CVSpreader) and [Tapped Gate Delay](https://library.vcvrack.com/CountModula/GateDelayMT).
+
+| Module | Try this |
+| --- | --- |
+| **Shift R8** | Feed an LFO into **In**. Each clock advances the captured values by one tap. Set **STEPS** to 4 and **MODE** to Loop to repeat them. Use **REVERSE** for the opposite direction, Hold to stop and **GLIDE MS** to smooth the changes. |
+| **Fan Q7** | Plug a slow ramp into **In**. Send A and D to different grain positions. **SPREAD** sets the distance from the input and **ROTATE** swaps the offsets between outputs. Choose Wrap or Fold to stay within 0 to 1. |
+| **Gate Echo D4** | Connect a short gate to **Gate**. Set **SYNC** to 1/16. Taps 1 through 4 play the gate at successive sixteenths. Patch **Repeat** to an envelope for all the echoes and turn **DRY** off to skip the original gate. With sync off, **TIME MS** sets the spacing. Moving **Time** during a pulse can change its length. |
+
 ### Clocks, steps and decisions
 
 ![Orb Weaver, Cicada and Whirlpool, Stepping Stones, Beaver, Estuary and Braided River](../src/app/assets/works.png)
@@ -2250,7 +2288,7 @@ Nine filters and effects and three oscillators that are not the usual ones. How 
 
 ![The filters Icicle, Resin, Mangrove, Toad, Walrus, Shale and Lamprey, with Rainfall and Butte, as faceplates between two rails](../src/app/assets/filters.png)
 
-**Faceplates:** the button **FACEPLATES** above the rack stands all modules as tall panels between rails, with the outputs at the foot.
+Choose [**3U**](#rack-views-and-zoom) above the rack to see these filters between rails with the outputs along the bottom.
 
 ### A mixer and single voices
 
@@ -2301,7 +2339,7 @@ A premade module is several modules behind one panel. The panel shows only the k
 - **SPLIT** makes single modules of it again. Nothing is lost.
 - A click on the name lets you change it.
 
-**To make your own,** press **MAKE A MODULE** above the rack, click the modules you want, and press **JOIN**. One can hold up to 48 modules. Cables, automation and mapped knobs stay as they were, because folding only changes what you see. A song keeps its premade modules, and they can be copied with a device or taken along to another song.
+To make your own, choose **WIDE** or **3U**, press **MAKE A MODULE** above the rack, click the modules you want and press **JOIN**. One can hold up to 48 modules. Cables, automation and mapped knobs stay as they were, because folding only changes what you see. A song keeps its premade modules, and they can be copied with a device or taken along to another song.
 
 ### Vintage circuits
 
@@ -2773,6 +2811,7 @@ If the end came while a song was being opened, one of its plug-ins may be the re
 | `Symbiosis render out.wav 8 song.symbiosis` | Writes eight bars to a file. Its name decides between WAV, AIFF, FLAC and M4A. With a style and a seed in place of a project, such as `house 42`, it plays the sequencer |
 | `Symbiosis render out.flac song.symbiosis what=timeline files=both` | Exports with the choices of the window. `Symbiosis help` lists them. `saved` takes those that the project keeps |
 | `Symbiosis picture out.bmp 6 rack devices 1360x820` | Draws the window on beat 6 without opening it, with the `rack`, the `lab`, the `grid`, the `timeline` or the `set-list` stage. `row-roll` and `row-notes` show the first row stacked. Instead of the devices it can show the `clip`, its `notes`, the `canyon` drum editor, its `tracker`, its `score` or its `automation`, the `chords`, the `lyrics`, the `mix`, the `midi` devices, the simulated `cv`, `cv-in` and `cv-tune` panels, the `export` or the `versions`. `settings-look` shows the skins, and `skin="Polar Night"`, `track-skin=` and `device-skin=` put one on |
+| `Symbiosis picture out.bmp 6 rack-core rack-zoom=75 1360x820` | Draws the horizontal device rows at 75%. Use `rack-3u` for tall panels or `rack-strips` for just the channel strips. |
 | `Symbiosis save song.symbiosis` | Writes the song that the window opens with |
 | `Symbiosis modules` | Lists all modules with their jacks and settings |
 | `Symbiosis readers FOLDER` | Reads every sound file in a folder with our own readers and with those of the Mac, and says where they differ |

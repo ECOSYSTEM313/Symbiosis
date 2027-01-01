@@ -196,6 +196,10 @@ pub const Action = union(enum) {
     find_sound: u64,
 
     title: u32,
+    rack_open: u32,
+    rack_fold: usize,
+    rack_mode: rack.Mode,
+    rack_zoom: i32,
     remove: u32,
     /// Switches an effect off and on.
     power: u32,
@@ -412,7 +416,7 @@ pub const Drag = union(enum) {
     bars: bars.Grip,
     treads: treads.Grip,
     pack: Packs.Grip,
-    carry: struct { what: Carried, x: i32, y: i32, moved: bool = false },
+    carry: struct { what: Carried, x: i32, y: i32, moved: bool = false, open_panel: bool = false },
     /// One end is plugged in. The other follows the mouse.
     cable: rack.Lead,
     cable_pin: Cables.Pin,
@@ -451,7 +455,7 @@ pub const Target = union(enum) {
     sampler: u32,
     /// A layer of an instrument.
     layer: Zones.Which,
-    rack: struct { row: u16, before: ?u32 = null },
+    rack: struct { row: u16, before: ?u32 = null, strip: ?usize = null },
     /// A new track.
     fresh,
     /// Between other tracks, and in their group or not.
@@ -575,6 +579,14 @@ box_count: usize = 0,
 cables: Cables = .{},
 /// The rack shows its modules as faceplates and not as wide panels.
 faceplates: bool = false,
+rack_mode: rack.Mode = .panels,
+rack_zoom: i32 = 100,
+rack_factor: f64 = 100,
+rack_remainder: [2]i32 = .{ 0, 0 },
+/// Keep a drawn gesture in the panel coordinates where it began, even
+/// after the pointer crosses into the inspector.
+panel_zoom: Screen.Zoom = .{},
+rack_flips: rack.Rows.Flips = .empty,
 bundles: Bundles = .{},
 /// A knob is called this, and not what its module calls it.
 alias: ?[]const u8 = null,
@@ -740,6 +752,8 @@ pub fn reset(ui: *Ui, s: *Session) void {
     ui.master = false;
     ui.status = "";
     inline for (.{ "scroll_x", "scroll_y", "grid_x", "scene", "device_x" }) |f| @field(ui, f) = 0;
+    ui.rack_flips = .empty;
+    ui.rack_remainder = .{ 0, 0 };
     ui.slot_tops = @splat(0);
     // Another project can reuse the numbers of the last one's clips.
     ui.work.known = null;
@@ -820,21 +834,11 @@ pub fn areas(ui: *const Ui) Areas {
         .foot = .{ .x = 0, .y = h - foot_h, .w = w, .h = foot_h },
     };
 }
-/// Keeps drawing and the mouse inside an area until `whole`.
-/// Turns the rack from wide panels to faceplates or back, and keeps the row in view.
+/// Toggle between wide panels and 3U panels.
 pub fn turnPanels(ui: *Ui, s: *const Session) void {
-    const row = @divTrunc(ui.scroll_y + @divTrunc(rack.pitch(ui), 2), rack.pitch(ui));
-    ui.faceplates = !ui.faceplates;
-    ui.scroll_x = 0;
-    ui.scroll_y = row * rack.pitch(ui);
-    rack.scroll(ui, s, 0, 0);
-    ui.status = if (ui.faceplates) "The rack shows faceplates: knobs above each other, outputs at the bottom." else "The rack shows wide panels.";
-    const w = ui.look.wardrobe orelse return;
-    w.faceplates = ui.faceplates;
-    w.remember(ui.look.skin()) catch {
-        ui.status = "The choice could not be remembered for the next start.";
-    };
+    rack.mode(ui, s, .panels, ui.rack_mode != .panels or !ui.faceplates);
 }
+/// Keeps drawing and the mouse inside an area until `whole`.
 pub fn within(ui: *Ui, a: Area) void {
     ui.window = a;
     ui.screen.within(a.x, a.y, a.w, a.h);
@@ -1243,6 +1247,17 @@ pub fn show(ui: *Ui, s: *Session, id: u32) void {
     if (!ui.view_locked) ui.tab = .devices;
     devices.reveal(ui, s, id);
 }
+fn openPanel(ui: *Ui, s: *Session, id: u32) void {
+    if (s.patch.find(id) == null) return;
+    ui.select(s, s.chainOf(id) orelse s.stripOf(id) orelse s.strips.items.len);
+    if (Session.Bundle.hidden(s, id)) |number| {
+        Session.Bundle.fold(s, number, false);
+        ui.bundles.facing = 0;
+    }
+    ui.focus = .{ .device = id };
+    rack.mode(ui, s, .panels, true);
+    ui.show(s, id);
+}
 fn carry(ui: *Ui, what: Carried, x: i32, y: i32) void {
     ui.drag = .{ .carry = .{ .what = what, .x = x, .y = y } };
 }
@@ -1421,6 +1436,21 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
         .add_folder => ui.wants = .folder,
         .find_sound => |n| ui.wants = .{ .lost = n },
 
+        .rack_mode => |to| rack.mode(ui, s, to, false),
+        .rack_fold => |i| rack.Rows.flip(ui, s, i),
+        .rack_open => |id| {
+            // A click opens any panel. Dragging a chained device uses the
+            // same insert routing and history as the detail pane.
+            const m = s.patch.find(id) orelse return;
+            if (m.switches() and s.chainOf(id) != null) {
+                ui.carry(.{ .module = id }, x, y);
+                ui.drag.carry.open_panel = true;
+            } else ui.openPanel(s, id);
+        },
+        .rack_zoom => |by| {
+            const a = ui.areas().main;
+            rack.zoomAt(ui, s, a.x + @divTrunc(a.w, 2), a.y + @divTrunc(a.h, 2), if (by == 0) 100 else @floatFromInt(ui.rack_zoom + by));
+        },
         .title => |id| {
             ui.focus = .{ .device = id };
             if (ui.view == .rack) if (s.stripOf(id)) |i| if (i != s.open.strip or ui.master) ui.select(s, i);
@@ -1505,10 +1535,20 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
             s.balance();
         },
         .gauge => |id| gauge.again(s, id),
-        .stick => |p| stick.down(ui, s, p, h.at, x, y, twice),
-        .bars => |p| bars.down(ui, s, p, x, y, twice),
-        .treads => |p| treads.down(ui, s, p, x, y),
-        .pack => |a| ui.say(Packs.down(ui, s, a, h.at, x, y)),
+        .stick, .bars, .treads, .pack => {
+            ui.panel_zoom = if (ui.view == .rack and ui.areas().main.has(x, y)) rack.lens(ui) else .{};
+            const z = ui.panel_zoom;
+            const px, const py = z.point(x, y);
+            const left, const top = z.point(h.at.x, h.at.y);
+            const area = Area{ .x = left, .y = top, .w = z.undo(h.at.w), .h = z.undo(h.at.h) };
+            switch (h.action) {
+                .stick => |p| stick.down(ui, s, p, area, px, py, twice),
+                .bars => |p| bars.down(ui, s, p, px, py, twice),
+                .treads => |p| treads.down(ui, s, p, px, py),
+                .pack => |a| ui.say(Packs.down(ui, s, a, area, px, py)),
+                else => unreachable,
+            }
+        },
         .pad => |p| if (s.patch.find(p.id)) |m| {
             m.chosen = @intCast(p.index);
             _ = m.poked.fetchOr(@as(u64, 1) << @intCast(p.index), .monotonic);
@@ -1931,7 +1971,7 @@ pub fn move(ui: *Ui, s: *Session, x: i32, y: i32) void {
             c.y = y;
         },
         .rack => |*d| {
-            rack.scroll(ui, s, d.x - x, d.y - y);
+            rack.pan(ui, s, d.x - x, d.y - y);
             d.x = x;
             d.y = y;
         },
@@ -1975,10 +2015,16 @@ pub fn move(ui: *Ui, s: *Session, x: i32, y: i32) void {
         .lab => Lab.move(ui, s, x, y),
         .maker => Maker.move(ui, s, x, y),
         .skin => Dresser.move(ui, s, x, y),
-        .stick => stick.move(ui, s, x, y),
-        .bars => bars.move(ui, s, x, y),
-        .treads => treads.move(ui, s, x, y),
-        .pack => Packs.move(ui, x, y),
+        .stick, .bars, .treads, .pack => {
+            const px, const py = ui.panel_zoom.point(x, y);
+            switch (ui.drag) {
+                .stick => stick.move(ui, s, px, py),
+                .bars => bars.move(ui, s, px, py),
+                .treads => treads.move(ui, s, px, py),
+                .pack => Packs.move(ui, px, py),
+                else => unreachable,
+            }
+        },
         .piano => notes.press(ui, s, y),
         .pin => pins.move(ui, s, x),
         .slip => |d| clip.slip(s, d.from - @as(i64, @intFromFloat(@as(f64, @floatFromInt(x - d.x)) * clip.framesPer(ui, s) * @as(f64, if (s.sound() != null and s.sound().?.reverse) -1 else 1)))),
@@ -2018,6 +2064,8 @@ pub fn up(ui: *Ui, s: *Session, x: i32, y: i32) void {
             if (ui.view == .dj and ui.areas().main.has(x, y) and c.what == .pick and c.what.pick == .file and c.what.pick.file.track == null) {
                 DJ.import(ui, s, x, y, &.{c.what.pick.file.path});
             } else if (ui.aim(s, c.what, x, y)) |goal| ui.say(ui.deliver(s, c.what, goal.to));
+        } else if (c.open_panel and x >= 0 and y >= 0) {
+            ui.openPanel(s, c.what.module);
         } else if (c.what == .pick and c.what.pick == .file and c.what.pick.file.track == null) ui.listen(s, c.what.pick.file.path),
         .notes => |g| notes.drop(ui, s, g),
         .row_notes => |g| Row.View.drop(ui, s, g),
@@ -2232,8 +2280,12 @@ pub fn aim(ui: *Ui, s: *const Session, what: Carried, x: i32, y: i32) ?Goal {
     if (ui.view == .timeline) return Timeline.aim(ui, s, what, cargo, x, y);
     if (ui.view == .rack) {
         if (carries) return null;
+        if (ui.rack_mode != .panels) {
+            if (cargo == .part and what != .pick) return null;
+            return rack.Rows.aim(ui, s, cargo, x, y);
+        }
         const g = rack.gap(ui, s, x, y);
-        return .{ .to = .{ .rack = .{ .row = g.row, .before = g.before } }, .at = .{ .x = g.x - 1, .y = a.main.y + 4 - ui.scroll_y + @as(i32, g.row) * rack.pitch(ui), .w = 3, .h = rack.height(ui) } };
+        return .{ .to = .{ .rack = .{ .row = g.row, .before = g.before } }, .at = rack.project(ui, .{ .x = g.x - 1, .y = a.main.y + 4 - ui.scroll_y + @as(i32, g.row) * rack.pitch(ui), .w = 3, .h = rack.height(ui) }) };
     }
     switch (h.action) {
         .fresh, .add_track => if (!carries and what != .module) return .{ .to = .fresh, .at = grid.free(ui, s), .fits = cargo != .part },
@@ -2322,7 +2374,7 @@ pub fn onto(ui: *Ui, s: *const Session, cargo: Cargo, i: usize) Goal {
 /// The module that a part of a panel belongs to.
 fn moduleOf(action: Action) ?u32 {
     return switch (action) {
-        .sample, .hear, .title, .remove, .power, .capture_motion, .gauge => |id| id,
+        .sample, .hear, .title, .rack_open, .remove, .power, .capture_motion, .gauge => |id| id,
         .knob => |k| k.id,
         .choice => |c| c.setting.id,
         .voice_count => |p| p.id,
@@ -2335,6 +2387,10 @@ fn moduleOf(action: Action) ?u32 {
     };
 }
 fn deliver(ui: *Ui, s: *Session, what: Carried, to: Target) !void {
+    if (to == .rack) if (to.rack.strip) |i| {
+        ui.select(s, i);
+        if (!rack.Rows.expanded(ui, s, i)) rack.Rows.flip(ui, s, i);
+    };
     switch (what) {
         .pick => |p| switch (p) {
             .file => |f| if (f.track) |n| try ui.bring(s, f.path, n) else try ui.receive(s, &.{f.path}, to),
@@ -2470,7 +2526,8 @@ pub fn settleShape(ui: *Ui, s: *Session, item: Session.Item, sort: @FieldType(Br
     }
 }
 /// The shorter of the two rows in sight, for a new module.
-fn spare(ui: *Ui, s: *const Session) u8 {
+fn spare(ui: *Ui, s: *const Session) u16 {
+    if (ui.rack_mode != .panels) rack.mode(ui, s, .panels, true);
     var ends: [Session.rows]i32 = @splat(0);
     rack.place(ui, s);
     for (ui.boxes[0..ui.box_count]) |b| ends[b.row] = b.x + b.w;
@@ -2971,7 +3028,7 @@ pub fn wheel(ui: *Ui, s: *Session, x: i32, y: i32, dx: i32, dy: i32) void {
     if (a.side.has(x, y)) (if (ui.map.on) &ui.map.under else if (ui.bay.of != null) &ui.bay.top else if (Lab.shelves(ui, s)) &ui.lab.top else &ui.browser.top).* += dy else if (a.main.has(x, y)) {
         switch (ui.view) {
             .controls => {},
-            .rack => rack.scroll(ui, s, dx, dy),
+            .rack => rack.pan(ui, s, dx, dy),
             .grid => grid.wheel(ui, s, x, y, dx, dy),
             .timeline => Timeline.wheel(ui, s, x, dx, dy),
             .dj => ui.dj.top = std.math.clamp(ui.dj.top + std.math.clamp(dy, -20, 20), 0, 100000),
@@ -3017,6 +3074,7 @@ pub fn zoom(ui: *Ui, s: *const Session, x: i32, y: i32, by: f64) void {
     const a = ui.areas();
     if (a.detail.has(x, y) and ui.tab == .clip and !ui.tracker.on) (if (ui.score.on and s.slot() != null) Score.zoomAt(ui, s, x, by) else clip.zoom(ui, s, x, by));
     if (a.detail.has(x, y) and ui.row.view.open(ui, s)) Row.View.zoom(ui, x, y, by);
+    if (a.main.has(x, y) and ui.view == .rack) rack.zoomAt(ui, s, x, y, ui.rack_factor * by);
     if (a.main.has(x, y) and ui.view == .timeline) Timeline.pinch(ui, s, x, by);
 }
 

@@ -6672,6 +6672,49 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | CURVE | -100 to 100, 35 |
 | VELO | 0 to 100, 0 |
 
+### Shift R8, CV tape loop
+
+**In:** In (cv), Clock (cv), Reset (cv), Hold (cv), Loop (cv), Reverse (cv)  
+**Out:** 1 (cv), 2 (cv), 3 (cv), 4 (cv), 5 (cv), 6 (cv), 7 (cv), 8 (cv)
+
+| Setting | Values |
+| --- | --- |
+| SYNC | Off, 1/32, 1/16*, 1/8, 1/4, 1/2, 1/1, 2/1, 4/1, 8/1 |
+| RATE HZ | 0.05 to 50, 4 |
+| STEPS | 1 to 8, 8 |
+| MODE | Record*, Loop, Hold |
+| REVERSE | Off*, On |
+| FEEDBACK | 0 to 100, 0 |
+| GLIDE MS | 0 to 2000, 0 |
+
+### Fan Q7, CV spreader
+
+**In:** In (cv), Spread (cv), Rotate (cv)  
+**Out:** A (cv), B (cv), C (cv), D (cv)
+
+| Setting | Values |
+| --- | --- |
+| SHIFT | -100 to 100, 0 |
+| SPREAD | -100 to 100, 50 |
+| ROTATE | 0 to 3, 0 |
+| LIMIT | Off*, -1 to 1, 0 to 1, Wrap, Fold |
+| OFFSET A | -100 to 100, -75 |
+| OFFSET B | -100 to 100, -25 |
+| OFFSET C | -100 to 100, 25 |
+| OFFSET D | -100 to 100, 75 |
+
+### Gate Echo D4, Tapped gate delay
+
+**In:** Gate (cv), Time (cv), Reset (cv)  
+**Out:** 1 (cv), 2 (cv), 3 (cv), 4 (cv), Repeat (cv)
+
+| Setting | Values |
+| --- | --- |
+| SYNC | Off, 1/32, 1/16*, 1/8, 1/4 |
+| TIME MS | 1 to 2000, 125 |
+| CV AMT | -100 to 100, 50 |
+| DRY | Off, On* |
+
 ## Motion generators
 
 ### Universal LFO, Clocked and free waves

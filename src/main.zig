@@ -39,7 +39,7 @@ const usage = Fm1.help ++
     \\                                   file. Without bars or options these are 8 bars, 2
     \\                                   seconds more, and 16 bits. "saved" takes the
     \\                                   options that the project was exported with.
-    \\Symbiosis picture FILE.bmp [BEAT] [grid|timeline|rack|patch-bay|cables|lab|studio|clip-view|session|dj|controls|controls-mixer|controls-steps|set-list|preflight|reference=SONG|mixer-window|stage-display|fm1-panel|wing-setup|wing-remote|wing-patch|model24] [locked] [clip|notes|chord-pads|chrono|chrono-tracks|players|canyon|canyon-pads|groovebox|tracker|score|automation|chords|chord-sheet|tuning|tuning=NAME|lyrics|devices|mix|hardware-stack|midi|audio|cv|cv-in|cv-tune|settings-audio|settings-midi|settings-dj|settings-plugins|settings-drums|settings-look|skin=NAME|export|versions] [WIDTHxHEIGHT] [PROJECT.symbiosis]
+    \\Symbiosis picture FILE.bmp [BEAT] [grid|timeline|rack|rack-3u|rack-core|rack-strips|rack-zoom=PERCENT|patch-bay|cables|lab|studio|clip-view|session|dj|controls|controls-mixer|controls-steps|set-list|preflight|reference=SONG|mixer-window|stage-display|fm1-panel|wing-setup|wing-remote|wing-patch|model24] [locked] [clip|notes|chord-pads|chrono|chrono-tracks|players|canyon|canyon-pads|groovebox|tracker|score|automation|chords|chord-sheet|tuning|tuning=NAME|lyrics|devices|mix|hardware-stack|midi|audio|cv|cv-in|cv-tune|settings-audio|settings-midi|settings-dj|settings-plugins|settings-drums|settings-look|skin=NAME|export|versions] [WIDTHxHEIGHT] [PROJECT.symbiosis]
     \\                                   draw the window without opening it
     \\Symbiosis save PROJECT.symbiosis   write the song that the window opens with
     \\Symbiosis modules                  list all modules with their jacks and settings
@@ -457,6 +457,16 @@ fn picture(init: std.process.Init, alloc: std.mem.Allocator, path: []const u8, h
         mic.destroy(alloc);
     };
     for (how) |x| if (!isProject(x)) {
+        if (std.mem.eql(u8, x, "rack-3u") or std.mem.eql(u8, x, "rack-core") or std.mem.eql(u8, x, "rack-strips")) {
+            ui.visit(s, .rack);
+            Ui.rack.mode(ui, s, if (std.mem.eql(u8, x, "rack-core")) .core else if (std.mem.eql(u8, x, "rack-strips")) .strips else .panels, std.mem.eql(u8, x, "rack-3u"));
+            continue;
+        }
+        if (std.mem.startsWith(u8, x, "rack-zoom=")) {
+            ui.visit(s, .rack);
+            Ui.rack.zoomAt(ui, s, 0, 0, try std.fmt.parseFloat(f64, x["rack-zoom=".len..]));
+            continue;
+        }
         if (std.mem.eql(u8, x, "patch-bay")) {
             for (s.patch.modules.items) |m| if (m.state == .plugin and m.state.plugin.core != null) {
                 _ = m.state.plugin.watch(m);

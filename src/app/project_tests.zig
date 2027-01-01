@@ -265,6 +265,66 @@ fn cableTo(s: *const Session, source: u32, output: u8) !Cable {
     return error.MissingCable;
 }
 
+fn checkVoltageGarden(s: *Session) !void {
+    const voice = @import("voice.zig");
+    const sig = @import("../rack/signal.zig");
+    const Route = struct { u8, Module.Kind, []const u8 };
+    const bass = [_]Route{ .{ 0, .diode_ladder, "Cutoff" }, .{ 2, .discrete_vco, "Shape" } };
+    const poly = [_]Route{ .{ 0, .ir3109, "Cutoff" }, .{ 1, .cem3360, "Pan" }, .{ 2, .cem3360, "Pan" }, .{ 3, .ir3109, "Cutoff" } };
+    try equal(2, s.strips.items.len);
+    for ([_]voice.Ready{ .slide_m3, .drift_v8 }, [_]Module.Kind{ .shift_r8, .fan_q7 }, [_]Module.Kind{ .echo, .twin_delay }, 0..) |preset, helper, effect, i| {
+        s.show(.{ .strip = i, .scene = 0 });
+        try equal(preset, s.strip().made.?.ready);
+        try equal(0, s.slot().?.clip.count);
+        try expect(!s.slot().?.clip.sequencer);
+        var room: [Session.longest]u32 = undefined;
+        const parts = s.instrument(i, &room);
+        var kinds: [Session.longest]Module.Kind = undefined;
+        for (parts, 0..) |id, k| kinds[k] = s.patch.find(id).?.kind;
+        try expect(voice.about(preset).patch.within(kinds[0..parts.len]));
+        const cv = parts[std.mem.findScalar(Module.Kind, kinds[0..parts.len], helper) orelse return error.MissingModulator];
+        const inlet: u8 = if (helper == .shift_r8) 0 else 1; // In on Shift, Spread on Fan.
+        for (s.patch.cables.items) |c| {
+            if (c.to == cv and !c.muted and c.input == inlet and s.patch.find(c.from).?.kind == .lfo) break;
+        } else return error.MissingLfo;
+        const routes: []const Route = if (helper == .shift_r8) &bass else &poly;
+        for (routes) |route| {
+            const wire = try cableTo(s, cv, route[0]);
+            const dest = s.patch.find(wire.to).?;
+            try expect(!wire.muted and std.mem.findScalar(u32, parts, dest.id) != null);
+            try equal(route[1], dest.kind);
+            try text(route[2], dest.jackName(false, wire.input));
+        }
+        const chain = s.chain(i, &room);
+        try equal(1, chain.len);
+        try equal(effect, s.patch.find(chain[0]).?.kind);
+        try equal(s.out.id, (try cableTo(s, s.strip().channel.id, 0)).to);
+
+        // Listen on the selected channel so the other delay's tail cannot pass the test.
+        try expect(s.engine.inbox.push(.{ .time = 0, .on = true, .pitch = 48, .velocity = 100 }));
+        var out: [sig.block]sig.Pair = undefined;
+        var peak: f32 = 0;
+        for (0..128) |_| {
+            s.engine.render(&out);
+            for (s.strip().channel.out[0].audio.data[0]) |x| peak = @max(peak, @reduce(.Max, @abs(x)));
+        }
+        try expect(peak > 0.001 and peak < 1);
+        try expect(s.engine.inbox.push(.{ .time = 0, .on = false, .pitch = 48 }));
+        s.engine.render(&out);
+    }
+}
+
+test "Voltage Garden keeps both playable synths, CV routes and delays at a new sample rate" {
+    const s = try Project.load(std.testing.io, alloc, 48000, "Docs/Voltage Garden.symbiosis");
+    defer s.destroy();
+    const saved = try Project.write(alloc, s);
+    defer alloc.free(saved);
+    const copy = try Project.read(alloc, 44100, saved);
+    defer copy.destroy();
+    try checkVoltageGarden(s);
+    try checkVoltageGarden(copy);
+}
+
 fn parameterCable(s: *Session) !Cable {
     const owner = s.strips.items[0].module.id;
     const lfo = try s.put(.lfo, 2, owner);

@@ -1,7 +1,8 @@
 //! The works of a modular system: what keeps time, what steps, what decides
 //! and what adds up. A sequencer on a grid, a clock with four hands, a
 //! quantizer, a judge of voltages, a mixer for them, a source of chaos, a matrix,
-//! a mixer for sounds and a drum sequencer. Each works on all voices at once, but for the two that take the
+//! a mixer for sounds, a drum sequencer, a voltage loop and a spreader.
+//! Each works on all voices at once, but for the two that take the
 //! voices of a cable apart and put them together.
 const std = @import("std");
 const synth = @import("synth");
@@ -12,7 +13,7 @@ const Pair = sig.Pair;
 const both = sig.both;
 const Works = @This();
 
-pub const Kind = enum { orb_weaver, cicada, stepping_stones, beaver, estuary, whirlpool, braided_river, tributary, river_delta, confluence, millipede };
+pub const Kind = enum { orb_weaver, cicada, stepping_stones, beaver, estuary, whirlpool, braided_river, tributary, river_delta, confluence, millipede, shift_r8, fan_q7, gate_echo_d4 };
 /// It has as many voices as somebody has plugged in, whatever comes in, or only one.
 pub fn single(kind: Kind) bool {
     return kind == .river_delta or kind == .confluence or kind == .millipede;
@@ -206,6 +207,31 @@ const table = blk: {
         .river_delta = .{ .name = "River Delta", .what = "Voices apart", .words = "split poly polyphonic voices mono channels demultiplex fan out", .in = &.{audio("In")}, .out = &.{ audio("1"), audio("2"), audio("3"), audio("4"), audio("5"), audio("6"), audio("7"), audio("8") }, .params = &.{} },
         .confluence = .{ .name = "Confluence", .what = "Voices together", .words = "merge join poly polyphonic voices mono channels multiplex", .in = &.{ audio("1"), audio("2"), audio("3"), audio("4"), audio("5"), audio("6"), audio("7"), audio("8") }, .out = &.{audio("Out")}, .params = &.{} },
         .millipede = .{ .name = "Millipede", .what = "Drum sequencer", .words = "xox 808 909 step trigger gate pattern beat grid programmer drum machine rows sixteen accent swing modular", .in = &.{ cv("Clock"), cv("Reset") }, .out = &.{ .{ .name = "Notes", .type = .notes }, cv("1"), cv("2"), cv("3"), cv("4"), cv("5"), cv("6"), cv("7"), cv("8"), cv("Accent") }, .params = &mill_params },
+        .shift_r8 = .{ .name = "Shift R8", .what = "CV tape loop", .words = "analog analogue shift register sample hold eight taps clock memory loop reverse grain", .in = &.{ cv("In"), cv("Clock"), cv("Reset"), cv("Hold"), cv("Loop"), cv("Reverse") }, .out = &.{ cv("1"), cv("2"), cv("3"), cv("4"), cv("5"), cv("6"), cv("7"), cv("8") }, .params = &.{
+            choice("SYNC", &division_names, 2),
+            rate_hz,
+            range("STEPS", 1, Register.taps, Register.taps),
+            choice("MODE", &.{ "Record", "Loop", "Hold" }, 0),
+            choice("REVERSE", &.{ "Off", "On" }, 0),
+            knob("FEEDBACK", 0),
+            range("GLIDE MS", 0, 2000, 0),
+        } },
+        .fan_q7 = .{ .name = "Fan Q7", .what = "CV spreader", .words = "polyphonic cv spreader fan out offset mirror wrap fold position grain", .in = &.{ cv("In"), cv("Spread"), cv("Rotate") }, .out = &.{ cv("A"), cv("B"), cv("C"), cv("D") }, .params = &.{
+            range("SHIFT", -100, 100, 0),
+            range("SPREAD", -100, 100, 50),
+            range("ROTATE", 0, 3, 0),
+            choice("LIMIT", &.{ "Off", "-1 to 1", "0 to 1", "Wrap", "Fold" }, 0),
+            range("OFFSET A", -100, 100, -75),
+            range("OFFSET B", -100, 100, -25),
+            range("OFFSET C", -100, 100, 25),
+            range("OFFSET D", -100, 100, 75),
+        } },
+        .gate_echo_d4 = .{ .name = "Gate Echo D4", .what = "Tapped gate delay", .words = "polyphonic cv taps trigger pulse clock repeat beat glitch grain freeze", .in = &.{ cv("Gate"), cv("Time"), cv("Reset") }, .out = &.{ cv("1"), cv("2"), cv("3"), cv("4"), cv("Repeat") }, .params = &.{
+            choice("SYNC", division_names[0..5], 2),
+            curved("TIME MS", 1, 2000, 125),
+            range("CV AMT", -100, 100, 50),
+            choice("DRY", &.{ "Off", "On" }, 1),
+        } },
     });
 };
 pub fn describe(kind: Kind) *const Module.Descriptor {
@@ -410,6 +436,54 @@ const Weaver = struct { beat: Beat = .{}, tick: ?u64 = null, down: u64 = 0, high
 const Stone = struct { held: ?f32 = null, seen: f32 = std.math.nan(f32), at: f32 = 0, trig: bool = false, left: u32 = 0, fresh: bool = true };
 const Judge = struct { over: [2]bool = .{ false, false }, yes: bool = false, flip: bool = false };
 const Pool = struct { eddy: Eddy = .{}, reset: bool = false };
+/// One bit per voice per frame. Each voice only hears as far back as its
+/// last reset, so clearing a gate never needs to erase a long delay line.
+const GateEcho = struct {
+    line: []u8,
+    head: usize = 0,
+    valid: [sig.voices]usize = @splat(0),
+
+    fn init(alloc: std.mem.Allocator, rate: f32) !GateEcho {
+        // Four quarter notes at 20 BPM, stretched up to twice as far by Time.
+        const n: usize = @intFromFloat(@ceil(@as(f64, rate) * 24));
+        const line = try alloc.alloc(u8, n + 1);
+        @memset(line, 0);
+        return .{ .line = line };
+    }
+
+    fn distances(frames: f64) [4]usize {
+        var taps: [4]usize = undefined;
+        // Round each distance independently. Four sixteenths still make
+        // exactly one beat when the first one ends on half a frame.
+        for (&taps, 1..) |*tap, k| tap.* = @intFromFloat(@round(@max(1, frames) * @as(f64, @floatFromInt(k))));
+        return taps;
+    }
+
+    fn read(x: *const GateEcho, back: usize) u8 {
+        return x.line[if (x.head >= back) x.head - back else x.head + x.line.len - back];
+    }
+};
+const Register = struct {
+    const taps = 8;
+    beat: Beat = .{},
+    stored: [taps]f32 = @splat(0),
+    heard: [taps]f32 = @splat(0),
+
+    /// Only the outgoing tap returns. Gliding a tap never rewrites the loop.
+    fn shift(x: *Register, count: usize, backward: bool, input: f32, feedback: f32) void {
+        const row = x.stored[0..count];
+        const last = row.len - 1;
+        const old = row[if (backward) 0 else last];
+        const write = if (feedback == 1) old else input * (1 - feedback) + old * feedback;
+        if (backward) {
+            std.mem.copyForwards(f32, row[0..last], row[1..]);
+            row[last] = write;
+        } else {
+            std.mem.copyBackwards(f32, row[1..], row[0..last]);
+            row[0] = write;
+        }
+    }
+};
 const Mill = struct {
     beat: Beat = .{},
     tick: ?u64 = null,
@@ -432,14 +506,18 @@ pub const State = union(Kind) {
     river_delta,
     confluence,
     millipede: Mill,
+    shift_r8: [sig.voices]Register,
+    fan_q7,
+    gate_echo_d4: GateEcho,
 };
 
 state: State,
 /// Which step is on, for the panel.
 shown: std.atomic.Value(u32) = .init(0),
 
-pub fn create(alloc: std.mem.Allocator, kind: Kind) !*Works {
+pub fn create(alloc: std.mem.Allocator, kind: Kind, rate: f32) !*Works {
     const w = try alloc.create(Works);
+    errdefer alloc.destroy(w);
     w.* = .{ .state = switch (kind) {
         .orb_weaver => .{ .orb_weaver = @splat(.{}) },
         .cicada => .{ .cicada = @splat(.{}) },
@@ -452,8 +530,15 @@ pub fn create(alloc: std.mem.Allocator, kind: Kind) !*Works {
         .river_delta => .river_delta,
         .confluence => .confluence,
         .millipede => .{ .millipede = .{} },
+        .shift_r8 => .{ .shift_r8 = @splat(.{}) },
+        .fan_q7 => .fan_q7,
+        .gate_echo_d4 => .{ .gate_echo_d4 = try GateEcho.init(alloc, rate) },
     } };
     return w;
+}
+pub fn destroy(w: *Works, alloc: std.mem.Allocator) void {
+    if (w.state == .gate_echo_d4) alloc.free(w.state.gate_echo_d4.line);
+    alloc.destroy(w);
 }
 
 /// Lets go of all keys. A key that finds no room to be let go of tries again.
@@ -630,6 +715,98 @@ pub fn process(w: *Works, m: *Module, in: *const Module.Inputs, ctx: *const sig.
                 sum = std.math.clamp(sum, bounds[0], bounds[1]);
                 m.out[4].cv.data[v][i] = sum;
                 m.out[5].cv.data[v][i] = -sum;
+            };
+        },
+        .shift_r8 => |*voices| {
+            const sync: usize = @intCast(m.nearest(0));
+            const hz = @exp2(s[1]) * 0.01;
+            const count: usize = @intCast(m.nearest(2));
+            const mode = m.nearest(3);
+            const reverse = m.nearest(4) != 0;
+            const feedback = s[5] * 0.01;
+            const glide = if (s[6] < 0.5) 1 else 1 - @exp(-3 / (s[6] * 0.001 * rate));
+            for (0..in.voices) |v| {
+                const x = &voices[v];
+                // Shortening the loop erases unused taps, even while held.
+                @memset(x.stored[count..], 0);
+                @memset(x.heard[count..], 0);
+                for (from..to) |i| {
+                    const clock = if (in.count[1] > 0) in.cvAt(1, v, i) else null;
+                    const reset = in.cvAt(2, v, i);
+                    const clear = reset >= 0.5 and !x.beat.again;
+                    const was = @floor(x.beat.at);
+                    const high_before = x.beat.clock;
+                    const at = x.beat.next(&.{ .clock = clock, .reset = reset, .cycle = if (sync > 0) beats[sync - 1] else null, .hz = hz, .rate = rate, .ctx = ctx }, i);
+                    const tick = if (clock != null) x.beat.clock and !high_before else @floor(at) != was;
+                    // Reset wins over a simultaneous clock. Hold consumes ticks without shifting.
+                    if (clear) {
+                        x.stored = @splat(0);
+                        x.heard = @splat(0);
+                    } else if (tick and mode != 2 and in.cvAt(3, v, i) < 0.5) {
+                        const loop = mode == 1 or in.cvAt(4, v, i) >= 0.5;
+                        const backward = reverse != (in.cvAt(5, v, i) >= 0.5);
+                        x.shift(count, backward, in.cvAt(0, v, i), if (loop) 1 else feedback);
+                    }
+                    for (m.out, &x.heard, x.stored) |*o, *value, goal| {
+                        value.* = if (glide == 1) goal else value.* + (goal - value.*) * glide;
+                        o.cv.data[v][i] = value.*;
+                    }
+                }
+            }
+        },
+        .gate_echo_d4 => |*x| {
+            if (from == 0) {
+                if (ctx.jump) x.valid = @splat(0);
+                @memset(x.valid[in.voices..], 0);
+            }
+            const sync: usize = @intCast(m.nearest(0));
+            const spacing = if (sync == 0) @as(f64, m.heard(1)) * rate / 1000 else beats[sync - 1] * 60 * rate / @max(20, ctx.tempo);
+            const plain = GateEcho.distances(spacing);
+            const depth = @as(f64, m.heard(2)) * 0.01;
+            const dry = m.nearest(3) != 0;
+            for (from..to) |i| {
+                var record: u8 = 0;
+                for (0..in.voices) |v| {
+                    const bit = @as(u8, 1) << @intCast(v);
+                    const reset = in.cvAt(2, v, i) >= 0.5;
+                    if (reset) x.valid[v] = 0;
+                    const gate = !reset and in.cvAt(0, v, i) >= 0.5;
+                    if (gate) record |= bit;
+                    const bend = depth * std.math.clamp(in.cvAt(1, v, i), -1, 1);
+                    const taps = if (bend == 0) plain else GateEcho.distances(spacing * @exp2(bend));
+                    var any = dry and gate;
+                    for (taps, 0..) |back, k| {
+                        const on = back <= x.valid[v] and x.read(back) & bit != 0;
+                        m.out[k].cv.data[v][i] = high(on);
+                        any = any or on;
+                    }
+                    m.out[4].cv.data[v][i] = high(any);
+                    x.valid[v] = @min(x.line.len, x.valid[v] + 1);
+                }
+                x.line[x.head] = record;
+                x.head += 1;
+                if (x.head == x.line.len) x.head = 0;
+            }
+        },
+        .fan_q7 => {
+            const rotate: usize = @intCast(m.nearest(2));
+            const limit = m.nearest(3);
+            for (0..in.voices) |v| for (from..to) |i| {
+                const center = in.cvAt(0, v, i) + s[0] * 0.01;
+                const spread = std.math.clamp(s[1] * 0.01 + in.cvAt(1, v, i), -1, 1);
+                // One ramp through Rotate moves each jack through all four offsets.
+                const turn: usize = @intFromFloat(@mod(in.cvAt(2, v, i), 1) * lanes);
+                for (m.out, 0..) |*o, k| {
+                    const offset = s[4 + (k + rotate + turn) % lanes] * 0.01;
+                    const y = center + spread * offset;
+                    o.cv.data[v][i] = switch (limit) {
+                        1 => std.math.clamp(y, -1, 1),
+                        2 => std.math.clamp(y, 0, 1),
+                        3 => @mod(y, 1),
+                        4 => 1 - @abs(@mod(y, 2) - 1),
+                        else => y,
+                    };
+                }
             };
         },
         .whirlpool => |*voices| {

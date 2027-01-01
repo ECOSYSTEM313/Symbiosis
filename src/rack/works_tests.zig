@@ -302,6 +302,191 @@ fn playClock(b: @import("vintage_tests.zig").Bench, position: f64, frames: usize
     b.m.process(&b.hand.in, &.{ .position = position, .increment = 0.04, .tempo = 120, .rate = 48000, .playing = true, .frames = frames, .jump = position == 0 }, 0, frames);
 }
 
+test "Gate Echo D4 preserves pulse widths across blocks, wraps and independent Time inputs" {
+    const b = try Bench.init(.gate_echo_d4);
+    defer b.deinit();
+    const gate = b.plug("Gate", 1);
+    const time = b.plug("Time", 2);
+    b.set("SYNC", 0);
+    b.set("TIME MS", 1);
+    b.set("CV AMT", 100);
+    b.hand.hold(time, 0, -1);
+    b.hand.hold(time, 1, 1);
+    // Put the first edge at the very end of the ring.
+    const echo = &b.m.state.works.state.gate_echo_d4;
+    echo.head = echo.line.len - 62;
+    const pulse = struct {
+        fn at(frame: usize) bool {
+            return frame >= 61 and frame < 66 or frame == 85;
+        }
+    }.at;
+    for (0..8) |block| {
+        const start = block * sig.block;
+        for (&b.hand.in.values[gate][0], 0..) |*x, i| x.* = sig.both(if (pulse(start + i)) 1 else 0);
+        b.run(2);
+        for (b.m.out) |*o| try equal(2, o.cv.voices);
+        for ([_]usize{ 24, 96 }, 0..) |step, voice| for (0..sig.block) |i| {
+            const now = start + i;
+            var any = pulse(now);
+            for (0..4) |k| {
+                const back = step * (k + 1);
+                const delayed = now >= back and pulse(now - back);
+                try equal(@as(f32, if (delayed) 1 else 0), b.m.out[k].cv.data[voice][i]);
+                any = any or delayed;
+            }
+            // Two overlapping gates stay at one, including the dry gate.
+            try equal(@as(f32, if (any) 1 else 0), b.m.out[4].cv.data[voice][i]);
+        };
+    }
+}
+
+test "Gate Echo D4 resets one voice without clearing another or letting simultaneous gates through" {
+    const b = try Bench.init(.gate_echo_d4);
+    defer b.deinit();
+    const gate = b.plug("Gate", 1);
+    const reset = b.plug("Reset", 2);
+    b.set("SYNC", 0);
+    b.set("TIME MS", 1);
+    b.set("DRY", 0);
+    b.hand.in.values[gate][0][0] = sig.both(1);
+    b.hand.in.values[gate][0][48] = sig.both(1);
+    b.hand.in.values[gate][0][54] = sig.both(1);
+    @memset(b.hand.in.values[reset][0][48..51], sig.both(1));
+    b.run(2);
+    const repeats = &b.m.out[4].cv.data;
+    try equal(0, repeats[1][0]);
+    try equal(0, repeats[0][48]);
+    try equal(1, repeats[1][48]);
+    b.hand.hold(gate, 0, 0);
+    b.hand.hold(reset, 0, 0);
+    b.run(2);
+    // At 96, both the first tap of the second gate and the second tap of
+    // the first would have sounded. A new gate at 54 still lands at 102.
+    try equal(0, repeats[0][32]);
+    try equal(1, repeats[1][32]);
+    try equal(1, repeats[0][38]);
+}
+
+test "Gate Echo D4 rounds the four sixteenths separately at 44.1 kHz" {
+    const m = try Module.create(alloc, .gate_echo_d4, 3, 44100);
+    defer m.release();
+    const in = try alloc.create(Module.Inputs);
+    defer alloc.destroy(in);
+    in.voices = 1;
+    in.count = @splat(0);
+    in.count[0] = 1;
+    @memset(&in.values[0][0], sig.both(0));
+    in.values[0][0][0] = sig.both(1);
+    const ctx = sig.Context{ .rate = 44100, .tempo = 120, .playing = true, .position = 0, .increment = 1920.0 / 44100.0, .frames = sig.block, .jump = false };
+    for (0..346) |block| {
+        m.process(in, &ctx, 0, sig.block);
+        in.values[0][0][0] = sig.both(0);
+        for ([_]usize{ 5513, 11025, 16538, 22050 }, 0..) |tap, k| {
+            for (m.out[k].cv.data[0], 0..) |gate, i| try equal(@as(f32, if (tap == block * sig.block + i) 1 else 0), gate);
+        }
+    }
+}
+
+test "Shift R8 shifts on edges, holds, plays a captured loop backwards and resets each voice separately" {
+    const b = try Bench.init(.shift_r8);
+    defer b.deinit();
+    const input = b.plug("In", 2);
+    const clock = b.plug("Clock", 1);
+    const reset = b.plug("Reset", 2);
+    const hold = b.plug("Hold", 1);
+    const loop = b.plug("Loop", 1);
+    const reverse = b.plug("Reverse", 2);
+    const x = &b.hand.in.values;
+    for (0..sig.block) |i| {
+        // The input keeps moving during each two-frame pulse.
+        x[input][0][i] = sig.both(num(i + 4) / 32);
+        x[input][1][i] = -x[input][0][i];
+        if (i % 4 < 2) x[clock][0][i] = sig.both(1);
+        x[reverse][1][i] = sig.both(1);
+    }
+    x[hold][0][32] = sig.both(1);
+    @memset(x[loop][0][36..44], sig.both(1));
+    x[reverse][0][40] = sig.both(1);
+    @memset(x[reset][0][44..50], sig.both(1));
+    b.run(2);
+    for (b.m.out, 0..) |*o, k| {
+        try equal(2, o.cv.voices);
+        const forward = o.cv.data[0];
+        const back = o.cv.data[1];
+        const recorded = num(8 - k) / 8;
+        try equal(recorded, forward[31]);
+        try equal(-num(k + 1) / 8, back[31]);
+        // Releasing Hold in the middle of a pulse doesn't take another sample.
+        try equal(recorded, forward[33]);
+        try equal(num(if (k == 0) 1 else 9 - k) / 8, forward[36]);
+        try equal(recorded, forward[40]);
+        try equal(0, forward[44]);
+    }
+    // Reset wins the simultaneous tick, then the next edge records as usual.
+    try equal(-1.5, b.m.out[7].cv.data[1][44]);
+    try equal(1.625, b.m.out[0].cv.data[0][48]);
+}
+
+test "Shift R8 samples one tap on the song grid and recirculates its stored value independently of glide" {
+    const b = try Bench.init(.shift_r8);
+    defer b.deinit();
+    const input = b.plug("In", 1);
+    b.set("STEPS", 1);
+    b.set("SYNC", 2);
+    b.set("FEEDBACK", 50);
+    b.set("GLIDE MS", 100);
+    b.hand.hold(input, 0, 1);
+    playClock(b, 0, 1);
+    const first = b.m.out[0].cv.data[0][0];
+    try expect(first > 0 and first < 0.5);
+    b.set("GLIDE MS", 0);
+    _ = b.m.follow(48000);
+    b.hand.hold(input, 0, 0);
+    playClock(b, 240 - 0.04, 2);
+    try equal(0.5, b.m.out[0].cv.data[0][0]);
+    try equal(0.25, b.m.out[0].cv.data[0][1]);
+    b.set("MODE", 1);
+    playClock(b, 480, 1);
+    try equal(0.25, b.m.out[0].cv.data[0][0]);
+    for (b.m.out[1..]) |*o| try equal(0, o.cv.data[0][0]);
+}
+
+test "Fan Q7 rotates four offsets around a shared input and mirrors the spread by voice" {
+    const b = try Bench.init(.fan_q7);
+    defer b.deinit();
+    b.hand.hold(b.plug("In", 1), 0, 0.5);
+    b.hand.hold(b.plug("Spread", 2), 1, -1);
+    const rotate = b.plug("Rotate", 1);
+    for (0..sig.block) |i| b.hand.in.values[rotate][0][i] = sig.both(num(i) / sig.block);
+    b.set("SHIFT", 25);
+    b.set("OFFSET A", -100);
+    b.set("ROTATE", 1);
+    b.run(2);
+    const offsets = [_]f32{ -1, -0.25, 0.25, 0.75 };
+    for (b.m.out, 0..) |*o, k| {
+        try equal(2, o.cv.voices);
+        for (0..sig.block) |i| {
+            const offset = offsets[(k + 1 + i / 16) % 4];
+            try near(0.75 + 0.5 * offset, o.cv.data[0][i], 0.00001);
+            try near(0.75 - 0.5 * offset, o.cv.data[1][i], 0.00001);
+        }
+    }
+}
+
+test "Fan Q7 clips, wraps or folds voltages for a sample position" {
+    const b = try Bench.init(.fan_q7);
+    defer b.deinit();
+    const input = b.plug("In", 1);
+    b.set("SPREAD", 0);
+    b.hand.in.values[input][0][0] = sig.both(-1.25);
+    b.hand.in.values[input][0][1] = sig.both(1.25);
+    for ([_][2]f32{ .{ -1.25, 1.25 }, .{ -1, 1 }, .{ 0, 1 }, .{ 0.75, 0.25 }, .{ 0.75, 0.75 } }, 0..) |want, limit| {
+        b.set("LIMIT", @intCast(limit));
+        b.run(1);
+        try std.testing.expectEqualSlices(f32, &want, b.m.out[0].cv.data[0][0..2]);
+    }
+}
+
 test "long sync keeps saved modular clocks and advances Orb Weaver on the selected boundary" {
     try std.testing.expectEqualSlices(f64, &.{ 0.125, 0.25, 0.5, 1, 2, 4 }, Works.beats[0..6]);
     for ([_][]const u8{ "1/2", "1/1", "2/1", "4/1", "8/1" }, [_]f64{ 1920, 3840, 7680, 15360, 30720 }, 5..) |label, ticks, sync| {

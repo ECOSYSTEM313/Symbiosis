@@ -17,9 +17,84 @@ const unit = panel.unit;
 const fit = style.fit;
 pub const row_h = 176;
 pub const step = row_h + 4;
-/// A faceplate, as modules of hardware stand in a case: all of one height, with the
-/// knobs above each other, the inputs below them and the outputs at the bottom.
-pub const plate_h = 364;
+/// At 15 points per HP a 128.5 mm panel is 379.4 points high.
+/// A standard bay is 12 HP. Wider devices occupy two, three or more bays.
+pub const plate_h = 380;
+pub const bay_w = 12 * 15;
+pub const Rows = @import("rack_rows.zig");
+pub const Mode = enum { panels, core, strips };
+const Area = style.Area;
+
+pub fn lens(ui: *const Ui) Screen.Zoom {
+    const a = ui.areas().main;
+    return .{ .percent = ui.rack_zoom, .x = a.x, .y = a.y };
+}
+/// The unscaled canvas shares its origin with the viewport. All layout,
+/// including cable endpoints, is in this space until the frame is complete.
+pub fn viewport(ui: *const Ui) Area {
+    const a = ui.areas().main;
+    const z = lens(ui);
+    return .{ .x = a.x, .y = a.y, .w = z.undo(a.w), .h = z.undo(a.h) };
+}
+pub fn local(ui: *const Ui, x: i32, y: i32) [2]i32 {
+    return lens(ui).point(x, y);
+}
+fn transform(z: Screen.Zoom, a: Area) Area {
+    const x = z.apply(a.x - z.x);
+    const y = z.apply(a.y - z.y);
+    return .{ .x = x + z.x, .y = y + z.y, .w = z.apply(a.x + a.w - z.x) - x, .h = z.apply(a.y + a.h - z.y) - y };
+}
+pub fn project(ui: *const Ui, a: Area) Area {
+    return transform(lens(ui), a);
+}
+pub fn zoomAt(ui: *Ui, s: *const Session, x: i32, y: i32, percent: f64) void {
+    if (!std.math.isFinite(percent)) return;
+    ui.rack_factor = std.math.clamp(percent, 50, 200);
+    const next: i32 = @intFromFloat(@round(ui.rack_factor));
+    if (next == ui.rack_zoom) return;
+    const before = local(ui, x, y);
+    ui.rack_zoom = next;
+    ui.rack_remainder = .{ 0, 0 };
+    const after = local(ui, x, y);
+    scroll(ui, s, before[0] - after[0], before[1] - after[1]);
+}
+pub fn pan(ui: *Ui, s: *const Session, dx: i32, dy: i32) void {
+    // Keep fractions between trackpad events. At 200% a one-point
+    // movement has to count as half a layout point in either direction.
+    var delta: [2]i32 = undefined;
+    for ([2]i32{ dx, dy }, &ui.rack_remainder, &delta) |n, *rest, *by| {
+        const total = @as(i64, n) * 100 + rest.*;
+        by.* = @intCast(@divTrunc(total, ui.rack_zoom));
+        rest.* = @intCast(@rem(total, ui.rack_zoom));
+    }
+    scroll(ui, s, delta[0], delta[1]);
+}
+pub fn mode(ui: *Ui, s: *const Session, to: Mode, plates: bool) void {
+    const same = ui.rack_mode == .panels and to == .panels;
+    const row = @divTrunc(ui.scroll_y + @divTrunc(pitch(ui), 2), pitch(ui));
+    ui.rack_mode = to;
+    ui.rack_flips = .empty;
+    ui.rack_remainder = .{ 0, 0 };
+    ui.faceplates = to == .panels and plates;
+    if (same) {
+        ui.scroll_x = 0;
+        ui.scroll_y = row * pitch(ui);
+        scroll(ui, s, 0, 0);
+    } else home(ui, s);
+    if (ui.focus == .device and s.patch.find(ui.focus.device) != null) reveal(ui, s, ui.focus.device);
+    ui.status = switch (to) {
+        .panels => if (plates) "3U panels in 12 HP bays. Drag between jacks to patch." else "Wide panels with jacks along the bottom.",
+        .core => "Scroll across the chain. Select a device title to open its full panel.",
+        .strips => "Use + on any channel to show its devices.",
+    };
+    const w = ui.look.wardrobe orelse return;
+    w.faceplates = ui.faceplates;
+    w.rack_mode = @backingInt(to);
+    w.remember(ui.look.skin()) catch {
+        ui.status = "The rack layout could not be saved.";
+    };
+}
+
 const rail = 10;
 /// Most lines of knobs on a faceplate.
 const plate_lines = 4;
@@ -39,6 +114,8 @@ pub fn jackY(b: *const Box, output: bool) i32 {
 
 /// Where a module stands on the screen.
 pub const Box = struct {
+    pub const Role = enum { strip, midi, patch, audio };
+    role: Role = .patch,
     id: u32,
     kind: Module.Kind,
     x: i32,
@@ -65,7 +142,11 @@ pub const Lead = struct {
 
 /// Works out where everything stands.
 pub fn place(ui: *Ui, s: *const Session) void {
-    const a = ui.areas().main;
+    if (ui.rack_mode != .panels) {
+        _ = Rows.place(ui, s);
+        return;
+    }
+    const a = viewport(ui);
     var ends: [Session.rows]i32 = @splat(a.x + 8 - ui.scroll_x);
     ui.box_count = 0;
     const top = a.y + 4 - ui.scroll_y + @as(i32, if (ui.faceplates) rail - 4 else 0);
@@ -76,7 +157,7 @@ pub fn place(ui: *Ui, s: *const Session) void {
         if (p.bundle.on()) {
             const n = p.bundle.number;
             if (Bundle.first(s, n).?.id == p.id) {
-                const w = if (p.bundle.folded) Bundles.width(s, n) else Bundles.plate_w;
+                const w = widthFor(ui, if (p.bundle.folded) Bundles.width(s, n) else Bundles.plate_w);
                 stand(ui, .{ .id = p.id, .kind = kind, .x = ends[p.row], .y = top + @as(i32, p.row) * pitch(ui), .w = w, .row = p.row, .sort = if (p.bundle.folded) .folded else .plate, .bundle = n, .plate = ui.faceplates });
                 ends[p.row] += w + apart;
             }
@@ -90,7 +171,7 @@ pub fn place(ui: *Ui, s: *const Session) void {
         const out = many(m, true, d.out.len);
         // On a faceplate the outputs have a line of their own.
         const jacks = if (ui.faceplates) @max(in, out) else in + out;
-        const w = @max(panel.width(m, lines) + 8, jacks * unit + 8, head);
+        const w = widthFor(ui, @max(panel.width(m, lines) + 8, jacks * unit + 8, head));
         stand(ui, .{ .id = p.id, .kind = kind, .x = ends[p.row], .y = top + @as(i32, p.row) * pitch(ui), .w = w, .row = p.row, .plate = ui.faceplates, .lines = @intCast(lines) });
         ends[p.row] += w + apart;
     }
@@ -103,7 +184,11 @@ fn linesFor(m: *const Module, least: i32) i32 {
     while (lines < plate_lines and panel.width(m, lines) + 8 > @max(least, 2 * unit + 8)) lines += 1;
     return lines;
 }
-fn stand(ui: *Ui, b: Box) void {
+fn widthFor(ui: *const Ui, minimum: i32) i32 {
+    if (!ui.faceplates) return minimum;
+    return @divTrunc(minimum + bay_w - 1, bay_w) * bay_w;
+}
+pub fn stand(ui: *Ui, b: Box) void {
     if (ui.box_count == ui.boxes.len) return;
     ui.boxes[ui.box_count] = b;
     ui.box_count += 1;
@@ -185,7 +270,8 @@ pub fn drop(ui: *Ui, s: *Session, lead: Lead, x: i32, y: i32) void {
 }
 
 pub fn scroll(ui: *Ui, s: *const Session, dx: i32, dy: i32) void {
-    const a = ui.areas().main;
+    if (ui.rack_mode != .panels) return Rows.scroll(ui, s, dx, dy);
+    const a = viewport(ui);
     place(ui, s);
     var right: i32 = 0;
     var bottom: i32 = 0;
@@ -201,6 +287,10 @@ pub fn scroll(ui: *Ui, s: *const Session, dx: i32, dy: i32) void {
 pub fn home(ui: *Ui, s: *const Session) void {
     ui.scroll_x = 0;
     const id = if (ui.master) s.out.id else s.strip().module.id;
+    if (ui.rack_mode != .panels) {
+        ui.scroll_y = 0;
+        return Rows.reveal(ui, s, id);
+    }
     for (s.places.items) |p| if (p.id == id) {
         ui.scroll_y = @as(i32, p.row) * pitch(ui);
     };
@@ -208,8 +298,9 @@ pub fn home(ui: *Ui, s: *const Session) void {
 }
 /// Brings a module into sight.
 pub fn reveal(ui: *Ui, s: *const Session, id: u32) void {
+    if (ui.rack_mode != .panels) return Rows.reveal(ui, s, id);
     place(ui, s);
-    const a = ui.areas().main;
+    const a = viewport(ui);
     const b = boxOf(ui, s, id) orelse return;
     const y = b.y - a.y;
     if (y < 0 or y + height(ui) > a.h) ui.scroll_y = @as(i32, b.row) * pitch(ui);
@@ -219,9 +310,10 @@ pub fn reveal(ui: *Ui, s: *const Session, id: u32) void {
 }
 pub const Gap = struct { row: u16, before: ?u32, x: i32 };
 /// Where something would stand if it were let go of here.
-pub fn gap(ui: *Ui, s: *const Session, x: i32, y: i32) Gap {
+pub fn gap(ui: *Ui, s: *const Session, px: i32, py: i32) Gap {
     place(ui, s);
-    const a = ui.areas().main;
+    const x, const y = local(ui, px, py);
+    const a = viewport(ui);
     var g = Gap{ .row = @intCast(std.math.clamp(@divFloor(y - a.y - 4 + ui.scroll_y, pitch(ui)), 0, Session.rows - 1)), .before = null, .x = a.x + 5 - ui.scroll_x };
     for (ui.boxes[0..ui.box_count]) |b| {
         if (b.row != g.row) continue;
@@ -291,7 +383,7 @@ pub fn targets(ui: *Ui, s: *const Session, b: *const Box) void {
             }
         };
         if (a.w < 4 or a.h < 4) continue;
-        const ink: u32 = if (a.has(drag.x, drag.y)) style.bright else style.cv;
+        const ink: u32 = if (project(ui, a).has(drag.x, drag.y)) style.bright else style.cv;
         g.frame(a.x + 1, a.y + 1, a.w - 2, a.h - 2, ink);
         const point = pin(a);
         g.disc(@floatFromInt(point[0] * 2), @floatFromInt(point[1] * 2), 7, ink, 1);
@@ -300,14 +392,27 @@ pub fn targets(ui: *Ui, s: *const Session, b: *const Box) void {
 
 pub fn draw(ui: *Ui, s: *const Session) void {
     const g = &ui.screen;
-    const a = ui.areas().main;
+    const main = ui.areas().main;
     Cables.bar(ui, s);
     scroll(ui, s, 0, 0);
+    const a = viewport(ui);
+    ui.within(main);
+    g.rect(main.x, main.y, main.w, main.h, style.deep);
+    ui.hit(main.x, main.y, main.w, main.h, .rack);
+    const first = ui.count;
+    ui.window = a;
+    g.zoom = lens(ui);
+    defer {
+        // Cable pin and bundle overlays need the original layout until all
+        // panels have been drawn. The rest of the UI uses window coordinates.
+        if (g.zoom.percent != 100) for (ui.hits[first..ui.count]) |*hit| {
+            hit.at = transform(g.zoom, hit.at).cut(main) orelse .{ .x = 0, .y = 0, .w = 0, .h = 0 };
+        };
+        g.zoom = .{};
+        ui.whole();
+    }
+    if (ui.rack_mode != .panels) return Rows.draw(ui, s);
     place(ui, s);
-    ui.within(a);
-    defer ui.whole();
-    g.rect(a.x, a.y, a.w, a.h, style.deep);
-    ui.hit(a.x, a.y, a.w, a.h, .rack);
     for (0..Session.rows) |i| {
         const y = a.y - ui.scroll_y + @as(i32, @intCast(i)) * pitch(ui);
         if (ui.faceplates) drawRail(g, a.x, y, a.w) else g.rect(a.x, y + 2, a.w, 1, style.panel);
@@ -339,7 +444,7 @@ pub fn draw(ui: *Ui, s: *const Session) void {
         const c = ui.drag.cable;
         const b = boxOf(ui, s, c.end.id) orelse return;
         const fixed = socket(s, s.patch.find(c.end.id) orelse return, b, c.end.output, c.end.index) orelse return;
-        const loose = [2]i32{ c.x, c.y };
+        const loose = local(ui, c.x, c.y);
         if (c.end.output) drawCable(g, fixed, loose, style.bright, false) else drawCable(g, loose, fixed, style.bright, false);
     }
 }
@@ -469,13 +574,14 @@ fn drawRail(g: *Screen, x: i32, y: i32, w: i32) void {
     g.rect(x, y, w, 1, style.edge);
     g.rect(x, y + rail - 1, w, 1, style.back);
     var at = x + 12;
-    while (at < x + w) : (at += 25) g.disc(@floatFromInt(at * 2), @floatFromInt((y + rail / 2) * 2), 3, style.back, 1);
+    while (at < x + w) : (at += 30) g.disc(@floatFromInt(at * 2), @floatFromInt((y + rail / 2) * 2), 3, style.back, 1);
 }
 /// The foot of a faceplate: a plate behind the outputs, a lamp that shows that there
 /// is sound, the mark, and a screw in each corner.
 fn drawFoot(g: *Screen, m: *const Module, b: *const Box, color: u32) void {
     g.rect(b.x + 1, jackY(b, true) - 18, b.w - 2, 1, style.edge);
-    const mark = "SYMBIOSIS";
+    var buf: [48]u8 = undefined;
+    const mark = style.print(&buf, "SYMBIOSIS  {d} HP", .{@divTrunc(b.w, 15)});
     const y = b.y + plate_h - 9;
     if (b.w >= Screen.measure(.small, mark, 2) + 40) g.center(.small, b.x + @divTrunc(b.w, 2), y, style.off, mark, 2);
     const loud: f32 = @bitCast(m.level.load(.monotonic));

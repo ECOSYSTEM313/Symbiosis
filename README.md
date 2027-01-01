@@ -222,7 +222,9 @@ Open the **MIX** tab, or the mixer window with **⌥⌘5**.
 
 ## Rack, patches and plug-ins
 
-**⌘6** shows the song as modules with cables, and changes there show in the grid. Drag from jack to jack. A CV output, such as an LFO, can be dragged onto most knobs. There are oscillators, filters, vintage circuits, envelopes, sequencers, logic, mixers and motion sources built on physics and chaos. **Premade modules** are several modules behind one panel, and you can make your own.
+Press **⌘6** to open [the rack](Docs/GUIDE.md#the-rack). Choose **WIDE** or **3U** to patch cables, **CORE** to see the main controls in one row per channel, or **STRIPS** to mix. Click a device title in **CORE** to open its full **3U** panel. Pinch or hold **⌘** and scroll to zoom.
+
+Drag from jack to jack, or drag an LFO’s CV output onto a knob to move it. The rack includes oscillators, filters, vintage circuits, envelopes, sequencers, logic, mixers and motion sources built on physics and chaos. **Premade modules** put several modules behind one panel, and you can make your own.
 
 ![The rack: a song as modules with cables](src/app/assets/rack.png)
 
@@ -325,7 +327,7 @@ The main ones. The [guide](Docs/GUIDE.md#limits) has the full list.
 | [Platforms](Docs/PLATFORMS.md), [tablets](Docs/TABLETS.md), [Nearby](Docs/NEARBY.md), [MPC](Docs/MPC.md), [Behringer KICK](Docs/GROOVEBOX.md), [hardware](Docs/HARDWARE.md) | Other machines |
 | [Pure Data](Docs/PURE_DATA.md), [DAWproject](Docs/DAWPROJECT.md), [stem separation](Docs/STEM_SEPARATION.md), [web services](Docs/WEB_SERVICES.md) | Single topics |
 
-Practice songs lie in [Docs](Docs), for example [Glitch Lab](Docs/Glitch%20Lab.symbiosis), [Canyon48](Docs/Canyon48.symbiosis), [Cabinets](Docs/Cabinets.symbiosis), [Tempo Practice](Docs/Tempo%20Practice.symbiosis) and [Stage Practice](Docs/Stage%20Practice.symbiosis).
+Practice songs lie in [Docs](Docs), for example [Voltage Garden](Docs/Voltage%20Garden.symbiosis), [Glitch Lab](Docs/Glitch%20Lab.symbiosis), [Canyon48](Docs/Canyon48.symbiosis), [Cabinets](Docs/Cabinets.symbiosis), [Tempo Practice](Docs/Tempo%20Practice.symbiosis) and [Stage Practice](Docs/Stage%20Practice.symbiosis).
 
 ## For developers
 

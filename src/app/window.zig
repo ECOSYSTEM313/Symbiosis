@@ -216,6 +216,11 @@ pub fn run(system: std.Io, alloc: std.mem.Allocator, s: *Session, sockets: *Inte
         if (w.last()) |*skin| ui.look.wear(skin);
         w.faceplates = w.stoodInPlates();
         ui.faceplates = w.faceplates;
+        ui.rack_mode = switch (w.rack_mode) {
+            1 => .core,
+            2 => .strips,
+            else => .panels,
+        };
     } else |_| {}
     ui.board = .{ .put = &putText, .get = &getText };
     ui.streams.usual = try beside(arena.allocator(), support ++ "Watershed");

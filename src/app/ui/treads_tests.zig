@@ -74,3 +74,18 @@ test "a click puts a hit into Millipede, another one makes it loud, a stroke dra
     Click.at(ui, s, again.x + 10, again.y + 3 * again.row + 2);
     try equal(0, s.patch.find(id).?.get(mill.mutes));
 }
+
+test "a zoomed drum panel keeps a painted stroke on the chosen steps" {
+    const t = try Test.init();
+    defer t.deinit();
+    const ui = t.ui;
+    const m = try t.s.addModule(.millipede, 1);
+    ui.view = .rack;
+    ui.low = false;
+    try t.click(.{ .rack_zoom = -25 });
+    Ui.rack.reveal(ui, t.s, m.id);
+    const p = try place(t);
+    const at = Ui.rack.project(ui, .{ .x = p.x + 53, .y = p.y + 5 * p.row + 3, .w = 2 * 18, .h = 1 });
+    t.drag(.{ at.x, at.y }, .{ at.x + at.w, at.y });
+    try equal(7, m.get(mill.steps_at(0, 5)));
+}

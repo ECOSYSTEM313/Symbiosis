@@ -401,13 +401,28 @@ Press **REFERENCE** on the mix tab, then **LOAD…** or drop a finished song the
 
 ![The rack, with modules and cables](../src/app/assets/rack.png)
 
-**⌘6** shows the song as modules with cables. Nothing is hidden. Drag from jack to jack to connect, and drag a module in from the browser. Pitch is one unit per octave with 0 at middle C.
+Press **⌘6** to open the rack. The four views show the same song. You can mix in one view and pick up the same patch in another.
+
+| View | How to use it |
+| --- | --- |
+| **WIDE** | Drag a module in from the browser. The original wide panels put the jacks along the bottom. |
+| **3U** | Patch between tall panels. Each panel has separate rows for inputs and outputs. |
+| **CORE** | Follow each channel from MIDI devices through the patch to its inserts. Scroll sideways to reach more devices. The strip stays on the left. Click a device title to open its full **3U** panel. |
+| **STRIPS** | Mix from the channel strips and master. Click **+** beside a channel to show its devices and **−** to hide them. The same buttons work in **CORE**. |
+
+Use **−** and **+** around the percentage in the toolbar to zoom from 50% to 200%. Click the percentage to return to 100%. You can also pinch or hold **⌘** and scroll over the rack.
+
+Try [Voltage Garden](Voltage%20Garden.symbiosis) with a MIDI keyboard. Start playback, overlap two notes on **Slide M3** for glide or hold a chord on **Drift V8**. In **CORE**, drag an effect by its title to move it between rows. The [rack guide](GUIDE.md#voltage-garden) explains how to patch **Shift R8**, **Fan Q7** and **Gate Echo D4**.
+
+In **WIDE** or **3U**, drag from jack to jack to connect. Pitch is one unit per octave with 0 at middle C.
 
 A yellow **CV** output, for example from an LFO, can be dragged onto most knobs. Click the dot on the knob to set the depth.
 
-**Premade modules** in the browser are several modules behind one panel. **OPEN** shows what is inside, and **FOLD** closes it. To make your own:
+**Premade modules** in the browser put several modules behind one panel. **OPEN** shows what is inside, and **FOLD** closes it.
 
-1. Press **MAKE A MODULE** above the rack.
+**Make your own panel**
+
+1. Choose **WIDE** or **3U** and press **MAKE A MODULE** above the rack.
 2. Click the modules you want and press **JOIN**.
 3. Press **PANEL** and click the knobs and jacks that belong on the front.
 4. Press **KEEP** to use it in other songs, or **SPLIT** to take it apart again.

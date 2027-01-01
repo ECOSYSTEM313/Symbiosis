@@ -322,6 +322,8 @@ pub const Ready = enum {
     vostok,
     mimas,
     umbriel,
+    slide_m3,
+    drift_v8,
 };
 pub const cabinets = std.enums.values(Ready)[@backingInt(Ready.enceladus) .. @backingInt(Ready.hyperion) + 1];
 pub const celestial = std.enums.values(Ready)[@backingInt(Ready.io) .. @backingInt(Ready.andromeda) + 1];
@@ -369,7 +371,7 @@ const catalog = blk: {
             .neptune => "66",
             .europa => "67",
             .vega => "68",
-            .kepler_16b => continue,
+            .kepler_16b, .slide_m3, .drift_v8 => continue,
             .oberon => "70",
             .helix => "71",
             .andromeda => "72",
@@ -460,7 +462,10 @@ const ready = blk: {
     const stars = @import("celestial.zig");
     const odd = @import("strays.zig");
     const polys = @import("polys.zig");
+    const keys = @import("voice_keys.zig");
     break :blk std.enums.EnumArray(Ready, About).init(.{
+        .slide_m3 = keys.slide_m3,
+        .drift_v8 = keys.drift_v8,
         .io = bass.io,
         .titan = bass.titan,
         .triton = bass.triton,

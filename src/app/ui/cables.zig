@@ -169,6 +169,7 @@ pub fn press(ui: *Ui, s: *Session, what: Press, x: i32, y: i32, twice: bool) voi
         .source, .destination => {
             const id = if (what == .source) c.from else c.to;
             ui.focus = .{ .device = id };
+            if (ui.rack_mode != .panels) Ui.rack.mode(ui, s, .panels, true);
             Ui.rack.reveal(ui, s, id);
             const m = s.patch.find(id) orelse return;
             ui.status = style.print(&ui.words, "{s}  /  {s}", .{ m.title(), m.jackName(what == .source, if (what == .source) c.output else c.input) });
@@ -198,10 +199,21 @@ pub fn bar(ui: *Ui, s: *const Session) void {
     g.rect(a.x, a.y - 1, a.w, 1, style.edge);
     var buf: [32]u8 = undefined;
     ui.small(a.x + 8, y + 4, 88, 20, style.print(&buf, "CABLES  {d}", .{s.patch.cables.items.len}), if (ui.view_locked) style.off else style.teal, active(ui), .{ .cables = .list });
-    ui.small(a.x + 102, y + 4, 134, 20, if (ui.cables.hide_plugins) "SHOW PLUG-IN WIRES" else "HIDE PLUG-IN WIRES", style.audio, ui.cables.hide_plugins, .{ .cables = .visibility });
+    ui.small(a.x + 104, y + 4, 48, 20, "WIDE", style.teal, ui.rack_mode == .panels and !ui.faceplates, .{ .rack_mode = .panels });
+    ui.small(a.x + 156, y + 4, 38, 20, "3U", style.teal, ui.faceplates, .{ .cables = .faceplates });
+    ui.small(a.x + 198, y + 4, 48, 20, "CORE", style.teal, ui.rack_mode == .core, .{ .rack_mode = .core });
+    ui.small(a.x + 250, y + 4, 56, 20, "STRIPS", style.teal, ui.rack_mode == .strips, .{ .rack_mode = .strips });
+    ui.small(a.x + 316, y + 4, 24, 20, "-", style.dim, false, .{ .rack_zoom = -25 });
+    ui.small(a.x + 344, y + 4, 50, 20, style.print(&buf, "{d}%", .{ui.rack_zoom}), style.bright, false, .{ .rack_zoom = 0 });
+    ui.small(a.x + 398, y + 4, 24, 20, "+", style.dim, false, .{ .rack_zoom = 25 });
+    if (ui.rack_mode != .panels) {
+        const tip = if (ui.rack_mode == .core) "Select a device title for its 3U panel." else "Use + to open a channel's devices.";
+        if (style.small(a.w - 440) >= tip.len) g.text(.small, a.x + 436, y + 8, style.dim, tip);
+        return;
+    }
+    ui.small(a.x + 432, y + 4, 134, 20, if (ui.cables.hide_plugins) "SHOW PLUG-IN WIRES" else "HIDE PLUG-IN WIRES", style.audio, ui.cables.hide_plugins, .{ .cables = .visibility });
     const cv = ui.drag == .cable and ui.drag.cable.cv;
-    ui.small(a.x + 242, y + 4, 92, 20, "FACEPLATES", style.cv, ui.faceplates, .{ .cables = .faceplates });
-    const x = Ui.Bundles.bar(ui, a.x + 340, y + 4);
+    const x = Ui.Bundles.bar(ui, a.x + 572, y + 4);
     const hint = Ui.Bundles.hint(ui) orelse if (cv) "Drop on a highlighted control or input." else "Drag a CV output to a knob or input.";
     if (style.small(a.x + a.w - x - 6) >= hint.len) g.text(.small, x + 4, y + 8, if (cv) style.cv else style.dim, hint);
 }

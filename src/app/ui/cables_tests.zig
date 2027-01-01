@@ -255,3 +255,158 @@ test "faceplates are all of one height, keep outputs under inputs and take cable
     try click(t, .faceplates);
     try expect(!ui.faceplates);
 }
+
+test "3U scales the panel, jacks and hit targets together without changing patching" {
+    const t = try rack();
+    defer t.deinit();
+    const s = t.s;
+    const ui = t.ui;
+    ui.screen.resize(1440, 980);
+    const lfo = try s.addModule(.lfo, row);
+    const env = try s.addModule(.adsr, row);
+    try click(t, .faceplates);
+    Ui.rack.reveal(ui, s, lfo.id);
+    const main = ui.areas().main;
+    ui.zoom(s, main.x + 20, main.y + 24, 0.75);
+    try equal(75, ui.rack_zoom);
+    Ui.rack.reveal(ui, s, lfo.id);
+    ui.draw(s);
+    try equal(100, ui.screen.zoom.percent);
+    for (ui.boxes[0..ui.box_count]) |b| try equal(0, @mod(b.w, Ui.rack.bay_w));
+    const b = Ui.rack.box(ui, lfo.id).?;
+    const pos = Ui.rack.project(ui, .{ .x = b.x + 2, .y = b.y + 4, .w = 1, .h = 1 });
+    const gap = Ui.rack.gap(ui, s, pos.x, pos.y);
+    try equal(lfo.id, gap.before.?);
+    try equal(row, gap.row);
+    const before = s.patch.cables.items.len;
+    try t.pull(outlet(lfo, 0), knob(env, 2));
+    try equal(before + 1, s.patch.cables.items.len);
+    try equal(env.cvInput(2).?, last(s).input);
+    try t.click(.{ .rack_zoom = 25 });
+    try equal(100, ui.rack_zoom);
+    ui.zoom(s, main.x + 40, main.y + 40, 3);
+    try equal(200, ui.rack_zoom);
+    ui.zoom(s, main.x + 40, main.y + 40, 0.1);
+    try equal(50, ui.rack_zoom);
+    try t.click(.{ .rack_zoom = 0 });
+    try equal(100, ui.rack_zoom);
+    try equal(before + 1, s.patch.cables.items.len);
+}
+
+test "channel rows keep the strip pinned and place inserts after the patch across zoom and folds" {
+    const t = try rack();
+    defer t.deinit();
+    const ui = t.ui;
+    const s = t.s;
+    const i = try s.addTrack(.midi);
+    const helper = try s.load(i, .{ .kind = .fan_q7 }, null);
+    const fx = try s.load(i, .{ .kind = .beat_repeat }, null);
+    const before = s.patch.cables.items.len;
+    try t.click(.{ .rack_mode = .core });
+    try t.click(.{ .rack_zoom = -25 });
+    ui.draw(s);
+    try equal(.core, ui.rack_mode);
+    const channel = s.goal(i).id;
+    const strip = Ui.rack.box(ui, channel).?.*;
+    const a = Ui.rack.box(ui, helper.id).?.*;
+    const b = Ui.rack.box(ui, fx.id).?.*;
+    try equal(.strip, strip.role);
+    try equal(.patch, a.role);
+    try equal(.audio, b.role);
+    try expect(strip.x < a.x and a.x < b.x and a.y == b.y);
+    const target = Ui.rack.project(ui, .{ .x = b.x + 2, .y = b.y + 18, .w = 1, .h = 1 });
+    const aim = ui.aim(s, .{ .pick = .{ .item = .{ .kind = .echo } } }, target.x, target.y) orelse return error.NoDrop;
+    try equal(i, aim.to.chain.strip);
+    try equal(fx.id, aim.to.chain.before.?);
+    const loose = ui.aim(s, .{ .pick = .{ .item = .{ .kind = .shift_r8 } } }, target.x, target.y) orelse return error.NoDrop;
+    try equal(i, loose.to.rack.strip.?);
+    ui.wheel(s, target.x, target.y, 200, 0);
+    try expect(ui.scroll_x > 0);
+    try equal(strip.x, Ui.rack.box(ui, channel).?.x);
+    try expect(Ui.rack.box(ui, fx.id).?.x < b.x);
+    try t.click(.{ .rack_fold = i });
+    ui.draw(s);
+    try expect(Ui.rack.box(ui, fx.id) == null);
+    try t.click(.{ .rack_mode = .strips });
+    ui.draw(s);
+    try equal(s.strips.items.len + 1, ui.box_count);
+    try t.click(.{ .rack_fold = i });
+    try t.click(.{ .power = fx.id });
+    try expect(fx.off.load(.monotonic));
+    try t.click(.{ .rack_open = fx.id });
+    try equal(i, s.open.strip);
+    try equal(.panels, ui.rack_mode);
+    try expect(ui.faceplates and ui.focus.device == fx.id);
+    try equal(before, s.patch.cables.items.len);
+}
+
+test "dragging a core effect title moves its insert across channels and undo brings it back" {
+    const t = try rack();
+    defer t.deinit();
+    const s = t.s;
+    const ui = t.ui;
+    const from = try s.addTrack(.audio);
+    const to = try s.addTrack(.audio);
+    const id = (try s.load(from, .{ .kind = .echo }, null)).id;
+    try s.history.mark(s);
+    try t.click(.{ .rack_mode = .core });
+    try t.pull(.{ .rack_open = id }, .{ .rack_fold = to });
+    try equal(.core, ui.rack_mode);
+    try equal(to, s.chainOf(id).?);
+    ui.command(s, .undo);
+    try equal(from, s.chainOf(id).?);
+}
+
+test "fine panning in a magnified rack is reversible in single point steps" {
+    const t = try rack();
+    defer t.deinit();
+    const ui = t.ui;
+    const a = ui.areas().main;
+    ui.zoom(t.s, a.x, a.y, 2);
+    Ui.rack.pan(ui, t.s, 100, 0);
+    const start = ui.scroll_x;
+    try expect(start > 10);
+    for (0..20) |_| Ui.rack.pan(ui, t.s, -1, 0);
+    try equal(start - 10, ui.scroll_x);
+    for (0..20) |_| Ui.rack.pan(ui, t.s, 1, 0);
+    try equal(start, ui.scroll_x);
+}
+
+test "a cross-track insert follows the wired channel even when its original owner is folded" {
+    const t = try rack();
+    defer t.deinit();
+    const s = t.s;
+    const ui = t.ui;
+    const i = try s.addTrack(.audio);
+    const fx = try s.load(i, .{ .kind = .echo }, null);
+    // Reproduce the placement after manually cabling a loose insert from track 0.
+    for (s.places.items) |*p| if (p.id == fx.id) {
+        p.owner = s.strips.items[0].module.id;
+    };
+    try t.click(.{ .rack_mode = .core });
+    for (0..2) |_| {
+        ui.draw(s);
+        const b = Ui.rack.box(ui, fx.id).?;
+        try equal(i, b.row);
+        try equal(.audio, b.role);
+        try t.click(.{ .rack_fold = 0 });
+    }
+    try t.click(.{ .rack_fold = i });
+    ui.draw(s);
+    try expect(Ui.rack.box(ui, fx.id) == null);
+}
+
+test "dropping on a long patch still appends an effect when the first insert is offscreen" {
+    const t = try rack();
+    defer t.deinit();
+    const s = t.s;
+    const ui = t.ui;
+    const fx = try s.load(0, .{ .kind = .echo }, null);
+    try t.click(.{ .rack_mode = .core });
+    ui.draw(s);
+    const a = ui.areas().main;
+    try expect(Ui.rack.box(ui, fx.id).?.x >= a.x + a.w);
+    const g = ui.aim(s, .{ .pick = .{ .item = .{ .kind = .beat_repeat } } }, a.x + 350, a.y + 25) orelse return error.NoDrop;
+    try equal(0, g.to.chain.strip);
+    try expect(g.fits and g.to.chain.before == null);
+}

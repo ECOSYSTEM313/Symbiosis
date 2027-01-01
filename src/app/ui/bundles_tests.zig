@@ -253,3 +253,20 @@ test "a song and a copied track keep their premade modules" {
         try equal(Bundle.of(s, x).?.knobs, Bundle.of(s, y).?.knobs);
     }
 }
+
+test "opening a core device exposes its full panel inside a folded premade" {
+    const t = try Test.init();
+    defer t.deinit();
+    const s = t.s;
+    const ui = t.ui;
+    ui.low = false;
+    ui.view = .rack;
+    try ui.put(s, .{ .item = .{ .premade = .grotto } });
+    const id = partOf(s, Bundle.top(s), .sem_vcf).id;
+    try expect(Bundle.hidden(s, id) != null);
+    try t.click(.{ .rack_mode = .core });
+    rack.reveal(ui, s, id);
+    try t.click(.{ .rack_open = id });
+    try expect(ui.faceplates and Bundle.hidden(s, id) == null);
+    _ = try t.spot(.{ .title = id });
+}

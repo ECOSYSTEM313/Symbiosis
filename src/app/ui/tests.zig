@@ -388,6 +388,7 @@ test "our devices have names of their own, and are found by what they are" {
         .{ "drum bus", .drum_bus },                 .{ "saturator", .saturator },            .{ "overdrive", .pedal },            .{ "erosion", .erosion },
         .{ "chorus", .chorus },                     .{ "flanger", .flanger },                .{ "phaser", .phaser },              .{ "auto pan", .auto_pan },
         .{ "freq shifter", .shifter },              .{ "echo", .echo },                      .{ "reverb", .reverb },              .{ "beat repeat", .beat_repeat },
+        .{ "gate echo d4", .gate_echo_d4 },         .{ "shift r8", .shift_r8 },              .{ "cv spreader", .fan_q7 },         .{ "fan q7", .fan_q7 },
         .{ "bouncing ball", .ricochet },            .{ "microsplice", .flecks },             .{ "ricochet", .ricochet },          .{ "clicks and cuts", .flecks },
         .{ "resonators", .resonators },             .{ "body", .body },                      .{ "vocoder", .vocoder },            .{ "drum rack", .drums },
         .{ "drum canyon", .drums },                 .{ "menagerie", .drums },                .{ "drum kit", .drums },             .{ "drum machine", .drums },
