@@ -1066,6 +1066,7 @@ test "cables are drawn, moved and pulled out with the mouse" {
     try expect(t.ui.status.len > 0);
     // Removing a module takes its cables along. The track has no cross.
     t.ui.low = false;
+    rack.reveal(t.ui, t.s, voices.id);
     try t.click(.{ .remove = voices.id });
     try expect(cables.items.len < before);
     try t.gone(.{ .remove = t.s.strip().module.id });
