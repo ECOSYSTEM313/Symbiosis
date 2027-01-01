@@ -120,6 +120,7 @@ const Row = struct {
             .eq3 => &.{ "LOW", "MID", "HIGH", "LOW HZ", "HIGH HZ" },
             .compressor => &.{ "THRESH", "RATIO", "ATTACK", "RELEASE", "GAIN DB" },
             .saturator => &.{ "CURVE", "DRIVE DB", "BIAS", "COLOR DB", "OUT DB" },
+            .rev => &.{ "WALLS", "FLOOR", "CEILING", "RESONANCE", "DECAY", "MIX" },
             .cl1_memory => &.{ "MODE", "LOW GRID", "MID GRID", "HIGH GRID", "SENSE", "MIX" },
             .cl1_repeat => &.{ "MODE", "GRID", "BAND", "PLAY", "SENSE", "MIX" },
             .beat_repeat => &.{ "INTERVAL", "OFFSET", "GATE", "GRID", "CHANCE", "PITCH" },

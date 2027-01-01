@@ -529,7 +529,9 @@ pub fn draw(ui: *Ui, s: *const Session, x: *const Sheet) void {
     ui.hit(z.x, z.y, z.w, z.h, .curve);
     if (curve.len > 0) trace(ui, curve, k, z, x.color, 3);
     if (right < (z.x + z.w) * 2) g.tint(@divFloor(right, 2), z.y, z.x + z.w - @divFloor(right, 2), z.h, style.back, 150);
-    if (curve.len == 0) hint(ui, x);
+    if (curve.len == 0) {
+        if (Ui.Automation.ghost(ui, s)) |points| trace(ui, points, k, z, style.teal, 3) else hint(ui, x);
+    }
     const held = holding(ui, s, x);
     if (large and ui.focus == .lane) g.fine(k.x(fl(ui.auto.at)), z.y * 2, 2, z.h * 2, style.cv);
     if (large and !x.holds()) for (0..curve.len -| 1) |i| {

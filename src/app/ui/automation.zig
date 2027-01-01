@@ -44,6 +44,8 @@ const most_rows = 600;
 const most_folds = 256;
 const most_knobs = @max(256, Module.Parsec.P.count);
 
+preview: ?Preview = null,
+explicit_clip: ?u32 = null,
 on: bool = false,
 tool: editor.Tool = .step,
 /// What is in sight, as long as it is there, and whether somebody wanted that.
@@ -72,6 +74,8 @@ span: ?[2]u32 = null,
 
 /// Another project is open. The tool and the view stay.
 pub fn forget(x: *Automation) void {
+    x.explicit_clip = null;
+    x.preview = null;
     x.chosen = null;
     x.meant = false;
     x.of = null;
@@ -249,9 +253,12 @@ fn has(c: *const Curves, x: Which) bool {
 pub fn choose(ui: *Ui, s: *const Session, x: Which) void {
     show(ui, s, x);
     ui.auto.meant = true;
+    if (clipOf(s)) |doc| ui.auto.explicit_clip = doc.number;
 }
 /// Shows it, and where it is in the list.
 fn show(ui: *Ui, s: *const Session, x: Which) void {
+    ui.auto.explicit_clip = null;
+    ui.auto.preview = null;
     ui.auto.chosen = x;
     ui.auto.open = foldOf(s, x);
     turnTo(ui, s, switch (x) {
@@ -547,6 +554,19 @@ fn placeOf(s: *const Session, x: Which, buf: *[96]u8) []const u8 {
 
 /// The buttons above the picture. Without a sheet it is only about how wide they are.
 pub fn addTools(t: *Tools, ui: *const Ui, s: *const Session, a: ?*const editor.Sheet) void {
+    if (ui.auto.preview) |draft| {
+        const r = draft.request;
+        const labels = [_][]const u8{ switch (r.shape) {
+            .lift => "LIFT",
+            .dip => "DIP",
+            .answer => "ANSWER",
+        }, t.print("DEPTH {d}", .{r.depth}), if (r.late) "LATE" else "EARLY", if (r.return_early) "SHORT" else "RETURN", "ORIGINAL", "HEAR", "KEEP", "CANCEL" };
+        for (labels, [_]Gesture{ .shape, .depth, .timing, .tail, .original, .hear, .keep, .cancel }) |label, action| t.add(.{ .group = .tools, .least = 78, .label = label, .color = if (action == .cancel) style.red else style.cv, .action = .{ .a1 = action } });
+        return;
+    }
+    if (ui.auto.meant and !s.time.write_song) if (a) |x| {
+        if (x.m != null and x.m.?.kind == .cl1_morph) t.add(.{ .group = .tools, .least = 50, .label = "A1", .color = style.teal, .action = .{ .a1 = .start } });
+    };
     for (std.enums.values(editor.Tool), [_][]const u8{ "STEP", "LINE", "CURVE", "FREE" }) |tool, label| {
         // What has only a few positions knows nothing but steps.
         const works = a != null and (!a.?.holds() or tool == .step or tool == .free);
@@ -727,4 +747,110 @@ fn titleOf(s: *const Session, x: Fold, buf: *[96]u8) []const u8 {
         .module => |id| if (s.patch.find(id)) |m| (if (m.kind == .channel or m.kind == .out) "Mixer" else m.title()) else "",
         .pad => |p| if (s.patch.onPad(p.id, @intCast(p.index))) |m| style.print(buf, "Pad {d} · {s}", .{ p.index + 1, panel.padName(m) }) else "",
     };
+}
+
+const motion = @import("../../cl1/gesture.zig");
+pub const Gesture = enum { start, shape, depth, timing, tail, original, hear, keep, cancel };
+const Target = struct { revision: u64, clip_id: u32, knob: Knob, length: u32, step: u32, rest: i16 };
+const Preview = struct { serial: ?u32 = null, target: Target, request: motion.Request = .{}, points: [5]Curves.Point = undefined };
+
+fn target(ui: *const Ui, s: *const Session) !Target {
+    if (!ui.auto.on or !ui.auto.meant or s.time.write_song) return error.Select;
+    const which = ui.auto.chosen orelse return error.Select;
+    if (which != .knob) return error.Select;
+    const k = which.knob;
+    const m = s.patch.find(k.id) orelse return error.Select;
+    if (m.kind != .cl1_morph or !m.moves(k.index) or s.homeOf(m) != s.open.strip) return error.Select;
+    const p = m.about.params[k.index];
+    if ((!std.mem.eql(u8, p.name, "OPEN") and !std.mem.eql(u8, p.name, "MORPH")) or p.min != 0 or p.max != 100 or p.labels != null or p.log) return error.Select;
+    if (s.recording() or s.hands.writing() or s.strip().mode != .read) return error.Busy;
+    if (has(&s.time.lanes, which)) return error.Song;
+    if (s.patch.leader(k.id, k.index) != null) return error.Macro;
+    const doc = clipOf(s) orelse return error.Select;
+    if (ui.auto.explicit_clip != doc.number or s.slot() == null) return error.Select;
+    const c = doc.curves();
+    if (has(c, which)) return error.Occupied;
+    if (c.count > Curves.most - 5) return error.Full;
+    var lane = c.firstKnob();
+    var used: usize = 0;
+    while (c.from(lane)) |curve| : (lane += curve.len) used += 1;
+    if (used >= Curves.room) return error.Full;
+    const a = sheet(ui, s) orelse return error.Select;
+    return .{ .revision = s.history.count, .clip_id = doc.number, .knob = k, .length = @intCast(doc.length()), .step = notes.gridOf(ui), .rest = a.rest orelse return error.Select };
+}
+
+pub fn gesture(ui: *Ui, s: *Session, action: Gesture) void {
+    if (ui.auto.preview) |*old| {
+        if (old.serial == s.engine.preview.serial) s.engine.preview.give(null);
+        old.serial = null;
+    }
+    if (action == .cancel) {
+        ui.auto.preview = null;
+        return;
+    }
+    const pin = target(ui, s) catch |err| {
+        ui.auto.preview = null;
+        ui.status = switch (err) {
+            error.Song => "A Song lane overrides this control.",
+            error.Macro => "A macro controls this knob.",
+            error.Busy => "Stop recording and switch to READ first.",
+            error.Full => editor.taken,
+            error.Occupied => "A1 protects existing points. Choose an empty lane.",
+            else => "Select OPEN or MORPH on this clip's CL1 Morph.",
+        };
+        return;
+    };
+    var draft = if (action == .start) Preview{ .target = pin } else ui.auto.preview orelse return;
+    if (!std.meta.eql(draft.target, pin)) {
+        ui.auto.preview = null;
+        ui.status = "The project changed. Start A1 again.";
+        return;
+    }
+    const r = &draft.request;
+    switch (action) {
+        .start => {},
+        .shape => r.shape = switch (r.shape) {
+            .lift => .dip,
+            .dip => .answer,
+            .answer => .lift,
+        },
+        .depth => r.depth = if (r.depth == 75) 25 else r.depth + 25,
+        .timing => r.late = !r.late,
+        .tail => r.return_early = !r.return_early,
+        .original, .hear => {
+            const sound = @import("motion_preview.zig").render(s, pin.knob, if (action == .hear) &draft.points else null) catch |err| {
+                ui.status = switch (err) {
+                    error.TooLong => "A1 can audition clips up to 12 seconds.",
+                    error.NoClip, error.Conditional, error.Dense => "A1 needs 1 to 256 simple notes without repeats or conditions.",
+                    else => "Could not render A1 preview.",
+                };
+                return;
+            };
+            s.engine.preview.give(sound);
+            ui.auto.preview.?.serial = s.engine.preview.serial;
+            return;
+        },
+        .keep => {
+            ui.auto.preview = null;
+            const a = sheet(ui, s) orelse return;
+            if (!editor.replace(s, &a, &draft.points)) ui.status = editor.taken;
+            return;
+        },
+        .cancel => unreachable,
+    }
+    const rest = Curves.shareOf(@floatFromInt(pin.rest));
+    if ((rest == 1 and r.shape != .dip) or (rest == 0 and r.shape == .dip)) r.shape = if (rest == 1) .dip else .answer;
+    const points = motion.propose(pin.length, pin.step, rest, r.*) catch {
+        ui.status = "Use a finer grid or longer clip for this gesture.";
+        return;
+    };
+    for (&draft.points, points) |*to, v| to.* = .{ .at = v.tick, .value = Curves.valueOf(v.share), .wheel = .{ .code = 0, .lane = 0, .knob = true } };
+    ui.auto.preview = draft;
+}
+
+pub fn ghost(ui: *Ui, s: *const Session) ?[]const Curves.Point {
+    const draft = ui.auto.preview orelse return null;
+    const pin = target(ui, s) catch return null;
+    if (!std.meta.eql(draft.target, pin)) return null;
+    return &ui.auto.preview.?.points;
 }

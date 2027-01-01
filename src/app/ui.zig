@@ -121,6 +121,7 @@ pub const Action = union(enum) {
     record,
     song_lanes,
     lane_range,
+    a1: Automation.Gesture,
     lane_smooth,
     lane_reset,
     lane_cursor,
@@ -1318,6 +1319,7 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
         .record => ui.say(s.record()),
         .song_lanes => ui.songLanes(s),
         .lane_range => Automation.change(ui, s, .range),
+        .a1 => |g| Automation.gesture(ui, s, g),
         .lane_smooth => Automation.change(ui, s, .smooth),
         .lane_reset => Automation.change(ui, s, .reset),
         .lane_cursor => {

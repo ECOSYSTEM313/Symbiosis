@@ -343,6 +343,7 @@ const places = [_]struct { Module.Kind, usize, u32 }{
     .{ .mockingbird, 12, 0xd63fec67 },
     .{ .reverb, 12, 0x8e843ff5 },
     .{ .crystal_caves, 31, 0x35164351 },
+    .{ .rev, 13, 0x508ba1db },
     .{ .great_basin, 21, 0x845df49a },
     .{ .cistern, 15, 0x1f1709fc },
     .{ .frozen_lake, 16, 0x6e9b5433 },

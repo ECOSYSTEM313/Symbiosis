@@ -1,0 +1,13 @@
+protein effect C1 Warm Cell
+knob character 0 to 1 at 0
+knob drive 0 to 18 at 6
+knob cutoff 80 to 16000 at 4200 log
+knob tolerance -0.2 to 0.2 at 0.125
+knob wander 0 to 0.04 at 0.01
+knob speed 0.05 to 2 at 0.2 log
+
+# A separate sound design example. The rack IR3109 uses the fitted profile.
+hz_ = cutoff * (1 + drift(speed) * wander) / (1 + tolerance)
+hot = tanh(in * db(drive))
+charge = low1(hot, hz_)
+out = mix(in, charge, character)

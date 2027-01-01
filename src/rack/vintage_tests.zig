@@ -425,3 +425,26 @@ fn again(x: []const Pair, period: f32) f32 {
     }
     return ab / @sqrt(aa * bb);
 }
+
+test "C1 Circuit IR3109 profile changes response, keeps stereo paired and slots reproducible" {
+    var results: [5][2][64]Pair = undefined;
+    for (&results, 0..) |*block, i| {
+        const b = try Bench.init(.ir3109);
+        defer b.deinit();
+        const jack = b.plug("In", 2);
+        b.set("CHARACTER", if (i < 2) 0 else 100);
+        b.set("SPREAD", if (i == 0 or i == 2) 0 else 100);
+        if (i == 1) b.set("CAP BP", -2000);
+        for (0..2) |v| b.hand.hold(jack, v, 0.75);
+        b.run(2);
+        for (block, 0..) |*out, v| {
+            out.* = b.audio(v)[0..64].*;
+            for (out) |pair| try expect(std.math.isFinite(pair[0]) and pair[0] == pair[1]);
+        }
+    }
+    try equal(results[0], results[1]);
+    try equal(results[2][0], results[2][1]);
+    try equal(results[3], results[4]);
+    try expect(!std.mem.eql(u8, std.mem.asBytes(&results[0]), std.mem.asBytes(&results[2])));
+    try expect(!std.mem.eql(u8, std.mem.asBytes(&results[3][0]), std.mem.asBytes(&results[3][1])));
+}

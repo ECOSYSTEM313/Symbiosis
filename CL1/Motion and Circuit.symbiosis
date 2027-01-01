@@ -1,0 +1,331 @@
+{
+  "symbiosis": 5,
+  "tempo": 120,
+  "open": [
+    0,
+    0
+  ],
+  "output": 4,
+  "modules": [
+    {
+      "id": 1,
+      "kind": "track",
+      "row": 0,
+      "track": 1,
+      "settings": []
+    },
+    {
+      "id": 2,
+      "kind": "cl1_morph",
+      "row": 0,
+      "track": 1,
+      "settings": [
+        {
+          "name": "SCENE A",
+          "value": 0
+        },
+        {
+          "name": "SCENE B",
+          "value": 1
+        },
+        {
+          "name": "MORPH",
+          "value": 42
+        },
+        {
+          "name": "OPEN",
+          "value": 25
+        },
+        {
+          "name": "DRIVE",
+          "value": 26
+        },
+        {
+          "name": "BODY",
+          "value": 56
+        },
+        {
+          "name": "STRING",
+          "value": 32
+        },
+        {
+          "name": "LEVEL",
+          "value": 60
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "kind": "ir3109",
+      "row": 0,
+      "track": 1,
+      "off": false,
+      "settings": [
+        {
+          "name": "MODE",
+          "value": 0
+        },
+        {
+          "name": "CUTOFF",
+          "value": 1200
+        },
+        {
+          "name": "RESO",
+          "value": 30
+        },
+        {
+          "name": "CV AMT",
+          "value": 40
+        },
+        {
+          "name": "KEY",
+          "value": 30
+        },
+        {
+          "name": "DRIVE DB",
+          "value": 0
+        },
+        {
+          "name": "CHARACTER",
+          "value": 0
+        },
+        {
+          "name": "SPREAD",
+          "value": 0
+        },
+        {
+          "name": "CAP BP",
+          "value": 1250
+        },
+        {
+          "name": "DIV BP",
+          "value": -937
+        },
+        {
+          "name": "SEED",
+          "value": 7
+        }
+      ],
+      "pads": [],
+      "plugin": null,
+      "sample": null,
+      "protein": null,
+      "device": ""
+    },
+    {
+      "id": 3,
+      "kind": "channel",
+      "row": 0,
+      "track": 1,
+      "settings": [
+        {
+          "name": "LEVEL",
+          "value": 100
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "kind": "out",
+      "row": 0,
+      "settings": [
+        {
+          "name": "LEVEL",
+          "value": 80
+        }
+      ]
+    }
+  ],
+  "cables": [
+    [
+      1,
+      1,
+      2,
+      0
+    ],
+    [
+      2,
+      0,
+      5,
+      0
+    ],
+    [
+      5,
+      0,
+      3,
+      0
+    ],
+    [
+      3,
+      0,
+      4,
+      0
+    ]
+  ],
+  "tracks": [
+    {
+      "module": 1,
+      "channel": 3,
+      "number": 0,
+      "name": "CL1 Morph",
+      "mode": "read",
+      "launched": 0,
+      "clips": [
+        {
+          "scene": 0,
+          "name": "Plain",
+          "steps": 64,
+          "notes": [
+            [
+              0,
+              14880,
+              0,
+              57,
+              90
+            ]
+          ]
+        },
+        {
+          "scene": 1,
+          "name": "Gradual lift",
+          "steps": 64,
+          "notes": [
+            [
+              0,
+              14880,
+              0,
+              57,
+              90
+            ]
+          ],
+          "knobs": [
+            {
+              "module": 2,
+              "setting": "OPEN",
+              "corners": [
+                [
+                  0,
+                  2048
+                ],
+                [
+                  960,
+                  2048
+                ],
+                [
+                  11520,
+                  6144
+                ],
+                [
+                  12480,
+                  6144
+                ],
+                [
+                  14400,
+                  2048
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "scene": 2,
+          "name": "Late lift",
+          "steps": 64,
+          "notes": [
+            [
+              0,
+              14880,
+              0,
+              57,
+              90
+            ]
+          ],
+          "knobs": [
+            {
+              "module": 2,
+              "setting": "OPEN",
+              "corners": [
+                [
+                  0,
+                  2048
+                ],
+                [
+                  9600,
+                  2048
+                ],
+                [
+                  11520,
+                  6144
+                ],
+                [
+                  12480,
+                  6144
+                ],
+                [
+                  14400,
+                  2048
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "scene": 3,
+          "name": "C1 fitted",
+          "steps": 64,
+          "notes": [
+            [
+              0,
+              14880,
+              0,
+              57,
+              90
+            ]
+          ],
+          "knobs": [
+            {
+              "module": 5,
+              "setting": "CHARACTER",
+              "corners": [
+                [
+                  0,
+                  8192
+                ]
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "export": [
+    {
+      "name": "what",
+      "value": 1
+    },
+    {
+      "name": "from",
+      "value": 1
+    },
+    {
+      "name": "to",
+      "value": 4
+    },
+    {
+      "name": "tail",
+      "value": 0
+    },
+    {
+      "name": "rate",
+      "value": 48000
+    },
+    {
+      "name": "level",
+      "value": 1
+    },
+    {
+      "name": "dither",
+      "value": 0
+    }
+  ]
+}

@@ -9,6 +9,7 @@ const Port = Module.Port;
 const Glide = Module.Glide;
 const w = analog.wide;
 const vcf = analog.vcf;
+const circuit = @import("../cl1/circuit.zig");
 const small = analog.small;
 const cells = analog.cells;
 const strays = analog.strays;
@@ -101,7 +102,7 @@ pub fn describe(kind: Kind) *const Module.Descriptor {
         .juno_dco = .{ .name = "Juno DCO", .words = "roland oscillator", .in = &waves_in, .out = &.{ audio("Out"), audio("Saw"), audio("Pulse"), audio("Sub") }, .params = &([_]Param{choice("RANGE", &.{ "16'", "8'", "4'" }, 1)} ++ pitch[1..].* ++ width ++ [_]Param{ knob("SAW", 80), knob("PULSE", 0), knob("SUB", 40), knob("NOISE", 0) }) },
         .acid_vco = .{ .name = "303 VCO", .words = "roland acid bass oscillator", .in = &.{ cv("Pitch"), cv("FM") }, .out = &.{ audio("Out"), audio("Saw"), audio("Square") }, .params = &([_]Param{choice("WAVE", &.{ "Saw", "Square" }, 0)} ++ pitch ++ [_]Param{knob("AGE", 25)}) },
         .ms_vco = .{ .name = "MS VCO", .words = "korg ms-20 oscillator", .in = &waves_in, .out = &.{ audio("Out"), audio("Saw"), audio("Pulse"), audio("Triangle") }, .params = &(pitch ++ width ++ [_]Param{ knob("SAW", 100), knob("PULSE", 0), knob("TRIANGLE", 0), knob("CURVE", 15), knob("AGE", 40) }) },
-        .ir3109 = .{ .name = "IR3109 VCF", .words = "roland juno jupiter filter", .in = &filter_in, .out = &.{audio("Out")}, .params = &([_]Param{choice("MODE", &.{ "LP 24", "LP 12", "BP 12", "HP 24" }, 0)} ++ cutoff) },
+        .ir3109 = .{ .name = "IR3109 VCF", .words = "roland juno jupiter filter", .in = &filter_in, .out = &.{audio("Out")}, .params = &([_]Param{choice("MODE", &.{ "LP 24", "LP 12", "BP 12", "HP 24" }, 0)} ++ cutoff ++ [_]Param{ knob("CHARACTER", 0), knob("SPREAD", 0), range("CAP BP", -2000, 2000, 1250), range("DIV BP", -2500, 2500, -937), range("SEED", 0, 65535, 7) }) },
         .diode_ladder = .{ .name = "303 VCF", .words = "roland acid diode ladder filter", .in = &filter_in, .out = &.{audio("Out")}, .params = &cutoff },
         .ladder = .{ .name = "Ladder VCF", .what = "Minimoog", .words = "moog voyager transistor filter", .in = &filter_in, .out = &.{audio("Out")}, .params = &(cutoff ++ rungs) },
         .korg35 = .{ .name = "MS VCF", .words = "korg ms-20 sallen filter", .in = &filter_in, .out = &.{audio("Out")}, .params = &([_]Param{ choice("MODE", &.{ "Low pass", "High pass" }, 0), choice("CIRCUIT", &.{ "Diode", "OTA" }, 0) } ++ cutoff) },
@@ -611,7 +612,24 @@ fn filter(x: *const Vintage, f: anytype, m: *Module, in: *const Module.Inputs, f
     // Where diodes hold the sound, it does not get louder with the drive.
     var make = 1 / full / if (Core == vcf.Sallen and !late) @min(1, drive) else drive;
     // Roland gives back some of the bass that the resonance takes.
-    if (Core == vcf.Stages) make *= 1 + s[k + 1] / 100;
+    if (Core == vcf.Stages) {
+        make *= 1 + s[k + 1] / 100;
+        if (from == 0) {
+            const profile = circuit.Profile{ .cap_bp = m.nearest(ends + 2), .divider_bp = m.nearest(ends + 3), .seed = @intCast(m.nearest(ends + 4)) };
+            var cap: V = undefined;
+            var divider: V = undefined;
+            inline for (0..w.lanes) |slot| {
+                const ratios = circuit.voice(profile, s[ends] / 100, s[ends + 1] / 100, @intCast(slot));
+                cap[slot] = ratios.capacitance;
+                divider[slot] = ratios.divider;
+            }
+            for (&f.banks) |*bank| {
+                bank.core.inverse_cap = all(1) / cap;
+                bank.core.divider = divider;
+                bank.core.inverse_product = bank.core.inverse_cap / divider;
+            }
+        }
+    }
     const leads = Core == vcf.Diodes or Core == vcf.Sallen or chip or odd;
     const slow = @tan(20.0 / 2.0 / m.rate);
     const over = vcf.Bank(Core).over(m.rate);

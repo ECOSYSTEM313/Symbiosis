@@ -1017,3 +1017,136 @@ test "song lanes follow meter changes and let go of an unplugged device" {
     t.ui.command(s, .undo);
     try expect(s.time.lanes.lookup(k.knob) != null);
 }
+
+test "A1 Motion protects original, keeps a single undoable lane, rejects conflict" {
+    const t = try Test.init();
+    defer t.deinit();
+    const s = t.s;
+    try s.unload(0);
+    const m = try s.load(0, .{ .kind = .cl1_morph }, null);
+    try s.newClip(.{ .strip = 0, .scene = 3 });
+    s.setLength(64);
+    try t.click(.automate);
+    const ui = t.ui;
+    const k = Curves.Knob{ .id = m.id, .index = @intCast(index(m, "OPEN")) };
+    const c = s.at(s.open).?.curves();
+    const neighbor = c.place(.{ .id = m.id, .index = @intCast(index(m, "DRIVE")) }, false).?;
+    try expect(c.put(neighbor, &.{.{ .wheel = neighbor, .at = 120, .value = 321 }}));
+    try s.history.mark(s);
+    Automation.gesture(ui, s, .start);
+    try expect(ui.auto.preview == null);
+    Automation.choose(ui, s, .{ .knob = k });
+    try t.click(.{ .a1 = .start });
+    try expect(Automation.ghost(ui, s) != null);
+    try t.click(.{ .a1 = .cancel });
+    try expect(c.lookup(k) == null);
+    try t.click(.{ .a1 = .start });
+    try t.click(.{ .a1 = .timing });
+    const points = ui.auto.preview.?.points;
+    try equal(9600, points[1].at);
+    try t.click(.{ .a1 = .keep });
+    for (c.of(c.lookup(k).?), points) |p, q| {
+        try equal(p.at, q.at);
+        try equal(p.value, q.value);
+    }
+    try equal(321, c.of(neighbor)[0].value);
+    const Project = @import("../project.zig");
+    const bytes = try Project.write(std.testing.allocator, s);
+    defer std.testing.allocator.free(bytes);
+    const reopened = try Project.read(std.testing.allocator, 48000, bytes);
+    defer reopened.destroy();
+    const saved = reopened.at(s.open).?.curves();
+    try expect(Curves.same(saved.of(saved.lookup(k).?), c.of(c.lookup(k).?)));
+    ui.command(s, .undo);
+    try expect(s.at(s.open).?.curves().lookup(k) == null);
+    ui.command(s, .redo);
+    try expect(s.at(s.open).?.curves().lookup(k) != null);
+    ui.command(s, .undo);
+    Automation.choose(ui, s, .{ .knob = k });
+    Automation.gesture(ui, s, .start);
+    try expect(ui.auto.preview != null);
+    const w = s.time.lanes.place(k, false).?;
+    try expect(s.time.lanes.put(w, &.{.{ .wheel = w, .at = 0, .value = 15 }}));
+    Automation.gesture(ui, s, .keep);
+    try expect(s.at(s.open).?.curves().lookup(k) == null);
+    try expect(ui.auto.preview == null);
+}
+
+test "A1 Motion isolated audition and kept points render identically from clip zero" {
+    const t = try Test.init();
+    defer t.deinit();
+    const s = t.s;
+    try s.unload(0);
+    const m = try s.load(0, .{ .kind = .cl1_morph }, null);
+    try s.newClip(.{ .strip = 0, .scene = 0 });
+    s.setLength(16);
+    try expect(s.slot().?.clip.add(.{ .start = 0, .length = 3700, .lane = 0, .pitch = 57, .velocity = 90 }));
+    try expect(m.setNamed("OPEN", 25));
+    try t.click(.automate);
+    const k = Curves.Knob{ .id = m.id, .index = @intCast(index(m, "OPEN")) };
+    Automation.choose(t.ui, s, .{ .knob = k });
+    try t.click(.{ .a1 = .start });
+    const render = @import("motion_preview.zig").render;
+    const original = try render(s, k, null);
+    defer original.release();
+    const draft = try render(s, k, Automation.ghost(t.ui, s).?);
+    defer draft.release();
+    try expect(!std.mem.eql(u8, std.mem.sliceAsBytes(original.frames), std.mem.sliceAsBytes(draft.frames)));
+    try t.click(.{ .a1 = .keep });
+    const kept = try render(s, k, null);
+    defer kept.release();
+    try expect(std.mem.eql(u8, std.mem.sliceAsBytes(kept.frames), std.mem.sliceAsBytes(draft.frames)));
+}
+
+test "A1 Motion rejects stale, missing, occupied, writing and full targets" {
+    const t = try Test.init();
+    defer t.deinit();
+    const s = t.s;
+    try s.unload(0);
+    const m = try s.load(0, .{ .kind = .cl1_morph }, null);
+    try s.newClip(.{ .strip = 0, .scene = 0 });
+    s.setLength(64);
+    try t.click(.automate);
+    const k = Curves.Knob{ .id = m.id, .index = @intCast(index(m, "MORPH")) };
+    const ui = t.ui;
+    Automation.choose(ui, s, .{ .knob = k });
+    Automation.gesture(ui, s, .start);
+    try expect(ui.auto.preview != null);
+    s.setLength(32);
+    Automation.gesture(ui, s, .keep);
+    const c = s.opened().?.curves();
+    try expect(ui.auto.preview == null and c.count == 0);
+    s.setMode(0, .touch);
+    Automation.gesture(ui, s, .start);
+    try expect(ui.auto.preview == null);
+    s.setMode(0, .read);
+    const w = c.place(k, false).?;
+    try expect(c.put(w, &.{.{ .at = 1, .value = 44, .wheel = w }}));
+    Automation.gesture(ui, s, .start);
+    try expect(ui.auto.preview == null and c.points[0].value == 44);
+    try expect(c.put(w, &.{}));
+    for (0..Curves.room) |i| {
+        const lane = c.place(.{ .id = @intCast(1000 + i), .index = 0 }, false).?;
+        try expect(c.put(lane, &.{.{ .at = 0, .value = 100, .wheel = lane }}));
+    }
+    Automation.gesture(ui, s, .start);
+    try expect(ui.auto.preview == null and c.count == Curves.room);
+    c.* = .{};
+    const other = c.place(.{ .id = m.id, .index = @intCast(index(m, "LEVEL")) }, false).?;
+    for (&c.points, 0..) |*point, i| point.* = .{ .at = @intCast(i), .value = 512, .wheel = other };
+    c.count = Curves.most;
+    Automation.gesture(ui, s, .start);
+    try expect(ui.auto.preview == null and c.count == Curves.most);
+    c.* = .{};
+    const bank = try s.load(0, .{ .kind = .macros }, null);
+    try s.patch.lead(.{ .from = bank.id, .macro = 0, .to = k.id, .index = k.index });
+    Automation.gesture(ui, s, .start);
+    try expect(ui.auto.preview == null);
+    s.patch.unlead(k.id, k.index);
+    c.* = .{};
+    Automation.gesture(ui, s, .start);
+    try expect(ui.auto.preview != null);
+    try s.unload(0);
+    Automation.gesture(ui, s, .keep);
+    try expect(ui.auto.preview == null and s.opened().?.curves().count == 0);
+}

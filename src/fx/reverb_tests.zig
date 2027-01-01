@@ -361,3 +361,39 @@ test "the reverbs take any sample rate, with every setting at either end" {
         }
     };
 }
+
+test "Rev independent surfaces, resonance, pre-delay, dry bypass and tail" {
+    const s = try Sound.init(rate * 2);
+    defer s.deinit();
+    s.x[0] = both(0.8);
+    const original = try alloc.alloc(Pair, s.y.len);
+    defer alloc.free(original);
+    for (0..6) |version| {
+        var a = try Rig.init(.rev);
+        defer a.deinit();
+        set(&a, &.{ .{ "MIX", 100 }, .{ "PRE MS", 50 }, .{ "WALLS", 7 }, .{ "FLOOR", 2 }, .{ "CEILING", 3 }, .{ "RESONANCE", 100 } });
+        switch (version) {
+            1 => a.set("WALLS", 6),
+            2 => a.set("FLOOR", 6),
+            3 => a.set("CEILING", 6),
+            4 => a.set("RESONANCE", 0),
+            5 => a.set("MIX", 0),
+            else => {},
+        }
+        a.run(s.x, s.y, .{});
+        if (version == 5) {
+            try expect(std.mem.eql(u8, std.mem.sliceAsBytes(s.x), std.mem.sliceAsBytes(s.y)));
+            continue;
+        }
+        var late: f64 = 0;
+        var difference: f64 = 0;
+        for (s.y, 0..) |v, i| {
+            try expect(std.math.isFinite(v[0]) and std.math.isFinite(v[1]));
+            if (i < 2399) try equal(both(0), v);
+            if (i > rate / 4) late += @reduce(.Add, v * v);
+            if (version == 0) original[i] = v else difference += @reduce(.Add, (v - original[i]) * (v - original[i]));
+        }
+        try expect(late > 1e-12);
+        if (version != 0) try expect(difference > 1e-7);
+    }
+}

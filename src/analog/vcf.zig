@@ -77,6 +77,10 @@ pub const Charges = struct {
 /// the voltage on its capacitor. One volt here is where a stage starts to give
 /// way. The feedback is limited long before that, so the whistle stays in tune.
 pub const Stages = struct {
+    // Relative to the stock circuit. The two channels share a voice profile.
+    divider: V = @splat(1),
+    inverse_cap: V = @splat(1),
+    inverse_product: V = @splat(1),
     s: Charges = .{},
     pub const Mode = enum { low24, low12, band, high24 };
     /// The top of the resonance slider is a little above where it whistles.
@@ -84,6 +88,10 @@ pub const Stages = struct {
     pub const bend = 1.0;
     const limit = 0.16;
     pub fn tick(f: *Stages, x: V, g: V, c: *const Control) V {
+        // Scaling the differential input by d and the current by 1/d
+        // preserves small-signal gain. Capacitance scales the integrator.
+        const step = g * f.inverse_cap;
+        const reach = g * f.inverse_product;
         var y = f.s.guess();
         f.s.rounds = 0;
         const k = c.k;
@@ -94,10 +102,10 @@ pub const Stages = struct {
             var q: Four = undefined;
             var lead: Four = undefined;
             for (0..4) |i| {
-                const t = w.tanh(from[i] - y[i]);
-                lead[i] = g * (all(1) - t * t);
+                const t = w.tanh((from[i] - y[i]) * f.divider);
+                lead[i] = step * (all(1) - t * t);
                 q[i] = all(1) / (all(1) + lead[i]);
-                r[i] = f.s.held[i] + g * t - y[i];
+                r[i] = f.s.held[i] + reach * t - y[i];
             }
             if (f.s.move(&y, solve(r, q, lead, lead[0] * k * (all(1) - back * back)))) break;
         }

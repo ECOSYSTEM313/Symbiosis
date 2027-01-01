@@ -1,0 +1,359 @@
+{
+  "symbiosis": 5,
+  "tempo": 120,
+  "open": [
+    0,
+    1
+  ],
+  "output": 4,
+  "modules": [
+    {
+      "id": 1,
+      "kind": "track",
+      "row": 0,
+      "track": 1,
+      "settings": []
+    },
+    {
+      "id": 2,
+      "kind": "cl1_morph",
+      "row": 0,
+      "track": 1,
+      "settings": [
+        {
+          "name": "SCENE A",
+          "value": 0
+        },
+        {
+          "name": "SCENE B",
+          "value": 1
+        },
+        {
+          "name": "MORPH",
+          "value": 42
+        },
+        {
+          "name": "OPEN",
+          "value": 25
+        },
+        {
+          "name": "DRIVE",
+          "value": 26
+        },
+        {
+          "name": "BODY",
+          "value": 56
+        },
+        {
+          "name": "STRING",
+          "value": 32
+        },
+        {
+          "name": "LEVEL",
+          "value": 60
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "kind": "rev",
+      "row": 0,
+      "track": 1,
+      "settings": [
+        {
+          "name": "ROOM W",
+          "value": 80
+        },
+        {
+          "name": "ROOM D",
+          "value": 120
+        },
+        {
+          "name": "ROOM H",
+          "value": 40
+        },
+        {
+          "name": "WALLS",
+          "value": 3
+        },
+        {
+          "name": "FLOOR",
+          "value": 0
+        },
+        {
+          "name": "CEILING",
+          "value": 2
+        },
+        {
+          "name": "RESONANCE",
+          "value": 45
+        },
+        {
+          "name": "DECAY",
+          "value": 100
+        },
+        {
+          "name": "EARLY",
+          "value": 45
+        },
+        {
+          "name": "PRE MS",
+          "value": 8
+        },
+        {
+          "name": "DIFFUSE",
+          "value": 75
+        },
+        {
+          "name": "WIDTH",
+          "value": 100
+        },
+        {
+          "name": "MIX",
+          "value": 35
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "kind": "great_basin",
+      "row": 0,
+      "track": 1,
+      "settings": [
+        {
+          "name": "ROOM W",
+          "value": 80
+        },
+        {
+          "name": "ROOM D",
+          "value": 120
+        },
+        {
+          "name": "ROOM H",
+          "value": 40
+        },
+        {
+          "name": "WALLS",
+          "value": 3
+        },
+        {
+          "name": "PRE MS",
+          "value": 8
+        },
+        {
+          "name": "EARLY",
+          "value": 45
+        },
+        {
+          "name": "MIX",
+          "value": 0
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "kind": "channel",
+      "row": 0,
+      "track": 1,
+      "settings": [
+        {
+          "name": "LEVEL",
+          "value": 100
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "kind": "out",
+      "row": 0,
+      "settings": [
+        {
+          "name": "LEVEL",
+          "value": 80
+        }
+      ]
+    }
+  ],
+  "cables": [
+    [
+      1,
+      1,
+      2,
+      0
+    ],
+    [
+      2,
+      0,
+      5,
+      0
+    ],
+    [
+      5,
+      0,
+      6,
+      0
+    ],
+    [
+      6,
+      0,
+      3,
+      0
+    ],
+    [
+      3,
+      0,
+      4,
+      0
+    ]
+  ],
+  "tracks": [
+    {
+      "module": 1,
+      "channel": 3,
+      "number": 0,
+      "name": "Rev and Basin",
+      "mode": "read",
+      "launched": 1,
+      "clips": [
+        {
+          "scene": 0,
+          "name": "Dry",
+          "steps": 64,
+          "notes": [
+            [
+              0,
+              960,
+              0,
+              57,
+              90
+            ]
+          ],
+          "knobs": [
+            {
+              "module": 5,
+              "setting": "MIX",
+              "corners": [
+                [
+                  0,
+                  0
+                ]
+              ]
+            },
+            {
+              "module": 6,
+              "setting": "MIX",
+              "corners": [
+                [
+                  0,
+                  0
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "scene": 1,
+          "name": "Rev",
+          "steps": 64,
+          "notes": [
+            [
+              0,
+              960,
+              0,
+              57,
+              90
+            ]
+          ],
+          "knobs": [
+            {
+              "module": 5,
+              "setting": "MIX",
+              "corners": [
+                [
+                  0,
+                  2867
+                ]
+              ]
+            },
+            {
+              "module": 6,
+              "setting": "MIX",
+              "corners": [
+                [
+                  0,
+                  0
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "scene": 2,
+          "name": "Great Basin",
+          "steps": 64,
+          "notes": [
+            [
+              0,
+              960,
+              0,
+              57,
+              90
+            ]
+          ],
+          "knobs": [
+            {
+              "module": 5,
+              "setting": "MIX",
+              "corners": [
+                [
+                  0,
+                  0
+                ]
+              ]
+            },
+            {
+              "module": 6,
+              "setting": "MIX",
+              "corners": [
+                [
+                  0,
+                  2867
+                ]
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "export": [
+    {
+      "name": "what",
+      "value": 1
+    },
+    {
+      "name": "from",
+      "value": 1
+    },
+    {
+      "name": "to",
+      "value": 3
+    },
+    {
+      "name": "tail",
+      "value": 0
+    },
+    {
+      "name": "rate",
+      "value": 48000
+    },
+    {
+      "name": "level",
+      "value": 1
+    },
+    {
+      "name": "dither",
+      "value": 0
+    }
+  ]
+}

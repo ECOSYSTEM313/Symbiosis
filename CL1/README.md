@@ -1,5 +1,9 @@
 # CL1 for Symbiosis
 
+**[Open Rev and Great Basin](Open%20Rev%20and%20Great%20Basin.command)** to compare dry, Rev and Basin R03 on the same test note. [Material and room controls](Guides/Rev%20and%20Great%20Basin.md).
+
+**[Open Motion and Circuit](Open%20Motion%20and%20Circuit.command)** to compare two Morph sweeps and an IR3109 voice profile. The [preview guide](Guides/Motion%20and%20Circuit.md) covers audition, Keep, Cancel, Character and Spread. This preview uses its own app build.
+
 **[Open R1 and R2 together](Open%20R1%20and%20R2.command)** to compare them with the same four-second test loop. Press the numbered **ROW** buttons on the right of the grid or use the scene buttons on Push. Each row starts a single clip. The effects process the audio live.
 
 | Row | What to listen for |

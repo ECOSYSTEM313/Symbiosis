@@ -82,3 +82,50 @@ test "CL1 three-row comparison plays dry, R1 and R2 from the same diagnostic inp
         }
     }
 }
+
+test "C1 Circuit starter routes Morph through the IR3109 and recalls the exported profile" {
+    const original = try Project.load(T.io, a, 48000, "CL1/Motion and Circuit.symbiosis");
+    defer original.destroy();
+    const saved = try Project.write(a, original);
+    defer a.free(saved);
+    const frames = 24000;
+    const reference = try a.alloc(Pair, frames);
+    defer a.free(reference);
+    for ([_]usize{ 0, 3 }) |row| {
+        const s = try Project.read(a, 44100, saved);
+        defer s.destroy();
+        const filter = try find(s, .ir3109);
+        _ = try find(s, .cl1_morph);
+        const k = filter.settingIndex("CHARACTER").?;
+        try T.expectEqual(0, filter.get(k));
+        try T.expectEqual(1250, filter.get(filter.settingIndex("CAP BP").?));
+        try T.expectEqual(-937, filter.get(filter.settingIndex("DIV BP").?));
+        s.launchScene(row);
+        var energy: f32 = 0;
+        var difference: f32 = 0;
+        var i: usize = 0;
+        while (i < frames) : (i += 480) {
+            var block: [480]Pair = undefined;
+            s.engine.render(&block);
+            for (block, reference[i..][0..480]) |sample, *baseline| {
+                energy += @reduce(.Add, sample * sample);
+                if (row == 0) baseline.* = sample else difference += @reduce(.Add, (sample - baseline.*) * (sample - baseline.*));
+            }
+        }
+        try T.expect(energy > 0 and std.math.isFinite(energy));
+        if (row == 3) try T.expect(difference > 0.001);
+    }
+    const preset = try Project.readText(T.io, a, "CL1/Presets/C1.symbiosis-preset");
+    defer a.free(preset);
+    const id = try Project.takePreset(a, original, (try find(original, .ir3109)).id, preset);
+    const m = original.patch.find(id).?;
+    try T.expectEqual(100, m.get(m.settingIndex("CHARACTER").?));
+    try T.expect(m.setNamed("SPREAD", 70) and m.setNamed("SEED", 65535));
+    const changed = try Project.write(a, original);
+    defer a.free(changed);
+    const restored = try Project.read(a, 48000, changed);
+    defer restored.destroy();
+    const filter = try find(restored, .ir3109);
+    try T.expectEqual(70, filter.get(filter.settingIndex("SPREAD").?));
+    try T.expectEqual(65535, filter.get(filter.settingIndex("SEED").?));
+}
