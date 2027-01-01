@@ -14,3 +14,5 @@ for file in Presets/*.symbiosis-preset; do
         printf 'Installed %s\n' "$dest"
     fi
 done
+./Repeater/install_presets.sh
+./Memory/install_presets.sh

@@ -139,6 +139,8 @@ const Instance = struct {
     /// The host has something at the side.
     side: bool = false,
     active: bool = false,
+    /// Project sample at which the next playing buffer should begin.
+    next_sample: ?i64 = null,
     /// The host brings what it already knows.
     loading: bool = false,
     wheels: [wheels.len]Atomic(f32) = blk: {
@@ -331,6 +333,7 @@ fn setActive(o: *Obj, on: u8) callconv(.c) R {
     const x = Instance.of(o);
     x.active = on != 0;
     if (x.active) return v.ok;
+    x.next_sample = null;
     x.core.heed();
     x.core.silence();
     return v.ok;
@@ -438,8 +441,20 @@ fn process(o: *Obj, data: *v.Process) callconv(.c) R {
     if (data.context) |t| {
         song.playing = t.state & v.Context.playing != 0;
         if (t.state & v.Context.has_tempo != 0) song.tempo = t.tempo;
-        if (t.state & v.Context.has_beats != 0) song.beat = t.beats else if (t.rate > 0) song.beat = @as(f64, @floatFromInt(t.samples)) / t.rate * song.tempo / 60;
-    }
+        if (t.state & v.Context.has_beats != 0) {
+            song.beat = t.beats;
+        } else if (t.rate > 0) {
+            // Applying the current tempo to the whole elapsed project makes
+            // tempo changes look like seeks. On contiguous audio, let Core
+            // advance the repeat grid from its previous position instead.
+            const tracking = song.playing and c.hasRepeatMemory();
+            if (!tracking or x.next_sample != t.samples) {
+                if (tracking and frames != 0 and x.next_sample != null) c.clearRepeatMemory();
+                song.beat = @as(f64, @floatFromInt(t.samples)) / t.rate * song.tempo / 60;
+            }
+        }
+        if (frames != 0) x.next_sample = if (song.playing) t.samples +| data.frames else null;
+    } else if (frames != 0) x.next_sample = null;
     var in: [4]?[*]const f32 = @splat(null);
     var out: [2]?[*]f32 = @splat(null);
     var outs: usize = 2;
@@ -464,6 +479,48 @@ fn process(o: *Obj, data: *v.Process) callconv(.c) R {
     c.run(frames, song, in[0..ins], out[0..outs]);
     return v.ok;
 }
+test "CL1 VST3 holds across tempo changes with only sample position and clears on a seek" {
+    const T = std.testing;
+    for ([_][]const u8{ "cl1_repeat", "cl1_memory" }) |word| {
+        const device = Shelf.byWord(word).?;
+        var processor: ?*Obj = null;
+        try T.expectEqual(v.ok, create(&factory, &v.native(device.class()), &v.id(v.processor), &processor));
+        const o = processor.?;
+        defer _ = release(o);
+        const c = Instance.of(o).core;
+        var mode: ?usize = null;
+        for (c.params, 0..) |p, i| {
+            if (std.mem.eql(u8, p.about.name, "MODE")) mode = i;
+            if (std.mem.eql(u8, p.about.name, "BAND")) c.turn(0, i, 0.2);
+        }
+        var audio_in: [2][120]f32 = @splat(@splat(0.25));
+        var audio_out: [2][120]f32 = undefined;
+        var inputs = [_]?[*]f32{ &audio_in[0], &audio_in[1] };
+        var outputs = [_]?[*]f32{ &audio_out[0], &audio_out[1] };
+        var in = [_]v.Audio{.{ .channels = 2, .buffers = &inputs }};
+        var out = [_]v.Audio{.{ .channels = 2, .buffers = &outputs }};
+        var ctx = v.Context{ .state = v.Context.playing | v.Context.has_tempo, .rate = 48000, .samples = 60 * 48000 };
+        var data = v.Process{ .frames = 120, .context = &ctx, .input_count = 1, .inputs = &in, .output_count = 1, .outputs = &out };
+        for (0..201) |_| {
+            try T.expectEqual(v.ok, process(o, &data));
+            ctx.samples += data.frames;
+        }
+        c.turn(0, mode.?, 2.0 / @as(f32, @floatFromInt(c.params[mode.?].steps())));
+        audio_in = @splat(@splat(0));
+        for ([_]f64{ 120, 90, 130 }) |tempo| {
+            ctx.tempo = tempo;
+            for (0..5) |_| {
+                try T.expectEqual(v.ok, process(o, &data));
+                ctx.samples += data.frames;
+            }
+            try T.expect(audio_out[0][60] > 0.06);
+        }
+        ctx.samples = 0;
+        try T.expectEqual(v.ok, process(o, &data));
+        for (audio_out[0]) |sample| try T.expectEqual(@as(f32, 0), sample);
+    }
+}
+
 const requirements_table = v.table(.{ query, retain, release, requirements });
 fn requirements(_: *Obj) callconv(.c) u32 {
     // The beat, the tempo, and whether it plays.

@@ -621,21 +621,21 @@ pub fn lift(c: *Core, frame: usize, channel: ?u4, pitch: ?u7) void {
         if (pitch) |p| c.note(frame, false, @intCast(i), p, 0) else c.hush(frame, @intCast(i));
     };
 }
-fn hasRepeatMemory(c: *const Core) bool {
+pub fn hasRepeatMemory(c: *const Core) bool {
     return c.device.part(0) == .cl1_repeat or c.device.part(0) == .cl1_memory;
+}
+/// Discard an old slice on a host reset or sample-position discontinuity.
+/// Touch only the audio thread's current plan.
+pub fn clearRepeatMemory(c: *Core) void {
+    if (!c.hasRepeatMemory()) return;
+    const plan = c.session.engine.plan orelse return;
+    const m = plan.moduleOf(c.parts[0].load(.acquire)) orelse return;
+    if (m.kind == .cl1_repeat) m.state.fx.fx.cl1_repeat.state.reset();
+    if (m.kind == .cl1_memory) m.state.fx.fx.cl1_memory.state.reset();
 }
 /// Lets go of everything.
 pub fn silence(c: *Core) void {
-    // CLAP resets here directly. Audio Unit resets arrive via the mailbox
-    // before the next render. Touch only the audio thread's current plan.
-    if (c.hasRepeatMemory()) {
-        if (c.session.engine.plan) |plan| {
-            if (plan.moduleOf(c.parts[0].load(.acquire))) |m| {
-                if (m.kind == .cl1_repeat) m.state.fx.fx.cl1_repeat.state.reset();
-                if (m.kind == .cl1_memory) m.state.fx.fx.cl1_memory.state.reset();
-            }
-        }
-    }
+    c.clearRepeatMemory();
     for (0..16) |i| {
         c.hush(0, @intCast(i));
         c.move(0, @intCast(i), 64, 0, null);

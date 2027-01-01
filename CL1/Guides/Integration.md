@@ -20,14 +20,24 @@ The DAW source tree contains everything CL1 Morph needs. The application embeds 
 Run from the Symbiosis repository root on macOS. The helper finds Zig 0.17.1 on PATH or the local Apple Silicon VS Code Zig extension. The standard Symbiosis build needs its usual macOS development tools and dependencies. The separate prefix leaves the regular build in place.
 
 ```sh
-CL1/Tools/zig build -p zig-out/cl1
-CL1/Tools/zig build test-app -Doptimize=Debug -- CL1
-CL1/Tools/verify.sh
+CL1/Tools/zig build install plugins -p zig-out/cl1
+CL1/Tools/zig build test-app test-fx test-plug -Doptimize=Debug -- CL1
+CL1/Tools/verify.sh --plugins
 CL1/Tools/install_presets.sh
-"./CL1/Open CL1 Analysis.command"
+"./CL1/Open R1 and R2.command"
 ```
 
-The analysis launcher opens the [clip analysis starter](Analysis.md). For the blank instrument project, run `"./CL1/Open CL1 Morph.command"`. If the current build is missing, only the Morph launcher falls back to the older preview in `zig-out/cl1-preview`. The preset installer adds missing files under `~/Music/Symbiosis/Presets/CL1 Morph/CL1/` and keeps edited copies. The files in [Presets](../Presets) are the original exports.
+All launchers prefer the same app in `zig-out/cl1`. [Compare R1 and R2](../README.md) on a loop, open the [analysis starter](Analysis.md), or launch [Morph](../Open%20CL1%20Morph.command) alone. The individual device launchers also recognize their earlier preview builds. The preset installer adds six Morph, six Repeat and eight Memory presets under `~/Music/Symbiosis/Presets/<device>/CL1/` and keeps edited copies.
+
+The app and plug-ins are staged locally. For an app-only build, omit `plugins` and run the verifier without `--plugins`. The full verifier checks the three plug-in signatures and runs both CLAP effects on diagnostic audio in temporary files. It compares the results against the supplied WAV files.
+
+The [CL1 source at d80b9ee](https://github.com/deastrobooking/CL1/blob/d80b9ee0207fa22c5362d946f30ce03fe3c53a11/docs/CL1_Repeat.md) shares the two Zig effect engines with Symbiosis. R1 selects one capture using the trained accent detector. R2 uses the same detector on three independent clocks. The optional cross-repository checks below assume the two projects are siblings and use a temporary directory for the rebuilt editor.
+
+```sh
+preview=$(mktemp -d)
+python3 ../CL1/tools/memory_preview.py --check-host . --output "$preview/R2.html"
+node ../CL1/tools/check_memory_preview.mjs "$preview/R2.html" CL1/Memory/R2.html
+```
 
 For a focused host test, run `TIMES=1 CL1/Tools/zig build test-app -- 'CL1 S5'`. The rack test checks note offset and stereo width. For a new panel picture use the [host picture instructions](../../tools/pictures/README.md). To regenerate the example files in a disposable checkout, follow the same test import procedure with `CL1/Tools/starter_test.zig` in place of devices.zig and filter for `CL1 S5`. It writes the starter and six presets in the test working directory.
 

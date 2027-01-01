@@ -12,6 +12,8 @@
 
 ## Use it on a track
 
+[Compare Dry, Repeat and Memory](../Open%20R1%20and%20R2.command) using the first three row buttons in the shared build. The third row plays R2 with Three Clocks.
+
 Search for **CL1 Memory** in the space effects section and insert it between your sound source and channel. Start the transport for Auto. Keep the [original CL1 Repeat](../Repeater/README.md) for single-band captures. Older builds that lack CL1 Memory cannot open the new device.
 
 | Mode | What happens |
@@ -49,14 +51,13 @@ The bands overlap and cannot isolate instruments. Changing a band's grid clears 
 
 ## Build and verify on macOS
 
-From the Symbiosis repository root with the pinned Zig toolchain, run the following commands. The first command creates a separate local app and the full Symbiosis plug-in bundles under [zig-out/cl1-r2](../../zig-out/cl1-r2). It does not replace system plug-ins.
+From the Symbiosis repository root with the pinned Zig toolchain, run the following commands. The first command creates a separate local app and the full Symbiosis plug-in bundles under [zig-out/cl1](../../zig-out/cl1). It does not replace system plug-ins.
 
 ```sh
-CL1/Tools/zig build install plugins -p zig-out/cl1-r2
+CL1/Tools/zig build install plugins -p zig-out/cl1
 CL1/Memory/install_presets.sh
 CL1/Tools/zig build test-fx test-plug -Doptimize=Debug -- 'CL1'
-CL1/Memory/verify.sh
-python3 CL1/Memory/build_preview.py
+CL1/Tools/verify.sh --plugins
 ```
 
-The installer keeps edited copies under `~/Music/Symbiosis/Presets/CL1 Memory/CL1/`. The verifier checks signatures, renders the rack image and runs [the CLAP probe](probe.zig), regenerating the comparison WAV. Use [the starter test](starter_test.zig) in a temporary source copy following the [Morph procedure](../Guides/Integration.md), with the filter CL1 Memory, to regenerate the project and presets.
+The installer keeps edited copies under `~/Music/Symbiosis/Presets/CL1 Memory/CL1/`. The shared verifier compares the output of [the CLAP probe](probe.zig) with R2.wav. To deliberately regenerate the rack image, comparison WAV and browser editor, run `CL1/Memory/verify.sh` followed by `python3 CL1/Memory/build_preview.py`. Use [the starter test](starter_test.zig) in a temporary source copy following the [Morph procedure](../Guides/Integration.md), with the filter CL1 Memory, to regenerate the project and presets.

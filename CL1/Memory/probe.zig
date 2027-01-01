@@ -20,7 +20,8 @@ fn get(_: *const a.Input, i: u32) callconv(.c) ?*const a.Header {
 }
 const Audio = extern struct { channels: [*]const [*]f32, doubles: ?*anyopaque = null, count: u32 = 2, latency: u32 = 0, constant: u64 = 0 };
 pub fn main(init: std.process.Init) !void {
-    const path = "zig-out/cl1-r2/Symbiosis.clap/Contents/MacOS/Symbiosis";
+    const args = try init.minimal.args.toSlice(init.arena.allocator());
+    const path: [*:0]const u8 = if (args.len > 1) args[1].ptr else "zig-out/cl1/Symbiosis.clap/Contents/MacOS/Symbiosis";
     const lib = dlopen(path, 2) orelse return error.Bundle;
     const e: *const a.Entry = @ptrCast(@alignCast(dlsym(lib, "clap_entry") orelse return error.Entry));
     if (!e.init(path)) return error.Init;
@@ -118,5 +119,5 @@ pub fn main(init: std.process.Init) !void {
     }
     if (std.mem.eql(u8, wav[44..][0..768000], wav[768044..][0..768000])) return error.DryOnly;
     if (std.mem.eql(u8, wav[768044..][0..768000], wav[1536044..])) return error.NoWeave;
-    try std.Io.Dir.cwd().writeFile(init.io, .{ .sub_path = "CL1/Memory/R2.wav", .data = wav });
+    try std.Io.Dir.cwd().writeFile(init.io, .{ .sub_path = if (args.len > 2) args[2] else "CL1/Memory/R2.wav", .data = wav });
 }

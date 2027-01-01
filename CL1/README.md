@@ -1,5 +1,15 @@
 # CL1 for Symbiosis
 
+**[Open R1 and R2 together](Open%20R1%20and%20R2.command)** to compare them with the same four-second test loop. Press the numbered **ROW** buttons on the right of the grid or use the scene buttons on Push. Each row starts a single clip. The effects process the audio live.
+
+| Row | What to listen for |
+|---|---|
+| 1 · Dry | The original low tones and short bursts |
+| 2 · R1 Repeat | **Accent Catch** picks a band and repeats an accent |
+| 3 · R2 Memory | **Three Clocks** loops lows, mids and highs at different rates |
+
+The [comparison project](R1%20and%20R2.symbiosis) uses the dry opening of [R2.wav](Memory/R2.wav). Let each row run for two bars. To hear a clean start without the previous effect's tail, stop the transport between rows. Use Save As to keep your changes separately.
+
 [CL1 Memory · R2](Memory/README.md) loops lows, mids and highs on separate beat grids. [Open the wired starter](Memory/Open%20CL1%20Memory.command), [try the offline editor](Memory/R2.html) or [listen to the comparison](Memory/R2.wav).
 
 [CL1 Repeat · R1](Repeater/README.md) captures recent audio and repeats individual frequency bands. [Launch its starter](Repeater/Open%20CL1%20Repeat.command) for the synth and effect together.

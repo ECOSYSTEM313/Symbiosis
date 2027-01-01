@@ -1,0 +1,46 @@
+{
+  "symbiosis": 5,
+  "tempo": 120,
+  "open": [0, 0],
+  "output": 9,
+  "modules": [
+    {"id": 1, "kind": "tape", "row": 0, "track": 1, "settings": []},
+    {"id": 2, "kind": "channel", "row": 0, "track": 1, "settings": []},
+    {"id": 3, "kind": "tape", "row": 1, "track": 3, "settings": []},
+    {"id": 4, "kind": "cl1_repeat", "row": 1, "track": 3, "settings": [
+      {"name": "MODE", "value": 3}, {"name": "GRID", "value": 3},
+      {"name": "BAND", "value": 0}, {"name": "PLAY", "value": 2},
+      {"name": "REPEATS", "value": 3}, {"name": "SENSE", "value": 50},
+      {"name": "DECAY", "value": 18}, {"name": "SWAP", "value": 0},
+      {"name": "MIX", "value": 80}
+    ]},
+    {"id": 5, "kind": "channel", "row": 1, "track": 3, "settings": []},
+    {"id": 6, "kind": "tape", "row": 2, "track": 6, "settings": []},
+    {"id": 7, "kind": "cl1_memory", "row": 2, "track": 6, "settings": [
+      {"name": "MODE", "value": 4},
+      {"name": "LOW GRID", "value": 1}, {"name": "MID GRID", "value": 4}, {"name": "HIGH GRID", "value": 5},
+      {"name": "LOW PLAY", "value": 0}, {"name": "MID PLAY", "value": 2}, {"name": "HIGH PLAY", "value": 1},
+      {"name": "LOW MIX", "value": 65}, {"name": "MID MIX", "value": 80}, {"name": "HIGH MIX", "value": 90},
+      {"name": "REPEATS", "value": 3}, {"name": "SENSE", "value": 50},
+      {"name": "DECAY", "value": 15}, {"name": "SWAP", "value": 30}, {"name": "MIX", "value": 85}
+    ]},
+    {"id": 8, "kind": "channel", "row": 2, "track": 6, "settings": []},
+    {"id": 9, "kind": "out", "row": 0, "settings": [{"name": "LEVEL", "value": 80}]}
+  ],
+  "cables": [
+    [1, 0, 2, 0], [2, 0, 9, 0],
+    [3, 0, 4, 0], [4, 0, 5, 0], [5, 0, 9, 0],
+    [6, 0, 7, 0], [7, 0, 8, 0], [8, 0, 9, 0]
+  ],
+  "tracks": [
+    {"module": 1, "channel": 2, "number": 0, "name": "Dry", "clips": [
+      {"scene": 0, "name": "Original", "steps": 32, "sound": {"warp": "beats", "path": "Memory/R2.wav", "tempo": 12000}}
+    ]},
+    {"module": 3, "channel": 5, "number": 1, "name": "R1 Repeat", "clips": [
+      {"scene": 1, "name": "Accent Catch", "steps": 32, "sound": {"warp": "beats", "path": "Memory/R2.wav", "tempo": 12000}}
+    ]},
+    {"module": 6, "channel": 8, "number": 2, "name": "R2 Memory", "clips": [
+      {"scene": 2, "name": "Three Clocks", "steps": 32, "sound": {"warp": "beats", "path": "Memory/R2.wav", "tempo": 12000}}
+    ]}
+  ]
+}

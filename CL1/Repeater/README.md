@@ -4,6 +4,7 @@
 
 ## First listen
 
+- [Compare Dry, Repeat and Memory](../Open%20R1%20and%20R2.command) using the first three row buttons in the shared build. The second row plays R1 with Accent Catch.
 - For a quick test, use **Manual Grab**. Play a note in Listen for at least one grid interval. Change Mode to Hold, release the note and hear that fragment loop. Switch to Listen for another take. Stop immediately returns dry sound and invalidates the capture.
 - On an existing audio track, add **CL1 Repeat** in the space effects section after the sound source and before the channel. Play the transport and select **Accent Catch**. Increase Sense for more frequent repeats.
 - For percussion, try High Shards. For an alternating stereo effect, try Band Carousel. Bass Mirror reverses the lows. Slow Glass stretches the mids over two grid intervals.
@@ -37,14 +38,13 @@ This is a three-band prototype. Overlap between the filter bands is audible. Dou
 ## Rebuild from the Symbiosis root
 
 ```sh
-CL1/Tools/zig build install plugins -p zig-out/cl1-repeat
+CL1/Tools/zig build install plugins -p zig-out/cl1
 CL1/Repeater/install_presets.sh
 CL1/Tools/zig build test-fx -Doptimize=Debug -- "CL1 Repeat"
 CL1/Tools/zig build test-plug -Doptimize=Debug -- "CL1 Repeat"
-CL1/Tools/zig build-exe -lc --dep abi -Mroot=CL1/Repeater/probe.zig -Mabi=src/chrono/clap.zig -femit-bin=zig-out/cl1-repeat/probe
-zig-out/cl1-repeat/probe
+CL1/Tools/verify.sh --plugins
 ```
 
-The probe loads the local CLAP binary, sends parameter events and audio blocks, verifies Listen, Hold, Auto and Stop, then writes the six-second comparison. The [starter test](starter_test.zig) uses the same temporary UI test import procedure as the [Morph guide](../Guides/Integration.md) with the filter CL1 Repeat. The six native presets are installed under `~/Music/Symbiosis/Presets/CL1 Repeat/CL1/`.
+The probe loads the local CLAP binary, sends parameter events and audio blocks, verifies Listen, Hold, Auto and Stop, then checks the six-second output against R1.wav. The [starter test](starter_test.zig) uses the same temporary UI test import procedure as the [Morph guide](../Guides/Integration.md) with the filter CL1 Repeat. The six native presets are installed under `~/Music/Symbiosis/Presets/CL1 Repeat/CL1/`.
 
-The [preview bundles](../../zig-out/cl1-repeat/) contain Symbiosis's full device collection. Standalone Symbiosis uses its built-in rack. CLAP, Audio Unit and VST3 bundles are staged here for testing. No system plug-in bundles are replaced.
+The [shared preview bundles](../../zig-out/cl1/) contain Symbiosis's full device collection. Standalone Symbiosis uses its built-in rack. CLAP, Audio Unit and VST3 bundles are staged here for testing. No system plug-in bundles are replaced.

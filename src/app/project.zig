@@ -3124,6 +3124,7 @@ test {
     _ = @import("courier_tests.zig");
     _ = @import("project_tests.zig");
     _ = @import("push_session_tests.zig");
+    _ = @import("cl1_effect_tests.zig");
     _ = @import("lifeline_tests.zig");
     _ = @import("parcel.zig");
     _ = @import("reference_tests.zig");
