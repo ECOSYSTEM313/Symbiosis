@@ -280,7 +280,11 @@ pub fn of(osc: Module.Kind) *const Patch {
 }
 /// The patch and the component share their model number.
 pub fn name(osc: Module.Kind) []const u8 {
-    return shortName(Module.describe(osc).name);
+    return switch (osc) {
+        // Dropping the suffix merges Pluto1 VCO with DCO and Consus7 VCO with the cabinet.
+        .pluto1_vco, .juno_dco, .consus7_vco, .vesta1_vco => Module.describe(osc).name,
+        else => shortName(Module.describe(osc).name),
+    };
 }
 pub fn legacyName(osc: Module.Kind) []const u8 {
     return shortName(Module.legacyName(osc));
