@@ -1,0 +1,77 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Relay • Sample Keys</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#202321;color:#262923;font:14px Arial,sans-serif;min-height:100vh;display:grid;place-items:center;padding:3vw}main{background:#deded4;border-radius:15px;padding:clamp(14px,3vw,38px);width:min(1050px,94vw);box-shadow:0 28px 60px #0006,inset 0 2px white}header,section,footer{display:flex;align-items:center;gap:10px;flex-wrap:wrap}h1{letter-spacing:-2px;font-size:32px;margin:0 auto 0 0}h1 i{color:#ec5629}small,label,footer,output,#status{font:bold 11px monospace;text-transform:uppercase;letter-spacing:1px}button,select{font:bold 13px Arial;padding:10px 14px;border:1px solid #aaa99f;background:#f6f5ef;border-radius:5px;cursor:pointer;color:inherit}button.on,#power{background:#f66735;color:#171810;border-color:#d85223}button:disabled{opacity:.48}article{background:#152827;color:#adf2ce;margin:22px 0 12px;border-radius:8px;padding:16px;box-shadow:inset 0 2px 6px #0008}canvas{width:100%;height:132px;display:block;touch-action:none;cursor:ew-resize}#name{margin-right:auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:65%}#controls{display:grid;grid-template-columns:repeat(6,1fr);gap:16px;margin:20px 0;border-block:1px solid #b6b6aa;padding:20px 0}input{width:100%;margin:12px 0;accent-color:#e95b2a}label{min-width:0}output{display:block;font-size:13px}#keys{position:relative;height:clamp(126px,17vw,190px);background:#222;margin:14px 0;border:5px solid #222;border-radius:6px;touch-action:none;user-select:none}#keys button{position:absolute;top:0;height:100%;border:1px solid #444;border-radius:0 0 4px 4px;padding:0 0 10px;display:flex;justify-content:center;align-items:end;box-shadow:inset 0 -5px #0002;background:linear-gradient(#ddd,#fff);font:12px monospace}#keys .black{background:linear-gradient(#111,#373734);color:white;height:61%;z-index:2;box-shadow:inset 0 -5px #111,0 5px 6px #0006}#keys .lit{background:#ff814a}footer{justify-content:space-between;line-height:1.6}#status{margin-left:auto;max-width:100%;letter-spacing:0} @media(max-width:720px){#controls{grid-template-columns:repeat(3,1fr)}button,select{padding:8px}h1{width:100%}small,footer{font-size:10px}}
+</style>
+<main><header><h1><i>///</i> RELAY <small>Sample Keys &nbsp; 01</small></h1><select id=bank aria-label=Instrument><option>Glass tine</option><option>Velvet reed</option><option>Steel pluck</option></select><button id=open>Import audio</button><input type=file id=file accept="audio/*" hidden><button id=power>Start audio</button></header>
+<article><section><strong id=name>Glass tine</strong><small id=time></small></section><canvas width=1800 height=260></canvas><section><small id=span></small><small id=status>Press Start audio to play</small></section></article>
+<section><button id=loop>Loop</button><button id=reset>Full range</button><small>Root</small><select id=root aria-label="Root note"></select><small>Drag either waveform edge to trim</small></section>
+<div id=controls></div>
+<section><button id=down>− Oct</button><strong id=oct></strong><button id=up>+ Oct</button><button id=hold>Sustain</button><button id=midi>MIDI</button><button id=panic>All notes off</button><small id=meter style="margin-left:auto">0 / 24 voices</small></section>
+<div id=keys></div><footer><span>Play A W S E D F T G Y H U J K &nbsp; • &nbsp; Space holds sustain</span><span>Stereo &nbsp; / &nbsp; Zig DSP</span></footer></main>
+<script id=work type=text/plain>
+class Relay extends AudioWorkletProcessor{
+constructor({processorOptions:p}){super();this.e=new WebAssembly.Instance(p.mod).exports;const e=this.e;this.out=[0,1].map(i=>new Float32Array(e.memory.buffer,e.buffer(i),128));this.t=0;this.port.onmessage=({data:[cmd,...a]})=>{
+if(cmd==='sample'){for(let i=0;i<2;i++)new Float32Array(e.memory.buffer,e.source(i),a[i].length).set(a[i]);e.load(a[0].length,sampleRate)}
+else e[cmd](...a)}}
+process(_,o){const n=this.e.render(128);for(let i=0;i<2;i++)o[0][i].set(this.out[i]);if(++this.t%25===0)this.port.postMessage(n);return true}}
+registerProcessor('relay',Relay)
+</script>
+<script>
+const $=s=>document.getElementById(s),cv=document.querySelector('canvas'),c=cv.getContext('2d'),notes='C C♯ D D♯ E F F♯ G G♯ A A♯ B'.split(' '),nn=k=>notes[k%12]+(Math.floor(k/12)-1)
+let ac,node,sr=48000,L,R,a=0,b=1,base=60,loop=false,held=false,space=false,drag,custom=false,access
+const send=(...m)=>node?.port.postMessage(m),msg=t=>$('status').textContent=t
+for(let k=0;k<=127;k++)$('root').add(new Option(nn(k),k));$('root').value=60
+const defs=[['Attack',1,1500,6,' ms'],['Decay',5,2500,350,' ms'],['Sustain',0,100,76,'%'],['Release',5,4000,480,' ms'],['Cutoff',80,18000,9500,' Hz'],['Volume',0,100,36,'%']]
+function params(){let v=defs.map((d,i)=>{let x=+$('p'+i).value;$('v'+i).textContent=x+d[4];return x});send('params',v[0]/1000,v[1]/1000,v[2]/100,v[3]/1000,v[4],v[5]/100)}
+defs.forEach(([t,l,h,x],i)=>{$('controls').insertAdjacentHTML('beforeend','<label>'+t+'<input type=range id=p'+i+' min='+l+' max='+h+' value='+x+'><output id=v'+i+'></output></label>');$('p'+i).oninput=params});params()
+function draw(){
+c.fillStyle='#152827';c.fillRect(0,0,1800,260);c.fillStyle='#213b37';c.fillRect(a*1800,0,(b-a)*1800,260)
+for(let j=0;j<1800;j++){if(j%150===0){c.fillStyle='#37534b';c.fillRect(j,0,1,260)}
+let lo=0,hi=0;for(let i=Math.floor(j*L.length/1800);i<(j+1)*L.length/1800;i++){lo=Math.min(lo,L[i]);hi=Math.max(hi,L[i])}
+c.fillStyle=j>=a*1800&&j<=b*1800?'#a1efc7':'#516560';c.fillRect(j,130-hi*122,1,1+(hi-lo)*122)}
+for(let x of [a*1794,b*1794]){c.fillStyle='#ff865a';c.fillRect(x,0,6,260);c.fillRect(Math.min(1776,x),0,24,20)}
+$('span').textContent=(a*L.length/sr).toFixed(3)+' — '+(b*L.length/sr).toFixed(3)+' s';$('time').textContent=(L.length/sr).toFixed(2)+' s  /  '+sr+' Hz'}
+function region(){send('region',Math.floor(a*L.length),Math.floor(b*L.length),+loop,+$('root').value);draw()}
+function commit(){a=0;b=1;$('root').value=60;silence();send('sample',L,R);region();params()}
+function factory(){
+custom=false;let ix=$('bank').selectedIndex;$('name').textContent=$('bank').value;L=new Float32Array(sr*4);R=new Float32Array(L.length)
+for(let i=0;i<L.length;i++){let t=i/sr,p=1643.842*t,s=Math.sin,e=Math.exp;
+let v=ix===0?.55*s(p)*e(-.65*t)+.26*s(4.01*p)*e(-3*t)+.15*s(7.04*p)*e(-7*t):ix===1?.65*Math.tanh(1.5*s(p)+.4*s(3*p)+.15*s(5*p))*e(-.24*t):.5*s(p)*e(-1.8*t)+.24*s(2.001*p)*e(-3*t)+.18*s(3.005*p)*e(-4*t)+.08*s(9.02*p)*e(-15*t)
+L[i]=v;R[i]=v*.97+.03*s(1.002*p)*e(-t)}
+commit()}
+async function start(){if(node){await ac.resume();return}
+$('power').disabled=true
+try{ac=new AudioContext({latencyHint:'interactive'});await ac.resume();sr=ac.sampleRate
+let mod=await WebAssembly.compile(Uint8Array.from(atob('WASM_DATA'),x=>x.charCodeAt(0)))
+await ac.audioWorklet.addModule('data:text/javascript;base64,'+btoa($('work').textContent))
+node=new AudioWorkletNode(ac,'relay',{numberOfInputs:0,outputChannelCount:[2],processorOptions:{mod}})
+node.onprocessorerror=()=>msg('Audio error • reload');node.port.onmessage=e=>$('meter').textContent=e.data+' / 24 voices';node.connect(ac.destination);factory();$('power').textContent='Audio on';msg('Ready • play a key')
+}catch(e){msg('Open via localhost • '+e.message);$('power').disabled=false;throw e}}
+$('power').onclick=start;$('bank').onchange=factory;$('open').onclick=()=>$('file').click()
+$('file').onchange=async e=>{const f=e.target.files[0];if(!f)return;e.target.value=''
+try{await start();let x=await ac.decodeAudioData(await f.arrayBuffer());if(x.length<64||x.length>1500000)throw Error('Choose 64–1,500,000 frames at '+sr+' Hz')
+L=x.getChannelData(0);R=x.getChannelData(x.numberOfChannels>1?1:0);$('bank').selectedIndex=-1;$('name').textContent=f.name;custom=true;commit();msg('Set the root to the recorded pitch')}catch(err){msg(err.message)}}
+function position(e){let r=cv.getBoundingClientRect();return Math.max(0,Math.min(1,(e.clientX-r.left)/r.width))}
+cv.onpointerdown=e=>{cv.setPointerCapture(e.pointerId);drag=position(e)<(a+b)/2?'a':'b';cv.onpointermove(e)}
+cv.onpointermove=e=>{if(!drag)return;let x=position(e),gap=Math.max(.005,8/L.length);if(drag==='a')a=Math.min(x,b-gap);else b=Math.max(x,a+gap);region()}
+cv.onlostpointercapture=()=>drag=null
+$('reset').onclick=()=>{a=0;b=1;region()};$('loop').onclick=()=>{loop=!loop;$('loop').classList.toggle('on',loop);region()};$('root').onchange=region
+let pressed=new Map(),mPedal=false
+function pedal(){let p=held||space||mPedal;send('hold',+p);$('hold').classList.toggle('on',p)}
+function silence(){pressed.clear();held=space=mPedal=false;pedal();send('panicNotes');document.querySelectorAll('.lit').forEach(el=>el.classList.remove('lit'))}
+$('hold').onclick=()=>{held=!held;pedal()};$('panic').onclick=silence
+function play(id,k,v=.8){if(!node){msg('Press Start audio first');return}if(pressed.has(id))return;pressed.set(id,k);send('note',k,v);$('key'+k)?.classList.add('lit')}
+function stop(id){let k=pressed.get(id);pressed.delete(id);if(k!==undefined&&![...pressed.values()].includes(k)){send('off',k);$('key'+k)?.classList.remove('lit')}}
+const map='awsedftgyhujkolp;'
+function keyboard(){silence();$('oct').textContent=nn(base);$('keys').replaceChildren();let w=0
+for(let i=0;i<=24;i++){let k=base+i,black=notes[k%12].includes('♯'),el=document.createElement('button')
+el.id='key'+k;el.title=nn(k);el.className=black?'black':'';el.style.width=(black?.64:1)*100/15+'%';el.style.left=(w-(black?.32:0))*100/15+'%';el.textContent=map[i]?.toUpperCase()||((k%12===0)?nn(k):'');if(!black)w++
+el.onpointerdown=e=>{e.preventDefault();el.setPointerCapture(e.pointerId);play(e.pointerId,k,Math.min(1,.4+.6*e.offsetY/el.offsetHeight))};el.onlostpointercapture=e=>stop(e.pointerId);$('keys').append(el)}}
+$('down').onclick=()=>{base=Math.max(12,base-12);keyboard()};$('up').onclick=()=>{base=Math.min(96,base+12);keyboard()}
+window.onkeydown=e=>{if(e.repeat||e.ctrlKey||e.altKey||e.metaKey||e.target.tagName==='SELECT')return;let i=map.indexOf(e.key.toLowerCase());if(i>=0)play(e.code,base+i);if(e.code==='Space'){e.preventDefault();space=true;pedal()}}
+window.onkeyup=e=>{stop(e.code);if(e.code==='Space'){space=false;pedal()}}
+window.onblur=silence
+$('midi').onclick=async()=>{try{await start();access=await navigator.requestMIDIAccess();function bind(){silence();msg(access.inputs.size+' MIDI inputs');for(let port of access.inputs.values())port.onmidimessage=({data:[s,k,v]})=>{let op=s>>4,id=port.id+'-'+(s&15)+'-'+k;if(op===9&&v)play(id,k,v/127);else if(op===8||op===9)stop(id);else if(op===11&&k===64){mPedal=v>=64;pedal()}else if(op===11&&(k===123||k===120))silence();else if(op===14)send('wheel',((v*128+k)-8192)/4096)}}bind();access.onstatechange=bind}catch{msg('MIDI unavailable • check browser permission')}}
+for(const sel of document.querySelectorAll('select'))sel.addEventListener('change',()=>sel.blur())
+keyboard();factory()
+</script></html>

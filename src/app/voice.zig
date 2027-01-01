@@ -129,6 +129,15 @@ fn recipe(osc: Module.Kind) Recipe {
             .envelope = .{ .kind = .rc_envelope, .set = &.{ .{ "ATTACK", 12 }, .{ "DECAY", 900 }, .{ "SUSTAIN", 45 }, .{ "RELEASE", 300 } } },
             .amp = .{ .kind = .ba662, .set = &.{.{ "LEVEL", 40 }} },
         },
+        .pf2004, .pf2002 => .{
+            .envelope = .{ .kind = .rc_envelope },
+            .amp = .{ .kind = .ba662, .set = &.{.{ "LEVEL", 45 }} },
+        },
+        .dual258 => .{
+            .osc = &.{ .{ "B Fine", 8 }, .{ "B Shape", 68 } },
+            .envelope = .{ .kind = .rc_envelope },
+            .amp = .{ .kind = .ba662, .set = &.{.{ "LEVEL", 45 }} },
+        },
         .r_vco => .{
             .filters = &.{.{ .kind = .r_vcf }},
             .envelope = .{ .kind = .rc_envelope },
@@ -246,7 +255,12 @@ fn around(comptime osc: Module.Kind) Patch {
         lay.wire(&cables, parts, 0, "Velo", opens, "Velo");
         if (r.amp) |x| {
             const amp = lay.put(&parts, x, true);
-            lay.wire(&cables, parts, last, "Out", amp, "In");
+            const output = switch (parts[last].kind) {
+                .pf2004 => "Saw",
+                .pf2002 => "Pink",
+                else => "Out",
+            };
+            lay.wire(&cables, parts, last, output, amp, "In");
             lay.wire(&cables, parts, second, "Env", amp, "CV");
             lay.wire(&cables, parts, 0, "Velo", amp, "Velo");
             lay.wire(&cables, parts, 0, "Spread", amp, "Pan");
@@ -337,6 +351,10 @@ pub const Ready = enum {
     r_sh2,
     r_sh5,
     r_sh101,
+    pacific200,
+    meridian,
+    putney,
+    polyfusion,
 };
 pub const r_series = &[_]Ready{ .r_system1, .r_system100, .r_sh1, .r_sh2, .r_sh5, .r_sh101 };
 pub const cabinets = &[_]Ready{ .enceladus, .miranda, .nereid, .pleiades, .rigel, .hyperion, .atlas55, .atlas_six };
@@ -385,7 +403,7 @@ const catalog = blk: {
             .neptune => "66",
             .europa => "67",
             .vega => "68",
-            .kepler_16b, .slide_m3, .drift_v8, .atlas55, .atlas_six, .r_system1, .r_system100, .r_sh1, .r_sh2, .r_sh5, .r_sh101 => continue,
+            .kepler_16b, .slide_m3, .drift_v8, .atlas55, .atlas_six, .r_system1, .r_system100, .r_sh1, .r_sh2, .r_sh5, .r_sh101, .pacific200, .meridian, .putney, .polyfusion => continue,
             .oberon => "70",
             .helix => "71",
             .andromeda => "72",
@@ -506,6 +524,23 @@ const ready = blk: {
         .r_sh2 = @import("r_patches.zig").make(.sh2),
         .r_sh5 = @import("r_patches.zig").make(.sh5),
         .r_sh101 = @import("r_patches.zig").make(.sh101),
+        .pacific200 = @import("pacific_patch.zig").patch,
+        .polyfusion = @import("fusion_patch.zig").patch,
+        .putney = .{ .name = "Putney", .what = "Pin matrix synth", .words = "ems vcs3 vcs 3 vc3 synthi pinboard joystick", .patch = build(.{
+            .keys = Part{ .kind = .voices, .set = &.{.{ "VOICES", 1 }} },
+            .core = Part{ .kind = .putney, .under = true },
+        }, .{
+            .{ .keys, "Pitch", .core, "Pitch" }, .{ .keys, "Gate", .core, "Gate" }, .{ .keys, "Velo", .core, "Velo" },
+        }) },
+        .meridian = .{ .name = "Meridian", .what = "2500 / 2600", .words = "arp 2500 2600 matrix semi modular analog 1047 4012 4072", .patch = build(.{
+            .keys = Part{ .kind = .voices, .set = &.{ .{ "VOICES", 4 }, .{ "GLIDE MS", 16 } } },
+            .core = Part{ .kind = .meridian, .under = true },
+            .spring = Part{ .kind = .hot_spring, .under = true, .set = &.{ .{ "MIX", 100 }, .{ "DECAY S", 16 }, .{ "TONE HZ", 5100 } } },
+            .mix = Part{ .kind = .mix, .under = true, .set = &.{ .{ "A", 88 }, .{ "B", 22 } } },
+        }, .{
+            .{ .keys, "Pitch", .core, "Pitch" }, .{ .keys, "Gate", .core, "Gate" }, .{ .keys, "Velo", .core, "Velo" }, .{ .keys, "Mod", .core, "Wheel" }, .{ .keys, "Press", .core, "Press" },
+            .{ .core, "Out", .spring, "In" },    .{ .core, "Out", .mix, "A" },      .{ .spring, "Out", .mix, "B" },
+        }) },
 
         .vostok = odd.vostok,
         .mimas = odd.mimas,

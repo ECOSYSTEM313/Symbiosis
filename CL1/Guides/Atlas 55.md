@@ -6,6 +6,8 @@
 
 Play one short note, then hold the same key for four seconds. The first envelope starts the sound immediately. A second opens the filter after 125 ms. A third starts closing it after 905 ms. A short note cancels the pending stages. Turn up the wheel before playing to bring those stages closer together. During the note the wheel moves two pulse widths in opposite directions and speeds the LFO. Pressure opens the ladder.
 
+Select **Rack → 3U** for the [hardware-style panels and control layout](Classic%20Panels.md).
+
 ## Follow the patch
 
 | Group | Signal path |

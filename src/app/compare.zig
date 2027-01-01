@@ -671,7 +671,7 @@ const Work = struct {
         for (f.modules) |*e| if (e.track == t.module) {
             const kind = Module.kindNamed(e.kind) orelse continue;
             if (kind == .plugin) if (e.plugin) |*u| if (u.sort == .instrument) return u.name;
-            if (Module.oscillates(kind) or Module.synthOf(kind) != null or kind == .drums or kind == .grain or kind == .mega_parsec or kind == .wave16 or kind == .cl1_morph or kind == .nimbus or kind == .sh101 or kind == .pigeon) return Module.describe(kind).name;
+            if (Module.oscillates(kind) or Module.synthOf(kind) != null or kind == .drums or kind == .grain or kind == .mega_parsec or kind == .wave16 or kind == .cl1_morph or kind == .nimbus or kind == .sample_keys or kind == .sh101 or kind == .pigeon) return Module.describe(kind).name;
         };
         return "MIDI";
     }

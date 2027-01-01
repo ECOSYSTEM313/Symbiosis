@@ -1298,6 +1298,7 @@ With clip automation selected, choose **LATCH** and click **WRITE** in [**MIX**]
 | --- | --- |
 | Vela 08 | A model of the circuits of the Roland SH-101: the CEM3340 oscillator, the mixer, the IR3109 filter, the envelope, the BA662 amplifier and the keys, in volts. **AGE** sets how far the parts have drifted |
 | Grain 24 | A granular instrument with drums. It also takes its grains from a [sound of yours](#sounds-of-your-own-and-two-more-oscillators) |
+| Sample Keys E1 | A [sampling keyboard](#sample-keys-your-own-sounds-on-the-keys) for your own sounds, folders, `.sfz` and `.multisample` instruments. It tunes and loops them by listening |
 | Wolf 16 | A 16-bit sampler. Each key plays the sound at its own pitch, and middle C plays it as it is. **VOICES** says how many notes sound at a time, up to eight. **PITCH** can also be **Fixed**, so that all keys sound the same |
 | Delphi | Two oscillators for each of eight notes, with the chips of the later Prophet-5. Poly-Mod lets the second one and an envelope bend the first |
 | Kestrel | One voice for basses and leads, with the parts of the Pro-One. Notes that overlap slide |
@@ -1395,6 +1396,14 @@ The first three take their cues from the [ARP 2600](https://www.korg.com/caen/pr
 | **[Atlas 55](../CL1/Guides/Atlas%2055.md)** | Three oscillators through a driven mixer and ladder. Twin Lag staggers three envelopes. Prism CV combines them with pressure. | Play short notes, then hold a chord to hear the delayed filter sweep. |
 | **[Atlas Six](../CL1/Guides/Atlas%20Six.md)** | Six oscillators, three rows of sequenced modulation, fixed filters and a parallel spring return. | Hold a note for three cycles. Change Relay Depth to hear how much movement comes from the sequencer. |
 
+Choose **[Polyfusion 2000](../CL1/Guides/Polyfusion.md)** in Instruments for a four-voice modular patch. Hold a chord and change the 2040 stages to move the parallel formant filter.
+
+Search **Instruments** for **[Putney](../CL1/Guides/Putney.md)** to play the VCS3-style pin matrix. Open **Rack → 3U**, hold a note and drag the joystick. Add a green pin at N6 for a slow filter sweep.
+
+For live switching between two ARP-inspired circuits, search **Instruments** for **[Meridian](../CL1/Guides/Meridian.md)**. In **Rack → 3U**, hold a note and click **2500** or **2600** on the panel. The switch preserves the note and the modulation assignments.
+
+For a West Coast cabinet, search **Instruments** for **[Pacific 200](../CL1/Guides/Pacific%20200.md)**. Its separate project puts four low-pass gates, five stages of timbre modulation and a 16-band spectral processor under keyboard control. Hold a key and move the wheel. Switch to **Rack → 3U** for the silver panels.
+
 #### Eight modules to reuse
 
 Find **Mesa 960**, **Relay 962**, **Geyser**, **Twin Lag** and **Prism CV** in **Modules → Envelopes and LFOs** and the other three in **Modules → Vintage circuits**. Each works on up to eight voices. The small graphs show how the knobs shape the signal. They leave out the changing voltages at the native jacks.
@@ -1482,6 +1491,43 @@ Three more are [physical models](#strings-pipes-and-things-that-are-hit) and hav
 **One instrument from many sounds:** drop several files or a folder on a Wolf 16 on a MIDI track. Every sound gets its own keys. Which ones, it reads from the file, or from its name: `Piano C3 v2.wav` is the second of the layers at C3, and `rr1`, `rr2` take turns. Without either, it listens for the pitch. **KEYS** shows who has which keys and how hard they have to be struck. Drag the edges and the middle to change that, **ROOT** moves the key at which a sound plays as it is, and **×** takes it out. There is room for 128 sounds.
 
 - The project keeps the samples, so it does not need the files any more. It keeps them in sixteen bits beside the squeezed blocks, which makes it larger. A sample that was saved by an earlier version, or read from `.brr` blocks, only has its four bits, under every model.
+
+### Sample Keys: your own sounds on the keys
+
+![The page of Sample Keys E1, with a sound in the green display, knobs, the map and the keys](../src/app/assets/sample-keys.png)
+
+**Sample Keys E1** turns recordings into an instrument with up to sixteen voices. Load it from **Instruments**, then click its display or **EDIT** for the whole page.
+
+- **One sound:** drop it on the device or press **LOAD**. It is tuned to the cent by listening, trimmed, and gets a loop if it holds its tone.
+- **Many:** drop several files or a folder. Names such as `Piano C3 v2.wav` place them by note and strength, and the others go where they are heard to belong.
+- **One more:** press **ADD**, or let it go over the map or the keys. Over a key, it lands in the octave of that key. All sounds then share out the keys anew.
+- **Instruments of others:** `.sfz` and `.multisample` files go on a MIDI track, beside the tracks or on the device. A line says what was left out.
+- **REC:** waits for the first note at **Sample in**. If nothing is plugged in there, it connects the first audio input. Play one note and press **STOP**. It lies on its key at once, and the next recording joins it.
+
+**The display** shows the chosen sound. Drag the flags at the top for the loop, and the ones at the bottom for the beginning and the end. **LOOP SEAM** draws the place where the loop closes. A smooth line has no click. The keys below the display:
+
+| Key | What it does |
+| --- | --- |
+| **TUNE** | Listens again for the pitch |
+| **ROOT**, **CENT** | Move the sound by half a step or by a cent, up with **+** |
+| **TRIM** | Cuts the silence at both ends |
+| **FIND LOOP** | Takes the best loop, and with every further press the next best |
+| **ONE PITCH** | Every key plays it as it is, for drums and noises |
+| **SPREAD** | Gives each sound the keys up to the middle between its neighbors |
+
+**The map** lies above the keys. Drag the sides of a field to change its keys, its top and bottom for how hard they have to be struck, and its middle to move it. A short mark shows the key that plays it as it is. Strike a key with the mouse further down for a harder note. That also chooses its sound.
+
+**STRETCH** decides what other keys do to a sound. **As tape** plays it faster or slower. **Same length** keeps its time, and **Same voice** its vowels too, which suits singing and winds. Both work best with one note at a time in the sound. **SPEED** sets how fast they go through it, and at zero they stand still.
+
+**CHARACTER** chooses the converters of an old sampler, which Wolf 16 has too, and **CLOCK** slows them down.
+
+**SAVE .SFZ** writes a text with a folder of WAV files beside it, and **SAVE .MULTISAMPLE** one file. Both hold the map, but not the knobs.
+
+- A project keeps the sounds in itself, in sixteen bits.
+- Each sound can be 30 seconds long, and an instrument can have 512. They stay in memory. A very large instrument gets fewer strengths.
+- SoundFont files cannot be read yet.
+
+What it took from older sampling keyboards, and the free instruments it was tried with, is in [Sampling keyboards](SAMPLING_KEYBOARDS.md). Nobody has judged its sound by ear yet.
 
 ### Drum circuits
 
@@ -1603,6 +1649,7 @@ In the rack, each zone is a jack with notes, so it can also lead to a MIDI effec
 | Transient D15 | Attack shaper | Makes the start of a sound stronger or softer. **Hit** sends a signal at each start |
 | Color X13 | Tubes and iron | Tubes, transistors and transformer iron, in eight models |
 | Hearth X04 | Saturation | Eight curves, from a warm one to folds and a hard clip |
+| Kiln X22 | Clean saturator | [Adds only what it changes](#a-saturator-that-leaves-the-sound-alone), for voices, buses and mixes. Keeps the bass clean and lets you hear the change alone |
 | Dragon X05 | Drive and fuzz | Overdrive, distortion and fuzz with tone controls |
 | Pedals X06 | Circuit pedals | [Six drive and fuzz pedals](#pedals-amplifier-and-cabinet), each solved as its circuit |
 | Tube Amp X07 | Amplifier | [Six kinds of amplifier](#pedals-amplifier-and-cabinet), with the tone network solved and a supply that sags |
@@ -1819,6 +1866,38 @@ The **Speed** jack pushes the tape from outside: one volt is two semitones with 
 **ROOM** is how far the tape may run ahead or fall behind. **Usual** delays the sound by 25 ms, **Tight** by 8 and **Deep** by 90. Symbiosis makes up for that when a song plays, but not when you play live. A slow and deep sway needs a large room, and gets shallower in a small one.
 
 The figures of these settings are set by ear and by what is known of such machines. None was measured on a real one, and nobody has judged the sound yet.
+
+### A saturator that leaves the sound alone
+
+![Kiln X22 with its curve](../src/app/assets/kiln.png)
+
+**Kiln X22** works out only the difference that its curve makes, and adds that to a sound that goes past untouched. Where nothing is bent, nothing changes, and **MIX** never thins the sound. For folds and hard clips, use **Hearth X04**.
+
+- **DRIVE DB** says how hard the peaks bend. Quiet sounds keep their level, and loud ones get quieter.
+- **BIAS** moves the curve off its middle. That adds even overtones, which are warm on one sound and muddy on a mix.
+- **PROTECT** keeps what lies below **BASS HZ** out of the curve, so that a kick doesn't shake everything else. The border is soft. Raise **BASS HZ** to protect more.
+- **EDGE** goes from a round curve to one that bends late and ends flat.
+- **FOCUS DB** drives the treble above **FOCUS HZ** more, or less. The balance of the sound itself stays as it is.
+- **PUNCH** spares the hits above zero, and bends them more below it.
+- **SIDES** bends left and right, the middle and the sides, or only one of those two.
+
+The picture shows what comes out for what goes in. The yellow part is how far your sound reaches now.
+
+**To compare fairly**, turn **MATCH** on. It makes the output as loud as the input, by up to 12 dB, and waits in silence. Then switch **LISTEN** between **Output** and **Clean**. **Change** plays only what Kiln adds or takes away. Put **LISTEN** back on **Output** before you export, because the export plays what you hear.
+
+Places to start, for peaks near -6 dB:
+
+| Sound | DRIVE DB | BIAS | EDGE | PROTECT | MIX | Listen for |
+| --- | --- | --- | --- | --- | --- | --- |
+| Synth bass | 12 | 25 | 25 | 85 | 55 | The upper notes on a small speaker |
+| Drum bus | 9 | 0 | 70 | 45 | 30 | The snare against the grit of the cymbals |
+| Acid lead | 18 | -35 | 80 | 10 | 65 | Whistles when the filter sweeps. Turn **EDGE** down |
+| Voice | 6 | 19 | 10 | 65 | 35 | Consonants, with **LISTEN** on **Change** |
+| Whole mix | 3 | 0 | 5 | 55 | 15 | The kick and the width, with **MATCH** on |
+
+**QUALITY** is how much faster the curve runs than the song. A higher one leaves fewer false tones in loud treble. The sound comes out 63 to 75 frames later, about 1.5 ms, which Symbiosis makes up for when a song plays. On one core of an M3 Pro, **2x** takes 0.3 %, **4x** 0.4 % and **8x** 0.6 %.
+
+It was checked against the reference it was designed from and with test tones. Nobody has judged it by ear yet.
 
 ### Compressor, equalizer and what listens to the spectrum
 
@@ -3589,6 +3668,7 @@ These fourteen compressors share one set of controls: THRESH, RATIO, ATTACK, REL
 | Glowworm X02 (preamp) | Colours a sound with one of 13 preamp circuits, including iron transformers, hum and hiss. | CIRCUIT, DRIVE DB, IRON IN / IRON OUT, BIAS |
 | Lodestone X03 (tape machine) | Records to tape at a chosen speed and formulation, adding wow, flutter, bump and age. | SPEED, TAPE, DRIVE DB, WOW / FLUTTER |
 | Hearth X04 (saturation) | Adds warm saturation or hard folding, with a colour filter and soft clipping. | CURVE, DRIVE DB, COLOR HZ / COLOR DB, SOFT CLIP |
+| Kiln X22 (clean saturator) | Adds saturation beside an untouched sound, with a clean bass and a matched comparison. | DRIVE DB, BIAS, PROTECT, EDGE, LISTEN, MATCH |
 | Color X13 (tubes and iron) | Drives a sound through tube, British, American, germanium or hybrid stages, or clean iron. | MODEL, DRIVE DB, CHAR, TONE |
 | Transient D15 (attack shaper) | Makes the attack of a sound louder or softer without changing its level. | AMOUNT, CV AMT |
 
@@ -3837,6 +3917,7 @@ Every instrument that takes notes from the keyboard, a MIDI controller or a clip
 | Instrument | What it sounds like | Built from |
 | --- | --- | --- |
 | Grain 24 | A granular synth that plays a sample cloud, from classic grains to glass, choir, tape strings, sub drone, bowed metal or your own sample. | The Grain module: a granular engine with Notes and Position inputs, and up to eight voices. |
+| Sample Keys E1 | A sampling keyboard: your own sounds, folders, `.sfz` and `.multisample` instruments, tuned and looped by listening, with up to 16 voices. | One module with Notes, Pitch, Cutoff and Sample in |
 | Homing Pigeon | Makes no sound of its own: it sends each track's notes to an outside synth over MIDI, on channel 1 to 16 or MPE. | The Homing Pigeon module: one MIDI output per track with a channel selector. |
 | Vostok 87 | A howling duo lead: two raw oscillators beat against each other, and the wheel pushes the filter towards its howl. | Two Rhea 48 gritty oscillators, two RC envelopes, a Zorya F51 howling filter, a BA662 amplifier and an LFO. |
 | Mimas 88 | A dirty logic bass: clocked oscillators into a filter of logic chips, driven into its ends; the wheel moves the pulse. | Two Juno-style DCOs, two RC envelopes, a Mimosa F52 logic filter (CD4069) and a BA662 amplifier. |

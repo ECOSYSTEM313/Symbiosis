@@ -21,7 +21,7 @@ A shop list of well-known effects, compared on 1 January 2027 with what Symbiosi
 | Trackspacer | Makes room for another track | Pebble D06, Side ducks | Covered |
 | Distressor, LA-2A, Royal Compressor | Vintage compressors | Twelve star compressors, Vintage D02 | Covered |
 | HalfTime, Relooper, MRhythmizer | Half speed, repeats, gating | Time Bender, DICE T11, Rattle T07, Steps M07 | Covered |
-| Tape, Decapitator, Saturate | Tape and saturation | Lodestone X03, Hearth X04, Glowworm X02, Timber D11 | Covered |
+| Tape, Decapitator, Saturate | Tape and saturation | Lodestone X03, Hearth X04, Kiln X22, Glowworm X02, Timber D11 | Covered |
 | AmpliTube 5 | Guitar and bass rigs | Buttes X18, Whales X19 | Covered with fewer models |
 | EchoBoy | Many echo models | Canyon T04, Horizon T14, Oil Can T13, Twin Delay | Covered |
 | Portal, Fractal | Grain effects | Pollen T03, Garnet X20 | Covered |

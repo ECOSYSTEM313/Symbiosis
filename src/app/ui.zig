@@ -248,6 +248,7 @@ pub const Action = union(enum) {
     sample: u32,
     hear: u32,
     knob: Setting,
+    putney_pin: struct { id: u32, row: u8, col: u8 },
     choice: struct { setting: Setting, by: i32 },
     /// Two settings at once, by the number of the first one.
     stick: stick.Point,
@@ -1580,6 +1581,15 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
             Automation.touch(ui, s, knobOf(k));
             if (twice) ui.dial(s, m.shareAt(k.index, @floatFromInt(m.begins(k.index))));
         },
+        .putney_pin => |p| if (s.patch.find(p.id)) |m| {
+            if (m.kind == .putney) {
+                const board = @import("../rack/putney.zig");
+                const k = knobOf(.{ .id = p.id, .index = @intCast(board.slot(p.row, p.col)) });
+                Hands.pick(s, k, board.toggle(m, p.row, p.col));
+                ui.owns(s, k);
+                s.balance();
+            }
+        },
         .choice => |c| if (s.patch.find(c.setting.id)) |m| {
             const n: i32 = @intCast(m.about.params[c.setting.index].labels.?.len);
             const k = knobOf(c.setting);
@@ -2438,6 +2448,7 @@ fn moduleOf(action: Action) ?u32 {
     return switch (action) {
         .sample, .hear, .title, .rack_open, .remove, .power, .capture_motion, .gauge => |id| id,
         .knob => |k| k.id,
+        .putney_pin => |p| p.id,
         .choice => |c| c.setting.id,
         .slice_x4 => |a| a.id,
         .voice_count => |p| p.id,

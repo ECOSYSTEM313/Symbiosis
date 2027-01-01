@@ -141,6 +141,7 @@ pub fn model(comptime kind: Module.Kind, comptime original: []const u8) ?Model {
         .denoiser => .{ .name = "Hush D18" },
         .pitch_map => .{ .name = "Concord P16" },
         .tape_wobble => .{ .name = "Warble M10" },
+        .kiln => .{ .name = "Kiln X22" },
         .arpeggiator => .{ .name = "Ibex N01" },
         .chord => .{ .name = "Orion N02" },
         .random => .{ .name = "Tumble N06" },

@@ -104,6 +104,13 @@ pub const Loaded = struct { own: *Own, cut: bool };
 /// The sound of a file for a sampler, with its first two channels, and whether its end was
 /// left out because it is too long.
 pub fn read(io: std.Io, alloc: std.mem.Allocator, path: []const u8) !Loaded {
+    return take(io, alloc, path, Own.pair);
+}
+/// The same for an instrument that only needs the sixteen bits.
+pub fn light(io: std.Io, alloc: std.mem.Allocator, path: []const u8) !Loaded {
+    return take(io, alloc, path, Own.light);
+}
+fn take(io: std.Io, alloc: std.mem.Allocator, path: []const u8, comptime make: fn (std.mem.Allocator, []const u8, u32, []const f32, []const f32) anyerror!*Own) !Loaded {
     const title = std.fs.path.stem(path);
     if (std.ascii.eqlIgnoreCase(std.fs.path.extension(path), ".brr")) {
         const most = Squeezed.size(Own.longest);
@@ -135,7 +142,7 @@ pub fn read(io: std.Io, alloc: std.mem.Allocator, path: []const u8) !Loaded {
         var i: usize = 0;
         while (i < got.len) : (i += file.wide) for (sides, 0..) |*side, k| try side.append(alloc, got[i + k]);
     }
-    const own = try Own.pair(alloc, title, rate, sound[0].items, sound[sides.len - 1].items);
+    const own = try make(alloc, title, rate, sound[0].items, sound[sides.len - 1].items);
     const Pack = @import("pack.zig");
     own.loop = Pack.loopOf(.read(io, path), own);
     return .{ .own = own, .cut = sound[0].items.len > most };

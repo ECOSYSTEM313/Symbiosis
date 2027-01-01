@@ -36,7 +36,7 @@ Ordered by what they give for the work they take. The list was checked against t
 | --- | --- | --- | --- | --- |
 | 1 | **Tunings**. Done since | Scala files for the whole song, a pitch for A4, followed by our own instruments and by plug-ins with MTS-ESP | The [TUNING page](GUIDE.md#tuning). Synths outside do not follow yet, which would work over MPE | Done |
 | 2 | **Clean rates for clips** | Files at another rate than the song keep their highs | Sixteen points for every speed. See the measurement below | Medium |
-| 3 | **SoundFont and SFZ files** | Thousands of free instruments | Not in Wolf 16, which stays a drum sampler: see below. They would need an instrument of their own | Large |
+| 3 | **SFZ and multisample files**. Done since. SoundFont is open | Thousands of free instruments | [Sample Keys E1](GUIDE.md#sample-keys-your-own-sounds-on-the-keys) reads and writes both. SF2 and its relatives need a reader of their own | Medium |
 | 4 | **Voice cleanup** | Takes noise, hum and breath out of a recording | Gates, and Watershed for whole songs. A log-spectral estimate with a learnt noise print, and notches for hum | Medium |
 | 5 | **Live convolution** | One track becomes the room or the body of another while it plays. Longer rooms for less work | Fossil plays a fixed response of up to 6 seconds in blocks of one size. Blocks that grow need about a seventeenth of the arithmetic, by count | Medium |
 | 6 | **PADsynth** | Wide, soft pads from one long loop for each octave | Nothing. Our wavetables have 2048 frames for a cycle, and this needs about 262,144 in one loop, so it is an oscillator of its own | Small |

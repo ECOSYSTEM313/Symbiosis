@@ -224,7 +224,7 @@ pub const Sample = struct {
         return @reduce(.Add, all) / 32768;
     }
     /// The same from both sides of a sound that has two.
-    fn hear(s: *const Sample, converter: *const Converter, position: f64, speed: f64) Pair {
+    pub fn hear(s: *const Sample, converter: *const Converter, position: f64, speed: f64) Pair {
         if (converter.model == .clean) return s.smooth(position, speed);
         const left = s.fetch(converter, position, speed);
         return .{ left, if (s.right) |x| x.fetch(converter, position, speed) else left };
@@ -257,22 +257,23 @@ pub const Sample = struct {
 };
 /// What Clean reads its sounds with: a sine over its angle, ended by the window of Kaiser.
 /// All samplers share the weights that this gives the frames around a place.
-const Reader = struct {
+pub const Reader = struct {
     const zeros = 12;
-    /// Frames on each side at most, which is enough for two octaves up.
-    const most = 48;
+    /// Frames on each side at most, which is enough for three octaves up.
+    pub const most = 96;
+    const octaves = 3;
     const fine = 256;
-    const wide = 8;
-    const Lanes = @Vector(wide, f32);
+    pub const wide = 8;
+    pub const Lanes = @Vector(wide, f32);
     /// The higher a sound plays, the less of its treble may pass. So many steps are in an
     /// octave, and each one has its own weights, for some places between two frames.
     const each = 16;
     const Bank = struct { taps: usize, places: usize, rows: []const f32 };
-    var banks: [2 * each + 1]Bank = undefined;
+    var banks: [octaves * each + 1]Bank = undefined;
     var store: [total]f32 = undefined;
     const total = blk: {
         var n: usize = 0;
-        for (0..2 * each + 1) |i| {
+        for (0..octaves * each + 1) |i| {
             const s = shape(i);
             n += s.taps * (s.places + 1);
         }
@@ -280,7 +281,7 @@ const Reader = struct {
     };
     fn passOf(i: usize) f64 {
         const part: f64 = @floatFromInt(i % each);
-        return @as(f64, if (i < each) 1 else if (i < 2 * each) 0.5 else 0.25) / (1 + part / each);
+        return 1 / (@as(f64, @floatFromInt(@as(u32, 1) << @intCast(i / each))) * (1 + part / each));
     }
     fn shape(i: usize) struct { taps: usize, places: usize } {
         const pass = passOf(i);
@@ -321,9 +322,9 @@ const Reader = struct {
     }
     /// How strong each frame around a place `f` behind one is, when each step covers so
     /// many frames. Tells how many there are, always whole vectors.
-    fn weigh(f: f32, speed: f32, out: *[2 * most]f32) usize {
+    pub fn weigh(f: f32, speed: f32, out: *[2 * most]f32) usize {
         // The bits of a number are nearly its logarithm, straight between two octaves.
-        const step = (@as(u32, @bitCast(std.math.clamp(speed, 1, 4))) - 0x3f800000 + (1 << 19) - 1) >> 19;
+        const step = (@as(u32, @bitCast(std.math.clamp(speed, 1, 1 << octaves))) - 0x3f800000 + (1 << 19) - 1) >> 19;
         const b = &banks[step];
         const at = f * @as(f32, @floatFromInt(b.places));
         const i = @min(b.places - 1, @as(usize, @intFromFloat(at)));
@@ -361,14 +362,14 @@ const Curved = struct {
 /// A virtual recording clock in the sample's time base. Quantize the memory
 /// before playback so a velocity change, reverse or retrigger reads the same
 /// codes. A voice can visit any frame without building a resampled buffer.
-const Converter = struct {
+pub const Converter = struct {
     model: Model,
     hz: f32 = 0,
     steps: f32 = 0,
     gain: f32 = 0,
     mismatch: f32 = 0,
 
-    fn init(p: *const Parameters) Converter {
+    pub fn init(p: *const Parameters) Converter {
         const clock: f32, const ceiling: f32, const mismatch: f32 = switch (p.model) {
             .studio => .{ 44100, 16, 0.005 },
             .punch => .{ beat_rate, 12, 0.04 },
@@ -507,6 +508,25 @@ pub const Own = struct {
         try own.keep(pcm);
         return own;
     }
+    /// Only its sixteen bits, for an instrument of many long sounds that has no use for the
+    /// blocks. It takes less than a third of the memory.
+    pub fn light(alloc: std.mem.Allocator, title: []const u8, rate: u32, left: []const f32, right: []const f32) !*Own {
+        const n = @min(left.len, right.len, longest, @as(usize, rate) * seconds);
+        const own = try plain(alloc, title, rate, left[0..n]);
+        errdefer own.destroy();
+        if (!std.mem.eql(f32, left[0..n], right[0..n])) try own.join(try plain(alloc, title, rate, right[0..n]));
+        return own;
+    }
+    fn plain(alloc: std.mem.Allocator, title: []const u8, rate: u32, x: []const f32) !*Own {
+        if (x.len < 8 or rate < slowest or rate > fastest) return error.NotASound;
+        const own = try alloc.create(Own);
+        errdefer alloc.destroy(own);
+        const data = try alloc.alloc(i16, x.len);
+        for (data, x) |*y, v| y.* = @intCast(Squeezed.whole(if (std.math.isFinite(v)) v else 0));
+        own.* = .{ .alloc = alloc, .bytes = &.{}, .sample = .init(data, @floatFromInt(rate)) };
+        own.call(title);
+        return own;
+    }
     /// From both sides. If they are the same, it is a sound of one.
     pub fn pair(alloc: std.mem.Allocator, title: []const u8, rate: u32, left: []const f32, right: []const f32) !*Own {
         const own = try init(alloc, title, rate, left);
@@ -585,6 +605,10 @@ pub const Own = struct {
         const data = try alloc.alloc(i16, samples);
         Squeezed.read(kept, data);
         own.* = .{ .alloc = alloc, .bytes = kept, .sample = .init(data, @floatFromInt(rate)) };
+        own.call(called);
+        return own;
+    }
+    fn call(own: *Own, called: []const u8) void {
         const title = if (called.len > 0 and std.unicode.utf8ValidateSlice(called)) called else "Sample";
         // As many whole letters as there is room for.
         var n: usize = 0;
@@ -595,7 +619,6 @@ pub const Own = struct {
         }
         @memcpy(own.text[0..n], title[0..n]);
         own.letters = n;
-        return own;
     }
     pub fn destroy(own: *Own) void {
         own.refs -= 1;
@@ -1205,6 +1228,10 @@ pub fn prepare(self: *Self, rate: f64) void {
     self.slow = @exp(-1 / (0.01 * self.sample_rate));
     self.samples = Built.get();
     self.reset();
+}
+/// For another instrument that reads sounds the same way, before it sounds.
+pub fn readies() void {
+    _ = Built.get();
 }
 /// All samplers share what is built in, and the tables of the models. The first one makes it.
 const Built = struct {

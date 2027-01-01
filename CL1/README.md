@@ -1,5 +1,15 @@
 # CL1 for Symbiosis
 
+[Open Polyfusion 2000](Open%20Polyfusion%202000.command) · [Module guide](Guides/Polyfusion.md) · [Panels](Preview/Polyfusion-Panels.png) · [Listen](Preview/Polyfusion-A3.wav)
+
+[Open Putney](Open%20Putney.command) · [VCS3 pinboard guide](Guides/Putney.md) · [See the panel](Preview/Putney.png) · [Hear four patches](Preview/Putney-A3.wav)
+
+[Meridian 2500](Open%20Meridian%202500.command) · [Meridian 2600](Open%20Meridian%202600.command) · [Two front panels and eight presets](Guides/Meridian.md) · [Compare the filters](Preview/Meridian-A3.wav)
+
+[Open Pacific 200](Open%20Pacific%20200.command) · [West Coast modular guide](Guides/Pacific%20200.md) · [Listen to A3](Preview/Pacific-200-A3.wav)
+
+[Roland and Moog 3U panels](Guides/Classic%20Panels.md) · [R Series close-up](Preview/R-Series-Panels.png) · [Atlas close-up](Preview/Atlas-Panels.png)
+
 [Open R Series](Open%20R%20Series.command) · [Six mono patches and two switchable circuit modules](Guides/R%20Series.md)
 
 [Open Atlas Six](Open%20Atlas%20Six.command) · [Six oscillators, sequencing and spring routing](Guides/Atlas%20Six.md)

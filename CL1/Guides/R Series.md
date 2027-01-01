@@ -17,6 +17,8 @@ To use just one sound, search **Instruments** for the patch name on a MIDI track
 | 5 | R SH-5 Ember | Raise Band Mix and move Band Hz while the ladder envelope decays. |
 | 6 | R SH-101 Flick | Change Sub Type from one octave down to the narrow two-octave divider. |
 
+Select **Rack → 3U** for the [hardware-style panels and control layout](Classic%20Panels.md).
+
 ## Repatch the modules
 
 **VCO** mixes saw, pulse, triangle and a divided sub. Each has a dedicated jack before Level. Pitch uses one unit per octave and zero at middle C. FM changes the exponential pitch. Cross takes audio for linear frequency modulation. Patch a second oscillator’s Saw to Sync and select Hard or Soft. Color controls ramp curvature and mixer saturation on the vintage models and spread on SYSTEM-1. Age adds slow drift to the vintage oscillators.

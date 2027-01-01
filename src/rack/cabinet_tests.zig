@@ -347,3 +347,468 @@ test "R Series sounds differ and recall, then the VCA closes" {
         } else return error.StuckVoice;
     }
 }
+
+test "Pacific 200 starter opens as a fully patched instrument" {
+    const s = try blank();
+    defer s.destroy();
+    const i = try s.addTrack(.midi);
+    _ = try s.load(i, .{ .ready = .pacific200 }, null);
+    try s.newClip(.{ .strip = i, .scene = 0 });
+    s.opened().?.name = .from("Pacific 200");
+    s.pick(i);
+    const text = try Project.write(alloc, s);
+    defer alloc.free(text);
+    const recalled = try Project.read(alloc, 48000, text);
+    defer recalled.destroy();
+    try check(recalled, i, .pacific200);
+    const heard = try alloc.alloc(Pair, 24000);
+    defer alloc.free(heard);
+    try play(recalled, 100, false, heard);
+    try expect(recalled.engine.inbox.push(.{ .time = 0, .on = false, .pitch = 57 }));
+    for (0..14) |_| {
+        recalled.engine.render(heard);
+        if (try peak(heard) < 0.0001) break;
+    } else return error.StuckGate;
+    const write = std.testing.environ.getAlloc(alloc, "SYMBIOSIS_WRITE_PACIFIC") catch |e| switch (e) {
+        error.EnvironmentVariableMissing => return,
+        else => return e,
+    };
+    defer alloc.free(write);
+    if (std.mem.eql(u8, write, "1")) try Project.save(std.testing.io, alloc, "CL1/Pacific 200.symbiosis", text);
+}
+
+test "Pacific 200 custom plates provide separate targets for every parameter" {
+    const Coast = @import("../app/ui/pacific.zig");
+    const t = try Test.init();
+    defer t.deinit();
+    t.ui.screen.resize(1200, 900);
+    t.ui.faceplates = true;
+    const track = try t.s.addTrack(.midi);
+    _ = try t.s.load(track, .{ .ready = .pacific200 }, null);
+    var room: [Session.longest]u32 = undefined;
+    for (t.s.instrument(track, &room)) |id| {
+        const m = t.s.patch.find(id).?;
+        errdefer std.debug.print("plate {t}\n", .{m.kind});
+        try expect(Coast.active(t.s, m));
+        t.ui.count = 0;
+        const width = @max(360, Coast.minimum(m.kind));
+        Coast.draw(t.ui, t.s, m, 0, 0, width);
+        const hits = t.ui.hits[0..t.ui.count];
+        for (m.about.params, 0..) |p, index| {
+            var count: usize = 0;
+            for (hits, 0..) |hit, j| {
+                const k = Ui.rack.setting(hit.action) orelse continue;
+                if (k.index != index) continue;
+                try equal(id, k.id);
+                const a = hit.at;
+                try expect(a.x >= 0 and a.x + a.w <= width and a.y >= 23 and a.y + a.h <= 263);
+                for (hits[0..j]) |prior| try expect(a.cut(prior.at) == null);
+                count += 1;
+            }
+            try equal(@as(usize, if (p.labels == null) 1 else 2), count);
+        }
+    }
+}
+
+test "Pacific 200 velocity and wheel change a held note repeatably" {
+    const a = try alloc.alloc(Pair, 8192);
+    defer alloc.free(a);
+    const b = try alloc.alloc(Pair, 8192);
+    defer alloc.free(b);
+    for (0..4) |i| {
+        const s = try blank();
+        defer s.destroy();
+        _ = try s.addTrack(.midi);
+        _ = try s.load(0, .{ .ready = .pacific200 }, null);
+        try play(s, if (i == 2) 53 else 115, i == 3, if (i == 0) a else b);
+        if (i == 1) try std.testing.expectEqualSlices(Pair, a, b);
+        if (i > 1) try expect(differs(a, b));
+    }
+}
+
+test "Pacific 200 device presets round trip all nine panels" {
+    const s = try blank();
+    defer s.destroy();
+    const i = try s.addTrack(.midi);
+    _ = try s.load(i, .{ .ready = .pacific200 }, null);
+    const write = std.testing.environ.getAlloc(alloc, "SYMBIOSIS_WRITE_PACIFIC") catch |e| switch (e) {
+        error.EnvironmentVariableMissing => try alloc.dupe(u8, "0"),
+        else => return e,
+    };
+    defer alloc.free(write);
+    var room: [Session.longest]u32 = undefined;
+    var count: usize = 0;
+    for (s.instrument(i, &room)) |id| {
+        const m = s.patch.find(id).?;
+        if (m.state != .pacific) continue;
+        const preset = try Project.writePreset(alloc, s, id);
+        defer alloc.free(preset);
+        var settings: [32]i32 = undefined;
+        const values = settings[0..m.about.params.len];
+        for (values, 0..) |*v, j| v.* = m.nearest(j);
+        const changed = try Project.takePreset(alloc, s, id, preset);
+        const loaded = s.patch.find(changed).?;
+        for (values, 0..) |v, j| try equal(v, loaded.nearest(j));
+        count += 1;
+        if (std.mem.eql(u8, write, "1")) {
+            const file = try std.fmt.allocPrint(alloc, "CL1/Presets/Pacific {s}.symbiosis-preset", .{loaded.title()});
+            defer alloc.free(file);
+            try std.Io.Dir.cwd().writeFile(std.testing.io, .{ .sub_path = file, .data = preset });
+        }
+    }
+    try equal(9, count);
+}
+
+const Classic = @import("../app/ui/classic.zig");
+fn checkPlate(t: Test, m: *const @import("module.zig"), skin: Classic.Skin) !void {
+    errdefer std.debug.print("classic plate {t} {t}\n", .{ m.kind, skin });
+    try equal(skin, Classic.skin(t.s, m).?);
+    const w = @divTrunc(Classic.width(m) + 179, 180) * 180;
+    t.ui.count = 0;
+    Classic.draw(t.ui, t.s, m, skin, 0, 0, w);
+    const hits = t.ui.hits[0..t.ui.count];
+    for (m.about.params, 0..) |p, index| {
+        var count: usize = 0;
+        for (hits, 0..) |hit, j| {
+            const k = Ui.rack.setting(hit.action) orelse continue;
+            if (k.index != index) continue;
+            try equal(m.id, k.id);
+            const a = hit.at;
+            try expect(a.x >= 0 and a.x + a.w <= w and a.y >= 23 and a.y + a.h <= 263 and a.w >= 24 and a.h >= 20);
+            for (hits[0..j]) |prior| try expect(a.cut(prior.at) == null);
+            count += 1;
+        }
+        try equal(@as(usize, if (p.labels == null) 1 else 2), count);
+    }
+}
+
+test "classic plates cover every R Series and Atlas control and follow the two model selectors independently" {
+    const t = try Test.init();
+    defer t.deinit();
+    t.ui.screen.resize(1600, 900);
+    t.ui.faceplates = true;
+    const i = try t.s.addTrack(.midi);
+    for ([_]voice.Ready{ .r_system1, .r_system100, .r_sh1, .r_sh2, .r_sh5, .r_sh101, .atlas55, .atlas_six, .pleiades, .rigel, .hyperion }, 0..) |key, index| {
+        _ = try t.s.load(i, .{ .ready = key }, null);
+        const expected: Classic.Skin = if (index < 6) @fromBackingInt(@intCast(index)) else .atlas;
+        var room: [Session.longest]u32 = undefined;
+        const ids = t.s.instrument(i, &room);
+        for (ids) |id| try checkPlate(t, t.s.patch.find(id).?, expected);
+        if (index == 0) {
+            for (ids) |id| {
+                const m = t.s.patch.find(id).?;
+                if (m.kind == .r_vco) m.set(0, 4);
+                if (m.kind == .r_vcf) m.set(0, 5);
+            }
+            for (ids) |id| {
+                const m = t.s.patch.find(id).?;
+                try equal(@as(Classic.Skin, switch (m.kind) {
+                    .r_vco => .sh5,
+                    .r_vcf => .sh101,
+                    else => .system1,
+                }), Classic.skin(t.s, m).?);
+            }
+        }
+    }
+}
+
+test "classic plates standalone synth and vintage circuits" {
+    const Module = @import("module.zig");
+    const t = try Test.init();
+    defer t.deinit();
+    t.ui.screen.resize(1600, 900);
+    for ([_]Module.Kind{ .sh101, .acid_vco, .diode_ladder, .juno_dco, .ir3109, .ladder, .model_d, .geyser }) |kind| {
+        const m = try Module.create(alloc, kind, 900, 48000);
+        defer m.release();
+        try checkPlate(t, m, switch (kind) {
+            .sh101 => .sh101,
+            .acid_vco, .diode_ladder => .acid,
+            .ir3109, .juno_dco => .juno,
+            else => .atlas,
+        });
+    }
+}
+
+test "Meridian recalls both systems with all routings and releases the voice" {
+    const s = try blank();
+    defer s.destroy();
+    const i = try s.addTrack(.midi);
+    _ = try s.load(i, .{ .ready = .meridian }, null);
+    try s.newClip(.{ .strip = i, .scene = 0 });
+    s.opened().?.name = .from("Meridian");
+    s.pick(i);
+    var room: [Session.longest]u32 = undefined;
+    const id = s.instrument(i, &room)[1];
+    const core = s.patch.find(id).?;
+    try equal(.meridian, core.kind);
+    const write = std.testing.environ.getAlloc(alloc, "SYMBIOSIS_WRITE_MERIDIAN") catch |e| switch (e) {
+        error.EnvironmentVariableMissing => try alloc.dupe(u8, "0"),
+        else => return e,
+    };
+    defer alloc.free(write);
+    const a = try alloc.alloc(Pair, 12288);
+    defer alloc.free(a);
+    const b = try alloc.alloc(Pair, 12288);
+    defer alloc.free(b);
+    for ([_][]const u8{ "CL1/Meridian 2500.symbiosis", "CL1/Meridian 2600.symbiosis" }, 0..) |path, k| {
+        core.set(0, @intCast(k));
+        const text = try Project.write(alloc, s);
+        defer alloc.free(text);
+        const read = try Project.read(alloc, 48000, text);
+        defer read.destroy();
+        try check(read, i, .meridian);
+        const loaded = read.patch.find(read.instrument(i, &room)[1]).?;
+        for (0..56) |j| try equal(core.get(j), loaded.get(j));
+        const heard = if (k == 0) a else b;
+        try play(read, 107, false, heard);
+        try expect(read.engine.inbox.push(.{ .time = 0, .on = false, .pitch = 57 }));
+        const tail = try alloc.alloc(Pair, 24000);
+        defer alloc.free(tail);
+        for (0..16) |_| {
+            read.engine.render(tail);
+            if (try peak(tail) < 0.0001) break;
+        } else return error.StuckGate;
+        if (std.mem.eql(u8, write, "1")) try Project.save(std.testing.io, alloc, path, text);
+    }
+    try expect(differs(a, b));
+}
+
+test "Meridian all controls and every matrix point have distinct targets" {
+    const plate = @import("../app/ui/meridian.zig");
+    const t = try Test.init();
+    defer t.deinit();
+    const i = try t.s.addTrack(.midi);
+    _ = try t.s.load(i, .{ .ready = .meridian }, null);
+    var room: [Session.longest]u32 = undefined;
+    const m = t.s.patch.find(t.s.instrument(i, &room)[1]).?;
+    t.ui.screen.resize(1600, 900);
+    for (0..2) |variant| {
+        m.set(0, @intCast(variant));
+        t.ui.count = 0;
+        plate.draw(t.ui, t.s, m, 0, 0, 1440);
+        const hits = t.ui.hits[0..t.ui.count];
+        var seen: [56]usize = @splat(0);
+        for (hits, 0..) |hit, j| {
+            const k = Ui.rack.setting(hit.action).?;
+            try equal(m.id, k.id);
+            const a = hit.at;
+            try expect(a.x >= 0 and a.x + a.w <= 1440 and a.y >= 23 and a.y + a.h <= 263);
+            for (hits[0..j]) |prior| try expect(a.cut(prior.at) == null);
+            if (variant == 0 and k.index >= 44 and k.index < 48) try equal(@as(i32, @intCast(seen[k.index])), m.get(k.index) + hit.action.choice.by);
+            seen[k.index] += 1;
+        }
+        for (m.about.params, 0..) |p, j| try equal(@as(usize, if (variant == 0 and j >= 44 and j < 48) 7 else if (p.labels == null) 1 else 2), seen[j]);
+    }
+}
+
+test "Meridian panel presets recall without changing the spring and keyboard cables" {
+    const s = try blank();
+    defer s.destroy();
+    const i = try s.addTrack(.midi);
+    _ = try s.load(i, .{ .ready = .meridian }, null);
+    var room: [Session.longest]u32 = undefined;
+    var id = s.instrument(i, &room)[1];
+    const original = s.patch.cables.items.len;
+    const titles = [_][]const u8{ "2500 Origin", "2500 Copper Bell", "2500 Hollow Choir", "2500 Switching Yard", "2600 Origin", "2600 Black Lead", "2600 Amber Bass", "2600 Radio Glass" };
+    for (titles, 0..) |title, k| {
+        errdefer std.debug.print("preset {s}\n", .{title});
+        const path = try std.fmt.allocPrint(alloc, "CL1/Presets/Meridian {s}.symbiosis-preset", .{title});
+        defer alloc.free(path);
+        const text = try Project.readText(std.testing.io, alloc, path);
+        defer alloc.free(text);
+        id = try Project.takePreset(alloc, s, id, text);
+        try equal(original, s.patch.cables.items.len);
+        const core = s.patch.find(id).?;
+        try equal(@as(i32, @intCast(k / 4)), core.get(0));
+        const saved = try Project.writePreset(alloc, s, id);
+        defer alloc.free(saved);
+        try std.testing.expectEqualStrings(text, saved);
+    }
+}
+
+test "Putney recalls every pin and releases the voice" {
+    const s = try blank();
+    defer s.destroy();
+    const i = try s.addTrack(.midi);
+    _ = try s.load(i, .{ .ready = .putney }, null);
+    try s.newClip(.{ .strip = i, .scene = 0 });
+    s.opened().?.name = .from("Putney");
+    s.pick(i);
+    var room: [Session.longest]u32 = undefined;
+    const id = s.instrument(i, &room)[1];
+    const core = s.patch.find(id).?;
+    try equal(.putney, core.kind);
+    const write = std.testing.environ.getAlloc(alloc, "SYMBIOSIS_WRITE_PUTNEY") catch |e| switch (e) {
+        error.EnvironmentVariableMissing => try alloc.dupe(u8, "0"),
+        else => return e,
+    };
+    defer alloc.free(write);
+    const a = try alloc.alloc(Pair, 12288);
+    defer alloc.free(a);
+    const text = try Project.write(alloc, s);
+    defer alloc.free(text);
+    const read = try Project.read(alloc, 48000, text);
+    defer read.destroy();
+    try check(read, i, .putney);
+    const loaded = read.patch.find(read.instrument(i, &room)[1]).?;
+    for (0..80) |j| try equal(core.get(j), loaded.get(j));
+    const heard = a;
+    try play(read, 107, false, heard);
+    try expect(read.engine.inbox.push(.{ .time = 0, .on = false, .pitch = 57 }));
+    const tail = try alloc.alloc(Pair, 24000);
+    defer alloc.free(tail);
+    for (0..16) |_| {
+        read.engine.render(tail);
+        if (try peak(tail) < 0.0001) break;
+    } else return error.StuckGate;
+    if (std.mem.eql(u8, write, "1")) try Project.save(std.testing.io, alloc, "CL1/Putney.symbiosis", text);
+}
+
+test "Putney pinboard covers 256 independent addresses and pin clicks undo" {
+    const plate = @import("../app/ui/putney.zig");
+    const board = @import("putney.zig");
+    const t = try Test.init();
+    defer t.deinit();
+    const i = try t.s.addTrack(.midi);
+    _ = try t.s.load(i, .{ .ready = .putney }, null);
+    var room: [Session.longest]u32 = undefined;
+    const id = t.s.instrument(i, &room)[1];
+    const m = t.s.patch.find(id).?;
+    t.ui.screen.resize(1600, 900);
+    t.ui.count = 0;
+    plate.draw(t.ui, t.s, m, 0, 0, 1440);
+    const hits = t.ui.hits[0..t.ui.count];
+    var seen: [16][16]bool = @splat(@splat(false));
+    var controls: [48]bool = @splat(false);
+    var stick: [2]i32 = undefined;
+    var point: [2]i32 = undefined;
+    for (hits, 0..) |hit, j| {
+        const a = hit.at;
+        try expect(a.x >= 0 and a.x + a.w <= 1440 and a.y >= 23 and a.y + a.h <= 370);
+        for (hits[0..j]) |prior| try expect(a.cut(prior.at) == null);
+        switch (hit.action) {
+            .putney_pin => |p| {
+                try expect(!seen[p.row][p.col]);
+                seen[p.row][p.col] = true;
+                if (p.row == 15 and p.col == 15) point = .{ a.x + 8, a.y + 8 };
+            },
+            .stick => |p| {
+                stick = .{ a.x + a.w - 9, a.y + 9 };
+                controls[p.first] = true;
+                controls[p.first + 1] = true;
+            },
+            else => controls[Ui.rack.setting(hit.action).?.index] = true,
+        }
+    }
+    for (seen) |row| for (row) |present| try expect(present);
+    for (controls) |present| try expect(present);
+    t.ui.down(t.s, stick[0], stick[1], 1);
+    t.ui.up(t.s, stick[0], stick[1]);
+    try equal(@as(i32, 100), m.get(34));
+    try equal(@as(i32, 100), m.get(35));
+    t.ui.down(t.s, stick[0], stick[1], 2);
+    t.ui.up(t.s, stick[0], stick[1]);
+    try equal(@as(i32, 0), m.get(34));
+    try equal(@as(i32, 0), m.get(35));
+    for (48..80) |k| {
+        try expect(m.cvInput(k) == null);
+        try expect(!m.moves(k));
+    }
+    m.set(45, 2);
+    try t.s.history.mark(t.s);
+    t.ui.down(t.s, point[0], point[1], 1);
+    t.ui.up(t.s, point[0], point[1]);
+    try equal(@as(u2, 3), board.color(m, 15, 15));
+    try equal(@as(u2, 1), board.color(m, 15, 12));
+    try t.s.history.mark(t.s);
+    try expect(try t.s.history.undo(t.s));
+    try equal(@as(u2, 0), board.color(t.s.patch.find(id).?, 15, 15));
+}
+
+test "Putney panel presets recall without changing the keyboard cables" {
+    const s = try blank();
+    defer s.destroy();
+    const i = try s.addTrack(.midi);
+    _ = try s.load(i, .{ .ready = .putney }, null);
+    var room: [Session.longest]u32 = undefined;
+    var id = s.instrument(i, &room)[1];
+    const original = s.patch.cables.items.len;
+    const titles = [_][]const u8{ "Origin", "Shortwave", "Glass Tide", "Relay" };
+    for (titles) |title| {
+        errdefer std.debug.print("preset {s}\n", .{title});
+        const path = try std.fmt.allocPrint(alloc, "CL1/Presets/Putney {s}.symbiosis-preset", .{title});
+        defer alloc.free(path);
+        const text = try Project.readText(std.testing.io, alloc, path);
+        defer alloc.free(text);
+        id = try Project.takePreset(alloc, s, id, text);
+        try equal(original, s.patch.cables.items.len);
+        const saved = try Project.writePreset(alloc, s, id);
+        defer alloc.free(saved);
+        try std.testing.expectEqualStrings(text, saved);
+    }
+}
+
+test "Polyfusion 2000 recalls the entire modular patch and releases the voice" {
+    const s = try blank();
+    defer s.destroy();
+    const i = try s.addTrack(.midi);
+    _ = try s.load(i, .{ .ready = .polyfusion }, null);
+    try s.newClip(.{ .strip = i, .scene = 0 });
+    s.opened().?.name = .from("Polyfusion 2000");
+    s.pick(i);
+    var room: [Session.longest]u32 = undefined;
+    const id = s.instrument(i, &room)[1];
+    const core = s.patch.find(id).?;
+    try equal(.pf2040, core.kind);
+    const write = std.testing.environ.getAlloc(alloc, "SYMBIOSIS_WRITE_POLYFUSION") catch |e| switch (e) {
+        error.EnvironmentVariableMissing => try alloc.dupe(u8, "0"),
+        else => return e,
+    };
+    defer alloc.free(write);
+    const a = try alloc.alloc(Pair, 12288);
+    defer alloc.free(a);
+    const text = try Project.write(alloc, s);
+    defer alloc.free(text);
+    const read = try Project.read(alloc, 48000, text);
+    defer read.destroy();
+    try check(read, i, .polyfusion);
+    const loaded = read.patch.find(read.instrument(i, &room)[1]).?;
+    for (0..34) |j| try equal(core.get(j), loaded.get(j));
+    const heard = a;
+    try play(read, 107, false, heard);
+    try expect(read.engine.inbox.push(.{ .time = 0, .on = false, .pitch = 57 }));
+    const tail = try alloc.alloc(Pair, 24000);
+    defer alloc.free(tail);
+    for (0..16) |_| {
+        read.engine.render(tail);
+        if (try peak(tail) < 0.0001) break;
+    } else return error.StuckGate;
+    if (std.mem.eql(u8, write, "1")) try Project.save(std.testing.io, alloc, "CL1/Polyfusion 2000.symbiosis", text);
+}
+
+test "Polyfusion panel targets cover every control and direct selector" {
+    const plate = @import("../app/ui/fusion.zig");
+    const t = try Test.init();
+    defer t.deinit();
+    const i = try t.s.addTrack(.midi);
+    _ = try t.s.load(i, .{ .ready = .polyfusion }, null);
+    var room: [Session.longest]u32 = undefined;
+    t.ui.screen.resize(1600, 900);
+    for (t.s.instrument(i, &room)[1..]) |id| {
+        const m = t.s.patch.find(id).?;
+        const w = plate.width(m);
+        t.ui.count = 0;
+        plate.draw(t.ui, t.s, m, 0, 0, w);
+        var seen: [34]usize = @splat(0);
+        const hits = t.ui.hits[0..t.ui.count];
+        for (hits, 0..) |hit, j| {
+            const k = Ui.rack.setting(hit.action).?;
+            try equal(m.id, k.id);
+            const a = hit.at;
+            try expect(a.x >= 0 and a.x + a.w <= w and a.y >= 23 and a.y + a.h <= 268);
+            for (hits[0..j]) |prior| try expect(a.cut(prior.at) == null);
+            seen[k.index] += 1;
+        }
+        for (m.about.params, 0..) |p, j| try equal(@as(usize, if (p.labels == null) 1 else if (m.kind == .pf2040) 3 else if (m.kind == .pf2004 and j == 0) 6 else 2), seen[j]);
+    }
+}

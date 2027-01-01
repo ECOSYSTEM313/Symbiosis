@@ -434,7 +434,7 @@ test "our devices have names of their own, and are found by what they are" {
         .{ "api 2500", .regulus },                  .{ "t4b", .scorpius },                   .{ "dbx 160", .altair },             .{ "pro-c", .spica },
         .{ "manley", .algol },                      .{ "33609", .capella },                  .{ "el34", .canopus },               .{ "sixties console", .deneb },
         .{ "zener", .arcturus },                    .{ "drum compressor", .perseids },       .{ "harness", .almanac },            .{ "modular stutter", .dice },
-        .{ "polyphonic tuning", .pitch_map },       .{ "wow flutter", .tape_wobble },
+        .{ "polyphonic tuning", .pitch_map },       .{ "wow flutter", .tape_wobble },        .{ "bass protect", .kiln },
     }) |x| {
         const b = &t.ui.browser;
         b.search_len = x[0].len;

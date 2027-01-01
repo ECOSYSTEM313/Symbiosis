@@ -266,6 +266,7 @@ Open **Instruments** in the browser. The number after a name is a model number, 
 | Vela 08 | An analog-circuit mono synth, up to eight voices |
 | Coral Reef 12 | A voice for every key, like a string machine with filters |
 | Grain 24 | Granular synth with drums, freeze, bar fitting and seeded ratchets |
+| Sample Keys E1 | Sampling keyboard for your own sounds and for `.sfz` and `.multisample` instruments |
 | Wolf 16 | Sampler in the style of old hardware, with many sampler models |
 | MegaParsec, Nimbus | Large hybrid and vector pad synths |
 | Homing Pigeon | A hardware synth outside the computer, as a track instrument |
@@ -287,6 +288,8 @@ The number of notes is chosen in the header of the device (**MONO**, **2** to **
 **DRUM CANYON** has 48 pads. Each takes a drum synth or a sound of yours. Drag a file on a pad. Pads with the same **CHOKE** number silence each other. In **DRUMS**, write hits and then edit their velocity, chance, repeats, lateness and length.
 
 ### Your own samples
+
+To play a sound as a keyboard instrument, drop it on **Sample Keys E1**. It finds the pitch and the loop. Click its display to change them, or press **REC** to record a note.
 
 Drop a sound on Wolf 16 or a pad. Several files or a folder on Wolf 16 make one instrument across the keyboard. Names such as `Piano C3 v2.wav` place them by note and strength.
 
@@ -325,7 +328,7 @@ Drag an effect onto a track, a return, a group or the master. Order matters: the
 | --- | --- |
 | Dynamics | Boa D01 (compressor), Vintage D02, Airlock D08 (gate), Firmament D09 (limiter), Tidemark D14 (loudness meter), Hush D18 (noise reduction), the star compressors |
 | EQ and filters | Peaks E08 (8 bands), Rivers E03 (3 bands), Passive E12, Moon Tide E14 (moving filter) |
-| Drive | Glowworm X02 (preamp), Lodestone X03 (tape), Hearth X04, Pedals X06 (pedals), Buttes X18 (guitar amps), Whales X19 (bass amps) |
+| Drive | Glowworm X02 (preamp), Lodestone X03 (tape), Hearth X04, Kiln X22 (clean saturator), Pedals X06 (pedals), Buttes X18 (guitar amps), Whales X19 (bass amps) |
 | Modulation | Flock M01 (chorus), Jetstream M03 (flanger), Twin Jets M09, Mercury M04 (phaser), Vane M05, Maple M06 (rotary speaker), Warble M10 (tape wobble) |
 | Delay and reverb | Valley T01 (echo), Binary T02, Canyon T04, Temple R01, Basin R03, Glacier R05 (plate), Spring R06, Fossil R07 (convolution) |
 | Time and stutter | Rattle T07, DICE T11, Scramble T08, Bender T09, Freeze R09, Ricochet T15, Flecks T16 |

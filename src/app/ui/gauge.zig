@@ -34,7 +34,7 @@ pub fn width(kind: Module.Kind) i32 {
         .echo_canyon => 136,
         .cricket => 170,
         .passive_eq => 150,
-        .vintage_comp, .driftwood, .gossamer, .bulrush, .chameleon => 124,
+        .kiln, .vintage_comp, .driftwood, .gossamer, .bulrush, .chameleon => 124,
         .preamp, .dragonfly => 130,
         .switchback => 150,
         .twin_tied_filter, .quad_phase_lfo => 130,
@@ -70,6 +70,7 @@ pub fn draw(ui: *Ui, m: *const Module, x: i32, y: i32, lines: i32) void {
             .cricket => taps(ui, m, x, y + 2, w, h),
             .passive_eq => passive(ui, m, x, y + 2, w, h),
             inline .procyon, .sirius, .polaris, .regulus, .scorpius, .altair, .spica, .algol, .capella, .canopus, .deneb, .arcturus, .perseids, .almanac => |e, k| starred(ui, &e.state.press.shown, k == .perseids or k == .almanac, x, y + 2, w, h),
+            .kiln => |e| fired(ui, m, &e.state, x, y + 2, w, h),
             .vintage_comp => squeeze(ui, m, x, y + 2, w, h),
             .five_band_comp => |e| lands(ui, m, &e.state, x, y + 2, w, h),
             .mockingbird => voices(ui, m, x, y + 2, w, h),
@@ -712,6 +713,34 @@ fn passive(ui: *Ui, m: *const Module, x: i32, y: i32, w: i32, h: i32) void {
     spectrum(g, &impulse, 48000, x + 6, y + 18, w - 12, tall, 20, 40);
     g.rect(x + 6, y + 18 + @divTrunc(tall, 2), w - 12, 1, style.edge);
     g.text(.small, x + 6, y + 5, style.dim, "+20 TO -20 dB");
+}
+/// What Kiln makes of each height of a wave, and how far the sound goes along it now.
+fn fired(ui: *Ui, m: *const Module, s: *const fx.Kiln, x: i32, y: i32, w: i32, h: i32) void {
+    const g = &ui.screen;
+    var buf: [40]u8 = undefined;
+    const matched: f32 = @bitCast(s.shown[1].load(.monotonic));
+    g.text(.small, x + 6, y + 5, style.dim, if (setting(m, "MATCH") == 1) style.print(&buf, "MATCH {d:.1} dB", .{fx.dsp.decibels(matched)}) else "IN AND OUT");
+    const wide = w - 12;
+    const tall = h - 24;
+    const top = y + 18;
+    const loud = @min(1, @as(f32, @bitCast(s.shown[0].load(.monotonic))));
+    g.rect(x + 6 + @divTrunc(wide, 2), top, 1, tall, style.back);
+    g.rect(x + 6, top + @divTrunc(tall, 2), wide, 1, style.back);
+    var before: ?i32 = null;
+    for (0..@intCast(@max(2, wide))) |i| {
+        const in = 2 * @as(f32, @floatFromInt(i)) / @as(f32, @floatFromInt(@max(1, wide - 1))) - 1;
+        const place = struct {
+            fn of(v: f32, room: i32) i32 {
+                return @intFromFloat((0.5 - 0.5 * std.math.clamp(v, -1, 1)) * @as(f32, @floatFromInt(room - 2)));
+            }
+        }.of;
+        const at = top + place(fx.Kiln.drawn(in, setting(m, "DRIVE DB") / 10, share(m, "BIAS"), share(m, "EDGE")), tall);
+        const from = before orelse at;
+        g.rect(x + 6 + @as(i32, @intCast(i)), @min(at, from), 1, @as(i32, @intCast(@abs(at - from))) + 2, if (loud > 0.001 and @abs(in) <= loud) style.cv else style.teal);
+        before = at;
+        // Without it, everything would come out as it went in.
+        if (i % 4 == 0) g.rect(x + 6 + @as(i32, @intCast(i)), top + place(in, tall), 1, 1, style.dim);
+    }
 }
 /// How loud Vintage Comp lets a sound out for how loud it comes in, and what its
 /// two knobs for time mean for the cell that is chosen.

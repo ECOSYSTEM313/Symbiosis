@@ -45,6 +45,7 @@ const gallery = [_]Recipe{
     .{ .name = "reef", .rows = &.{&.{.reef}} },
     .{ .name = "gems", .rows = &.{ &.{ .opal, .ruby }, &.{ .garnet, .sapphire }, &.{.amethyst} } },
     .{ .name = "voices", .rows = &.{ &.{ .howler, .nightingale }, &.{ .dawn, .kelpie }, &.{ .vox330, .still_water, .denoiser }, &.{ .foghorn, .utterance, .narrator } } },
+    .{ .name = "kiln", .rows = &.{&.{.kiln}} },
     .{ .name = "warble", .rows = &.{&.{.tape_wobble}} },
     .{ .name = "concord", .rows = &.{&.{.pitch_map}} },
     .{ .name = "sway", .rows = &.{ &.{.tall_grass}, &.{.jet_stream} } },

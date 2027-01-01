@@ -9,6 +9,9 @@ root="$HOME/Music/Symbiosis/Presets"
 ./Tools/install_presets.sh >/dev/null
 for file in Presets/*.symbiosis-preset; do
     case "${file##*/}" in
+        Putney\ *) folder="Putney" ;;
+        Meridian\ *) folder="Meridian 25-26" ;;
+        Pacific\ *.symbiosis-preset) folder=${file##*/Pacific }; folder=${folder%.symbiosis-preset} ;;
         R\ VCO\ *) folder="R Series VCO" ;;
         R\ VCF\ *) folder="R Series VCF" ;;
         C4\ *) folder="C4 Forge" ;;

@@ -25,6 +25,7 @@ Older names are search aliases. Existing project identifiers and plug-in IDs sta
 | --- | --- |
 | Vela 08 | Analog synth |
 | Coral Reef 12 | Divide-down synth |
+| Sample Keys E1 | Sampling keyboard |
 | Wolf 16 | Sampler |
 | Grain 24 | Granular synth |
 
@@ -252,6 +253,7 @@ They have numbers of their own, written with a line, and are not part of the X s
 | Glowworm X02 | Preamp |
 | Lodestone X03 | Tape machine |
 | Hearth X04 | Saturation |
+| Kiln X22 | Clean saturator |
 | Dragon X05 | Drive and fuzz |
 | Pedals X06 | Circuit pedals |
 | Tube Amp X07 | Amplifier |

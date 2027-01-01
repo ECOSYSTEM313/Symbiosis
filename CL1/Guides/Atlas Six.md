@@ -4,6 +4,8 @@
 
 [Open the assembled cabinet](../Open%20Atlas%20Six.command) or double-click **Instruments → Cabinets → Atlas Six** in Symbiosis. Select the MIDI track, press **M** for keyboard input or connect a controller. The clip is empty. Hold a note for at least six seconds and listen to the changes in brightness. The wheel speeds up the LFO and shortens the envelope delays on the next note. Pressure opens the ladder.
 
+Select **Rack → 3U** for the [hardware-style panels and control layout](Classic%20Panels.md).
+
 ## Play the cabinet
 
 - **For a wide string pad**, raise the second Spillway’s Level. Its three oscillators play nine cents above the root and eleven cents either side of the octave. Keep the first bank up for the low octave.

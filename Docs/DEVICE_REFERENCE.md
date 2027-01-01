@@ -1775,6 +1775,55 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | CARD 4 RELEASE | 1 to 15000, 540 |
 | CARD 4 VCA | 0 to 100, 37 |
 
+### Sample Keys E1, Plays your own sounds
+
+**In:** Notes (notes), Pitch (cv), Cutoff (cv), Sample in (audio)  
+**Out:** Out (audio), Env (cv)
+
+| Setting | Values |
+| --- | --- |
+| VOICES | 1 to 16, 16 |
+| PLAY | Poly*, Mono, Legato |
+| GLIDE | 0 to 2000, 0 |
+| TUNE | -24 to 24, 0 |
+| STRETCH | As tape*, Same length, Same voice |
+| SPEED | 0 to 400, 100 |
+| FORMANT | -12 to 12, 0 |
+| START | 0 to 95, 0 |
+| REVERSE | Off*, On |
+| LOOP | Off, Until key up, Always*, To and fro |
+| LOOP FADE | 0 to 100, 12 |
+| CHARACTER | Clean*, Studio 16, Clocked 16, Rack 12, Punch 12, Beat 12, Early 8, Pocket 8, Home 8 |
+| CLOCK | 0 to 100, 100 |
+| FILTER | Low 24*, Low 12, Band, High 12, Off |
+| CUTOFF | 30 to 20000, 20000 |
+| RESO | 0 to 100, 8 |
+| DRIVE | 0 to 100, 0 |
+| F ENV | -100 to 100, 0 |
+| F KEYS | 0 to 100, 0 |
+| F TOUCH | 0 to 100, 0 |
+| F ATTACK | 1 to 8000, 2 |
+| F DECAY | 2 to 12000, 900 |
+| F SUSTAIN | 0 to 100, 30 |
+| F RELEASE | 2 to 12000, 400 |
+| ATTACK | 1 to 8000, 1 |
+| DECAY | 2 to 12000, 1500 |
+| SUSTAIN | 0 to 100, 100 |
+| RELEASE | 2 to 12000, 180 |
+| KEY UP | Ends it*, Plays on |
+| BEND IN | -24 to 24, 0 |
+| BEND MS | 5 to 4000, 80 |
+| LFO HZ | 0.05 to 20, 5.2 |
+| VIBRATO | 0 to 100, 0 |
+| WAH | 0 to 100, 0 |
+| TREMOLO | 0 to 100, 0 |
+| TOUCH | 0 to 100, 70 |
+| LAYER FADE | 0 to 40, 0 |
+| SPREAD | 0 to 100, 15 |
+| PRESS | 0 to 100, 30 |
+| BEND | 0 to 24, 2 |
+| VOLUME | 0 to 100, 70 |
+
 ## Drums
 
 ### DRUM CANYON, 48 drum pads
@@ -4161,6 +4210,29 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | OUT DB | -36 to 12, -3 |
 | CV AMT | -100 to 100, 50 |
 | MIX | 0 to 100, 100 |
+
+### Kiln X22, Clean saturator
+
+**In:** In (audio), Drive (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| DRIVE DB | 0 to 36, 6 |
+| BIAS | -100 to 100, 0 |
+| PROTECT | 0 to 100, 30 |
+| BASS HZ | 40 to 400, 120 |
+| EDGE | 0 to 100, 20 |
+| FOCUS DB | -12 to 12, 0 |
+| FOCUS HZ | 500 to 10000, 3000 |
+| PUNCH | -100 to 100, 0 |
+| SIDES | Left right*, Mid side, Mid only, Sides only |
+| LISTEN | Output*, Change, Clean |
+| MATCH | Off*, On |
+| QUALITY | 2x, 4x*, 8x |
+| OUT DB | -24 to 12, 0 |
+| MIX | 0 to 100, 100 |
+| CV AMT | -100 to 100, 50 |
 
 ### Dragon X05, Drive and fuzz
 
@@ -7150,6 +7222,509 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | CURVE | 0 to 100, 30 |
 | HAZE | 0 to 100, 10 |
 
+### R Series VCO, Six oscillator cores
+
+**In:** Pitch (cv), Sync (audio), FM (cv), PWM (cv), Cross (audio)  
+**Out:** Out (audio), Saw (audio), Pulse (audio), Triangle (audio), Sub (audio)
+
+| Setting | Values |
+| --- | --- |
+| MODEL | SYSTEM-1, System 100*, SH-1, SH-2, SH-5, SH-101 |
+| OCTAVE | -4 to 4, 0 |
+| TUNE | -12 to 12, 0 |
+| FINE | -100 to 100, 0 |
+| FM AMT | 0 to 100, 0 |
+| WIDTH | 5 to 95, 50 |
+| PWM AMT | -100 to 100, 50 |
+| SAW | 0 to 100, 65 |
+| PULSE | 0 to 100, 35 |
+| TRIANGLE | 0 to 100, 0 |
+| SUB | 0 to 100, 25 |
+| SUB TYPE | -1 oct*, -2 oct, -2 narrow |
+| COLOR | 0 to 100, 45 |
+| AGE | 0 to 100, 20 |
+| CROSS | 0 to 100, 0 |
+| SYNC | Off*, Hard, Soft |
+| LEVEL | 0 to 100, 72 |
+
+### R Series VCF, Diode and OTA
+
+**In:** In (audio), Cutoff (cv), Pitch (cv), Reso (cv), Band (cv)  
+**Out:** Out (audio), Low (audio), High (audio), Band (audio)
+
+| Setting | Values |
+| --- | --- |
+| MODEL | SYSTEM-1, System 100*, SH-1, SH-2, SH-5, SH-101 |
+| CUTOFF | 20 to 20000, 780 |
+| RESO | 0 to 100, 32 |
+| CV AMT | -100 to 100, 42 |
+| KEY | 0 to 100, 45 |
+| DRIVE DB | -18 to 24, 3 |
+| HP HZ | 10 to 9000, 28 |
+| BAND HZ | 60 to 12000, 1200 |
+| BAND Q | 0 to 100, 54 |
+| BAND MIX | 0 to 100, 0 |
+| MODE | Low*, High, Band, Series |
+| SLOPE | 24 dB*, 12 dB |
+| TOLERANCE | 0 to 100, 25 |
+| OUT DB | -24 to 12, 0 |
+
+### Tide 258, Dual oscillator
+
+**In:** Pitch (cv), A FM (cv), B FM (cv), A Shape (cv), B Shape (cv)  
+**Out:** Out (audio), A (audio), B (audio)
+
+| Setting | Values |
+| --- | --- |
+| A Tune | -36 to 36, 0 |
+| A Fine | -100 to 100, 0 |
+| A Shape | 0 to 100, 45 |
+| A FM | -100 to 100, 20 |
+| A Level | 0 to 100, 55 |
+| B Tune | -36 to 36, 0 |
+| B Fine | -100 to 100, 0 |
+| B Shape | 0 to 100, 45 |
+| B FM | -100 to 100, 20 |
+| B Level | 0 to 100, 55 |
+
+### Rise 281, Quad functions
+
+**In:** A (cv), B (cv), C (cv), D (cv), Time (cv)  
+**Out:** A (cv), B (cv), C (cv), D (cv), End A (cv), End B (cv), End C (cv), End D (cv), Max AB (cv), Max CD (cv)
+
+| Setting | Values |
+| --- | --- |
+| A Rise | 1 to 12000, 5 |
+| A Fall | 2 to 20000, 500 |
+| A Mode | Pulse*, Cycle, Hold |
+| B Rise | 1 to 12000, 5 |
+| B Fall | 2 to 20000, 500 |
+| B Mode | Pulse*, Cycle, Hold |
+| C Rise | 1 to 12000, 5 |
+| C Fall | 2 to 20000, 500 |
+| C Mode | Pulse*, Cycle, Hold |
+| D Rise | 1 to 12000, 5 |
+| D Fall | 2 to 20000, 500 |
+| D Mode | Pulse*, Cycle, Hold |
+| Pairs | Free*, AB, CD, Both |
+| Curve | -100 to 100, 36 |
+
+### Glow 292, Quad low-pass gate
+
+**In:** A (audio), B (audio), C (audio), D (audio), CV A (cv), CV B (cv), CV C (cv), CV D (cv)  
+**Out:** Out (audio), A (audio), B (audio), C (audio), D (audio)
+
+| Setting | Values |
+| --- | --- |
+| A Open | 0 to 100, 0 |
+| A Depth | 0 to 100, 90 |
+| A Mode | Both*, Filter, Amp |
+| B Open | 0 to 100, 0 |
+| B Depth | 0 to 100, 90 |
+| B Mode | Both*, Filter, Amp |
+| C Open | 0 to 100, 0 |
+| C Depth | 0 to 100, 90 |
+| C Mode | Both*, Filter, Amp |
+| D Open | 0 to 100, 0 |
+| D Depth | 0 to 100, 90 |
+| D Mode | Both*, Filter, Amp |
+| Decay | 20 to 4000, 290 |
+| Reso | 0 to 100, 12 |
+| Cell | Light*, Diode |
+
+### Kite 257, Dual CV processor
+
+**In:** A X (cv), A Y (cv), A Z (cv), A Fade (cv), B X (cv), B Y (cv), B Z (cv), B Fade (cv)  
+**Out:** A (cv), B (cv), Sum (cv)
+
+| Setting | Values |
+| --- | --- |
+| A Gain | -100 to 100, 50 |
+| A Fade | 0 to 100, 50 |
+| A Bias | -100 to 100, 0 |
+| B Gain | -100 to 100, 50 |
+| B Fade | 0 to 100, 50 |
+| B Bias | -100 to 100, 0 |
+
+### Dune 245, Five-stage sequencer
+
+**In:** Run (cv), Clock (cv), Reset (cv)  
+**Out:** A (cv), B (cv), C (cv), Gate (cv), End (cv), 1 (cv), 2 (cv), 3 (cv), 4 (cv), 5 (cv)
+
+| Setting | Values |
+| --- | --- |
+| A1 to 5 | -100 to 100, 0 |
+| B1 to 5 | -100 to 100, 0 |
+| C1 to 5 | -100 to 100, 0 |
+| Rate | 1/2, 1/4, 1/8*, 1/16, 1/32 |
+| Steps | 1 to 5, 5 |
+| Width | 0 to 100, 45 |
+| Mode | Loop*, Once |
+
+### Orbit 227, Spatial mixer
+
+**In:** A (audio), B (audio), C (audio), D (audio), Pan (cv), Depth (cv)  
+**Out:** Out (audio), Front (audio), Rear (audio), Send (audio)
+
+| Setting | Values |
+| --- | --- |
+| A Level | 0 to 100, 48 |
+| A Pan | -100 to 100, 0 |
+| A Rear | 0 to 100, 0 |
+| A Send | 0 to 100, 0 |
+| B Level | 0 to 100, 48 |
+| B Pan | -100 to 100, 0 |
+| B Rear | 0 to 100, 0 |
+| B Send | 0 to 100, 0 |
+| C Level | 0 to 100, 48 |
+| C Pan | -100 to 100, 0 |
+| C Rear | 0 to 100, 0 |
+| C Send | 0 to 100, 0 |
+| D Level | 0 to 100, 48 |
+| D Pan | -100 to 100, 0 |
+| D Rear | 0 to 100, 0 |
+| D Send | 0 to 100, 0 |
+| Spin | -100 to 100, 50 |
+| Master | 0 to 100, 75 |
+
+### Trace 230, Triple follower
+
+**In:** A (audio), B (audio), C (audio)  
+**Out:** A (cv), B (cv), C (cv), Gate A (cv), Gate B (cv), Gate C (cv)
+
+| Setting | Values |
+| --- | --- |
+| A Rise | 1 to 500, 3 |
+| A Fall | 5 to 4000, 180 |
+| A Gain | -24 to 36, 6 |
+| A Trip | 0 to 100, 28 |
+| B Rise | 1 to 500, 3 |
+| B Fall | 5 to 4000, 180 |
+| B Gain | -24 to 36, 6 |
+| B Trip | 0 to 100, 28 |
+| C Rise | 1 to 500, 3 |
+| C Fall | 5 to 4000, 180 |
+| C Gain | -24 to 36, 6 |
+| C Trip | 0 to 100, 28 |
+
+### Mirage 285, Balanced modulator
+
+**In:** In (audio), Carrier (audio), Shift (cv), Balance (cv)  
+**Out:** Out (audio), Ring (audio), Upper (audio), Lower (audio)
+
+| Setting | Values |
+| --- | --- |
+| Shift Hz | -2000 to 2000, 83 |
+| CV Amt | -100 to 100, 25 |
+| Mode | Ring*, Upper, Lower |
+| Mix | 0 to 100, 70 |
+| Level | 0 to 100, 80 |
+
+### Prism 296, Spectral processor
+
+**In:** In (audio), Key (audio), Scan (cv), Width (cv)  
+**Out:** Out (audio), Odd (audio), Even (audio), Low (cv), High (cv)
+
+| Setting | Values |
+| --- | --- |
+| 50 | 0 to 100, 65 |
+| 80 | 0 to 100, 65 |
+| 125 | 0 to 100, 65 |
+| 185 | 0 to 100, 65 |
+| 275 | 0 to 100, 65 |
+| 400 | 0 to 100, 65 |
+| 575 | 0 to 100, 65 |
+| 800 | 0 to 100, 65 |
+| 1.1K | 0 to 100, 65 |
+| 1.5K | 0 to 100, 65 |
+| 2.1K | 0 to 100, 65 |
+| 3K | 0 to 100, 65 |
+| 4.3K | 0 to 100, 65 |
+| 6.3K | 0 to 100, 65 |
+| 9K | 0 to 100, 65 |
+| 13K | 0 to 100, 65 |
+| Scan | 0 to 100, 45 |
+| Width | 0 to 100, 65 |
+| Focus | 0 to 100, 0 |
+| Transfer | 0 to 100, 0 |
+| Decay | 5 to 2000, 130 |
+| Mix | 0 to 100, 65 |
+
+### Meridian 25/26, Twin analog systems
+
+**In:** Pitch (cv), Gate (cv), Velo (cv), Wheel (cv), Press (cv), Ext (audio), B FM (cv), PWM (cv), Sweep (cv), Q (cv), Clock (cv), Trigger (cv)  
+**Out:** Out (audio), A (audio), B (audio), C (audio), Ring (audio), Filter (audio), Env (cv), LFO (cv), Hold (cv), Amp (cv)
+
+| Setting | Values |
+| --- | --- |
+| SYSTEM | 2500*, 2600 |
+| A TUNE | -36 to 36, 0 |
+| A FINE | -100 to 100, 0 |
+| A WAVE | Saw*, Pulse, Tri, Sine, Stack |
+| A WIDTH | 5 to 95, 43 |
+| A LEVEL | 0 to 100, 65 |
+| B TUNE | -36 to 36, 0 |
+| B FINE | -100 to 100, 7 |
+| B WAVE | Saw, Pulse*, Tri, Sine, Stack |
+| B WIDTH | 5 to 95, 43 |
+| B LEVEL | 0 to 100, 46 |
+| C TUNE | -36 to 36, -12 |
+| C FINE | -100 to 100, -5 |
+| C WAVE | Saw, Pulse, Tri*, Sine, Stack |
+| C WIDTH | 5 to 95, 43 |
+| C LEVEL | 0 to 100, 48 |
+| RING | 0 to 100, 13 |
+| NOISE | 0 to 100, 3 |
+| EXT | 0 to 100, 52 |
+| DRIVE | 0 to 100, 31 |
+| FM | 0 to 100, 5 |
+| CUTOFF | 20 to 20000, 530 |
+| RESO | 0 to 100, 43 |
+| TRACK | -100 to 100, 55 |
+| ENV AMT | -100 to 100, 46 |
+| 1047 | Low*, Band, High, Notch |
+| 2600 VCF | 4012*, 4072 |
+| PING | 0 to 100, 18 |
+| END Q | 0 to 100, 17 |
+| DRIFT | 0 to 100, 24 |
+| TOLERANCE | 0 to 100, 34 |
+| F ATK | 1 to 15000, 12 |
+| F DEC | 1 to 15000, 770 |
+| F SUS | 0 to 100, 35 |
+| F REL | 1 to 15000, 530 |
+| V ATK | 1 to 15000, 6 |
+| V DEC | 1 to 15000, 560 |
+| V SUS | 0 to 100, 78 |
+| V REL | 1 to 15000, 475 |
+| LFO mHz | 30 to 20000, 540 |
+| S/H mHz | 50 to 40000, 3250 |
+| S/H LAG | 1 to 2000, 104 |
+| WHEEL | 0 to 100, 47 |
+| PRESS | 0 to 100, 45 |
+| B FM SRC | Off, LFO*, S/H, Env, Wheel, Press, VCO C |
+| PWM SRC | Off, LFO*, S/H, Env, Wheel, Press, VCO C |
+| SWEEP SRC | Off, LFO, S/H*, Env, Wheel, Press, VCO C |
+| Q MOD SRC | Off, LFO, S/H, Env*, Wheel, Press, VCO C |
+| B FM AMT | -100 to 100, 2 |
+| PWM AMT | -100 to 100, 41 |
+| SWEEP AMT | -100 to 100, 19 |
+| Q MOD AMT | -100 to 100, 15 |
+| VELOCITY | 0 to 100, 65 |
+| OUTPUT | 0 to 100, 66 |
+| SYNC | Free*, B to A |
+| BLEED | 0 to 100, 12 |
+
+### Putney, Pin matrix synth
+
+**In:** Pitch (cv), Gate (cv), Velo (cv), In 1 (audio), In 2 (audio), Strike (cv)  
+**Out:** Out (audio), Ch 1 (audio), Ch 2 (audio), Filter (audio), Ring (audio), Trap (cv)
+
+| Setting | Values |
+| --- | --- |
+| 1 TUNE | -108 to 60, 0 |
+| 1 SHAPE | 0 to 100, 48 |
+| 1 SINE | 0 to 100, 65 |
+| 1 SAW | 0 to 100, 39 |
+| 2 TUNE | -108 to 60, 0 |
+| 2 SHAPE | 0 to 100, 50 |
+| 2 PULSE | 0 to 100, 24 |
+| 2 TRI | 0 to 100, 48 |
+| 3 TUNE | -108 to 60, -72 |
+| 3 SHAPE | 0 to 100, 40 |
+| 3 PULSE | 0 to 100, 40 |
+| 3 TRI | 0 to 100, 60 |
+| RING | 0 to 100, 64 |
+| FREQ | 15 to 19000, 740 |
+| RESPONSE | 0 to 100, 51 |
+| FILTER | 0 to 100, 76 |
+| ATTACK | 3 to 15000, 22 |
+| ON | 3 to 15000, 290 |
+| DECAY | 3 to 15000, 412 |
+| OFF | 3 to 15000, 450 |
+| MIX | 0 to 100, 87 |
+| REVERB | 0 to 100, 22 |
+| TRAPEZOID | 0 to 100, 83 |
+| SIGNAL | 0 to 100, 85 |
+| COLOUR | -100 to 100, 0 |
+| NOISE | 0 to 100, 23 |
+| INPUT1 | 0 to 100, 100 |
+| INPUT2 | 0 to 100, 62 |
+| TONE1 to 2 | -100 to 100, 0 |
+| LEVEL1 | 0 to 100, 65 |
+| PAN1 | -100 to 100, -72 |
+| PAN2 | -100 to 100, 72 |
+| LEVEL2 | 0 to 100, 65 |
+| X | -100 to 100, 0 |
+| Y | -100 to 100, 0 |
+| X RANGE | 0 to 100, 61 |
+| Y RANGE | 0 to 100, 52 |
+| FINE1 | -100 to 100, 0 |
+| FINE2 | -100 to 100, 6 |
+| FINE3 | -100 to 100, 0 |
+| DRIFT | 0 to 100, 26 |
+| BLEED | 0 to 100, 0 |
+| DRIVE | 0 to 100, 18 |
+| CYCLE | Gate*, Once, Loop |
+| PIN | White*, Green, Red, Erase |
+| METER | Signal*, Control |
+| MANUAL | Up*, Down |
+
+### Random 2002, Random signal generator
+
+**Out:** White (audio), Pink (audio), Infra (cv)
+
+| Setting | Values |
+| --- | --- |
+| White | 0 to 100, 60 |
+| Pink | 0 to 100, 64 |
+| Infra | 0 to 100, 35 |
+
+### VCO 2004, Voltage controlled oscillator
+
+**In:** Pitch (cv), Volt (cv), PWM (cv), Lock (audio)  
+**Out:** Sine (audio), Tri (audio), Saw (audio), Pulse (audio)
+
+| Setting | Values |
+| --- | --- |
+| Range | Low, 125, 250*, 500, 1K, 2K |
+| Freq | -100 to 100, 0 |
+| Span | 2oct*, 10oct |
+| Width | 3 to 97, 45 |
+| Core | A-B*, D |
+| Fine | -100 to 100, 79 |
+
+### VCA 2010, Dual amplifier
+
+**In:** A (audio), CV1 (cv), B (audio), CV2 (cv)  
+**Out:** Out (audio), A (audio), B (audio)
+
+| Setting | Values |
+| --- | --- |
+| Level A | 0 to 100, 76 |
+| Level B | 0 to 100, 62 |
+
+### Ring 2012, Dual ring modulator
+
+**In:** X1 (audio), Y1 (audio), X2 (audio), Y2 (audio)  
+**Out:** A (audio), B (audio)
+
+| Setting | Values |
+| --- | --- |
+| Level A | 0 to 100, 75 |
+| Level B | 0 to 100, 75 |
+| Leak | 0 to 100, 4 |
+
+### LPF 2020, Voltage controlled low pass
+
+**In:** In (audio), Volt (cv), Res (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| Freq | 40 to 20000, 610 |
+| Reso | 0 to 100, 45 |
+
+### Formant 2030, Variable formant filter
+
+**In:** In (audio), Sweep (cv)  
+**Out:** Out (audio), I (audio), II (audio), III (audio)
+
+| Setting | Values |
+| --- | --- |
+| Freq 1 | 50 to 16000, 640 |
+| Q 1 | 0 to 100, 47 |
+| Gain 1 | 0 to 100, 66 |
+| Freq 2 | 50 to 16000, 1260 |
+| Q 2 | 0 to 100, 47 |
+| Gain 2 | 0 to 100, 66 |
+| Freq 3 | 50 to 16000, 2920 |
+| Q 3 | 0 to 100, 47 |
+| Gain 3 | 0 to 100, 66 |
+
+### Stage 2040, Analog sequencer
+
+**In:** Run (cv), Clock (cv), Reset (cv), Rate (cv)  
+**Out:** Value (cv), Gate (cv), Step (cv)
+
+| Setting | Values |
+| --- | --- |
+| Rate | 50 to 30000, 2400 |
+| Depth | -100 to 100, 42 |
+| V1 | -100 to 100, 0 |
+| S1 | Skip, Run*, Stop |
+| V2 | -100 to 100, 0 |
+| S2 | Skip, Run*, Stop |
+| V3 | -100 to 100, 0 |
+| S3 | Skip, Run*, Stop |
+| V4 | -100 to 100, 0 |
+| S4 | Skip, Run*, Stop |
+| V5 | -100 to 100, 0 |
+| S5 | Skip, Run*, Stop |
+| V6 | -100 to 100, 0 |
+| S6 | Skip, Run*, Stop |
+| V7 | -100 to 100, 0 |
+| S7 | Skip, Run*, Stop |
+| V8 | -100 to 100, 0 |
+| S8 | Skip, Run*, Stop |
+| V9 | -100 to 100, 0 |
+| S9 | Skip, Run*, Stop |
+| V10 | -100 to 100, 0 |
+| S10 | Skip, Run*, Stop |
+| V11 | -100 to 100, 0 |
+| S11 | Skip, Run*, Stop |
+| V12 | -100 to 100, 0 |
+| S12 | Skip, Run*, Stop |
+| V13 | -100 to 100, 0 |
+| S13 | Skip, Run*, Stop |
+| V14 | -100 to 100, 0 |
+| S14 | Skip, Run*, Stop |
+| V15 | -100 to 100, 0 |
+| S15 | Skip, Run*, Stop |
+| V16 | -100 to 100, 0 |
+| S16 | Skip, Run*, Stop |
+
+### Contour 2046, Dual delayed envelope
+
+**In:** Gate1 (cv), Gate2 (cv)  
+**Out:** A (cv), B (cv)
+
+| Setting | Values |
+| --- | --- |
+| Delay A | 0 to 4000, 0 |
+| Atk A | 1 to 16000, 9 |
+| Dcy A | 1 to 16000, 510 |
+| Sus A | 0 to 100, 78 |
+| Rel A | 1 to 16000, 385 |
+| Gate A | Auto*, Hold |
+| Delay B | 0 to 4000, 0 |
+| Atk B | 1 to 16000, 38 |
+| Dcy B | 1 to 16000, 510 |
+| Sus B | 0 to 100, 24 |
+| Rel B | 1 to 16000, 560 |
+| Gate B | Auto*, Hold |
+
+### Hold 2048, Dual sample and hold
+
+**In:** In1 (cv), Trig1 (cv), In2 (cv), Trig2 (cv)  
+**Out:** A (cv), B (cv)
+
+| Setting | Values |
+| --- | --- |
+| Scale A | -100 to 100, 36 |
+| Scale B | -100 to 100, 36 |
+
+### Mixer 2080, Four input mixer
+
+**In:** A (audio), B (audio), C (audio), D (audio)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| A | 0 to 100, 60 |
+| B | 0 to 100, 42 |
+| C | 0 to 100, 13 |
+| D | 0 to 100, 4 |
+
 ## Envelopes and LFOs
 
 ### ADSR
@@ -7583,6 +8158,59 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | CV AMT | -100 to 100, 100 |
 | X GAIN | -200 to 200, 100 |
 | Y GAIN | -200 to 200, 100 |
+
+### Twin Lag, Dual gate delay
+
+**In:** Gate (cv), Time (cv), Reset (cv)  
+**Out:** A (cv), B (cv)
+
+| Setting | Values |
+| --- | --- |
+| A MS | 0 to 4000, 95 |
+| B MS | 0 to 4000, 480 |
+| MODE | Parallel*, Series |
+| TIME CV | -100 to 100, 50 |
+
+### Prism CV, Filter CV mixer
+
+**In:** A (cv), B (cv), C (cv), D (cv)  
+**Out:** Sum (cv), Inverse (cv)
+
+| Setting | Values |
+| --- | --- |
+| A | -100 to 100, 100 |
+| B | -100 to 100, 50 |
+| C | -100 to 100, 25 |
+| D | -100 to 100, 25 |
+| BIAS | -100 to 100, 0 |
+
+### Mesa 960, Three rows × eight
+
+**In:** Run (cv), Clock (cv), Reset (cv)  
+**Out:** A (cv), B (cv), C (cv), Gate (cv), Cycle (cv)
+
+| Setting | Values |
+| --- | --- |
+| STEP | 1/1, 1/2, 1/4, 1/8*, 1/8T, 1/16, 1/32 |
+| LENGTH | 1 to 8, 8 |
+| GATE % | 1 to 99, 50 |
+| A1 to 8 | -100 to 100, 0 |
+| B1 to 8 | -100 to 100, 0 |
+| C1 to 8 | -100 to 100, 0 |
+| STAGE 1 to 8 | Play*, Skip, Stop |
+
+### Relay 962, Sequential CV switch
+
+**In:** A (cv), B (cv), C (cv), Step (cv), Reset (cv), Send (cv)  
+**Out:** Out (cv), A (cv), B (cv), C (cv)
+
+| Setting | Values |
+| --- | --- |
+| WAYS | 2 to 3, 3 |
+| ORDER | Forward*, Reverse |
+| START | 1 to 3, 1 |
+| GLIDE MS | 0 to 500, 15 |
+| DEPTH | -100 to 100, 100 |
 
 ## Motion generators
 
