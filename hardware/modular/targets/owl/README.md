@@ -28,3 +28,18 @@ To check registration using a desktop C++ compiler, run
 `make PLATFORM=cli && ./Build/cli/patch`. The CLI runs a block with no MIDI
 input. A voice should stay silent. The ARM build was checked with GNU Arm
 13.3.Rel1. Confirm timing and memory use on your device before performing.
+
+## Compatibility and source
+
+Glass Reed, Tide Pool and Barnacle were cross-compiled for all three OWL
+generations. In a desktop OWL harness, 4,608 stereo frames per patch matched
+the generated DSP within 0.0001 per sample. The voice check exercised MIDI
+note priority, zero-velocity releases, channel-specific All Notes Off and the
+pushbutton. Performance on physical hardware remains unmeasured.
+
+The [OwlProgram license](https://github.com/RebelTechnology/OwlProgram/blob/cd989363d489550d8b1a4dd7a9e678bb5b6779b5/LICENSE)
+and [owl-dsp license](https://github.com/RebelTechnology/owl-dsp/blob/01a904f48648fa7a5508684eb56d8ae8c4ad9a01/LICENSE)
+list GPLv3. The build uses
+[owl-dsp revision 01a904f](https://github.com/RebelTechnology/owl-dsp/tree/01a904f48648fa7a5508684eb56d8ae8c4ad9a01)
+and the SDK's CMSIS headers. See the
+[third-party notices](https://github.com/RebelTechnology/owl-dsp/blob/01a904f48648fa7a5508684eb56d8ae8c4ad9a01/THIRD-PARTY-LICENSES).

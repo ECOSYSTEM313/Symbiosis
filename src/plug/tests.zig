@@ -467,3 +467,30 @@ test "two threads send keys and silence while a third one plays, and no key stay
     for (c.down) |keys| try equal(0, keys);
     try expect(c.mail.empty() and c.count == 0);
 }
+
+test "CL1 Repeat host recalls controls without restoring captured audio" {
+    const device = Shelf.byWord("cl1_repeat") orelse return error.NoRepeat;
+    try expect(!device.instrument());
+    const c = try Core.create(alloc, device, 48000);
+    defer c.destroy();
+    var in: [2][512]f32 = @splat(@splat(0.25));
+    var mode: ?usize = null;
+    for (c.params, 0..) |*p, i| {
+        if (std.mem.eql(u8, p.about.name, "MODE")) mode = i;
+        if (std.mem.eql(u8, p.about.name, "BAND")) c.set(i, 0.2);
+    }
+    try expect(mode != null);
+    try expect(try plays(c, .{ .playing = true }, 12000, &in) > 0.1);
+    c.set(mode.?, 2.0 / 3.0);
+    in = @splat(@splat(0));
+    try expect(try plays(c, .{ .playing = true, .beat = 0.5 }, 12000, &in) > 0.05);
+    const bytes = try c.save(alloc);
+    defer alloc.free(bytes);
+    const restored = try Core.create(alloc, device, 44100);
+    defer restored.destroy();
+    try restored.load(bytes);
+    try equal(c.shareOf(mode.?), restored.shareOf(mode.?));
+    try equal(@as(f32, 0), try plays(restored, .{ .playing = true }, 12000, &in));
+    c.set(mode.?, 0);
+    try equal(@as(f32, 0), try plays(c, .{ .playing = true, .beat = 1 }, 12000, &in));
+}

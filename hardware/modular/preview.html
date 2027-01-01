@@ -14,7 +14,8 @@ header{padding:0 0 22px;border-bottom:1px solid var(--line)}
 header strong{color:var(--a);letter-spacing:3px}
 h1{font:500 clamp(29px,5.5vw,48px)/1.15 system-ui,sans-serif;margin:24px 0;letter-spacing:-1px;overflow-wrap:anywhere}
 canvas{display:block;width:100%;height:152px;background:#081016;border:1px solid #274048;border-radius:10px}
-button,.load{cursor:pointer;font:inherit;border-radius:7px;border:1px solid var(--line);color:var(--b);background:#101922;padding:14px 19px;min-height:48px}
+button,.load,select{cursor:pointer;font:inherit;border-radius:7px;border:1px solid var(--line);color:var(--b);background:#101922;padding:14px 19px;min-height:48px}
+select{max-width:100%;font-size:14px;padding:8px 10px;color:var(--ink)}a{color:var(--a);text-decoration:none;padding:12px 0}
 button:hover,.load:hover,button:focus-visible{color:white;border-color:var(--a)}
 #play{min-width:132px;font-weight:bold;color:var(--a);border:1px solid var(--a);text-shadow:0 0 13px #4ce7c377}
 #play[aria-pressed=true]{color:#041913;background:var(--a);box-shadow:0 0 20px #42ffe627}
@@ -36,24 +37,77 @@ footer{border-top:1px solid var(--line);margin-top:22px;padding-top:16px;letter-
 @media(max-width:560px){#controls{grid-template-columns:1fr;gap:8px}.knob{padding:10px 16px;gap:2px}canvas{height:112px}main{margin:3vh auto}h1{margin:20px 0}}
 </style>
 <main>
-<header><strong>SYMBIOSIS</strong><span>Lab &nbsp; / &nbsp; <span id="kind"></span></span></header>
+<header><strong>SYMBIOSIS</strong><select aria-label="Lab device" hidden></select><span>Lab &nbsp; / &nbsp; <span id="kind"></span></span></header>
 <div class="row"><h1></h1><button id="play" aria-pressed="false">▶ Start</button></div>
 <canvas width="1400" height="280" aria-label="Left output waveform"></canvas>
 <div id="extra"></div>
 <div id="controls"></div>
 <div class="row"><button id="reset">Reset panel</button><label>Level &nbsp;<input type="range" style="width:120px;vertical-align:middle" id="level" min="0" max=".4" step=".001" value=".12"></label></div>
-<footer><span>Zig / WebAssembly</span><span id="status" role="status">Local preview · audio off</span></footer>
+<footer><a download>↓ Save Protein</a><span id="status" role="status">Local preview · audio off</span></footer>
 </main>
 <script>
 "use strict";
-const patch = /*DEVICE*/;
+const devices = /*DEVICE*/;
 const $=s=>document.querySelector(s);
+const picker=$("select");
+if(devices.length>1){
+  const groups={};
+  for(const [index,device] of devices.entries()){
+    if(!groups[device.kind]){
+      const group=document.createElement("optgroup");
+      group.label={osc:"Oscillators",filter:"Filters",effect:"Effects",control:"Control voltage"}[device.kind];
+      picker.append(group);groups[device.kind]=group;
+    }
+    groups[device.kind].append(new Option(device.title,index));
+  }
+  picker.hidden=false;
+  const index=Number(location.hash.slice(1));
+  picker.value=Number.isInteger(index)&&devices[index]?index:0;
+  picker.onchange=()=>{stop();location.replace("#"+picker.value);location.reload()};
+}
+const patch=devices[Number(picker.value)];
+$("a").download=patch.title.replace(/[^A-Za-z0-9_-]+/g,"-")+".protein";
 document.title=patch.title+" • Symbiosis";
 $("h1").textContent=patch.title;
 $("#kind").textContent={osc:"Oscillator",filter:"Filter",effect:"Effect",control:"Control voltage"}[patch.kind];
 const instrument=patch.kind==="osc",cv=patch.kind==="control";
 let ctx,node,gain,source,loaded,playing=false,hz=220;
 const values=[0,0,0,0], resets=[];
+// Only update the declared initial positions. Keep comments, knob slots and
+// Lab drawing metadata. Protein literals use decimal notation.
+function setting(k,x){
+  let y=k.way==="log"?k.low*(k.high/k.low)**x:k.low+(k.high-k.low)*x;
+  if(k.way==="whole") y=Math.sign(y)*Math.round(Math.abs(y));
+  return Math.min(Math.max(k.low,k.high),Math.max(Math.min(k.low,k.high),y));
+}
+function savedText(){
+  const literal=/^([ \t]*knob[ \t]+(\w+)[ \t]+[^#\r\n]*?[ \t]+at[ \t]+)(-?[ \t]*[0-9.]+)/gm;
+  const end=patch.source.search(/^[ \t]*---[ \t]*\r?$/m);
+  const split=end===-1?patch.source.length:end;
+  return patch.source.slice(0,split).replace(literal,(line,head,name)=>{
+    const i=patch.controls.findIndex(k=>k.name===name);
+    // A browser range input can shorten the decimal even before the first
+    // touch. Compare at the audio engine's precision so reset is lossless.
+    if(i<0 || Math.fround(values[i])===Math.fround(patch.controls[i].share))return line;
+    const y=Math.fround(setting(patch.controls[i],values[i]));
+    // Find a short literal that reads back to the same f32 in the Lab.
+    for(let n=1;n<=9;n++){
+      const digits=String(Number(y.toPrecision(n)));
+      if(!digits.includes("e") && Math.fround(Number(digits))===y)return head+digits;
+    }
+    return head+y.toFixed(54).replace(/\.?0+$/,"");
+  })+patch.source.slice(split);
+}
+$("a").href="#";
+$("a").onclick=e=>{
+  const text=savedText();
+  if(new TextEncoder().encode(text).length>16384){
+    e.preventDefault();$("#status").textContent="Panel edit exceeds the Lab’s 16 KiB limit.";return;
+  }
+  const link=e.currentTarget;
+  if(link.href.startsWith("blob:"))URL.revokeObjectURL(link.href);
+  link.href=URL.createObjectURL(new Blob([text],{type:"text/plain"}));
+};
 const send=()=>node?.port.postMessage([...values,hz,playing?1:0]);
 function range(container,name,initial,format,change) {
   const label=document.createElement("span"), out=document.createElement("output"), f=document.createElement("input");
@@ -79,10 +133,7 @@ else {
 }
 patch.controls.forEach((k,i)=>{
   const box=document.createElement("label");box.className="knob";$("#controls").append(box);
-  range(box,k.name,k.share,x=>{
-    const y=k.way==="log"?k.low*(k.high/k.low)**x:k.low+(k.high-k.low)*x;
-    return String(k.way==="whole"?Math.sign(y)*Math.round(Math.abs(y)):Number(y.toPrecision(4)));
-  }, x=>values[i]=x);
+  range(box,k.name,k.share,x=>String(Number(setting(k,x).toPrecision(4))), x=>values[i]=x);
 });
 $("#reset").onclick=()=>resets.forEach(f=>f());
 const canvas=$("canvas"), pen=canvas.getContext("2d");
@@ -101,6 +152,7 @@ function worklet(){
       this.buf=new Float32Array(this.e.memory.buffer,this.e.init(sampleRate),256);
       this.port.onmessage=m=>this.e.panel(...m.data);
       this.n=0;this.trace=new Float32Array(512);this.pos=0;
+      this.cv=opts.processorOptions.cv;this.skip=0;
     }
     process(inputs,outputs){
       const ch=outputs[0],src=inputs[0],a=src[0],b=src[1]||a;
@@ -110,8 +162,15 @@ function worklet(){
         this.e.render(n);
         for(let i=0;i<n;i++){
           ch[0][base+i]=this.buf[i];ch[1][base+i]=this.buf[i+128];
-          this.trace[this.pos++]=this.buf[i];
-          if(this.pos===512){this.pos=0;if(++this.n%4===0)this.port.postMessage(this.trace)}
+          if(this.cv){
+            if(++this.skip===256){
+              this.skip=0;this.trace.copyWithin(0,1);this.trace[511]=this.buf[i];
+              if(++this.n%6===0)this.port.postMessage(this.trace);
+            }
+          }else{
+            this.trace[this.pos++]=this.buf[i];
+            if(this.pos===512){this.pos=0;if(++this.n%4===0)this.port.postMessage(this.trace)}
+          }
         }
       }return true;
     }
@@ -125,7 +184,7 @@ async function start(){
     const module=await WebAssembly.compile(Uint8Array.from(atob(patch.wasm),c=>c.charCodeAt(0)));
     const url="data:text/javascript;charset=utf-8,"+encodeURIComponent("("+worklet.toString()+")()");
     await ctx.audioWorklet.addModule(url);
-    node=new AudioWorkletNode(ctx,"lab",{outputChannelCount:[2],processorOptions:{module}});
+    node=new AudioWorkletNode(ctx,"lab",{outputChannelCount:[2],processorOptions:{module,cv}});
     node.port.onmessage=m=>{if(playing)draw(m.data)};
     node.onprocessorerror=()=>{stop();$("#status").textContent="Processor stopped. Reload to retry."};
     gain=ctx.createGain();gain.gain.value=0;node.connect(gain).connect(ctx.destination);
@@ -133,8 +192,8 @@ async function start(){
   if(loaded) {
     const buffer=await ctx.decodeAudioData(loaded.slice(0));
     source=ctx.createBufferSource();source.buffer=buffer;source.loop=true;
-  } else if(!instrument && !cv) {
-    source=ctx.createOscillator();source.frequency.value=220;
+  } else if(!instrument) {
+    source=ctx.createOscillator();source.frequency.value=cv?0.65:220;
     const atten=ctx.createGain();atten.gain.value=.25;source.connect(atten).connect(node);
   }
   if(source){if(loaded)source.connect(node);source.start()}

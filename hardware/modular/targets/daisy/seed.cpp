@@ -11,7 +11,29 @@ static_assert(SYMBIOSIS_PEDAL_MAX_FRAMES >= panel::block);
 #error "Use the patch-init target for a DC control output."
 #endif
 static_assert(SYM_CONTROL_COUNT == 4);
+#ifdef SYM_ZIG
+#include "midi_fifo.h"
+#include "stm32h7xx_ll_gpio.h"
+#include "sym_zig.h"
+static MidiFifo din;
+static daisy::UartHandler uart;
+// Reserve one cache line. A half transfer reports four bytes on a busy wire.
+alignas(32) static uint8_t DMA_BUFFER_MEM_SECTION midi_dma[32];
+
+static void receive(uint8_t *bytes, size_t count, void *, daisy::UartHandler::Result result) {
+    if(result != daisy::UartHandler::Result::OK) return din.fault();
+    din.receive(bytes, count);
+}
+
+static bool listen() {
+    if(uart.DmaListenStart(midi_dma, 8, receive, nullptr) == daisy::UartHandler::Result::OK)
+        return true;
+    uart.DmaListenStop();
+    return false;
+}
+#else
 static SymDevice device;
+#endif
 #endif
 
 static daisy::DaisySeed board;
@@ -27,6 +49,9 @@ static volatile struct {
 static void audio(daisy::AudioHandle::InputBuffer in,
                   daisy::AudioHandle::OutputBuffer out, size_t frames) {
     const uint32_t started = daisy::System::GetTick();
+#ifdef SYM_ZIG
+    din.drain(sym_zig_midi_byte, sym_zig_panic);
+#endif
     uint16_t raw[5];
     for(unsigned i = 0; i < 5; ++i)
         raw[i] = board.adc.Get(i);
@@ -55,8 +80,13 @@ static void audio(daisy::AudioHandle::InputBuffer in,
 #else
     for(size_t i = 0; i < frames; ++i) {
         float left, right;
+#ifdef SYM_ZIG
+        sym_zig_sample(knobs.controls, knobs.hz, knobs.gate,
+                       in[0][i], in[1][i], &left, &right);
+#else
         sym_process(&device, knobs.controls, knobs.hz, knobs.gate,
                     in[0][i], in[1][i], &left, &right);
+#endif
         out[0][i] = panel::output(left);
         out[1][i] = panel::output(right);
     }
@@ -86,6 +116,17 @@ int main() {
 
 #ifdef SYM_DRAGON
     symbiosis_pedal_reset();
+#elif defined(SYM_ZIG)
+    sym_zig_init(panel::sample_rate);
+    UartHandler::Config config;
+    config.periph = UartHandler::Config::Peripheral::USART_1;
+    config.pin_config.rx = seed::D14; // PB7, AF7. Leave TX unassigned.
+    config.mode = UartHandler::Config::Mode::RX;
+    config.baudrate = 31250; // 8-N-1 is libDaisy's default.
+    const bool ready = uart.Init(config) == UartHandler::Result::OK;
+    // Keep RX at the idle level even with no MIDI interface installed.
+    if(ready) LL_GPIO_SetPinPull(GPIOB, LL_GPIO_PIN_7, LL_GPIO_PULL_UP);
+    if(!ready || !listen()) board.SetLed(true);
 #else
     sym_init(&device, panel::sample_rate);
 #endif
@@ -94,6 +135,18 @@ int main() {
        || board.AudioBlockSize() != panel::block
        || board.audio_handle.Start(audio) != AudioHandle::Result::OK)
         board.SetLed(true);
-    for(;;)
+    for(;;) {
         __WFI();
+#ifdef SYM_ZIG
+        // libDaisy clears IsListening on an error. Restart outside the audio IRQ.
+        if(ready && !uart.IsListening()) {
+            din.fault();
+            uart.DmaListenStop();
+            if(!listen()) {
+                board.SetLed(true);
+                board.DelayMs(20);
+            }
+        }
+#endif
+    }
 }

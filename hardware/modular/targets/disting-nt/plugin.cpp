@@ -112,8 +112,13 @@ void process(_NT_algorithm* base, float* bus, int groups) {
     float* left = bus + (v[Left] - 1) * frames;
     float* right = bus + (v[Right] - 1) * frames;
     float knobs[SYM_CONTROL_COUNT];
-    for (int i = 0; i < SYM_CONTROL_COUNT; ++i)
-        knobs[i] = 0.01f * v[FirstMacro+i];
+    for (int i = 0; i < SYM_CONTROL_COUNT; ++i) {
+        // The panel displays integer percentages. Keep the exact Lab value
+        // at the marked default, including when a user returns to it.
+        const int param = FirstMacro + i;
+        knobs[i] = v[param] == self->panel[param].def
+            ? sym_control_defaults[i] : 0.01f * v[param];
+    }
 
     for (int n = 0; n < frames; ++n) {
         // Read both inputs before writing to support in-place routes.

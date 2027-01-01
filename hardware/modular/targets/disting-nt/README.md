@@ -1,6 +1,8 @@
 # disting NT
 
-The **Controls** page exposes the four exported macros in percent. The
+The **Controls** page exposes the four exported macros in percent. Each
+displayed default recalls the exact Lab setting, even when its value falls
+between whole percentages. The
 **Routing** page selects buses and an add or replace mode for each output.
 When both outputs share a bus, it receives the stereo average and uses the
 left mode. A normalized sample of 1 corresponds to 5 V on the bus.
@@ -38,3 +40,13 @@ device ID. Keep the ID stable when updating a device. Give different
 devices different IDs. If two exports produce the same GUID, assign one
 its own four-character `NT_MULTICHAR` value in `plugin.cpp` before saving
 presets. Check timing and available SRAM on your own module.
+
+## Verification and source
+
+Glass Reed, Tide Pool, Barnacle, Moth and Bloodhound were built as ARM
+objects. A desktop callback test compared 7,680 stereo frames per algorithm
+with its generated DSP. It used the SDK headers with the ARM memory-section
+attribute disabled on macOS. Additional checks covered mono routing, in-place
+buffers, gate thresholds and output modes. Module timing remains unmeasured.
+The [Expert Sleepers API license](https://github.com/expertsleepersltd/distingNT_API/blob/33dc69f075e6a052e67a19d8be417174ee69735a/LICENSE)
+lists MIT.

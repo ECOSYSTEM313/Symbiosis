@@ -1,0 +1,29 @@
+# CL1 for Symbiosis
+
+[CL1 Repeat · R1](Repeater/README.md) captures recent audio and repeats individual frequency bands. [Launch its starter](Repeater/Open%20CL1%20Repeat.command) for the synth and effect together.
+
+## CL1 Morph
+
+**Double-click [Open CL1 Morph.command](Open%20CL1%20Morph.command)** in Finder to open the local preview build with [CL1 Morph.symbiosis](CL1%20Morph.symbiosis). Use Save As to keep the starter blank. If you moved this folder to another Mac, [build the app first](Guides/Integration.md).
+
+![CL1 Morph in the native rack](Preview/CL1-Morph.png)
+
+## Play the instrument
+
+1. Play a note on the first track with a MIDI keyboard or draw notes in a new clip. The starter has no sequence and stays silent until it receives notes.
+2. Hold a note and turn **Morph** from zero to 100. Scene A is Amber, a warm analog sound. Scene B is Cedar, a plucked string. Select Alloy for a metallic FM sound.
+3. Turn **Open** to raise the filter cutoff and **Drive** for saturation. **Body** brings out resonances and **String** adds plucked harmonics. Lower **Level** when stacking chords.
+4. Open the device preset browser and look under **CL1**. The six native presets include the three starting scenes, Amber and Cedar, Glass String and Wide Ember.
+
+To add it to an existing song in this build, search Instruments for **CL1 Morph**. Connect your track's note lane to **Notes**, then connect **Out** to the channel. Save a separate copy for use with this build. Older versions lack this module.
+
+## Explore offline
+
+- [Browser editor](Preview/S5.html) has 21 sounds, the oscillator triangle, eight modulation routes and A/B capture. Open the local HTML file in Chrome.
+- [Six-second audio comparison](Preview/S5-A3.wav) demonstrates the same held note through the different stages.
+- [Sound design](Guides/Sound-design.md) explains the DSP, controls and patch exploration.
+- [Integration and checks](Guides/Integration.md) explains how to rebuild from Symbiosis alone.
+
+The rack and browser use the same frozen controller and three S5 scenes. The rack stores its eight controls in the song. Browser patch JSON is specific to the editor. CL1 performs inference locally, with no training or collection of music, projects or MIDI.
+
+[See the wired starter in the compiled Symbiosis rack](Preview/Rack.png)

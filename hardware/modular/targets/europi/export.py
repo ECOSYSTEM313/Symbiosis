@@ -15,13 +15,12 @@ SIMPLE = {
     "clip": (3, "max({1}, min({2}, {0}))"),
     "db": (1, "2.0 ** max(-60, min(60, {0} / 6.0206))"),
     "pick": (5, "{1} if {0} < 0.9999 else {2} if {0} < 1.9999 else {3} if {0} < 2.9999 else {4}"),
-    "beat": (1, "(self.beats / max(0.01, {0})) % 1.0"),
     "spreadcv": (4, "{0} + {3} + min(1.0, max(-1.0, {1})) * {2}"),
     "swingphase": (3, "_swing({0}, {1}, {2})"),
     "stutter": (4, "_stutter({0}, {1}, {2}, {3})"),
     "polar": (4, "_polar({0}, {1}, {2}, {3})"),
 }
-CELL = {"ramp": 2, "random": 1, "hold": 2, "slew": 2, "follow": 2,
+CELL = {"beat": 1, "ramp": 2, "random": 1, "hold": 2, "slew": 2, "follow": 2,
         "slope": 4, "decay": 2, "lfo": 2, "steps": 5, "riff": 3, "shiftreg": 5,
         "drift": 1, "chaos": 1, "burst": 4}
 INPUTS = {"gate": "float(gate)", "in": "volts * 0.2", "pitch": "volts - 2.25",
@@ -44,15 +43,14 @@ def _register(i):
 def _lower(p, chosen):
     if p["sort"] != "control":
         raise ValueError("EuroPi accepts control Proteins only")
-    if not 0 <= p["cells"] <= 64 or len(p["steps"]) > 96:
+    cells = p["cells"]
+    if not 0 <= cells <= 64 or len(p["steps"]) > 96:
         raise ValueError("EuroPi accepts up to 64 state cells and 96 instructions")
     if len(chosen) > 4 or any(k not in p["controls"] for k in chosen):
         raise ValueError("Choose up to four EuroPi controls from this Protein")
     defaults = []
     panel = []
     body = []
-    if any(s["op"] == "beat" for s in p["steps"]):
-        defaults.append("self.beats = 0.0")
     known = set()
     for i, name in enumerate(p["inputs"]):
         if name not in INPUTS:
@@ -99,8 +97,14 @@ def _lower(p, chosen):
         elif op in SIMPLE:
             expr = SIMPLE[op][1].format(*values)
         else:
-            cell = step["cell"]
-            if type(cell) is not int or not 0 <= cell < p["cells"]:
+            # In the DAW the transport supplies beat(). Each board clock
+            # gets its own phase so changing its length keeps it continuous.
+            if op == "beat":
+                cell = cells
+                cells += 1
+            else:
+                cell = step["cell"]
+            if type(cell) is not int or not 0 <= cell < cells or cells > 64:
                 raise ValueError("Invalid state cell for " + op)
             if op in ("riff", "shiftreg"):
                 defaults.append("self.cells[%d].row = [0.0] * 16" % cell)
@@ -109,10 +113,8 @@ def _lower(p, chosen):
         known.add(step["to"])
     if p["out"] not in known:
         raise ValueError("Missing EuroPi output")
-    if any(s["op"] == "beat" for s in p["steps"]):
-        body.append("self.beats = (self.beats + dt * (BPM / 60.0)) % 1024.0")
     body.append("return max(-1.0, min(1.0, %s))" % _register(p["out"]))
-    return max(known) + 1, defaults, panel, body
+    return max(known) + 1, cells, defaults, panel, body
 
 
 def supports(p):
@@ -124,13 +126,13 @@ def supports(p):
 
 
 def export(root, p, chosen):
-    count, initial, panel, body = _lower(p, chosen)
+    count, cells, initial, panel, body = _lower(p, chosen)
     here = Path(__file__).parent
     lines = [(here / "runtime.py").read_text(), "TITLE = " + ascii(p["title"]),
              "NAMES = " + ascii([item["name"] for item in chosen]),
              "START = [" + ", ".join(_number(k["share"]) for k in chosen) + "]",
              "", "class Program:", "    def __init__(self):",
-             "        self.cells = [_Cell(n) for n in range(%d)]" % p["cells"],
+             "        self.cells = [_Cell(n) for n in range(%d)]" % cells,
              "        self.r = r = [0.0] * %d" % count]
     lines += ["        " + line for line in initial]
     lines += ["", "    def panel(self, values):", "        r = self.r"]

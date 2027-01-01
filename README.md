@@ -2,7 +2,7 @@
 
 A music workstation built around clips, a timeline and a modular rack. The full editor runs on macOS. Players for Windows, Linux and handhelds, a tablet app and builds for custom hardware go with it.
 
-You set the timing, the dynamics and the arrangement. The sequencers and modulation devices follow rules that you set. The only built-in use of AI is optional stem separation, which runs on your own Mac.
+You set the timing, the dynamics and the arrangement. The sequencers and modulation devices follow rules that you set. Optional stem separation and the [CL1 Morph instrument](CL1/README.md) run locally on your Mac.
 
 ![The desktop grid with eight tracks, a mixer, Drum Canyon and buttons for Touch Grid and Quick Mix](src/app/assets/grid-desktop.png)
 
@@ -48,6 +48,7 @@ The first build on macOS needs a network connection. It fetches Pure Data and MT
 | ARM64 handhelds | `zig build player -Dtarget=aarch64-linux-gnu -Doptimize=ReleaseSafe` | SDL2 and gamepad player ([guide](hardware/handheld/README.md)) |
 | Tablets and phones | `zig build tablet -Dtarget=aarch64-ios` | An instrument that can also control the computer. `aarch64-maccatalyst` and `aarch64-linux-android` work too ([guide](Docs/TABLETS.md)) |
 | Custom hardware | `zig build pedal`, `zig build fm1-core`, `zig build control-kit -Dtarget=thumb-freestanding -Dcpu=cortex_m4` | A pedal object, the FM-1 Pulsar 8 core (`fm1-kit` for projects), controller firmware |
+| [Modular devices](Docs/MODULAR.md) | `zig build modular -- list`, `zig build test-modular` | Turn a Lab Protein into a Zig project, browser instrument, firmware project or rack plug-in. [Try 27 devices offline](Docs/Modular-Lab.html). |
 
 More: [Windows and Linux](Docs/PLATFORMS.md), [real-time scheduling, pedals and a mini-PC appliance](Docs/Realtime_Scheduling.md), [hardware tools and handhelds](Docs/HARDWARE_TOOLS.md), [standalone hardware](Docs/HARDWARE.md).
 

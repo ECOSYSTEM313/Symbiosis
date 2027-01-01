@@ -102,14 +102,14 @@ pub const Shelf = enum {
 pub fn shelfOf(kind: Module.Kind) ?Shelf {
     return switch (kind) {
         .track, .tape, .channel, .out, .plugin => null,
-        .mega_parsec, .nimbus, .sh101, .reef, .grain, .wolf16, .pigeon, .fm1_pocket, .fm1_analog, .fm1_lofi, .fm1_noise, .fm1_phase, .fm1_trio, .fm1_wheel => .instruments,
+        .mega_parsec, .nimbus, .cl1_morph, .sh101, .reef, .grain, .wolf16, .pigeon, .fm1_pocket, .fm1_analog, .fm1_lofi, .fm1_noise, .fm1_phase, .fm1_trio, .fm1_wheel => .instruments,
         .drums, .vampyre, .mutant_snare, .dark_wizard, .monster_clap, .monster_hat, .butterfly_snare, .butterfly_fm, .butterfly_fx, .ton618, .tree_of_life, .water_temple, .stone_temple, .neutron_death, .butterfly_nest, .bullfrog, .comet, .pine_cone, .scorpion, .dust_kick, .dust_snare, .dust_hat, .pulsar_kick, .pulsar_snare, .drumskin, .hammerhead, .cowbird, .razorbill, .hailstone, .starfall, .taiga, .gale, .cinder, .mantis, .locust, .coyote, .boar, .millipede => .drums,
         .arpeggiator, .chord, .scale, .pitch, .velocity, .random, .chance, .note_length, .note_echo, .ratchet, .euclid, .flyway, .courier, .zones => .midi,
         .compressor, .vintage_comp, .dual_compressor, .five_band_comp, .spectral_comp, .river_stone, .drawn_ducker, .procyon, .sirius, .polaris, .regulus, .scorpius, .altair, .spica, .algol, .capella, .canopus, .deneb, .arcturus, .perseids, .almanac, .gate, .denoiser, .limiter, .microdynamics, .clipper, .multiband, .drum_bus, .loudness, .transient, .utility, .macros => .dynamics,
         .eq8, .eq3, .passive_eq, .auto_filter, .filter_bank, .filter_cube, .tuned_bands, .bass_manager, .moonflower, .icicle, .resin, .mangrove, .toad, .walrus, .shale, .lamprey => .tone,
         .console, .preamp, .tape_machine, .saturator, .pedal, .fuzz_pedals, .tube_amp, .mic_cabinet, .twin_buttes, .two_whales, .wildfire, .crusher, .bit_logic, .garnet, .erosion, .color, .fiddlehead, .compand_c8 => .drive,
         .chorus, .bbd_chorus, .tall_grass, .flanger, .jet_stream, .phaser, .auto_pan, .maple_seed, .drawn_steps => .motion,
-        .echo, .twin_delay, .pollen, .echo_canyon, .oil_can, .horizon80, .cricket, .mockingbird, .reverb, .crystal_caves, .great_basin, .cistern, .frozen_lake, .hot_spring, .chamber, .vesper80, .fossil, .sapphire, .wolf_space, .spectral_freeze, .beat_repeat, .dice, .memory_scramble, .time_bender, .rainfall, .ricochet, .flecks => .space,
+        .echo, .twin_delay, .pollen, .echo_canyon, .oil_can, .horizon80, .cricket, .mockingbird, .reverb, .crystal_caves, .great_basin, .cistern, .frozen_lake, .hot_spring, .chamber, .vesper80, .fossil, .sapphire, .wolf_space, .spectral_freeze, .cl1_repeat, .beat_repeat, .dice, .memory_scramble, .time_bender, .rainfall, .ricochet, .flecks => .space,
         .shifter, .resonators, .cobweb, .body, .starling, .tuner => .pitch,
         .vocoder, .vox330, .howler, .nightingale, .dawn, .kelpie, .still_water, .foghorn, .utterance, .narrator, .amethyst => .voice,
         .elder_bus, .z1_chain => .strips,

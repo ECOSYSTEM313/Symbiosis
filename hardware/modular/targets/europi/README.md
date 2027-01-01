@@ -28,3 +28,9 @@ merge. Use effects and audio-rate processing on an audio target.
 
 The exporter was checked with [EuroPi SDK and test mocks](https://github.com/Allen-Synthesis/EuroPi/tree/8a2f5ac00d8af576bf271ed0c9f0ffc25289b18c/software).
 Actual output voltages, calibration and timing still need a hardware check.
+
+All 14 stock control Proteins were compiled with MicroPython mpy-cross
+1.29.0 for ARMv6-M. Tests exercised knob pickup, gate capture, output
+ranges and shutdown using the SDK mocks. The firmware is a separate
+dependency. Its [software license](https://github.com/Allen-Synthesis/EuroPi/blob/8a2f5ac00d8af576bf271ed0c9f0ffc25289b18c/software/LICENSE)
+lists Apache 2.0.

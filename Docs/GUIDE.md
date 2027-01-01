@@ -2529,6 +2529,8 @@ Below, there are the knobs, a picture of the box that is chosen, and the result 
 
 A song keeps the texts of its Proteins, and Undo and the versions know them. **SAVE** also puts one into `Music/Symbiosis/Proteins` as a small text file that you can use in other songs or give to somebody.
 
+You can also open the [offline Modular Lab](Modular-Lab.html), play a starter and press **Save Protein** to keep the knob positions. The [modular guide](MODULAR.md) shows how to turn a saved file into a browser instrument, a Zig or C++ project, a rack plug-in or a hardware device.
+
 ## MIDI devices
 
 The controls in [Settings > MIDI](#settings) and the lower MIDI panel share the same port assignments.

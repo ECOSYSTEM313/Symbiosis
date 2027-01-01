@@ -15,6 +15,7 @@ def check(condition, message):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("elf", type=Path)
+    parser.add_argument("--zig", action="store_true", help="require the Zig DSP and Seed MIDI bridge")
     parser.add_argument("--prefix", default="arm-none-eabi-")
     args = parser.parse_args()
 
@@ -49,6 +50,14 @@ def main():
     handlers = [(1, "Reset_Handler"), (27, "DMA1_Stream0_IRQHandler"),
                 (28, "DMA1_Stream1_IRQHandler"), (29, "DMA1_Stream2_IRQHandler")]
     buffers = ["daisy::dsy_audio_rx_buffer", "daisy::dsy_audio_tx_buffer", "adc1_dma_buffer"]
+    if args.zig:
+        address("sym_zig_init", "T")
+        address("sym_zig_sample", "T")
+        if args.elf.stem == "sym-seed":
+            address("sym_zig_midi_byte", "T")
+            address("sym_zig_panic", "T")
+            handlers += [(32, "DMA1_Stream5_IRQHandler"), (53, "USART1_IRQHandler")]
+            buffers.append("midi_dma")
     if args.elf.stem == "sym-patch":
         handlers += [(72, "DMA2_Stream0_IRQHandler"), (73, "DMA2_Stream1_IRQHandler")]
         buffers.append("daisy::patch_sm::dsy_patch_sm_dac_buffer")
@@ -62,6 +71,9 @@ def main():
     check(0x30000000 <= start < end <= 0x30008000, "DMA section outside MPU region")
     for name in buffers:
         check(start <= address(name) < end, f"{name} outside DMA section")
+    if "midi_dma" in buffers:
+        midi = address("midi_dma")
+        check(midi % 32 == 0 and midi + 32 <= end, "invalid MIDI DMA cache line")
     if args.elf.stem == "sym-dragon":
         address("symbiosis_pedal_process", "T")
         address("symbiosis_pedal_reset", "T")

@@ -8,10 +8,15 @@ Start with the ZIP for the device you want to work on. Each package runs locally
 
 | I want to | Package in `zig-out/` | First step |
 | --- | --- | --- |
+| Make a device from a Protein | `Symbiosis-Modular.zip` | Extract the kit, open `Docs/Modular-Lab.html` and choose **Glass Reed**. The [guide](MODULAR.md) covers editing and building. |
 | Play an FM-1 instrument in the DAW or a plug-in | `Symbiosis-Hardware-macOS.zip` | On an Apple silicon Mac, open the enclosed song in Symbiosis and press **⌥⌘9**. |
 | Develop a patch, preview it and keep versions | `Symbiosis-FM1-Community.zip` | Extract the entire kit. Open **Manager.command** on Mac or run `python3 manager.py` with Tk. |
 | Prepare sample instruments or inspect patterns for Tracker+ | `Symbiosis-Tracker-macOS.zip` | In Terminal, open the extracted folder and run `./sym-pti --help` or `./symbiosis-pattern --help`. |
 | Play a project on an ARM64 Linux handheld | `Symbiosis-PortMaster-ARM64.zip` | Extract into Ports. Keep **Symbiosis.sh** next to the **symbiosis** directory. |
+
+## Modular instruments and effects
+
+Use `zig build modular -- kit --out zig-out/Symbiosis-Modular.zip` to make the standalone source kit. You can also [open the gallery](Modular-Lab.html) directly and save a Protein. Use `zig build modular -- list --target esp32` for host instruments or choose another [target](MODULAR.md#choose-a-target).
 
 ## Play a patch, then build it
 

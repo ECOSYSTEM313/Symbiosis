@@ -17,6 +17,7 @@ fn save(u: *Ui, name: [*:0]const u8) void {
 const Tweak = struct { Kinds, []const u8, i32 };
 /// What the captions promise.
 const tweaks = [_]Tweak{
+    .{ .cl1_morph, "MORPH", 42 }, .{ .cl1_morph, "DRIVE", 26 }, .{ .cl1_morph, "BODY", 56 }, .{ .cl1_morph, "STRING", 32 },
     .{ .vintage_comp, "CELL", 1 }, .{ .passive_eq, "LOW LIFT", 60 }, .{ .passive_eq, "LOW CUT", 40 }, .{ .passive_eq, "MID DB", -4 }, .{ .passive_eq, "HI LIFT", 60 },
     .{ .preamp, "CIRCUIT", 6 }, .{ .preamp, "DRIVE DB", 24 }, .{ .chameleon, "ENGINE", 1 }, .{ .twin_tied_filter, "TIED", 1 }, .{ .twin_tied_filter, "RESO A", 70 }, .{ .twin_tied_filter, "RESO B", 70 }, .{ .burst_gate, "HITS", 9 }, .{ .burst_gate, "HURRY", 40 },
     .{ .gossamer, "WITH", 2 }, .{ .gossamer, "BODY", 2 }, .{ .bulrush, "BORE", 1 }, .{ .driftwood, "BODY", 1 }, .{ .fiddlehead, "FOLD", 60 },
@@ -25,6 +26,7 @@ const tweaks = [_]Tweak{
 };
 const Recipe = struct { name: []const u8, rows: []const []const Kinds };
 const gallery = [_]Recipe{
+    .{ .name = "CL1-Morph", .rows = &.{&.{.cl1_morph}} },
     .{ .name = "presses", .rows = &.{ &.{.five_band_comp}, &.{.drawn_ducker}, &.{ .dual_compressor, .spectral_comp } } },
     .{ .name = "oxbow", .rows = &.{ &.{.drawn_steps}, &.{ .spectral_freeze, .time_bender } } },
     .{ .name = "cube", .rows = &.{ &.{ .filter_cube, .tuned_bands }, &.{ .bit_logic, .memory_scramble } } },

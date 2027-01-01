@@ -2,6 +2,9 @@
 import math
 from pathlib import Path
 import re
+import struct
+import subprocess
+import tempfile
 
 OSC = {"sine", "saw", "tri", "pulse", "lfo"}
 FILTER = {"low", "high", "band", "notch", "low1", "high1"}
@@ -37,6 +40,42 @@ def literal(x):
     if not math.isfinite(x) or abs(x) > 1e20:
         raise ValueError("Board numbers must be finite and within ±1e20")
     return f"{x:.8e}f"
+
+
+# Zig 0.17.1 translate-c writes many C floats with six decimals. That
+# rounds 1e-9f to zero, including the guard on division. Carry the exact
+# binary32 value as a ratio of integers, folded at compile time. Leave
+# strings, including artist-provided names, byte-for-byte unchanged.
+SCALAR = re.compile(r'"(?:[^"\\]|\\.)*"|(?<![\w.])(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?f\b')
+
+
+def exact(match):
+    token = match.group()
+    if token.startswith('"'):
+        return token
+    value = struct.unpack('f', struct.pack('f', float(token[:-1])))[0]
+    top, bottom = value.as_integer_ratio()
+    def product(n):
+        parts = []
+        while n >= 2**30:
+            factor = min(n & -n, 2**29)
+            if factor <= 1:
+                raise ValueError("Not an exact binary32 literal")
+            parts.append(f"(float){factor}")
+            n //= factor
+        return "(" + "*".join(parts + [f"(float){n}"]) + ")"
+    if bottom == 1:
+        return product(top)
+    # Divide in stages to avoid overflowing the denominator for subnormals.
+    return "(" + product(top) + "/" + product(bottom)[1:-1].replace("*", "/") + ")"
+
+
+def translate(zig, header, cpu, out):
+    with tempfile.TemporaryDirectory() as tmp:
+        source = Path(tmp) / "sym_device.h"
+        source.write_text(SCALAR.sub(exact, header.read_text()))
+        with out.open("wb") as f:
+            subprocess.run([zig, "translate-c", "-target", cpu, source], stdout=f, check=True)
 
 
 def string(s):
@@ -147,6 +186,8 @@ def header(p, chosen):
                 v = f"sym_mix({lo},{hi},{x})"
                 if k["way"] == "whole":
                     v = f"sym_round({v})"
+            if k["way"] != "whole":
+                v = f'(controls[{chosen.index(k)}] == {literal(k["share"])} ? {literal(k["start"])} : {v})'
         assign(k["reg"], "sym_both("+v+")")
     for number in p["constants"]:
         if number["reg"] in used:

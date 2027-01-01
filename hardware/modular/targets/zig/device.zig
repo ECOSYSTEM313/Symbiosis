@@ -47,6 +47,8 @@ pub const Voice = struct {
 
 test "panel controls remain bounded across gate transitions" {
     const std = @import("std");
+    // The 1e-9 guard must survive translation to Zig.
+    try std.testing.expectEqual(@as(f32, 0), lab.sym_div(1, 1e-10));
     var voice = Voice.init(48000);
     for (0..4096) |i| {
         voice.router.setCv(220, i < 2000);

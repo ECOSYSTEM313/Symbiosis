@@ -20,7 +20,7 @@ With Bloodhound, route a drum signal through the stereo inputs and use CV Out to
 
 ## Build
 
-Use Arm GNU Toolchain 13.3.Rel1 (`arm-none-eabi-g++` on PATH), GNU Make, a host C++17 compiler and Python 3. If you have already built the pinned [libDaisy](https://github.com/daisyaudio/libDaisy/tree/d74d16d43e4b3079725552ea9bbabc0114292ce7) for Seed, reuse that checkout. Otherwise build it once. Keep spaces out of SDK and project paths.
+Use Zig 0.17.1, Arm GNU Toolchain 13.3.Rel1 (`arm-none-eabi-g++` on PATH), GNU Make, a host C++17 compiler and Python 3. If you have already built the pinned [libDaisy](https://github.com/daisyaudio/libDaisy/tree/d74d16d43e4b3079725552ea9bbabc0114292ce7) for Seed, reuse that checkout. Otherwise build it once. Keep spaces out of SDK and project paths.
 
 ```sh
 export LIBDAISY_DIR="$HOME/libDaisy"
@@ -36,6 +36,8 @@ In the exported directory with `sym_device.h`, `verify_seed.py` and this Makefil
 make -j4 verify
 ```
 
-This builds `build/sym-patch.elf` and `build/sym-patch.bin`, runs a native panel test with your actual device, then checks the firmware's hard-float ABI, interrupt vectors and non-cacheable DMA layout, including both DAC streams. The audio callback processes 48 stereo frames at 48 kHz. The ADC, DAC and stereo audio buffers belong to [libDaisy](https://github.com/daisyaudio/libDaisy/blob/d74d16d43e4b3079725552ea9bbabc0114292ce7/src/daisy_patch_sm.cpp).
+This builds `build/sym-patch.elf` and `build/sym-patch.bin` with freestanding Cortex-M7 Zig DSP and a C++ hardware adapter. Set `ZIG=/path/to/zig` if Zig is outside PATH. The module uses its CV and gate jacks for note input. To use the generated C DSP, run `make -j4 verify DSP=c` and look in `build-c/`.
+
+Verification runs a native panel test with the same device, then checks the firmware's hard-float ABI, interrupt vectors and non-cacheable DMA layout, including both DAC streams. The audio callback processes 48 stereo frames at 48 kHz. The ADC, DAC and stereo audio buffers belong to [libDaisy](https://github.com/daisyaudio/libDaisy/blob/d74d16d43e4b3079725552ea9bbabc0114292ce7/src/daisy_patch_sm.cpp).
 
 **Internal flash only.** Programming this 128 KiB profile at `0x08000000` would overwrite any bootloader there. Keep a recovery copy and use the correct firmware for the board. The build performs no flashing. Verify pitch, jack routing, gate polarity, CV levels and timing on hardware before a show.

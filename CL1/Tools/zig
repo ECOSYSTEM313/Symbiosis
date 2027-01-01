@@ -1,0 +1,11 @@
+#!/bin/sh
+# Runs the pinned Zig (0.17.1). Uses zig on PATH when it matches, otherwise
+# the copy the VS Code Zig extension downloaded.
+want=0.17.1
+if command -v zig >/dev/null 2>&1 && [ "$(zig version)" = "$want" ]; then exec zig "$@"; fi
+for d in "$HOME/Library/Application Support/Code - Insiders" "$HOME/Library/Application Support/Code" "$HOME/.config/Code"; do
+  z="$d/User/globalStorage/ziglang.vscode-zig/zig/aarch64-macos-$want/zig"
+  [ -x "$z" ] && exec "$z" "$@"
+done
+echo "zig $want not found: install it or put it on PATH" >&2
+exit 127

@@ -75,6 +75,11 @@ class _Cell:
         self.value = (phase + rate * dt) % 1.0
         return phase
 
+    def beat(self, dt, length):
+        phase = self.value
+        self.value = (phase + (BPM / 60.0) * dt / max(0.01, length)) % 1.0
+        return phase
+
     def lfo(self, dt, rate, offset):
         phase = self.value
         self.value = (phase + rate * dt) % 1.0

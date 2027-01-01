@@ -15,6 +15,13 @@ if(HOST_ROOT AND NOT SCALAR_ROOT)
     target_include_directories(sym_plugin PRIVATE "${HOST_ROOT}/sdk")
     target_compile_options(sym_plugin PRIVATE -Wall -Wextra -fno-fast-math)
     add_executable(check_panel check_panel.cpp plugin.c)
+    # Match Zig's separate multiply and add in the generated DSP. Leave the
+    # external SDK's renderer and reference binaries on their own settings.
+    foreach(target sym_plugin check_panel)
+        target_compile_options(${target} PRIVATE
+            $<$<COMPILE_LANG_AND_ID:C,AppleClang,Clang,GNU>:-ffp-contract=off>
+            $<$<COMPILE_LANG_AND_ID:CXX,AppleClang,Clang,GNU>:-ffp-contract=off>)
+    endforeach()
     target_link_libraries(check_panel PRIVATE host_plugin_runtime)
     add_test(NAME sym_panel COMMAND check_panel)
 elseif(SCALAR_ROOT AND NOT HOST_ROOT)

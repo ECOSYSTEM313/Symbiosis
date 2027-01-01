@@ -1,0 +1,11 @@
+Embedded motion audio matched across 1/37/64/128/257 frames for reverse loop, bounce and one-shot playback.
+S4.2 staggered MPE unison, expression, release and partition checks passed.
+S4.3 six voices, two oscillators, sync, PWM, fold, fractional FM, stereo, reset and block checks passed.
+pulse high note residual -142.1 dB
+fold high note residual -144.8 dB
+sync high note residual -148.8 dB
+drift RMS change 0.05280
+stereo unison RMS change 0.03857
+body RMS change 0.11407
+string RMS change 0.04592
+S5 matrix, isolated effects, stereo and 37/128-frame equivalence passed.

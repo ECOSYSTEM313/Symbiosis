@@ -2,6 +2,8 @@
 
 Start with the [hardware tools guide](HARDWARE_TOOLS.md) for the FM-1 editor, community build manager, Tracker+ tools and ARM64 Linux handheld player.
 
+For single devices, the [modular guide](MODULAR.md) covers the Lab compiler, Daisy builds, the ESP32 toolchains and plug-in targets. The [offline Lab](Modular-Lab.html) lets you audition the portable starters first.
+
 **Plan, 28 December 2026.** Which chips could run Symbiosis as its own instrument, what each needs from us, and in what order to build it. Prices and Linux support are from web searches on that date, and both change quickly. Check the maker's page before buying.
 
 ## M-VAVE FM-1 development builds
@@ -52,7 +54,7 @@ One voice (oscillator, filter and envelope) was also built alone, without a syst
 | Cortex-M33 (RP2350) | Builds | 1.7 KB | 16 KB |
 | Cortex-M0+ (RP2040) | Builds, without a float unit, so too slow | 1.7 KB | 16 KB |
 | RISC-V 32-bit with floats (ESP32-P4) | Builds | 1.7 KB | 16 KB |
-| Xtensa (ESP32, ESP32-S3) | **Does not build.** Zig 0.17.1 as installed has no Xtensa back end | | |
+| Xtensa (ESP32, ESP32-S3) | The direct object build lacks an Xtensa backend. The [S3 exporter](MODULAR.md#esp32-s3-and-scalar) emits C and uses ESP-IDF to build the instrument. | | |
 
 ## Linux computers: the DAW itself
 
@@ -82,7 +84,7 @@ The load column scales the Mac's 14 percent by Geekbench 6 single-core scores, t
 | i.MX RT1062 | Teensy 4.1 | 600 MHz Cortex-M7, single and double | 1 MB, more by soldering | The same, with a large audio library of its own |
 | ESP32-P4 | Espressif boards | 2 × RISC-V up to 400 MHz, single only | 16 or 32 MB outside | Small effects, a screen and controls. No radio |
 | RP2350 | Pico 2, about $5 | 2 × Cortex-M33 at 150 MHz, single only | 520 KB | Controllers, MIDI, a few simple voices |
-| ESP32-S3 | many boards | 2 × Xtensa 240 MHz, single only | up to 16 MB | A wireless controller. Our Zig code does not build for it |
+| ESP32-S3 | many boards | 2 × Xtensa 240 MHz, single only | up to 16 MB | A wireless controller or a host for one instrument. The [host and Scalar builds](MODULAR.md#esp32-s3-and-scalar) need board tests. |
 | Classic Arduino (AVR) | Uno, Mega | 8 bits | a few KB | Buttons and knobs only |
 
 Data for Teensy, RP2350 and the AVR boards is from their data sheets as I know them, not looked up again.
@@ -116,7 +118,7 @@ The [Linux performance player](PLATFORMS.md#linux-performance-setup) now plays o
 | 6 | **Linux display** | Framebuffer performance controls and single-pointer touch work in a VM | Full editor remains |
 | 7 | **One pixel a point, and a layout for small screens** | 1080p and 7 to 10 inch screens | Large, part of step 6 |
 | 8 | **The audio thread across several cores** | Makes four slow cores as good as one fast one. The biggest gain for ARM boards | Large, and worth designing early |
-| 9 | **A device on a Daisy**: take one effect, run it from the source we have | Proof that our sounds can live in a pedal | Medium |
+| 9 | **Bench test a Daisy** with the Barnacle effect and Glass Reed instrument | The firmware builds. Check stereo levels, timing, pitch calibration and MIDI on hardware. | Medium |
 | 10 | **Plug-ins on Linux** (CLAP, VST3) | Only those built for the box's processor will load | Large |
 
 For the first physical test, play a held key while reconnecting the panel, sweep the level, launch scenes and check a recording for gaps. Measure round-trip latency with the same interface that will ship.

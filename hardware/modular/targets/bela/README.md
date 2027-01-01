@@ -25,3 +25,11 @@ runnable board build.
 ```sh
 c++ -std=c++17 -I/path/to/Bela/include -fsyntax-only render.cpp
 ```
+
+The desktop test compared 5,760 stereo frames per device to the generated
+Glass Reed, Tide Pool and Barnacle DSP. Separate routing checks covered
+mono, stereo, additional channels, interleaved and planar samples and
+half-rate analog reads. No board image or on-device timings are included.
+The [Bela software notice](https://github.com/BelaPlatform/Bela/blob/fb362a543281f579b44f71af797e9422d7401163/LICENSE)
+lists LGPL 3.0 for its software. The exported files use the SDK installed
+on your board.

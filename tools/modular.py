@@ -17,7 +17,9 @@ import emit
 
 AUDIO = {"osc", "effect", "filter"}
 ALL = AUDIO | {"control"}
+RV = {"esp32-c3", "esp32-c6", "esp32-p4"}
 TARGETS = {
+    **{chip: ALL for chip in sorted(RV)},
     "zig": ALL, "web": ALL, "rack": ALL, "esp32": {"osc"},
     "daisy": AUDIO, "patch-init": ALL, "owl": AUDIO, "bela": AUDIO, "ctag": AUDIO,
     "disting-nt": ALL, "europi": {"control"},
@@ -34,7 +36,7 @@ def compile_lab(compiler, paths=()):
     for path, line in zip(paths, reply.splitlines()):
         p = json.loads(line)
         if "fault" in p:
-            raise ValueError(f'{path}:{p["line"]}:{p["column"]} {p["fault"]}')
+            raise ValueError(f'{path}:{p["line"] + 1}:{p["column"] + 1} {p["fault"]}')
         programs.append(p)
     if len(programs) != len(paths):
         raise ValueError("Incomplete Lab compiler output")
@@ -93,20 +95,24 @@ def export(root, target, p, text, chosen):
     else:
         header = root / "sym_device.h"
         header.write_text(emit.header(p, chosen))
-        if target in ("zig", "esp32"):
+        if target in RV or target in ("zig", "esp32", "daisy", "patch-init"):
             copy_target(root, "zig")
-            cpu = "xtensa-freestanding-none" if target == "esp32" else "thumb-freestanding-eabihf"
-            with (root / "dsp.zig").open("wb") as f:
-                subprocess.run([ZIG, "translate-c", "-target", cpu, header], stdout=f, check=True)
+            (root / "platform.txt").write_text(target + "\n")
+            if target != "zig":
+                (root / "README.md").rename(root / "ZIG.md")
+            cpu = "riscv32-freestanding-none" if target in RV else (
+                "xtensa-freestanding-none" if target == "esp32" else "thumb-freestanding-eabihf")
+            emit.translate(ZIG, header, cpu, root / "dsp.zig")
         if target == "web":
-            from preview import build
-            build(root, p, chosen, ZIG)
+            from preview import compile_device, page
+            (root / "preview.html").write_text(page([compile_device(root, p, chosen, ZIG, text)]))
         elif target == "rack":
             from rack_panel import build
             build(root, p, chosen)
+        elif target in RV:
+            copy_target(root, "riscv")
+            (root / "chip.txt").write_text(target.replace("-", "") + "\n")
         elif target != "zig":
-            if target == "esp32" and (root / "README.md").exists():
-                (root / "README.md").rename(root / "ZIG.md")
             copy_target(root, target)
             if target == "patch-init":
                 shutil.copy2(KIT / "targets/daisy/verify_seed.py", root)
@@ -118,6 +124,10 @@ def export(root, target, p, text, chosen):
     if target == "ctag":
         from targets.ctag.ctag import export as ctag
         ctag(root)
+    shutil.copy2(ROOT / "LICENSE", root / "SYMBIOSIS-LICENSE.txt")
+    if target == "rack":
+        # 4ms packages the contents of assets/. Rack uses DISTRIBUTABLES.
+        shutil.copy2(root / "SYMBIOSIS-LICENSE.txt", root / "assets/SYMBIOSIS-LICENSE.txt")
 
 
 def submit(dest, target, p, text, chosen):
@@ -154,8 +164,19 @@ def main():
             arg.add_argument("--out", type=Path, required=True, help="new project directory")
     for arg in sub.choices.values():
         arg.add_argument("--target", choices=list(TARGETS), default="zig")
+    gallery = sub.add_parser("gallery", help="one offline browser instrument with every compatible Lab starter")
+    gallery.add_argument("--out", type=Path, required=True, help="new .html file")
+    kit = sub.add_parser("kit", help="standalone source kit with the gallery and three Zig examples")
+    kit.add_argument("--out", type=Path, required=True, help="new .zip file")
     args = parser.parse_args()
-    if args.command == "list":
+    if args.command in ("list", "gallery", "kit"):
+        from preview import compile_device, page
+        devices = []
+        if args.command != "list":
+            args.target = "web"
+            args.out = args.out.expanduser()
+            if args.out.exists():
+                raise ValueError("Choose a new output filename")
         items = library(args.compiler)
         with tempfile.TemporaryDirectory() as tmp:
             paths = [Path(tmp) / str(i) for i in range(len(items))]
@@ -166,10 +187,30 @@ def main():
                 try:
                     check_target(p, args.target)
                 except ValueError as e:
-                    if not args.all:
+                    if args.command != "list" or not args.all:
                         continue
                     result = "Unavailable. " + str(e)
+                if args.command != "list":
+                    chosen = emit.panel(p)
+                    (Path(tmp)/"sym_device.h").write_text(emit.header(p, chosen))
+                    devices.append(compile_device(Path(tmp),p,chosen,ZIG,entry["text"]+"\n"))
+                    if args.command == "kit" and p["title"] in ("Glass Reed", "Barnacle", "Moth"):
+                        dest = Path(tmp)/"examples"/emit.slug(p["title"])
+                        dest.mkdir(parents=True)
+                        export(dest, "zig", p, devices[-1]["source"], chosen)
+                    continue
                 print(f'{p["title"]:<22} {p["sort"]:<8} {result}')
+            if args.command == "kit":
+                from bundle import package
+                package(args.out, page(devices), Path(tmp)/"examples")
+                print(f"Kit with {len(devices)} devices in {args.out}")
+        if args.command == "gallery":
+            if not devices:
+                raise ValueError("No compatible devices")
+            args.out.parent.mkdir(parents=True, exist_ok=True)
+            with args.out.open("x") as f:
+                f.write(page(devices))
+            print(f"{len(devices)} devices in {args.out}")
         return
     text, p = resolve(args.compiler, args.source)
     chosen = emit.panel(p, args.knobs)

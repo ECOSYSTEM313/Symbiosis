@@ -1,0 +1,7 @@
+S5, 6 voices, stereo, scene + 4 macros swept every block, 48 kHz / 64, 10000 blocks. median 116000 ns, p99.9 545209 ns, max 851375 ns, missed 0, peak 0.8870, engine 1658920 bytes
+
+CL1 debug and ReleaseSafe each passed 227/227.
+Symbiosis focused Debug tests passed in a temporary source copy.
+- CL1 S5 preserves note offset and produces stereo through the rack
+- CL1 S5 panel (actual window render, converted by tools/pictures/crop.py)
+Chrome AudioWorklet smoke test produced nonzero output and JSON round-trips on all 21 patches. MIDI events were simulated.

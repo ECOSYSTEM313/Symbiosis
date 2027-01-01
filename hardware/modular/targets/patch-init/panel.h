@@ -1,5 +1,8 @@
 #pragma once
 #include "sym_device.h"
+#ifdef SYM_ZIG
+#include "sym_zig.h"
+#endif
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -18,14 +21,22 @@ inline float voltage(float value, bool bipolar) {
 }
 
 struct Program {
+#ifndef SYM_ZIG
     SymDevice device{};
+#endif
     float controls[4]{};
     float volts = 0;
     bool threshold = false;
     bool gate = false;
     float dry = 0;
 
-    void init() { sym_init(&device, sample_rate); }
+    void init() {
+#ifdef SYM_ZIG
+        sym_zig_init(sample_rate);
+#else
+        sym_init(&device, sample_rate);
+#endif
+    }
 
     // The first jack carries pitch for voices. All other CVs offset a knob.
     void process(const float knobs[4], const float cv[4], bool trigger, bool toggle,
@@ -39,7 +50,11 @@ struct Program {
         float level = 0;
         for(size_t i = 0; i < frames; ++i) {
             float left, right;
+#ifdef SYM_ZIG
+            sym_zig_sample(controls, pitch, gate, in[0][i], in[1][i], &left, &right);
+#else
             sym_process(&device, controls, pitch, gate, in[0][i], in[1][i], &left, &right);
+#endif
 #if SYM_KIND_CONTROL
             // Keep DC off the line outputs. The DAC holds the latest sample.
             out[0][i] = in[0][i];
