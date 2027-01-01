@@ -178,7 +178,7 @@ fn turnAll(part: usize) !void {
             if (m.state == .protein and m.state.protein.knobName(i) == null) continue;
             if (kind == .slice_x4) m.state.slice_x4.rack_page = Ui.SliceX4.bankOf(i) orelse return error.NotOnScreen;
             if (kind == .cl1_morph) m.state.cl1_morph.rack_page = i / Ui.Spectral.per_page;
-            if (m.state == .poly_keys) m.state.poly_keys.page = i / 12;
+            if (m.state == .poly_keys) m.state.poly_keys.page = @import("poly_keys.zig").pageOf(kind, i);
             if (kind == .ion_p8) m.state.ion_p8.rack_page = i / Ui.IonP8.per_page;
             if (kind == .sample_keys) m.state.sample_keys.rack_page = Ui.SampleKeys.pageOf(i);
             if (kind == .wave16) m.state.wave16.rack_page = i / Ui.Wave16.per_page;

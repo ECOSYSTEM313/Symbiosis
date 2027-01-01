@@ -599,6 +599,8 @@ const places = [_]struct { Module.Kind, usize, u32 }{
     .{ .tall_grass, 29, 0xc2d32e70 },
     .{ .nimbus, 37, 0x722ebb16 },
     .{ .artemis, 60, 0x49bb7e4a },
+    .{ .keys, 60, 0x4beb3f49 },
+    .{ .mallet, 60, 0xb3614568 },
     .{ .octavia, 60, 0x4e7569b0 },
     .{ .traveler, 60, 0x6d845d0c },
     .{ .leto, 48, 0x7bd40aff },

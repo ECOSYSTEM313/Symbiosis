@@ -14,7 +14,7 @@ pub fn supports(k: Module.Kind) bool {
 }
 pub fn rail(k: Module.Kind) i32 {
     return switch (k) {
-        .artemis, .octavia, .ceres, .leto, .traveler => 0,
+        .keys, .mallet, .artemis, .octavia, .ceres, .leto, .traveler => 0,
         else => if (supports(k)) 78 else 0,
     };
 }
@@ -109,6 +109,8 @@ fn matches(m: *const Module, k: voice.Ready) bool {
 const Paint = struct { wood: u32, metal: u32, face: u32, ink: u32, accent: u32, light: u32, cap: u32 };
 pub fn paint(k: Module.Kind) Paint {
     return switch (k) {
+        .keys => .{ .wood = 0x704531, .metal = 0x14252c, .face = 0x253f48, .ink = 0xf3e9d7, .accent = 0x87ddcb, .light = 0xa1f1de, .cap = 0xd8c5ac },
+        .mallet => .{ .wood = 0x65311e, .metal = 0x21191d, .face = 0x392c30, .ink = 0xf2dcc0, .accent = 0xf2bc75, .light = 0xffd888, .cap = 0x995039 },
         .leto => .{ .wood = 0x633425, .metal = 0x211c22, .face = 0x363038, .ink = 0xf1ddbf, .accent = 0xf19b58, .light = 0xffcd83, .cap = 0xd8c5ac },
         .ceres => .{ .wood = 0x172934, .metal = 0x0b141b, .face = 0x1d2e38, .ink = 0xc7dfe2, .accent = 0x69e2c6, .light = 0x9dffdb, .cap = 0x597581 },
         .artemis => .{ .wood = 0x373546, .metal = 0x171726, .face = 0x292940, .ink = 0xe6e7ff, .accent = 0x9fbaff, .light = 0x86fbe9, .cap = 0x7979a3 },
@@ -130,6 +132,21 @@ fn half(n: i32) i32 {
 }
 const black = 0x0e1012;
 const ivory = 0xf1e8d2;
+/// A seven-note keybed or a set of graduated bars, engraved on both panels.
+pub fn emblem(g: *Screen, k: Module.Kind, x: i32, y: i32, scale: i32, ink: u32, back: u32) void {
+    for (0..7) |i| {
+        const a = x + 4 * int(i) * scale;
+        if (k == .mallet) {
+            g.rect(a, y + half(int(i) * scale), 3 * scale, (13 - int(i)) * scale, ink);
+            g.rect(a + scale, y + 5 * scale, scale, scale, back);
+        } else {
+            g.rect(a, y, 3 * scale, 13 * scale, ink);
+        }
+    }
+    if (k == .keys) for ([_]i32{ 1, 2, 4, 5, 6 }) |i| {
+        g.rect(x + (4 * i - 2) * scale, y, 3 * scale, 7 * scale, back);
+    };
+}
 fn dial(g: *Screen, mid: i32, cy: i32, r: i32, t: f32, p: Paint, lit: bool) void {
     const x = f(2 * mid);
     const y = f(2 * cy);
@@ -170,6 +187,22 @@ fn slider(g: *Screen, x: i32, y: i32, r: i32, t: f32, p: Paint) void {
     g.rect(x - 11, h - 5, 22, 1, 0xa59481);
     g.rect(x - 11, h, 22, 2, p.light);
 }
+// Display physical units without changing the stored automation values.
+fn struckValue(k: Module.Kind, j: usize, v: i32, buf: *[16]u8) []const u8 {
+    if (j == 40) return print(buf, "{d:.1} Hz", .{@as(f32, @floatFromInt(v)) * 0.1});
+    const unit: []const u8 = switch (j) {
+        3, 29, 30, 32, 36, 37, 39 => " ms",
+        8, 9, 10 => " st",
+        24 => " Hz",
+        15, 17 => if (k == .mallet) " Hz" else "",
+        19, 20, 21, 52 => if (k == .mallet) " ms" else "",
+        49, 50 => if (k == .keys) ":1" else "",
+        51 => if (k == .mallet) " st" else "",
+        55 => if (k == .keys) " ct" else "",
+        else => "",
+    };
+    return print(buf, "{d}{s}", .{ v, unit });
+}
 fn control(ui: *Ui, s: *const Session, m: *const Module, p: Paint, j: usize, x: i32, y: i32, w: i32, h: i32) void {
     const param = &m.about.params[j];
     const setting = Ui.Setting{ .id = m.id, .index = j };
@@ -184,15 +217,26 @@ fn control(ui: *Ui, s: *const Session, m: *const Module, p: Paint, j: usize, x: 
         const n: usize = @intCast(m.nearest(j));
         g.rect(x + 4, cy - 12, w - 8, 24, black);
         g.frame(x + 4, cy - 12, w - 8, 24, 0x655d52);
-        g.center(if (m.state == .poly_keys) .body else .small, mid, cy, p.light, style.fit(labels[n], @intCast(@max(1, @divTrunc(w - 12, 7)))), 0);
+        const large = m.state == .poly_keys and Screen.measure(.body, labels[n], 0) <= w - 12;
+        g.center(if (large) .body else .small, mid, cy, p.light, style.fit(labels[n], style.small(w - 12)), 0);
         const step = @divTrunc(w - 16, int(labels.len));
         if (step > 2) for (labels, 0..) |_, k| g.rect(x + 8 + step * int(k), cy + 15, step - 2, 3, if (n == k) p.accent else 0x605c58);
         for (0..2) |i| ui.hit(x + int(i) * half(w), y, half(w), h, .{ .choice = .{ .setting = setting, .by = if (i == 0) -1 else 1 } });
     } else {
         const env = (j >= 29 and j <= 32) or (j >= 36 and j <= 39);
-        if ((m.kind == .artemis and (env or j == 14 or j == 15 or (j >= 48 and j % 3 == 2))) or (m.kind == .octavia and (env or j >= 12 and j < 24)) or (m.kind == .traveler and (env or j >= 54)) or (m.kind == .ceres and j >= 12 and j <= 23)) slider(g, mid, cy, r, t, p) else dial(g, mid, cy, r, t, p, m.kind == .ceres);
+        const slide = switch (m.kind) {
+            .keys => env or (j >= 49 and j <= 54),
+            .mallet => env or j == 19 or j == 20 or j == 21 or j == 52,
+            .artemis => env or j == 14 or j == 15 or (j >= 48 and j % 3 == 2),
+            .octavia => env or j >= 12 and j < 24,
+            .traveler => env or j >= 54,
+            .ceres => j >= 12 and j <= 23,
+            else => false,
+        };
+        if (slide) slider(g, mid, cy, r, t, p) else dial(g, mid, cy, r, t, p, m.kind == .ceres);
         var buf: [16]u8 = undefined;
-        g.center(.small, mid, y + h - 8, if (m.kind == .traveler) 0x843615 else p.light, panel.shown(param, m.nearest(j), &buf), 0);
+        const value = if (m.kind == .keys or m.kind == .mallet) struckValue(m.kind, j, m.nearest(j), &buf) else panel.shown(param, m.nearest(j), &buf);
+        g.center(.small, mid, y + h - 8, if (m.kind == .traveler) 0x843615 else p.light, value, 0);
         ui.hit(x, y, w, h, .{ .knob = setting });
     }
 }
@@ -216,16 +260,126 @@ fn keyboard(ui: *Ui, m: *const Module, p: Paint, x: i32, y: i32, w: i32, h: i32)
         const kw = if (dark == 0) size - 1 else @divTrunc(size * 2, 3);
         const kh = if (dark == 0) h else @divTrunc(h * 3, 5);
         const on = held[n] or ui.roll.held == @as(u7, @intCast(n));
-        g.rect(a, y, kw, kh, if (on) p.accent else if (dark == 1) black else ivory);
-        g.tint(a, y, kw, 6, black, 55);
-        g.rect(a, y + kh - 4, kw, 4, if (dark == 0) 0xafa796 else 0x090909);
-        if (dark == 1) g.rect(a + 2, y + 2, kw - 4, kh - 9, if (on) p.light else 0x333437);
+        if (m.kind == .mallet) {
+            // Staggered bars. Keep the same MIDI ranges and hit priority as a keyboard.
+            const top = y + if (dark == 0) half(h) else @as(i32, 0);
+            const bottom = y + kh - 1;
+            const bar = if (on) p.light else if (dark == 1) @as(u32, 0x9b4f35) else 0xd5945f;
+            g.rect(a, top, kw, bottom - top, black);
+            g.rect(a + 1, top + 1, kw - 2, bottom - top - 2, bar);
+            g.tint(a + 2, top + 2, 2, bottom - top - 4, ivory, 90);
+            g.tint(a + kw - 4, top + 2, 3, bottom - top - 4, black, 65);
+            g.tint(a + 1, bottom - 4, kw - 2, 3, black, 90);
+            g.disc(f(2 * a + kw), f(2 * top + 14), 3, p.wood, 1);
+        } else {
+            g.rect(a, y, kw, kh, if (on) p.accent else if (dark == 1) black else ivory);
+            g.tint(a, y, kw, 6, black, 55);
+            g.rect(a, y + kh - 4, kw, 4, if (dark == 0) 0xafa796 else 0x090909);
+            if (dark == 1) g.rect(a + 2, y + 2, kw - 4, kh - 9, if (on) p.light else 0x333437);
+        }
         if (n % 12 == 0) {
             var b: [12]u8 = undefined;
-            g.center(.small, a + half(kw), y + kh - 14, 0x62584c, print(&b, "C{d}", .{n / 12 - 1}), 0);
+            g.center(.small, a + half(kw), y + kh - 14, if (m.kind == .mallet) black else 0x62584c, print(&b, "C{d}", .{n / 12 - 1}), 0);
         }
-        ui.hit(a, y, kw, kh, act(m, .note, n));
+        const offset = if (m.kind == .mallet and dark == 0) half(h) else 0;
+        ui.hit(a, y + offset, kw, kh - offset, act(m, .note, n));
     };
+}
+// Group signal paths on the full panels without changing preset or automation indices.
+const Section = struct {
+    title: []const u8,
+    params: []const usize,
+    source: enum { always, fm, analog, filter } = .always,
+    strike: ?usize = null,
+};
+const piano_sections = [_][]const Section{
+    &.{
+        .{ .title = "HAMMER ACTION", .params = &.{ 2, 12, 13, 23 }, .strike = 13 },
+        .{ .title = "STRINGS", .params = &.{ 14, 15, 16, 17 } },
+        .{ .title = "PICKUP  /  MECHANICS", .params = &.{ 18, 19, 20, 21, 22 } },
+    },
+    &.{
+        .{ .title = "FM DX   /   BODY + BELL", .params = &.{ 49, 51, 50, 52, 53, 54, 55, 56 }, .source = .fm },
+        .{ .title = "ANALOG   /   PULSE", .params = &.{ 57, 58, 59 }, .source = .analog },
+    },
+};
+const resonators = [_][]const Section{
+    &.{
+        .{ .title = "RESONATOR A", .params = &.{ 2, 21, 22, 23, 49 }, .strike = 23 },
+        .{ .title = "RESONATOR B", .params = &.{ 50, 52, 53, 54, 55, 51 }, .strike = 54 },
+    },
+    &.{
+        .{ .title = "MALLET", .params = &.{ 12, 13, 14, 15 } },
+        .{ .title = "BRUSH  /  NOISE", .params = &.{ 16, 17, 18, 19, 20 } },
+        .{ .title = "COUPLING", .params = &.{ 56, 57, 58, 59 } },
+    },
+};
+const performance = [_][]const Section{
+    &.{
+        .{ .title = "FILTER", .params = &.{ 48, 24, 25, 26, 27, 28 }, .source = .filter },
+        .{ .title = "FILTER CONTOUR", .params = &.{ 29, 30, 31, 32 }, .source = .filter },
+        .{ .title = "TOUCH", .params = &.{ 33, 34 } },
+    },
+    &.{
+        .{ .title = "AMPLIFIER", .params = &.{ 36, 37, 38, 39 } },
+        .{ .title = "MODULATION", .params = &.{ 40, 41, 35, 42 } },
+        .{ .title = "ENSEMBLE  /  OUTPUT", .params = &.{ 43, 44, 45, 11 } },
+    },
+    &.{
+        .{ .title = "VOICE ASSIGNMENT", .params = &.{ 0, 1, 3, 4 } },
+        .{ .title = "TUNING  /  CHORD", .params = &.{ 5, 6, 7, 8, 9, 10 } },
+        .{ .title = "ARPEGGIO", .params = &.{ 46, 47 } },
+    },
+};
+fn struckPanel(ui: *Ui, s: *const Session, m: *const Module, p: Paint, x: i32, y: i32, w: i32, row_h: i32) void {
+    const g = &ui.screen;
+    const rows = if (m.kind == .keys) piano_sections ++ performance else resonators ++ performance;
+    for (rows, 0..) |sections, row| {
+        const top = y + int(row) * row_h;
+        var total: i32 = 0;
+        for (sections) |section| total += int(section.params.len);
+        var offset: i32 = 0;
+        for (sections) |section| {
+            const left = x + @divTrunc(offset * w, total);
+            const count = int(section.params.len);
+            offset += count;
+            const width = x + @divTrunc(offset * w, total) - left - 4;
+            const active = switch (section.source) {
+                .always => true,
+                .fm => m.nearest(2) == 5,
+                .analog => m.nearest(2) == 6,
+                .filter => m.nearest(48) != 0,
+            };
+            g.rect(left, top, width, row_h - 4, p.face);
+            g.tint(left, top + 16, width, 1, ivory, 66);
+            for (0..6) |band| {
+                const yy = top + 17 + @divTrunc(int(band) * (row_h - 21), 6);
+                g.tint(left, yy, width, @divTrunc(row_h - 21, 6) + 1, black, @intCast(6 * band));
+            }
+            const stripe = if (row == 0) p.accent else if (active) p.wood else black;
+            const ink = if (row == 0) p.metal else if (active) ivory else p.ink;
+            g.rect(left, top, width, 16, stripe);
+            g.tint(left, top, width, 1, ivory, 46);
+            g.spaced(.small, left + 9, top + 2, ink, section.title, 1);
+            if (section.strike) |index| {
+                // Physical strike position along the active string or bar.
+                const size = @divTrunc(width, 3);
+                const start = left + width - size - 12;
+                const hit: i32 = @intFromFloat(f(size) * std.math.clamp(m.shareAt(index, m.heard(index)), 0, 1));
+                g.rect(start, top + 7, size, 2, ink);
+                g.rect(start + hit - 2, top + 3, 4, 10, ink);
+            } else if (section.source != .always) {
+                g.disc(f(2 * (left + width - 11)), f(2 * top + 16), 8, black, 1);
+                g.disc(f(2 * (left + width - 11)), f(2 * top + 16), 5, if (active) p.light else 0x513f3c, 1);
+            }
+            for (section.params, 0..) |index, i| {
+                const a = @divTrunc(int(i) * width, count);
+                const b = @divTrunc(int(i + 1) * width, count);
+                if (i != 0) g.tint(left + a, top + 21, 1, row_h - 30, black, 55);
+                control(ui, s, m, p, index, left + a + 1, top + 16, b - a - 2, row_h - 20);
+            }
+        }
+    }
 }
 // Two normalized ADSR plots show the relative shape as the knobs turn.
 fn contour(g: *Screen, m: *const Module, x: i32, y: i32, w: i32, index: usize, label: []const u8, tint: u32) void {
@@ -272,9 +426,13 @@ pub fn draw(ui: *Ui, s: *const Session, m: *const Module) void {
         };
         break :blk m.about.name;
     } else m.about.name;
-    g.text(.stage, a + 7, y + 5, ivory, style.fit(title, 18));
+    const struck = m.kind == .keys or m.kind == .mallet;
+    if (struck) emblem(g, m.kind, a + 5, y + 10, 2, p.accent, p.metal);
+    g.text(.stage, a + @as(i32, if (struck) 74 else 7), y + 5, ivory, style.fit(title, 18));
     if (m.state != .poly_keys) return expanded(ui, s, m, p, a, y, area, h);
     const desc = switch (m.kind) {
+        .keys => "PIANO  /  FM  /  VA",
+        .mallet => "DUAL RESONATORS",
         .artemis => "PD  /  MATRIX",
         .octavia => "VCO  /  STATE",
         .leto => "TOUCH  /  ANALOG",
@@ -308,7 +466,8 @@ pub fn draw(ui: *Ui, s: *const Session, m: *const Module) void {
     g.rect(display, y + 7, 255, 32, black);
     g.frame(display, y + 7, 255, 32, 0x665949);
     g.text(.value, display + 12, y + 15, p.light, if (current) |i| voice.about(names[i]).name else "EDITED");
-    g.text(.small, display + 195, y + 17, ivory, if (current) |i| voice.about(names[i]).what else "USER");
+    const role = if (current) |i| voice.about(names[i]).what else "USER";
+    g.text(.small, display + @min(195, 245 - Screen.measure(.small, role, 0)), y + 17, ivory, role);
     g.rect(a + area - 128, y + 7, 126, 32, p.accent);
     g.center(.body, a + area - 65, y + 23, black, "CLOSE   ESC", 0);
     ui.hit(a + area - 128, y + 7, 126, 32, act(m, .close, 0));
@@ -325,6 +484,10 @@ pub fn draw(ui: *Ui, s: *const Session, m: *const Module) void {
     const rows = @divExact(int(m.about.params.len), 12);
     const key_h = std.math.clamp(@divTrunc(h, 8), 65, 120);
     const row_h = @divTrunc(h - key_h - 95, rows);
+    if (struck) {
+        struckPanel(ui, s, m, p, a, y + 79, area, row_h);
+        return keyboard(ui, m, p, a, y + h - key_h - 6, area, key_h);
+    }
     const titles = [_][]const u8{ "VOICE ASSIGNMENT", "TUNING  /  CHORD", if (m.kind == .artemis) "PHASE DISTORTION" else "OSCILLATOR I", if (m.kind == .artemis) "CLOCK  /  CONVERSION" else "OSCILLATOR II  /  MIX", "FILTER", "CONTOUR  /  TOUCH", "AMPLIFIER  /  LFO", "ENSEMBLE  /  ARP", if (m.kind == .artemis) "PAIR A  /  B" else if (m.kind == .octavia) "SYNC  /  CONTROL VOLTAGE" else "DUAL FILTER ROUTING", if (m.kind == .artemis) "PAIR C  /  D" else if (m.kind == .octavia) "FILTER NETWORK" else "ORCHESTRA" };
     for (0..@intCast(rows * 2)) |i| {
         const left = a + int(i % 2) * half(area);
@@ -356,7 +519,7 @@ test "native poly expandable panels expose all controls and share changes at min
     t.ui.screen.resize(1000, 640);
     t.ui.low = false;
     t.ui.view = .rack;
-    for ([_]Module.Kind{ .artemis, .octavia, .traveler, .leto, .ceres }) |kind| {
+    for ([_]Module.Kind{ .keys, .mallet, .artemis, .octavia, .traveler, .leto, .ceres }) |kind| {
         const m = try t.s.load(0, .{ .kind = kind }, null);
         Ui.rack.reveal(t.ui, t.s, m.id);
         try t.click(act(m, .open, 0));
@@ -381,9 +544,9 @@ test "native poly expandable panels expose all controls and share changes at min
         try std.testing.expect(t.ui.key(t.s, 27, .{}));
         try std.testing.expect(t.ui.poly_editor == null);
         try eq(100, m.get(5));
-        if (kind == .traveler) {
+        if (kind == .traveler or kind == .keys or kind == .mallet) {
             try t.click(.{ .poly_page = .{ .id = m.id, .page = 4 } });
-            _ = try t.spot(.{ .knob = .{ .id = m.id, .index = 56 } });
+            _ = try t.spot(.{ .knob = .{ .id = m.id, .index = if (kind == .mallet) 57 else 56 } });
         }
         try t.click(act(m, .open, 0));
         try t.click(act(m, .close, 0));

@@ -13,7 +13,14 @@ fn fl(x: anytype) f32 {
     return @floatFromInt(x);
 }
 const Traveler = @import("traveler.zig");
+const Body = union(enum) {
+    none,
+    keys: @import("keys.zig").Voice,
+    mallet: @import("mallet.zig").Voice,
+};
 const Card = struct {
+    body: Body = .none,
+    voicing: @import("voicing.zig") = .{},
     artemis: @import("artemis.zig").Voice = .{},
     octavia: @import("octavia.zig").Voice = .{},
     traveler: Traveler.Voice = .{},
@@ -120,6 +127,11 @@ fn prepare(x: *Self, m: *Module, in: *const Module.Inputs, ctx: *const sig.Conte
         x.keys.next = x.keys.count % poly;
         for (&x.cards, 0..) |*v, k| {
             v.* = .{ .drift = fl(k) / 8, .seed = @as(u32, @intCast(k + 1)) *% 2654435761 };
+            v.body = switch (m.kind) {
+                .keys => .{ .keys = .{ .seed = v.seed } },
+                .mallet => .{ .mallet = .{ .seed = v.seed } },
+                else => .none,
+            };
             v.artemis.seed = v.seed;
             v.octavia.seed = v.seed;
             v.octavia.b.phase = @mod(0.21 + 0.05 * fl(k), 1);
@@ -145,6 +157,11 @@ pub fn process(x: *Self, m: *Module, in: *const Module.Inputs, ctx: *const sig.C
     const p = &x.p;
     const sr = m.rate;
     const ceres = m.kind == .ceres;
+    const struck = m.kind == .mallet or m.kind == .keys;
+    const style = if (struck) m.nearest(48) else 0;
+    // Pressure also moves the pickup through its nonlinear response. Allow
+    // enough VCA range to keep the gesture audible as the pickup compresses.
+    const touch_gain: f32 = if (struck) 0.38 else if (m.kind == .traveler) 0.32 else 0.2;
     const engine = m.nearest(2);
     const arp = m.nearest(46);
     const fx = m.nearest(43);
@@ -207,10 +224,22 @@ pub fn process(x: *Self, m: *Module, in: *const Module.Inputs, ctx: *const sig.C
                 v.sample = if (dac < sr) @round(contour * 255) / 255 else contour;
             }
             v.cut += (v.sample - v.cut) * (if (dac < sr) 1 - @exp(-4200 / sr) else 1);
-            const sweep = (pitch - 60) * p[27] / 1200 + p[28] * 0.06 * v.cut + v.pressure * p[33] * 0.04 + in.cvAt(2, 0, i) + if (ceres) 0 else lf * p[42] * 0.015;
+            const sweep = (pitch - 60) * p[27] / 1200 + p[28] * 0.06 * v.cut + v.pressure * p[33] * 0.04 + in.cvAt(2, 0, i) + if (ceres or struck) 0 else lf * p[42] * 0.015;
             const fc = p[24] * @exp2(clamp(sweep, -12, 12));
-            const y = if (m.kind == .artemis) v.artemis.tick(p, sr, hz, fc, lf, contour, v.pressure, start, engine) else if (m.kind == .octavia) v.octavia.tick(p, sr, hz, fc, lf, start, engine) else if (m.kind == .traveler) v.traveler.tick(p, sr, hz, fc, lf, x.choir.phase(v.note), start, v.velocity, v.pressure) else v.tick(ceres, p, sr, engine, lf, hz, fc);
-            const gain = amp * (1 + (v.velocity - 1) * p[34] * 0.01) * (1 + v.pressure * @as(f32, if (m.kind == .traveler) 0.32 else 0.2));
+            const y = switch (m.kind) {
+                .keys, .mallet => blk: {
+                    const raw = switch (v.body) {
+                        inline .keys, .mallet => |*model| model.tick(p, sr, hz, lf, start, gate, v.velocity, v.pressure, engine),
+                        .none => unreachable,
+                    };
+                    break :blk v.voicing.tick(style, sr, raw, fc, p[25], p[26]);
+                },
+                .artemis => v.artemis.tick(p, sr, hz, fc, lf, contour, v.pressure, start, engine),
+                .octavia => v.octavia.tick(p, sr, hz, fc, lf, start, engine),
+                .traveler => v.traveler.tick(p, sr, hz, fc, lf, x.choir.phase(v.note), start, v.velocity, v.pressure),
+                else => v.tick(ceres, p, sr, engine, lf, hz, fc),
+            };
+            const gain = amp * (1 + (v.velocity - 1) * p[34] * 0.01) * (1 + v.pressure * touch_gain);
             const pan = spread * p[6] * 0.009;
             sum += sig.Pair{ @sqrt(1 - pan), @sqrt(1 + pan) } * both(y * gain);
         }
@@ -220,6 +249,13 @@ pub fn process(x: *Self, m: *Module, in: *const Module.Inputs, ctx: *const sig.C
                 x.step +%= 1;
                 x.clock -= 1;
             }
+        }
+        if (struck) {
+            // Suitcase-style stereo motion for the tine. The reed and other
+            // models vary both channels together and remain centered.
+            const depth = p[42] * 0.005;
+            const r = if (m.kind == .keys and engine == 2) -lf else lf;
+            sum *= sig.Pair{ 1 - depth * (1 - lf), 1 - depth * (1 - r) };
         }
         const wet = x.fx.tick(sr, sum, fx, p[44] * 0.01, p[45] * 0.01);
         const out = wet * both(p[11] * 0.006 / @sqrt(fl(x.used / x.poly)));

@@ -1298,10 +1298,12 @@ With clip automation selected, choose **LATCH** and click **WRITE** in [**MIX**]
 
 ## Instruments
 
-Browse [Poly, Mono and Modular](../Instruments/README.md) under Instruments. Poly also groups factory sounds by **Lead, Pad, Arp and Bass**. Search even when the folders are closed. Try `leto pad` or `ceres arp`. Double-click to load the sound. Hover over a Poly instrument for voice capacity, oscillator design, typical sounds and circuit notes. In Devices click **Expand** to play the larger panel. For instruments built from rack modules, expand Voices and use the Part arrows. [Poly projects and controls](../Instruments/Poly/README.md) lists the whole collection. Press **Esc** to return to the strip. Hold several notes to play the arpeggiator.
+Browse [Poly, Mono and Modular](../Instruments/README.md) under Instruments. Poly also groups factory sounds by **Lead, Pad, Arp, Bass, Pianos and Mallets**. Search even when the folders are closed. Try `leto pad` or `ceres arp`. Double-click to load the sound. Hover over a Poly instrument for voice capacity, oscillator design, typical sounds and circuit notes. In Devices click **Expand** to play the larger panel. For instruments built from rack modules, expand Voices and use the Part arrows. [Poly projects and controls](../Instruments/Poly/README.md) lists the whole collection. Press **Esc** to return to the strip. Hold several notes to play the arpeggiator.
 
 | Instrument | What it is |
 | --- | --- |
+| [Keys](../Instruments/Poly/Keys/README.md) | Sixteen voices with Grand, Upright, Tine, Reed, Stage CP, FM DX and Analog engines. Try the Pianos folder. |
+| [Mallet](../Instruments/Poly/Mallet/README.md) | Two 16-mode resonators per voice, impact and brush excitation, eight bodies and two routing options. Try the Mallets folder. |
 | [Artemis 16](../Instruments/Poly/Artemis/README.md) | Sixteen voices with four oscillator pairs per voice, phase distortion, ring modulation and a switchable 12-bit converter |
 | [Octavia 12](../Instruments/Poly/Octavia/README.md) | Sixteen cards, twin oscillators with hard sync, three filter architectures and a triple ensemble |
 | [Traveler 01](../Instruments/Poly/Traveler/README.md) | Stepped oscillators, a routable dual filter and a divide-down orchestra with violin, cello, piano and brass |

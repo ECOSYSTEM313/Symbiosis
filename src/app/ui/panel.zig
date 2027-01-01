@@ -86,7 +86,7 @@ fn units(p: *const Module.Param) i32 {
 pub fn stacks(kind: Module.Kind) bool {
     if (std.mem.findScalar(Module.Kind, &Module.Pocket.kinds, kind) != null) return false;
     switch (kind) {
-        .artemis, .octavia, .traveler, .leto, .ceres, .cl1_morph, .slice_x4, .ion_p8, .wave16, .sample_keys, .mega_parsec, .drums, .zones, .courier, .wolf16, .pigeon => return false,
+        .keys, .mallet, .artemis, .octavia, .traveler, .leto, .ceres, .cl1_morph, .slice_x4, .ion_p8, .wave16, .sample_keys, .mega_parsec, .drums, .zones, .courier, .wolf16, .pigeon => return false,
         else => {},
     }
     if (Stacks.has(kind)) return false;
@@ -104,7 +104,7 @@ fn wide(kind: Module.Kind, m: ?*const Module, lines: i32) i32 {
     if (std.mem.findScalar(Module.Kind, &Module.Pocket.kinds, kind) != null) return Ui.Fm1.width;
     if (kind == .slice_x4) return Ui.SliceX4.width;
     if (kind == .cl1_morph) return Ui.Spectral.width;
-    if (kind == .artemis or kind == .octavia or kind == .traveler or kind == .leto or kind == .ceres) return @import("poly_keys.zig").width;
+    if (kind == .keys or kind == .mallet or kind == .artemis or kind == .octavia or kind == .traveler or kind == .leto or kind == .ceres) return @import("poly_keys.zig").width;
     if (kind == .ion_p8) return Ui.IonP8.width;
     if (kind == .wave16) return Ui.Wave16.width;
     if (kind == .sample_keys) return Ui.SampleKeys.width;

@@ -6,6 +6,17 @@ Choose **Instruments → Poly**. Hover briefly over a model to see its voice cap
 - [Ensembles](Ensembles/README.md) contains 36 earlier factory instruments as complete editable projects. For a multi-module design, click **Expand** on **Voices** and use the Part arrows to select each module.
 - [Design notes and classifications](../../src/instruments/poly/catalog.zig) feed the browser cards and panel colors. Each view edits the same device. Press **Esc** to close the large view.
 
+## Pianos and mallets
+
+Choose **Keys** or **Mallet** for a fresh instrument. Open the **Pianos** or **Mallets** folder in Poly to start with a program. Click **Expand** for all 60 controls, or use the five pages on the device strip. Both instruments have 16 voice cards and accept pitch and cutoff CV.
+
+| Instrument | Programs | Sound design |
+| --- | --- | --- |
+| [Keys](Keys/README.md) | Grand, Upright, Tine, Reed, Stage, FM, Combo, Felt | Hammer and pickup models, two FM pairs and a virtual analog piano |
+| [Mallet](Mallet/README.md) | Wood, Bar, Wire, Skin, Plate, Pipe, Bell, Tine | Two resonators driven by a strike, a brush or both |
+
+[Keys panel](Keys/Expanded.png) · [Mallet panel](Mallet/Expanded.png)
+
 ## Five vintage keyboards
 
 [Artemis 16](Artemis/README.md), [Octavia 12](Octavia/README.md), [Traveler 01](Traveler/README.md), [LETO X Poly](LETO/README.md) and [CERES 01](CERES/README.md) each load as one stereo instrument. Choose a model under **Instruments → Poly** or open a sound folder there. To play an example from disk, build with `CL1/Tools/zig build install` at the Symbiosis root and use the launcher inside each model folder on macOS.
@@ -19,7 +30,7 @@ Choose **Instruments → Poly**. Hover briefly over a model to see its voice cap
 
 ## Expanded panels
 
-Choose **Devices** and click **Expand** on the instrument nameplate. The five models above show the whole instrument, eight factory programs, voice activity lamps and four octaves of playable keys. On wider screens the two contour displays follow the filter and amplifier settings. Drag dials or faders vertically. Click the left or right half of a selector to step through its choices. Press **Esc** or **Close** to return.
+Choose **Devices** and click **Expand** on the instrument nameplate. The seven models above show the whole instrument, eight factory programs, voice activity lamps and four octaves of playable keys. On wider screens the two contour displays follow the filter and amplifier settings. Drag dials or faders vertically. Click the left or right half of a selector to step through its choices. Press **Esc** or **Close** to return.
 
 The preset row loads a complete set of base values into the current device. Undo recalls your previous edits. The compact and expanded panels share the same parameters and automation. A changed preset reads **Edited** until its settings match a factory sound again.
 

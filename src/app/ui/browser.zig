@@ -60,6 +60,8 @@ pub const Shelf = enum {
     pad,
     arp,
     bass,
+    piano,
+    percussion,
     celestial,
     cabinets,
     pub fn name(x: Shelf) []const u8 {
@@ -101,6 +103,8 @@ pub const Shelf = enum {
             .pad => "Pad",
             .arp => "Arp",
             .bass => "Bass",
+            .piano => "Pianos",
+            .percussion => "Mallets",
             .celestial => "Celestial",
             .cabinets => "Cabinets",
         };
@@ -111,7 +115,7 @@ pub const Shelf = enum {
             .mappings, .instruments, .drums, .drum_samples, .midi, .effects, .modules, .premade, .proteins, .plugins, .sounds, .songs => null,
             .dynamics, .tone, .drive, .motion, .space, .pitch, .voice, .strips => .effects,
             .celestial, .cabinets, .poly, .mono, .modular => .instruments,
-            .lead, .pad, .arp, .bass => .poly,
+            .lead, .pad, .arp, .bass, .piano, .percussion => .poly,
             .sources, .filters, .vintage, .control, .tools, .generators, .nature, .chaos, .life, .processors => .modules,
         };
     }
@@ -122,6 +126,8 @@ pub fn instrumentGroup(k: voice.Ready) Shelf {
         .lead => .lead,
         .pad => .pad,
         .bass => .bass,
+        .piano => .piano,
+        .percussion => .percussion,
         .arp => .arp,
     };
 
@@ -141,7 +147,7 @@ pub fn shelfOf(kind: Module.Kind) ?Shelf {
     return switch (kind) {
         .track, .tape, .channel, .out, .plugin => null,
         .sh101 => .mono,
-        .artemis, .octavia, .traveler, .leto, .ceres, .ion_p8, .wave16, .mega_parsec, .nimbus, .sample_keys, .cl1_morph, .reef, .grain, .wolf16, .pigeon, .fm1_pocket, .fm1_analog, .fm1_lofi, .fm1_noise, .fm1_phase, .fm1_trio, .fm1_wheel => .poly,
+        .keys, .mallet, .artemis, .octavia, .traveler, .leto, .ceres, .ion_p8, .wave16, .mega_parsec, .nimbus, .sample_keys, .cl1_morph, .reef, .grain, .wolf16, .pigeon, .fm1_pocket, .fm1_analog, .fm1_lofi, .fm1_noise, .fm1_phase, .fm1_trio, .fm1_wheel => .poly,
         .drums, .vampyre, .mutant_snare, .dark_wizard, .monster_clap, .monster_hat, .butterfly_snare, .butterfly_fm, .butterfly_fx, .ton618, .tree_of_life, .water_temple, .stone_temple, .neutron_death, .butterfly_nest, .bullfrog, .comet, .pine_cone, .scorpion, .dust_kick, .dust_snare, .dust_hat, .pulsar_kick, .pulsar_snare, .drumskin, .hammerhead, .cowbird, .razorbill, .hailstone, .starfall, .taiga, .gale, .cinder, .mantis, .locust, .coyote, .boar, .millipede => .drums,
         .arpeggiator, .chord, .scale, .pitch, .velocity, .random, .chance, .note_length, .note_echo, .ratchet, .euclid, .flyway, .courier, .zones => .midi,
         .compressor, .d1_pressure, .vintage_comp, .dual_compressor, .five_band_comp, .spectral_comp, .river_stone, .drawn_ducker, .procyon, .sirius, .polaris, .regulus, .scorpius, .altair, .spica, .algol, .capella, .canopus, .deneb, .arcturus, .perseids, .almanac, .gate, .denoiser, .limiter, .microdynamics, .clipper, .multiband, .drum_bus, .loudness, .transient, .utility, .macros => .dynamics,
@@ -446,7 +452,7 @@ const Walk = struct {
             .cabinets => for (voice.cabinets) |k| w.item(.{ .item = .{ .ready = k } }, Shelf.instruments.name()),
             .celestial => for (voice.celestial) |k| w.item(.{ .item = .{ .ready = k } }, Shelf.instruments.name()),
             // Whole synthesizers, and each oscillator, ready to play.
-            .poly, .mono, .modular, .lead, .pad, .arp, .bass => {
+            .poly, .mono, .modular, .lead, .pad, .arp, .bass, .piano, .percussion => {
                 for (std.enums.values(voice.Ready)) |k| {
                     if (instrumentGroup(k) != x) continue;
                     // Keep collection shortcuts, but return each match just once during search.

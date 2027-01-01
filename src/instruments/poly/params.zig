@@ -288,3 +288,43 @@ pub const artemis = [_]Module.Param{
     v.range("RATIO D", 25, 1600, 500),
     v.knob("GAIN D", 0),
 };
+
+// Keep the performance controls at the same addresses as the earlier Poly
+// panels. The two model engines own their controls and the fifth page.
+const Keys = @import("keys.zig");
+const Mallet = @import("mallet.zig");
+pub const keys = struck(Keys, v.choice("ENGINE", &.{ "Grand", "Upright", "Tine", "Reed", "Stage CP", "FM DX", "Analog" }, 0));
+pub const mallet = struck(Mallet, v.choice("BODY A", &Mallet.models, 1));
+fn struck(comptime model: type, comptime select: Module.Param) [60]Module.Param {
+    return [_]Module.Param{
+        artemis[0],           leto[1],              select,             leto[3], leto[4],
+        v.knob("DETUNE", 12), v.knob("SPREAD", 25), v.knob("DRIFT", 0), leto[8], leto[9],
+        leto[10],             v.knob("VOLUME", 74),
+    } ++ model.params ++ [_]Module.Param{
+        v.curved("CUTOFF", 20, 18000, 4800),
+        v.knob("RES", 15),
+        v.knob("DRIVE", 14),
+        v.knob("TRACK", 40),
+        v.range("SWEEP", -100, 100, 12),
+        v.curved("FATT", 1, 7000, 2),
+        v.curved("FDEC", 2, 9000, 430),
+        v.knob("FSUS", 0),
+        v.curved("FREL", 3, 9000, 290),
+        v.range("TOUCH", -100, 100, 41),
+        v.knob("VELOCITY", 62),
+        model.mod_param,
+        v.curved("ATTACK", 1, 7000, 1),
+        v.curved("DECAY", 2, 9000, 840),
+        v.knob("SUSTAIN", 100),
+        v.curved("RELEASE", 3, 10000, if (model == Keys) 380 else 1150),
+        v.range("RATE", 1, 250, 48),
+        v.knob("VIB", 0),
+        v.knob("TREM", 0),
+        v.choice("ENSEMBLE", &.{ "Off", "Slow", "Dual", "Trio" }, 0),
+        v.knob("DEPTH", 51),
+        v.knob("WET", 24),
+        leto[46],
+        leto[47],
+        v.choice("FILTER", &.{ "Off", "Low", "Band", "High", "Notch", "Ladder", "OTA", "Diode" }, 0),
+    } ++ model.extra;
+}

@@ -410,6 +410,11 @@ fn playsAndRests(item: Session.Item) !void {
     try expect(rests(s.patch.modules.items));
 }
 fn moving(key: Ready) bool {
+    // Piano beating and inharmonic resonator modes are not periodic. Test
+    // a pitched component on two keys, including a project round trip.
+    if (@import("../app/voice.zig").programRole(key)) |role| {
+        if (role == .piano or role == .percussion) return true;
+    }
     return switch (key) {
         .dark_hive, .daphne_ex, .leto_stab, .leto_cascade, .ceres_relay, .ceres_lattice, .artemis_loom, .artemis_bit, .traveler_spire => true,
         else => false,
