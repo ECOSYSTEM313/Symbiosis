@@ -1885,7 +1885,8 @@ test "a track sounds through each effect, and after it has gone" {
     const s = try Session.create(alloc, 48000);
     defer s.destroy();
     s.engine.playing.store(true, .release);
-    const buf = try alloc.alloc(Pair, 6000);
+    // Longer than the one that comes latest.
+    const buf = try alloc.alloc(Pair, 12000);
     defer alloc.free(buf);
     for (std.enums.values(Module.Kind)) |kind| {
         if (!Module.inserts(kind)) continue;

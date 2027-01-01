@@ -458,7 +458,7 @@ test "distortion at twice the rate keeps the level and the time, and folds littl
     try near(0.05, tone(s.y[12000..], 1600, 0), 0.0005);
 }
 test "every effect says how late its sound comes out" {
-    const s = try Sound.init(4000);
+    const s = try Sound.init(12000);
     defer s.deinit();
     hiss(s.x, 5, 0.02);
     const check = struct {

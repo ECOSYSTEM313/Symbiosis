@@ -42,7 +42,7 @@ const row = 17;
 const title_h = 17;
 const most_rows = 600;
 const most_folds = 256;
-const most_knobs = @max(256, Module.Parsec.P.count);
+const most_knobs = @max(Module.Cl1Morph.params.len, Module.Parsec.P.count);
 
 preview: ?Preview = null,
 explicit_clip: ?u32 = null,

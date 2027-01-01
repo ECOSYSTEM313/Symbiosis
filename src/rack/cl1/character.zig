@@ -1,6 +1,8 @@
 //! Optional S4.4–6 voice path. All normalized except route depths.
 const std = @import("std");
 const m = @import("morph.zig");
+const stack = @import("stack.zig");
+const bloom = @import("bloom.zig");
 const tau = std.math.tau;
 pub const Source = enum { sine, triangle, pluck, swell, velocity, pressure, macro1, macro2, macro3, macro4 };
 pub const Target = enum { cutoff, resonance, drive, drift, unison, detune, body, string, damping, grain };
@@ -15,6 +17,9 @@ pub const Patch = struct {
     noise_tone: f32 = 0.5,
     keytrack: f32 = 0,
     pressure: f32 = 0,
+    osc_tune: [2]f32 = .{ 1, 1 },
+    dual: stack.Values = @splat(0),
+    color: bloom.Params = @splat(0),
     extra: [4]Route = @splat(.{}),
     routes: [8]Route = @splat(.{}),
 };
@@ -37,6 +42,8 @@ const Mode = struct {
     }
 };
 const State = struct {
+    dual: stack.Dual = .{},
+    color: bloom.State = .{},
     order: u64 = 0,
     age: u64 = 0,
     seed: u32 = 1,
@@ -74,6 +81,7 @@ const State = struct {
         const drift = 6 * x[3] * @sin(sec * 2.17 + v.pitch * 1.79 + @as(f32, @floatFromInt(s.order % 17)));
         v.drift = @exp2(drift / 1200);
         for (&s.step, 0..) |*d, i| d.* = v.hz * v.drift / v.rate * @exp2((if (i == 0) @as(f32, -1) else 1) * x[5] * 0.025);
+        if (p.color[0] > 0 or p.color[11] > 0 or s.color.active) s.color.control(p.color, v.hz * v.drift, v.rate, sec, v.velocity, v.pressure, x[0], x[1]) else s.color = .{};
         s.g = @tan(std.math.pi * @min(0.42, 55 * @exp2(8.4 * x[0]) / v.rate));
         s.k = 2 - 1.84 * x[1];
         s.delay = std.math.clamp(v.rate / v.hz - 0.5, 2, 8190);
@@ -89,6 +97,11 @@ const State = struct {
         const x = s.val;
         const gain = 1 + 5 * x[2];
         var input = dry;
+        if (p.dual[4] > 0) {
+            const tone = s.dual.tick(&p.dual, v.base_hz * v.drift, v.rate, s.seed, p.osc_tune);
+            input += (0.45 * tone * v.env * v.velocity - dry) * p.dual[4] * 0.01;
+        }
+        if (s.color.active) input += v.env * s.color.oscillator();
         if (p.treble > 0) input += 0.23 * v.env * v.velocity * clamp(p.treble) * @import("treble.zig").read(v.phase, v.hz * v.drift, v.rate);
         s.sub_phase += @as(f64, v.hz) * v.drift / (2 * v.rate);
         s.sub_phase -= @floor(s.sub_phase);
@@ -104,6 +117,10 @@ const State = struct {
         s.band = std.math.clamp(2 * band - s.band, -2, 2);
         s.low = std.math.clamp(2 * low - s.low, -2, 2);
         var mid = soft(low) / @sqrt(gain);
+        if (p.color[11] > 0) {
+            const alt = s.color.filter(input, p.color);
+            mid += p.color[11] * (alt - mid);
+        }
         var side: f32 = 0;
         if (x[4] > 0) {
             var pair: [2]f32 = undefined;

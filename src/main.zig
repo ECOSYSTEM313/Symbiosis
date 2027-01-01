@@ -39,7 +39,7 @@ const usage = Fm1.help ++
     \\                                   file. Without bars or options these are 8 bars, 2
     \\                                   seconds more, and 16 bits. "saved" takes the
     \\                                   options that the project was exported with.
-    \\Symbiosis picture FILE.bmp [BEAT] [grid|timeline|rack|rack-3u|rack-core|rack-strips|rack-zoom=PERCENT|patch-bay|cables|lab|studio|clip-view|session|dj|controls|controls-mixer|controls-steps|set-list|preflight|reference=SONG|touch-grid|quick-mix|touch-size=0..4|clip-style=NAME|mixer-window|stage-display|fm1-panel|slice-x4|slice-x4-rack|s5|s5-matrix|wave16|wave16-matrix|wave16-presets|wave16-rack|wing-setup|wing-remote|wing-patch|model24] [locked] [clip|notes|chord-pads|chrono|chrono-tracks|players|canyon|canyon-pads|groovebox|tracker|score|automation|chords|chord-sheet|tuning|tuning=NAME|lyrics|devices|mix|hardware-stack|midi|audio|cv|cv-in|cv-tune|settings-audio|settings-midi|settings-sh4d|settings-xd|settings-pro800|pro800-widget|pro8000-widget|pro8000-capture|pro800-library|pro800-morph|analog-setup|analog-kobol|analog-cat|analog-k2|analog-model-d|analog-widget|analog-library|analog-settings|wing-daw|deepmind-setup|deepmind-editor|deepmind-widget|opsix-editor|opsix-widget|opsix-motion|synth-sounds|pro800-motion|pro800-voices|mappings|xd-widget|settings-dj|settings-plugins|settings-drums|settings-look|skin=NAME|export|versions] [WIDTHxHEIGHT] [PROJECT.symbiosis]
+    \\Symbiosis picture FILE.bmp [BEAT] [grid|timeline|rack|rack-3u|rack-core|rack-strips|rack-zoom=PERCENT|patch-bay|cables|lab|studio|clip-view|session|dj|controls|controls-mixer|controls-steps|set-list|preflight|reference=SONG|touch-grid|quick-mix|touch-size=0..4|clip-style=NAME|mixer-window|stage-display|fm1-panel|slice-x4|slice-x4-rack|s5|s5-matrix|s5-color|s5-vector|s5-stack|ion-p8|ion-p8-circuit|ion-p8-env|ion-p8-matrix|ion-p8-motion|ion-p8-presets|ion-p8-cards|ion-p8-rack|wave16|wave16-matrix|wave16-presets|wave16-rack|wing-setup|wing-remote|wing-patch|model24] [locked] [clip|notes|chord-pads|chrono|chrono-tracks|players|canyon|canyon-pads|groovebox|tracker|score|automation|chords|chord-sheet|tuning|tuning=NAME|lyrics|devices|mix|hardware-stack|midi|audio|cv|cv-in|cv-tune|settings-audio|settings-midi|settings-sh4d|settings-xd|settings-pro800|pro800-widget|pro8000-widget|pro8000-capture|pro800-library|pro800-morph|analog-setup|analog-kobol|analog-cat|analog-k2|analog-model-d|analog-widget|analog-library|analog-settings|wing-daw|deepmind-setup|deepmind-editor|deepmind-widget|opsix-editor|opsix-widget|opsix-motion|synth-sounds|pro800-motion|pro800-voices|mappings|xd-widget|settings-dj|settings-plugins|settings-drums|settings-look|skin=NAME|export|versions] [WIDTHxHEIGHT] [PROJECT.symbiosis]
     \\                                   draw the window without opening it
     \\Symbiosis save PROJECT.symbiosis   write the song that the window opens with
     \\Symbiosis modules                  list all modules with their jacks and settings
@@ -558,12 +558,30 @@ fn picture(init: std.process.Init, alloc: std.mem.Allocator, path: []const u8, h
             } else ui.slice_x4 = m.id;
             continue;
         }
-        if (std.mem.eql(u8, x, "s5") or std.mem.eql(u8, x, "s5-matrix")) {
+        if (std.mem.eql(u8, x, "s5") or std.mem.eql(u8, x, "s5-stack") or std.mem.eql(u8, x, "s5-vector") or std.mem.eql(u8, x, "s5-color") or std.mem.eql(u8, x, "s5-matrix")) {
             const synth = for (s.patch.modules.items) |module| {
                 if (module.kind == .cl1_morph) break module;
             } else try s.load(0, .{ .kind = .cl1_morph }, null);
             ui.spectral = synth.id;
-            ui.spectral_page = if (std.mem.eql(u8, x, "s5-matrix")) 4 else 0;
+            ui.spectral_page = if (std.mem.eql(u8, x, "s5-matrix")) 4 else if (std.mem.eql(u8, x, "s5-color")) 5 else if (std.mem.eql(u8, x, "s5-vector")) 6 else if (std.mem.eql(u8, x, "s5-stack")) 11 else 0;
+            continue;
+        }
+        const ion_pages = [_][]const u8{ "ion-p8", "ion-p8-circuit", "ion-p8-env", "ion-p8-matrix", "ion-p8-motion", "ion-p8-presets", "ion-p8-cards", "ion-p8-rack" };
+        if (for (ion_pages, 0..) |name, j| {
+            if (std.mem.eql(u8, x, name)) break @as(?usize, j);
+        } else null) |page| {
+            const m = for (s.patch.modules.items) |module| {
+                if (module.kind == .ion_p8) break module;
+            } else try s.load(0, .{ .kind = .ion_p8 }, null);
+            if (page == ion_pages.len - 1) {
+                ui.view = .rack;
+                ui.side = false;
+                ui.low = false;
+                ui.show(s, m.id);
+            } else {
+                m.state.ion_p8.page = page;
+                ui.ion_p8 = m.id;
+            }
             continue;
         }
         if (std.mem.eql(u8, x, "wave16") or std.mem.eql(u8, x, "wave16-matrix") or std.mem.eql(u8, x, "wave16-presets") or std.mem.eql(u8, x, "wave16-rack")) {

@@ -1,0 +1,961 @@
+{
+  "symbiosis_preset": 1,
+  "device": {
+    "id": 0,
+    "kind": "cl1_morph",
+    "row": 0,
+    "track": 0,
+    "off": false,
+    "settings": [
+      {
+        "name": "SCENE A",
+        "value": 0
+      },
+      {
+        "name": "SCENE B",
+        "value": 1
+      },
+      {
+        "name": "MORPH",
+        "value": 18
+      },
+      {
+        "name": "OPEN",
+        "value": 0
+      },
+      {
+        "name": "DRIVE",
+        "value": 0
+      },
+      {
+        "name": "BODY",
+        "value": 0
+      },
+      {
+        "name": "STRING",
+        "value": 0
+      },
+      {
+        "name": "LEVEL",
+        "value": 77
+      },
+      {
+        "name": "WAVE",
+        "value": 0
+      },
+      {
+        "name": "FM DEPTH",
+        "value": 0
+      },
+      {
+        "name": "WIDTH",
+        "value": 61
+      },
+      {
+        "name": "ROOM SEND",
+        "value": 33
+      },
+      {
+        "name": "BLEND MODE",
+        "value": 1
+      },
+      {
+        "name": "ANALOG",
+        "value": 0
+      },
+      {
+        "name": "TABLE",
+        "value": 0
+      },
+      {
+        "name": "FM",
+        "value": 0
+      },
+      {
+        "name": "A COLOR",
+        "value": 27
+      },
+      {
+        "name": "BRIGHT",
+        "value": 0
+      },
+      {
+        "name": "B MIX",
+        "value": -20
+      },
+      {
+        "name": "B COLOR",
+        "value": 0
+      },
+      {
+        "name": "B TUNE",
+        "value": 0
+      },
+      {
+        "name": "B CENTS",
+        "value": -7
+      },
+      {
+        "name": "B ORBIT",
+        "value": 0
+      },
+      {
+        "name": "SYNC",
+        "value": 0
+      },
+      {
+        "name": "PULSE",
+        "value": 56
+      },
+      {
+        "name": "PULSE WIDTH",
+        "value": 23
+      },
+      {
+        "name": "PWM",
+        "value": 30
+      },
+      {
+        "name": "FM RATIO",
+        "value": 2
+      },
+      {
+        "name": "FOLD",
+        "value": 0
+      },
+      {
+        "name": "METAL",
+        "value": 0
+      },
+      {
+        "name": "SUB",
+        "value": 0
+      },
+      {
+        "name": "NOISE",
+        "value": 12
+      },
+      {
+        "name": "NOISE TONE",
+        "value": 65
+      },
+      {
+        "name": "CUTOFF",
+        "value": 5
+      },
+      {
+        "name": "RESO",
+        "value": 23
+      },
+      {
+        "name": "ENV AMT",
+        "value": -6
+      },
+      {
+        "name": "ENV TIME",
+        "value": 0
+      },
+      {
+        "name": "KEY TRACK",
+        "value": 0
+      },
+      {
+        "name": "ATTACK",
+        "value": -15
+      },
+      {
+        "name": "DECAY",
+        "value": 0
+      },
+      {
+        "name": "SUSTAIN",
+        "value": 18
+      },
+      {
+        "name": "RELEASE",
+        "value": 6
+      },
+      {
+        "name": "UNISON",
+        "value": 0
+      },
+      {
+        "name": "DETUNE",
+        "value": 0
+      },
+      {
+        "name": "DRIFT",
+        "value": 0
+      },
+      {
+        "name": "DAMPING",
+        "value": 0
+      },
+      {
+        "name": "GRAIN",
+        "value": 0
+      },
+      {
+        "name": "LFO RATE",
+        "value": 26
+      },
+      {
+        "name": "LFO FILTER",
+        "value": -6
+      },
+      {
+        "name": "LFO2 RATE",
+        "value": 0
+      },
+      {
+        "name": "LFO2 TUNE",
+        "value": 0
+      },
+      {
+        "name": "CHORUS",
+        "value": 0
+      },
+      {
+        "name": "ECHO",
+        "value": 20
+      },
+      {
+        "name": "PRESS CUT",
+        "value": 38
+      },
+      {
+        "name": "H1",
+        "value": 0
+      },
+      {
+        "name": "H2",
+        "value": 0
+      },
+      {
+        "name": "H3",
+        "value": 4
+      },
+      {
+        "name": "H4",
+        "value": -4
+      },
+      {
+        "name": "H5-6",
+        "value": 5
+      },
+      {
+        "name": "H7-10",
+        "value": 0
+      },
+      {
+        "name": "H11-16",
+        "value": 0
+      },
+      {
+        "name": "H17-32",
+        "value": 0
+      },
+      {
+        "name": "ODD EVEN",
+        "value": 0
+      },
+      {
+        "name": "TILT",
+        "value": 0
+      },
+      {
+        "name": "A H01",
+        "value": 0
+      },
+      {
+        "name": "A H02",
+        "value": 0
+      },
+      {
+        "name": "A H03",
+        "value": 0
+      },
+      {
+        "name": "A H04",
+        "value": 0
+      },
+      {
+        "name": "A H05",
+        "value": 0
+      },
+      {
+        "name": "A H06",
+        "value": 0
+      },
+      {
+        "name": "A H07",
+        "value": 0
+      },
+      {
+        "name": "A H08",
+        "value": 0
+      },
+      {
+        "name": "A H09",
+        "value": 0
+      },
+      {
+        "name": "A H10",
+        "value": 0
+      },
+      {
+        "name": "A H11",
+        "value": 0
+      },
+      {
+        "name": "A H12",
+        "value": 0
+      },
+      {
+        "name": "A H13",
+        "value": 0
+      },
+      {
+        "name": "A H14",
+        "value": 0
+      },
+      {
+        "name": "A H15",
+        "value": 0
+      },
+      {
+        "name": "A H16",
+        "value": 0
+      },
+      {
+        "name": "A H17",
+        "value": 0
+      },
+      {
+        "name": "A H18",
+        "value": 0
+      },
+      {
+        "name": "A H19",
+        "value": 0
+      },
+      {
+        "name": "A H20",
+        "value": 0
+      },
+      {
+        "name": "A H21",
+        "value": 0
+      },
+      {
+        "name": "A H22",
+        "value": 0
+      },
+      {
+        "name": "A H23",
+        "value": 0
+      },
+      {
+        "name": "A H24",
+        "value": 0
+      },
+      {
+        "name": "A H25",
+        "value": 0
+      },
+      {
+        "name": "A H26",
+        "value": 0
+      },
+      {
+        "name": "A H27",
+        "value": 0
+      },
+      {
+        "name": "A H28",
+        "value": 0
+      },
+      {
+        "name": "A H29",
+        "value": 0
+      },
+      {
+        "name": "A H30",
+        "value": 0
+      },
+      {
+        "name": "A H31",
+        "value": 0
+      },
+      {
+        "name": "A H32",
+        "value": 0
+      },
+      {
+        "name": "B H01",
+        "value": 0
+      },
+      {
+        "name": "B H02",
+        "value": 0
+      },
+      {
+        "name": "B H03",
+        "value": 0
+      },
+      {
+        "name": "B H04",
+        "value": 0
+      },
+      {
+        "name": "B H05",
+        "value": 0
+      },
+      {
+        "name": "B H06",
+        "value": 0
+      },
+      {
+        "name": "B H07",
+        "value": 0
+      },
+      {
+        "name": "B H08",
+        "value": 0
+      },
+      {
+        "name": "B H09",
+        "value": 0
+      },
+      {
+        "name": "B H10",
+        "value": 0
+      },
+      {
+        "name": "B H11",
+        "value": 0
+      },
+      {
+        "name": "B H12",
+        "value": 0
+      },
+      {
+        "name": "B H13",
+        "value": 0
+      },
+      {
+        "name": "B H14",
+        "value": 0
+      },
+      {
+        "name": "B H15",
+        "value": 0
+      },
+      {
+        "name": "B H16",
+        "value": 0
+      },
+      {
+        "name": "B H17",
+        "value": 0
+      },
+      {
+        "name": "B H18",
+        "value": 0
+      },
+      {
+        "name": "B H19",
+        "value": 0
+      },
+      {
+        "name": "B H20",
+        "value": 0
+      },
+      {
+        "name": "B H21",
+        "value": 0
+      },
+      {
+        "name": "B H22",
+        "value": 0
+      },
+      {
+        "name": "B H23",
+        "value": 0
+      },
+      {
+        "name": "B H24",
+        "value": 0
+      },
+      {
+        "name": "B H25",
+        "value": 0
+      },
+      {
+        "name": "B H26",
+        "value": 0
+      },
+      {
+        "name": "B H27",
+        "value": 0
+      },
+      {
+        "name": "B H28",
+        "value": 0
+      },
+      {
+        "name": "B H29",
+        "value": 0
+      },
+      {
+        "name": "B H30",
+        "value": 0
+      },
+      {
+        "name": "B H31",
+        "value": 0
+      },
+      {
+        "name": "B H32",
+        "value": 0
+      },
+      {
+        "name": "M1 SOURCE",
+        "value": 5
+      },
+      {
+        "name": "M1 TARGET",
+        "value": 0
+      },
+      {
+        "name": "M1 DEPTH",
+        "value": 24
+      },
+      {
+        "name": "M2 SOURCE",
+        "value": 4
+      },
+      {
+        "name": "M2 TARGET",
+        "value": 2
+      },
+      {
+        "name": "M2 DEPTH",
+        "value": 17
+      },
+      {
+        "name": "M3 SOURCE",
+        "value": 0
+      },
+      {
+        "name": "M3 TARGET",
+        "value": 5
+      },
+      {
+        "name": "M3 DEPTH",
+        "value": 7
+      },
+      {
+        "name": "M4 SOURCE",
+        "value": 3
+      },
+      {
+        "name": "M4 TARGET",
+        "value": 6
+      },
+      {
+        "name": "M4 DEPTH",
+        "value": 14
+      },
+      {
+        "name": "BLOOM",
+        "value": 76
+      },
+      {
+        "name": "FOCUS",
+        "value": 18
+      },
+      {
+        "name": "BANDWIDTH",
+        "value": 37
+      },
+      {
+        "name": "EVEN",
+        "value": -86
+      },
+      {
+        "name": "SWEEP",
+        "value": 15
+      },
+      {
+        "name": "SPEED",
+        "value": 36
+      },
+      {
+        "name": "STRIKE",
+        "value": 15
+      },
+      {
+        "name": "FALL",
+        "value": 21
+      },
+      {
+        "name": "FINE",
+        "value": -12
+      },
+      {
+        "name": "TOUCH",
+        "value": 49
+      },
+      {
+        "name": "VEL TONE",
+        "value": 32
+      },
+      {
+        "name": "CIRCUIT",
+        "value": 62
+      },
+      {
+        "name": "HEAT",
+        "value": 38
+      },
+      {
+        "name": "BIAS",
+        "value": 41
+      },
+      {
+        "name": "FEEDBACK",
+        "value": 46
+      },
+      {
+        "name": "RESPONSE",
+        "value": 34
+      },
+      {
+        "name": "PAD MIX",
+        "value": 83
+      },
+      {
+        "name": "VECTOR X",
+        "value": 69
+      },
+      {
+        "name": "VECTOR Y",
+        "value": 74
+      },
+      {
+        "name": "VECTOR AMT",
+        "value": 91
+      },
+      {
+        "name": "DIVIDER",
+        "value": 31
+      },
+      {
+        "name": "SCAN WAVE",
+        "value": 32
+      },
+      {
+        "name": "CHOIR",
+        "value": 58
+      },
+      {
+        "name": "PHYSICAL",
+        "value": 98
+      },
+      {
+        "name": "TERRAIN",
+        "value": 13
+      },
+      {
+        "name": "PCM 16",
+        "value": 65
+      },
+      {
+        "name": "PAD TONE",
+        "value": 69
+      },
+      {
+        "name": "PAD WIDTH",
+        "value": 64
+      },
+      {
+        "name": "DIV WAVE",
+        "value": 0
+      },
+      {
+        "name": "DIV DRIFT",
+        "value": 28
+      },
+      {
+        "name": "DIV PEAKS",
+        "value": 35
+      },
+      {
+        "name": "DIV PWM",
+        "value": 18
+      },
+      {
+        "name": "TABLE ID",
+        "value": 5
+      },
+      {
+        "name": "SCAN",
+        "value": 30
+      },
+      {
+        "name": "WARP TYPE",
+        "value": 12
+      },
+      {
+        "name": "WARP",
+        "value": 18
+      },
+      {
+        "name": "WT DETUNE",
+        "value": 20
+      },
+      {
+        "name": "WT SPREAD",
+        "value": 80
+      },
+      {
+        "name": "LAND PATH",
+        "value": 2
+      },
+      {
+        "name": "LAND MORPH",
+        "value": 35
+      },
+      {
+        "name": "VOWEL",
+        "value": 78
+      },
+      {
+        "name": "REGISTER",
+        "value": 56
+      },
+      {
+        "name": "BREATH",
+        "value": 17
+      },
+      {
+        "name": "HALO",
+        "value": 36
+      },
+      {
+        "name": "VIBRATO",
+        "value": 27
+      },
+      {
+        "name": "VOWEL PATH",
+        "value": 0
+      },
+      {
+        "name": "VOWEL HOLD",
+        "value": 35
+      },
+      {
+        "name": "VOWEL GLIDE",
+        "value": 46
+      },
+      {
+        "name": "MATERIAL",
+        "value": 4
+      },
+      {
+        "name": "EXCITER",
+        "value": 0
+      },
+      {
+        "name": "HARDNESS",
+        "value": 46
+      },
+      {
+        "name": "WEIGHT",
+        "value": 45
+      },
+      {
+        "name": "STRIKE POS",
+        "value": 34
+      },
+      {
+        "name": "RING",
+        "value": 60
+      },
+      {
+        "name": "DAMP",
+        "value": 35
+      },
+      {
+        "name": "SPLIT",
+        "value": 14
+      },
+      {
+        "name": "PIPE MIX",
+        "value": 85
+      },
+      {
+        "name": "WIND TYPE",
+        "value": 2
+      },
+      {
+        "name": "AIR",
+        "value": 31
+      },
+      {
+        "name": "MOUTH",
+        "value": 42
+      },
+      {
+        "name": "BELL",
+        "value": 58
+      },
+      {
+        "name": "BLARE",
+        "value": 9
+      },
+      {
+        "name": "WIND SWAY",
+        "value": 34
+      },
+      {
+        "name": "WIND POWER",
+        "value": 68
+      },
+      {
+        "name": "X SHAPE",
+        "value": 1
+      },
+      {
+        "name": "X CYCLE",
+        "value": 9
+      },
+      {
+        "name": "X DEPTH",
+        "value": 28
+      },
+      {
+        "name": "Y SHAPE",
+        "value": 33
+      },
+      {
+        "name": "Y CYCLE",
+        "value": 8
+      },
+      {
+        "name": "Y DEPTH",
+        "value": 25
+      },
+      {
+        "name": "STEP TIME",
+        "value": 5
+      },
+      {
+        "name": "CHANCE",
+        "value": 48
+      },
+      {
+        "name": "STEP 1",
+        "value": -36
+      },
+      {
+        "name": "STEP 2",
+        "value": 18
+      },
+      {
+        "name": "STEP 3",
+        "value": 62
+      },
+      {
+        "name": "STEP 4",
+        "value": 27
+      },
+      {
+        "name": "STEP 5",
+        "value": -52
+      },
+      {
+        "name": "STEP 6",
+        "value": 35
+      },
+      {
+        "name": "STEP 7",
+        "value": -21
+      },
+      {
+        "name": "STEP 8",
+        "value": 6
+      },
+      {
+        "name": "PAD DELAY",
+        "value": 0
+      },
+      {
+        "name": "PAD ATTACK",
+        "value": 14
+      },
+      {
+        "name": "PAD HOLD",
+        "value": 12
+      },
+      {
+        "name": "PAD DECAY",
+        "value": 39
+      },
+      {
+        "name": "PAD SUSTAIN",
+        "value": 64
+      },
+      {
+        "name": "SECOND RISE",
+        "value": 51
+      },
+      {
+        "name": "LATE LEVEL",
+        "value": 80
+      },
+      {
+        "name": "PAD RELEASE",
+        "value": 44
+      },
+      {
+        "name": "PAD CURVE",
+        "value": 20
+      },
+      {
+        "name": "STEP GLIDE",
+        "value": 40
+      },
+      {
+        "name": "STEP TO X",
+        "value": 18
+      },
+      {
+        "name": "STEP TO Y",
+        "value": -22
+      },
+      {
+        "name": "LFO SCAN",
+        "value": 32
+      },
+      {
+        "name": "LFO VOWEL",
+        "value": -54
+      },
+      {
+        "name": "SLIDE SCAN",
+        "value": 26
+      },
+      {
+        "name": "PATTERN SEED",
+        "value": 42
+      }
+    ],
+    "pads": [],
+    "plugin": null,
+    "sample": null,
+    "protein": null,
+    "device": ""
+  }
+}

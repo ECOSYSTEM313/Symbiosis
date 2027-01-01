@@ -9,15 +9,29 @@ pub const targets = [_][]const u8{ "Cutoff", "Reso", "Drive", "Drift", "Unison",
 pub const routes = 4;
 pub const partials = m.H;
 pub const matrix = 2 * partials;
+pub const color = matrix + routes * 3;
 pub const specs = blk: {
     @setEvalBranchQuota(30000);
-    var p: [matrix + routes * 3]studio.Spec = undefined;
+    var p: [color + 16]studio.Spec = undefined;
     for (0..matrix) |i| p[i] = .{ .name = std.fmt.comptimePrint("{s} H{d:0>2}", .{ if (i < partials) "A" else "B", 1 + i % partials }), .min = -60, .max = 18 };
     for (0..routes) |i| {
         const j = matrix + 3 * i;
         p[j] = .{ .name = std.fmt.comptimePrint("M{d} SOURCE", .{i + 1}), .labels = &sources, .max = sources.len - 1, .initial = i };
         p[j + 1] = .{ .name = std.fmt.comptimePrint("M{d} TARGET", .{i + 1}), .labels = &targets, .max = targets.len - 1, .initial = ([_]i32{ 0, 5, 2, 6 })[i] };
         p[j + 2] = .{ .name = std.fmt.comptimePrint("M{d} DEPTH", .{i + 1}), .min = -100 };
+    }
+    for ([_][]const u8{ "BLOOM", "FOCUS", "BANDWIDTH", "EVEN", "SWEEP", "SPEED", "STRIKE", "FALL", "FINE", "TOUCH", "VEL TONE", "CIRCUIT", "HEAT", "BIAS", "FEEDBACK", "RESPONSE" }, 0..) |name, i| {
+        p[color + i] = .{ .name = name, .min = switch (i) {
+            3, 4, 6, 8, 9, 10, 13 => -100,
+            else => 0,
+        }, .initial = switch (i) {
+            1 => 22,
+            2 => 46,
+            5 => 18,
+            7 => 32,
+            12 => 28,
+            else => 0,
+        } };
     }
     break :blk p;
 };
@@ -42,6 +56,7 @@ pub fn shape(p: *m.Patch, layer: usize, values: *const Values) bool {
 }
 /// Call after studio.apply has restored the shared spectral mask.
 pub fn apply(e: *s5.Engine, values: *const Values) void {
+    for (&e.bank.patch.color, 0..) |*x, i| x.* = get(values, color + i) * 0.01;
     var a = e.rack.master;
     if (shape(&a, 0, values)) e.rack.patch(a);
     var b = e.rack.slots[0].voice.layer.patch;

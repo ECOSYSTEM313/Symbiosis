@@ -139,6 +139,7 @@ pub fn resolve(base: s5.Scene, wave: f32, v: *const Values) s5.Scene {
 }
 pub fn apply(e: *s5.Engine, base: s5.Scene, macros: [4]f32, wave: f32, fm_percent: f32, v: *const Values) void {
     const scene = resolve(base, wave, v);
+    e.bank.patch.color = @splat(0);
     e.bank.patch.extra = @splat(.{});
     e.apply(scene, macros);
     const shape = mask(v);

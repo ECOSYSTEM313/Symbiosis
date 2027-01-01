@@ -24,11 +24,23 @@ const original = [_]Module.Param{
     .{ .name = "ROOM SEND", .initial = 0 },
 };
 pub const first = original.len + studio.specs.len;
-pub const params = original ++ blk: {
+pub const Pad = @import("cl1_pad.zig");
+pub const pad_first = first + work.specs.len;
+const base_params = original ++ blk: {
     var extra: [studio.specs.len + work.specs.len]Module.Param = undefined;
     for (&extra, studio.specs ++ work.specs) |*p, s| p.* = .{ .name = s.name, .initial = s.initial, .min = s.min, .max = s.max, .labels = s.labels };
     break :blk extra;
 };
+pub const stack = @import("cl1/stack.zig");
+pub const stack_first = pad_first + Pad.params.len;
+pub const tune_first = stack_first + stack.specs.len;
+pub const params = base_params ++ Pad.params ++ blk: {
+    var controls: [stack.specs.len + stack.tuning.len]Module.Param = undefined;
+    for (&controls, stack.specs ++ stack.tuning) |*p, s| p.* = .{ .name = s.name, .min = s.min, .max = s.max, .initial = s.initial, .labels = s.labels };
+    break :blk controls;
+};
+pad: Pad,
+vintage: stack.Vintage,
 rack_page: usize,
 room: Room,
 engine: s5.Engine,
@@ -37,6 +49,8 @@ pub fn create(alloc: std.mem.Allocator, rate: f32) !*Self {
     const x = try alloc.create(Self);
     errdefer alloc.destroy(x);
     x.rack_page = 0;
+    x.vintage = .{};
+    x.pad = Pad.init(rate);
     x.room = Room.init(rate);
     x.last = @splat(-1);
     try x.engine.init(@embedFile("cl1/synth4.cl1m"), @intFromFloat(rate));
@@ -50,10 +64,27 @@ pub fn process(x: *Self, m: *Module, in: *const Module.Inputs, ctx: *const sig.C
             e.rack.panic();
             e.fx.reset();
             x.room.reset();
+            x.pad.clear();
+            x.vintage = .{};
         }
         _ = m.follow(ctx.frames);
     }
-    const current = m.smooth[0..7].* ++ m.smooth[8..10].* ++ m.smooth[original.len..params.len].*;
+    const dual = m.smooth[stack_first..][0..stack.specs.len];
+    if (e.rack.setStack(@intFromFloat(dual[0]), @intCast(m.nearest(stack_first + 1)), dual[2], dual[3] * 0.01)) x.pad.clear();
+    e.bank.patch.dual = dual.*;
+    x.vintage.control(m.smooth[tune_first..][0..16], to - from, m.rate);
+    const ratios = x.vintage.ratios;
+    for (&e.rack.slots) |*slot| {
+        const v = &slot.voice;
+        if (v.fine_a != ratios[0] or v.fine_b != ratios[1]) {
+            v.fine_a = ratios[0];
+            v.fine_b = ratios[1];
+            v.dirty = true;
+        }
+    }
+    x.pad.tune = ratios[2..8].*;
+    e.bank.patch.osc_tune = ratios[8..10].*;
+    const current = m.smooth[0..7].* ++ m.smooth[8..10].* ++ m.smooth[original.len..pad_first].*;
     if (!std.mem.eql(f32, &current, &x.last)) {
         x.last = current;
         const a = s5.scenes[@intCast(std.math.clamp(m.nearest(0), 0, 2))];
@@ -88,12 +119,14 @@ pub fn process(x: *Self, m: *Module, in: *const Module.Inputs, ctx: *const sig.C
             }
         };
         e.render(l[at..end], r[at..end], ctx.tempo);
+        x.pad.render(m.smooth[pad_first..stack_first], &e.rack, l[at..end], r[at..end], ctx.tempo);
         for (at..end) |i| {
             var pair = x.room.tick(.{ l[i], r[i] }, m.smooth[11] * 0.01);
             if (m.smooth[10] != 50) {
                 const side = (pair[0] - pair[1]) * 0.01 * (m.smooth[10] - 50);
                 pair += sig.Pair{ side, -side };
             }
+            pair = .{ x.vintage.tick(pair[0], 0), x.vintage.tick(pair[1], 1) };
             m.out[0].audio.data[0][i] = pair * sig.both(m.smooth[7] * 0.01);
         }
         at = end;

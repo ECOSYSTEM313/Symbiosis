@@ -178,6 +178,7 @@ fn turnAll(part: usize) !void {
             if (m.state == .protein and m.state.protein.knobName(i) == null) continue;
             if (kind == .slice_x4) m.state.slice_x4.rack_page = Ui.SliceX4.bankOf(i) orelse return error.NotOnScreen;
             if (kind == .cl1_morph) m.state.cl1_morph.rack_page = i / Ui.Spectral.per_page;
+            if (kind == .ion_p8) m.state.ion_p8.rack_page = i / Ui.IonP8.per_page;
             if (kind == .wave16) m.state.wave16.rack_page = i / Ui.Wave16.per_page;
             // A drum rack shows one pad at a time.
             if (kind == .drums) m.chosen = @intCast(Drum.padAt(i));
@@ -433,6 +434,7 @@ test "our devices have names of their own, and are found by what they are" {
         .{ "api 2500", .regulus },                  .{ "t4b", .scorpius },                   .{ "dbx 160", .altair },             .{ "pro-c", .spica },
         .{ "manley", .algol },                      .{ "33609", .capella },                  .{ "el34", .canopus },               .{ "sixties console", .deneb },
         .{ "zener", .arcturus },                    .{ "drum compressor", .perseids },       .{ "harness", .almanac },            .{ "modular stutter", .dice },
+        .{ "polyphonic tuning", .pitch_map },
     }) |x| {
         const b = &t.ui.browser;
         b.search_len = x[0].len;

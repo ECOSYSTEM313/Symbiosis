@@ -199,6 +199,9 @@ pub const Voice = struct {
     gate: bool = false,
     env: f32 = 0,
     hz: f32 = 0,
+    base_hz: f32 = 0,
+    fine_a: f32 = 1,
+    fine_b: f32 = 1,
     drift: f32 = 1,
     bank: Bank = undefined,
     last_color: f32 = -1,
@@ -245,7 +248,8 @@ pub const Voice = struct {
             v.bank = if (v.cache) |cache| cache.eval(p.color) else v.model.eval(p.color);
             v.last_color = p.color;
         }
-        v.hz = 440 * std.math.pow(f32, 2, (@min(127, v.pitch + v.bend) - 69) / 12);
+        v.base_hz = 440 * std.math.pow(f32, 2, (@min(127, v.pitch + v.bend) - 69) / 12);
+        v.hz = v.base_hz * v.fine_a;
         v.goal = prepare(&v.bank, p, v.hz, v.rate);
         for (&v.current, &v.delta, &v.goal, 1..) |*x, *d, *g, i| {
             // A note jump must never carry an old ultrasonic partial forward.

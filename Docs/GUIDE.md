@@ -68,6 +68,7 @@ Requires **Zig 0.17.1** (and Apple Command Line Tools on macOS). On the first ma
 - **Starling**, which hears the notes in a sound and writes them down, or plays an instrument with them while you sing
 - **Automation** of every knob, fader, send and wheel, drawn with the mouse or recorded while you turn it
 - **Over 100 audio effects**, return tracks, and 48 pads for 24 drum synths and Wolf 16 samplers
+- [**Ion P8**](IonP8/README.md) gives each of eight voices four dual-oscillator cards. Try the [eight-note demo](IonP8/Ion%20P8.symbiosis) and open **CARDS** to edit their filters and envelopes.
 - [**Wave 16**](Wave16/README.md) plays 16 voices with dual wavetable oscillators, four-way unison, spectral warping, two LFOs and an expandable editor.
 - **MegaParsec** eight-slot hybrid synthesizer with six oscillator engines, Karplus-Strong & Modal Brigade resonators, 30 LFOs, 62 modulation routes, arpeggiator, `Excite` audio input and 6-node feedback bus
 - **Plug-ins** as Audio Units, CLAP and VST3, with a patch bay that gives any of their settings, meters and extra sounds a jack in the rack, four snapshots to move between, and 241 Symbiosis instruments and effects available in other programs
@@ -3710,6 +3711,7 @@ Every instrument that takes notes from the keyboard, a MIDI controller or a clip
 | Felucca Phase | Phase distortion. | The Felucca-Engines phase-distortion engine as a native FM-1 instrument, with eight knobs on two pages. |
 | Felucca Trio | Stacked pitches: one key sounds several pitches together. | The Felucca-Engines stacked-pitch engine as a native FM-1 instrument, with eight knobs on two pages. |
 | Felucca Wheel | Tonewheels, with the register set by one knob. | The Felucca-Engines tonewheel engine as a native FM-1 instrument, with eight knobs on two pages. |
+| [Ion P8](IonP8/README.md) | Layer four dual-oscillator cards per note and sequence the filters and VCOs | VARIATION, DRIFT, X-MOD, BALANCE, MACRO 1, MACRO 2 |
 | [Wave 16](Wave16/README.md) | Morph two tables, import 2,048-sample cycles, and route MIDI expression or CV to the synth |
 | MegaParsec | A large, evolving hybrid of up to eight slots that layer oscillator engines (modal, BBD, FM, granular, wavetable, terrain and string) into one filtered, delayed feedback bus. Twelve factory programs, from Europa Ice to Lunar Receiver. | Six oscillator engines, Karplus-Strong and modal resonators, a 62-route modulation matrix with 30 LFOs and four step lanes, an arpeggiator, an external Excite input, voice feedback, two filters, two delays and a six-node feedback bus. |
 

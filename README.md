@@ -189,6 +189,7 @@ Many instruments are patches of rack modules, so every cable can be changed. The
 | **Celestial, Cabinets** | Twelve analog patches, and six patchable instruments after ARP and Moog cabinets |
 | **Grain 24** | Granular instrument with freeze, tempo fit, ratchets, drums and your own sounds |
 | **Wolf 16** | 16-bit sampler with several models of old samplers, loops and velocity layers |
+| [**Ion P8**](Docs/IonP8/README.md) | Eight voices with four dual-oscillator cards apiece, local filters and ADSRs, paired main filters, 64 modulation routes and 16 programs |
 | [**Wave 16**](Docs/Wave16/README.md) | 36 factory programs, two wavetable oscillators, spectral warping, MPE, 32 modulation routes and WAV import |
 | **MegaParsec, Nimbus** | A large eight-slot hybrid synth and a vector pad |
 | **Pulsar 8, Felucca** | Small synths shared with the FM-1 hardware |

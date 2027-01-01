@@ -1221,6 +1221,236 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | PRESS | 0 to 100, 45 |
 | VOLUME | 0 to 100, 72 |
 
+### CL1 Morph, S5 neural morph instrument
+
+**In:** Notes (notes)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| SCENE A | Amber*, Cedar, Alloy |
+| SCENE B | Amber, Cedar*, Alloy |
+| MORPH | 0 to 100, 0 |
+| OPEN | 0 to 100, 0 |
+| DRIVE | 0 to 100, 0 |
+| BODY | 0 to 100, 0 |
+| STRING | 0 to 100, 0 |
+| LEVEL | 0 to 100, 75 |
+| WAVE | 0 to 100, 0 |
+| FM DEPTH | 0 to 100, 0 |
+| WIDTH | 0 to 100, 50 |
+| ROOM SEND | 0 to 100, 0 |
+| BLEND MODE | Full*, Spectrum |
+| ANALOG | -100 to 100, 0 |
+| TABLE | -100 to 100, 0 |
+| FM | -100 to 100, 0 |
+| A COLOR | -100 to 100, 0 |
+| BRIGHT | -100 to 100, 0 |
+| B MIX | -100 to 100, 0 |
+| B COLOR | -100 to 100, 0 |
+| B TUNE | -24 to 24, 0 |
+| B CENTS | -100 to 100, 0 |
+| B ORBIT | 0 to 100, 0 |
+| SYNC | Off*, On |
+| PULSE | 0 to 100, 0 |
+| PULSE WIDTH | 5 to 95, 50 |
+| PWM | 0 to 100, 0 |
+| FM RATIO | 1 to 8, 2 |
+| FOLD | -100 to 100, 0 |
+| METAL | -100 to 100, 0 |
+| SUB | 0 to 100, 0 |
+| NOISE | 0 to 100, 0 |
+| NOISE TONE | 0 to 100, 50 |
+| CUTOFF | -100 to 100, 0 |
+| RESO | -100 to 100, 0 |
+| ENV AMT | -100 to 100, 0 |
+| ENV TIME | -100 to 100, 0 |
+| KEY TRACK | -100 to 100, 0 |
+| ATTACK | -100 to 100, 0 |
+| DECAY | -100 to 100, 0 |
+| SUSTAIN | -100 to 100, 0 |
+| RELEASE | -100 to 100, 0 |
+| UNISON | -100 to 100, 0 |
+| DETUNE | -100 to 100, 0 |
+| DRIFT | -100 to 100, 0 |
+| DAMPING | -100 to 100, 0 |
+| GRAIN | -100 to 100, 0 |
+| LFO RATE | -100 to 100, 0 |
+| LFO FILTER | -100 to 100, 0 |
+| LFO2 RATE | -100 to 100, 0 |
+| LFO2 TUNE | -100 to 100, 0 |
+| CHORUS | -100 to 100, 0 |
+| ECHO | -100 to 100, 0 |
+| PRESS CUT | -100 to 100, 0 |
+| H1 to 4 | -18 to 18, 0 |
+| H5-6 | -18 to 18, 0 |
+| H7-10 | -18 to 18, 0 |
+| H11-16 | -18 to 18, 0 |
+| H17-32 | -18 to 18, 0 |
+| ODD EVEN | -100 to 100, 0 |
+| TILT | -100 to 100, 0 |
+| A H1 to 32 | -60 to 18, 0 |
+| B H1 to 32 | -60 to 18, 0 |
+| M1 SOURCE | Sine*, Triangle, Pluck, Swell, Velocity, Pressure, Open, Drive, Body, String |
+| M1 TARGET | Cutoff*, Reso, Drive, Drift, Unison, Detune, Body, String, Damping, Grain |
+| M1 DEPTH | -100 to 100, 0 |
+| M2 SOURCE | Sine, Triangle*, Pluck, Swell, Velocity, Pressure, Open, Drive, Body, String |
+| M2 TARGET | Cutoff, Reso, Drive, Drift, Unison, Detune*, Body, String, Damping, Grain |
+| M2 DEPTH | -100 to 100, 0 |
+| M3 SOURCE | Sine, Triangle, Pluck*, Swell, Velocity, Pressure, Open, Drive, Body, String |
+| M3 TARGET | Cutoff, Reso, Drive*, Drift, Unison, Detune, Body, String, Damping, Grain |
+| M3 DEPTH | -100 to 100, 0 |
+| M4 SOURCE | Sine, Triangle, Pluck, Swell*, Velocity, Pressure, Open, Drive, Body, String |
+| M4 TARGET | Cutoff, Reso, Drive, Drift, Unison, Detune, Body*, String, Damping, Grain |
+| M4 DEPTH | -100 to 100, 0 |
+
+### Wave 16, Spectral wavetable synth
+
+**In:** Notes (notes), Pitch (cv), Cutoff (cv), X (cv), Y (cv)  
+**Out:** Out (audio), Env (cv), LFO (cv)
+
+| Setting | Values |
+| --- | --- |
+| A TABLE | Analog Arc, Solar Wind*, Glass Bell, Vox Drift, Fold Engine, Pulse Loom, User |
+| A FRAME | 0 to 1000, 370 |
+| A TUNE | -36 to 36, 0 |
+| A FINE | -100 to 100, 0 |
+| A LEVEL | 0 to 100, 77 |
+| A WARP | Off, Stretch*, Shift, Comb, Disperse |
+| A AMOUNT | -100 to 100, 18 |
+| B TABLE | Analog Arc, Solar Wind, Glass Bell, Vox Drift*, Fold Engine, Pulse Loom, User |
+| B FRAME | 0 to 1000, 610 |
+| B TUNE | -36 to 36, 12 |
+| B FINE | -100 to 100, -6 |
+| B LEVEL | 0 to 100, 36 |
+| B WARP | Off*, Stretch, Shift, Comb, Disperse |
+| B AMOUNT | -100 to 100, 0 |
+| B TO A | Off, TZFM, Phase*, Ring |
+| CROSS DEPTH | 0 to 100, 7 |
+| SUB | 0 to 100, 15 |
+| NOISE | 0 to 100, 0 |
+| UNISON | 1 to 4, 3 |
+| DETUNE | 0 to 70, 11 |
+| SPREAD | 0 to 100, 78 |
+| VOICES | 1 to 16, 16 |
+| FILTER | Low pass*, Band pass, High pass, Notch, Bypass |
+| CUTOFF | 20 to 20000, 4100 |
+| RESONANCE | 0 to 100, 22 |
+| DRIVE | 0 to 100, 18 |
+| FILTER ENV | -100 to 100, 24 |
+| VOLUME | 0 to 100, 68 |
+| ATTACK | 1 to 8000, 14 |
+| DECAY | 1 to 8000, 620 |
+| SUSTAIN | 0 to 100, 68 |
+| RELEASE | 1 to 12000, 450 |
+| MOD ATTACK | 1 to 8000, 90 |
+| MOD DECAY | 1 to 8000, 910 |
+| MOD SUSTAIN | 0 to 100, 24 |
+| MOD RELEASE | 1 to 12000, 640 |
+| LFO 1 SHAPE | Sine*, Triangle, Saw, Square |
+| LFO 1 HZ | 0.01 to 40, 0.34 |
+| LFO 2 SHAPE | Sine, Triangle*, Saw, Square |
+| LFO 2 HZ | 0.01 to 40, 1.37 |
+| BEND | 0 to 24, 2 |
+| VELOCITY | 0 to 100, 76 |
+| MACRO 1 to 2 | 0 to 100, 0 |
+| MOD 1 FROM | Off, LFO 1*, LFO 2, Amp env, Mod env, Velocity, Key track, Wheel, Pressure, Slide, CV X, CV Y, Macro 1, Macro 2, Random, Timbre |
+| MOD 1 TO | A frame*, B frame, A warp, B warp, Cutoff, Resonance, Pitch, B to A, A level, B level, Pan, Drive, Volume |
+| MOD 1 DEPTH | -100 to 100, 21 |
+| MOD 2 FROM | Off, LFO 1, LFO 2, Amp env, Mod env*, Velocity, Key track, Wheel, Pressure, Slide, CV X, CV Y, Macro 1, Macro 2, Random, Timbre |
+| MOD 2 TO | A frame, B frame*, A warp, B warp, Cutoff, Resonance, Pitch, B to A, A level, B level, Pan, Drive, Volume |
+| MOD 2 DEPTH | -100 to 100, 27 |
+| MOD 3 FROM | Off, LFO 1, LFO 2, Amp env, Mod env, Velocity, Key track, Wheel*, Pressure, Slide, CV X, CV Y, Macro 1, Macro 2, Random, Timbre |
+| MOD 3 TO | A frame, B frame, A warp, B warp, Cutoff*, Resonance, Pitch, B to A, A level, B level, Pan, Drive, Volume |
+| MOD 3 DEPTH | -100 to 100, 35 |
+| MOD 4 FROM | Off, LFO 1, LFO 2, Amp env, Mod env, Velocity, Key track, Wheel, Pressure, Slide, CV X, CV Y, Macro 1*, Macro 2, Random, Timbre |
+| MOD 4 TO | A frame, B frame, A warp*, B warp, Cutoff, Resonance, Pitch, B to A, A level, B level, Pan, Drive, Volume |
+| MOD 4 DEPTH | -100 to 100, 50 |
+| MOD 5 FROM | Off, LFO 1, LFO 2, Amp env, Mod env, Velocity, Key track, Wheel, Pressure, Slide, CV X, CV Y, Macro 1, Macro 2*, Random, Timbre |
+| MOD 5 TO | A frame, B frame, A warp, B warp, Cutoff, Resonance, Pitch, B to A*, A level, B level, Pan, Drive, Volume |
+| MOD 5 DEPTH | -100 to 100, 40 |
+| MOD 6 FROM | Off*, LFO 1, LFO 2, Amp env, Mod env, Velocity, Key track, Wheel, Pressure, Slide, CV X, CV Y, Macro 1, Macro 2, Random, Timbre |
+| MOD 6 TO | A frame*, B frame, A warp, B warp, Cutoff, Resonance, Pitch, B to A, A level, B level, Pan, Drive, Volume |
+| MOD 6 DEPTH | -100 to 100, 0 |
+| MOD 7 FROM | Off*, LFO 1, LFO 2, Amp env, Mod env, Velocity, Key track, Wheel, Pressure, Slide, CV X, CV Y, Macro 1, Macro 2, Random, Timbre |
+| MOD 7 TO | A frame*, B frame, A warp, B warp, Cutoff, Resonance, Pitch, B to A, A level, B level, Pan, Drive, Volume |
+| MOD 7 DEPTH | -100 to 100, 0 |
+| MOD 8 FROM | Off*, LFO 1, LFO 2, Amp env, Mod env, Velocity, Key track, Wheel, Pressure, Slide, CV X, CV Y, Macro 1, Macro 2, Random, Timbre |
+| MOD 8 TO | A frame*, B frame, A warp, B warp, Cutoff, Resonance, Pitch, B to A, A level, B level, Pan, Drive, Volume |
+| MOD 8 DEPTH | -100 to 100, 0 |
+| MOD 9 FROM | Off*, LFO 1, LFO 2, Amp env, Mod env, Velocity, Key track, Wheel, Pressure, Slide, CV X, CV Y, Macro 1, Macro 2, Random, Timbre |
+| MOD 9 TO | A frame*, B frame, A warp, B warp, Cutoff, Resonance, Pitch, B to A, A level, B level, Pan, Drive, Volume |
+| MOD 9 DEPTH | -100 to 100, 0 |
+| MOD 10 FROM | Off*, LFO 1, LFO 2, Amp env, Mod env, Velocity, Key track, Wheel, Pressure, Slide, CV X, CV Y, Macro 1, Macro 2, Random, Timbre |
+| MOD 10 TO | A frame*, B frame, A warp, B warp, Cutoff, Resonance, Pitch, B to A, A level, B level, Pan, Drive, Volume |
+| MOD 10 DEPTH | -100 to 100, 0 |
+| MOD 11 FROM | Off*, LFO 1, LFO 2, Amp env, Mod env, Velocity, Key track, Wheel, Pressure, Slide, CV X, CV Y, Macro 1, Macro 2, Random, Timbre |
+| MOD 11 TO | A frame*, B frame, A warp, B warp, Cutoff, Resonance, Pitch, B to A, A level, B level, Pan, Drive, Volume |
+| MOD 11 DEPTH | -100 to 100, 0 |
+| MOD 12 FROM | Off*, LFO 1, LFO 2, Amp env, Mod env, Velocity, Key track, Wheel, Pressure, Slide, CV X, CV Y, Macro 1, Macro 2, Random, Timbre |
+| MOD 12 TO | A frame*, B frame, A warp, B warp, Cutoff, Resonance, Pitch, B to A, A level, B level, Pan, Drive, Volume |
+| MOD 12 DEPTH | -100 to 100, 0 |
+| MOD 13 FROM | Off*, LFO 1, LFO 2, Amp env, Mod env, Velocity, Key track, Wheel, Pressure, Slide, CV X, CV Y, Macro 1, Macro 2, Random, Timbre |
+| MOD 13 TO | A frame*, B frame, A warp, B warp, Cutoff, Resonance, Pitch, B to A, A level, B level, Pan, Drive, Volume |
+| MOD 13 DEPTH | -100 to 100, 0 |
+| MOD 14 FROM | Off*, LFO 1, LFO 2, Amp env, Mod env, Velocity, Key track, Wheel, Pressure, Slide, CV X, CV Y, Macro 1, Macro 2, Random, Timbre |
+| MOD 14 TO | A frame*, B frame, A warp, B warp, Cutoff, Resonance, Pitch, B to A, A level, B level, Pan, Drive, Volume |
+| MOD 14 DEPTH | -100 to 100, 0 |
+| MOD 15 FROM | Off*, LFO 1, LFO 2, Amp env, Mod env, Velocity, Key track, Wheel, Pressure, Slide, CV X, CV Y, Macro 1, Macro 2, Random, Timbre |
+| MOD 15 TO | A frame*, B frame, A warp, B warp, Cutoff, Resonance, Pitch, B to A, A level, B level, Pan, Drive, Volume |
+| MOD 15 DEPTH | -100 to 100, 0 |
+| MOD 16 FROM | Off*, LFO 1, LFO 2, Amp env, Mod env, Velocity, Key track, Wheel, Pressure, Slide, CV X, CV Y, Macro 1, Macro 2, Random, Timbre |
+| MOD 16 TO | A frame*, B frame, A warp, B warp, Cutoff, Resonance, Pitch, B to A, A level, B level, Pan, Drive, Volume |
+| MOD 16 DEPTH | -100 to 100, 0 |
+| MOD 17 FROM | Off*, LFO 1, LFO 2, Amp env, Mod env, Velocity, Key track, Wheel, Pressure, Slide, CV X, CV Y, Macro 1, Macro 2, Random, Timbre |
+| MOD 17 TO | A frame*, B frame, A warp, B warp, Cutoff, Resonance, Pitch, B to A, A level, B level, Pan, Drive, Volume |
+| MOD 17 DEPTH | -100 to 100, 0 |
+| MOD 18 FROM | Off*, LFO 1, LFO 2, Amp env, Mod env, Velocity, Key track, Wheel, Pressure, Slide, CV X, CV Y, Macro 1, Macro 2, Random, Timbre |
+| MOD 18 TO | A frame*, B frame, A warp, B warp, Cutoff, Resonance, Pitch, B to A, A level, B level, Pan, Drive, Volume |
+| MOD 18 DEPTH | -100 to 100, 0 |
+| MOD 19 FROM | Off*, LFO 1, LFO 2, Amp env, Mod env, Velocity, Key track, Wheel, Pressure, Slide, CV X, CV Y, Macro 1, Macro 2, Random, Timbre |
+| MOD 19 TO | A frame*, B frame, A warp, B warp, Cutoff, Resonance, Pitch, B to A, A level, B level, Pan, Drive, Volume |
+| MOD 19 DEPTH | -100 to 100, 0 |
+| MOD 20 FROM | Off*, LFO 1, LFO 2, Amp env, Mod env, Velocity, Key track, Wheel, Pressure, Slide, CV X, CV Y, Macro 1, Macro 2, Random, Timbre |
+| MOD 20 TO | A frame*, B frame, A warp, B warp, Cutoff, Resonance, Pitch, B to A, A level, B level, Pan, Drive, Volume |
+| MOD 20 DEPTH | -100 to 100, 0 |
+| MOD 21 FROM | Off*, LFO 1, LFO 2, Amp env, Mod env, Velocity, Key track, Wheel, Pressure, Slide, CV X, CV Y, Macro 1, Macro 2, Random, Timbre |
+| MOD 21 TO | A frame*, B frame, A warp, B warp, Cutoff, Resonance, Pitch, B to A, A level, B level, Pan, Drive, Volume |
+| MOD 21 DEPTH | -100 to 100, 0 |
+| MOD 22 FROM | Off*, LFO 1, LFO 2, Amp env, Mod env, Velocity, Key track, Wheel, Pressure, Slide, CV X, CV Y, Macro 1, Macro 2, Random, Timbre |
+| MOD 22 TO | A frame*, B frame, A warp, B warp, Cutoff, Resonance, Pitch, B to A, A level, B level, Pan, Drive, Volume |
+| MOD 22 DEPTH | -100 to 100, 0 |
+| MOD 23 FROM | Off*, LFO 1, LFO 2, Amp env, Mod env, Velocity, Key track, Wheel, Pressure, Slide, CV X, CV Y, Macro 1, Macro 2, Random, Timbre |
+| MOD 23 TO | A frame*, B frame, A warp, B warp, Cutoff, Resonance, Pitch, B to A, A level, B level, Pan, Drive, Volume |
+| MOD 23 DEPTH | -100 to 100, 0 |
+| MOD 24 FROM | Off*, LFO 1, LFO 2, Amp env, Mod env, Velocity, Key track, Wheel, Pressure, Slide, CV X, CV Y, Macro 1, Macro 2, Random, Timbre |
+| MOD 24 TO | A frame*, B frame, A warp, B warp, Cutoff, Resonance, Pitch, B to A, A level, B level, Pan, Drive, Volume |
+| MOD 24 DEPTH | -100 to 100, 0 |
+| MOD 25 FROM | Off*, LFO 1, LFO 2, Amp env, Mod env, Velocity, Key track, Wheel, Pressure, Slide, CV X, CV Y, Macro 1, Macro 2, Random, Timbre |
+| MOD 25 TO | A frame*, B frame, A warp, B warp, Cutoff, Resonance, Pitch, B to A, A level, B level, Pan, Drive, Volume |
+| MOD 25 DEPTH | -100 to 100, 0 |
+| MOD 26 FROM | Off*, LFO 1, LFO 2, Amp env, Mod env, Velocity, Key track, Wheel, Pressure, Slide, CV X, CV Y, Macro 1, Macro 2, Random, Timbre |
+| MOD 26 TO | A frame*, B frame, A warp, B warp, Cutoff, Resonance, Pitch, B to A, A level, B level, Pan, Drive, Volume |
+| MOD 26 DEPTH | -100 to 100, 0 |
+| MOD 27 FROM | Off*, LFO 1, LFO 2, Amp env, Mod env, Velocity, Key track, Wheel, Pressure, Slide, CV X, CV Y, Macro 1, Macro 2, Random, Timbre |
+| MOD 27 TO | A frame*, B frame, A warp, B warp, Cutoff, Resonance, Pitch, B to A, A level, B level, Pan, Drive, Volume |
+| MOD 27 DEPTH | -100 to 100, 0 |
+| MOD 28 FROM | Off*, LFO 1, LFO 2, Amp env, Mod env, Velocity, Key track, Wheel, Pressure, Slide, CV X, CV Y, Macro 1, Macro 2, Random, Timbre |
+| MOD 28 TO | A frame*, B frame, A warp, B warp, Cutoff, Resonance, Pitch, B to A, A level, B level, Pan, Drive, Volume |
+| MOD 28 DEPTH | -100 to 100, 0 |
+| MOD 29 FROM | Off*, LFO 1, LFO 2, Amp env, Mod env, Velocity, Key track, Wheel, Pressure, Slide, CV X, CV Y, Macro 1, Macro 2, Random, Timbre |
+| MOD 29 TO | A frame*, B frame, A warp, B warp, Cutoff, Resonance, Pitch, B to A, A level, B level, Pan, Drive, Volume |
+| MOD 29 DEPTH | -100 to 100, 0 |
+| MOD 30 FROM | Off*, LFO 1, LFO 2, Amp env, Mod env, Velocity, Key track, Wheel, Pressure, Slide, CV X, CV Y, Macro 1, Macro 2, Random, Timbre |
+| MOD 30 TO | A frame*, B frame, A warp, B warp, Cutoff, Resonance, Pitch, B to A, A level, B level, Pan, Drive, Volume |
+| MOD 30 DEPTH | -100 to 100, 0 |
+| MOD 31 FROM | Off*, LFO 1, LFO 2, Amp env, Mod env, Velocity, Key track, Wheel, Pressure, Slide, CV X, CV Y, Macro 1, Macro 2, Random, Timbre |
+| MOD 31 TO | A frame*, B frame, A warp, B warp, Cutoff, Resonance, Pitch, B to A, A level, B level, Pan, Drive, Volume |
+| MOD 31 DEPTH | -100 to 100, 0 |
+| MOD 32 FROM | Off*, LFO 1, LFO 2, Amp env, Mod env, Velocity, Key track, Wheel, Pressure, Slide, CV X, CV Y, Macro 1, Macro 2, Random, Timbre |
+| MOD 32 TO | A frame*, B frame, A warp, B warp, Cutoff, Resonance, Pitch, B to A, A level, B level, Pan, Drive, Volume |
+| MOD 32 DEPTH | -100 to 100, 0 |
+
 ## Drums
 
 ### DRUM CANYON, 48 drum pads
@@ -3873,6 +4103,43 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | DECODE | Off, On* |
 | MIX | 0 to 100, 100 |
 
+### C2 Saturation, Junction drive
+
+**In:** In (audio)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| CIRCUIT | Transistor*, Diode |
+| DRIVE DB | -12 to 24, 6 |
+| CHARACTER | 0 to 100, 100 |
+| POS START | -1000 to 1000, 0 |
+| POS KNEE | -1000 to 1000, 0 |
+| NEG START | -1000 to 1000, 0 |
+| NEG KNEE | -1000 to 1000, 0 |
+| OUT DB | -24 to 6, -6 |
+| MIX | 0 to 100, 100 |
+
+### C3 Dynamics, Dynamic drive
+
+**In:** In (audio)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| CIRCUIT | Transistor*, Diode |
+| DRIVE DB | -12 to 24, 6 |
+| CHARACTER | 0 to 100, 100 |
+| POS START | -1000 to 1000, 0 |
+| POS KNEE | -1000 to 1000, 0 |
+| NEG START | -1000 to 1000, 0 |
+| NEG KNEE | -1000 to 1000, 0 |
+| OUT DB | -24 to 6, -6 |
+| MEMORY | 0 to 100, 50 |
+| SAG | 0 to 100, 60 |
+| HEAT | 0 to 100, 50 |
+| MIX | 0 to 100, 100 |
+
 ## Modulation
 
 ### Flock M01, Chorus
@@ -4676,6 +4943,130 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | SEED | 0 to 999, 1 |
 | MIX | 0 to 100, 75 |
 
+### CL1 Repeat, Spectral repeat
+
+**In:** In (audio), Hold (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| MODE | Stop, Listen*, Hold, Auto |
+| GRID | 1/4, 1/8, 1/8T, 1/16*, 1/32, 1/64 |
+| BAND | Smart*, All, Low, Mid, High, Cycle |
+| PLAY | Forward, Reverse, Bounce*, Half, Double |
+| REPEATS | 1 to 8, 3 |
+| SENSE | 0 to 100, 50 |
+| DECAY | 0 to 100, 18 |
+| SWAP | 0 to 100, 0 |
+| MIX | 0 to 100, 80 |
+
+### CL1 Memory, R2 spectral loops
+
+**In:** In (audio), Hold (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| MODE | Stop, Listen*, Hold, Auto, Weave |
+| LOW GRID | Live, 1/4*, 1/8., 1/8, 1/8T, 1/16, 1/32, 1/64 |
+| MID GRID | Live, 1/4, 1/8., 1/8, 1/8T*, 1/16, 1/32, 1/64 |
+| HIGH GRID | Live, 1/4, 1/8., 1/8, 1/8T, 1/16*, 1/32, 1/64 |
+| LOW PLAY | Forward*, Reverse, Bounce, Half |
+| MID PLAY | Forward, Reverse, Bounce*, Half |
+| HIGH PLAY | Forward, Reverse*, Bounce, Half |
+| LOW MIX | 0 to 100, 65 |
+| MID MIX | 0 to 100, 80 |
+| HIGH MIX | 0 to 100, 90 |
+| REPEATS | 1 to 8, 3 |
+| SENSE | 0 to 100, 50 |
+| DECAY | 0 to 100, 15 |
+| SWAP | 0 to 100, 30 |
+| MIX | 0 to 100, 85 |
+
+### Rev, Neural room
+
+**In:** In (audio)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| ROOM W | 2 to 60, 8 |
+| ROOM D | 2 to 100, 12 |
+| ROOM H | 2 to 30, 4 |
+| WALLS | Concrete, Brick, Glass, Wood*, Carpet, Curtain, Foam, Steel, Ceramic |
+| FLOOR | Concrete*, Brick, Glass, Wood, Carpet, Curtain, Foam, Steel, Ceramic |
+| CEILING | Concrete, Brick, Glass*, Wood, Carpet, Curtain, Foam, Steel, Ceramic |
+| RESONANCE | 0 to 100, 45 |
+| DECAY | 25 to 200, 100 |
+| EARLY | 0 to 100, 45 |
+| PRE MS | 0 to 250, 8 |
+| DIFFUSE | 0 to 100, 75 |
+| WIDTH | 0 to 200, 100 |
+| MIX | 0 to 100, 30 |
+
+### Slice X4, Four-lane clip reslicer
+
+**In:** In (audio), Hold (cv)  
+**Out:** Out (audio), Hit (cv), Step (cv), Slice (cv)
+
+| Setting | Values |
+| --- | --- |
+| SOURCE | Live*, Clip |
+| HOLD | Off*, On |
+| SLICER | Grid*, Transient |
+| SENS | 0 to 100, 92 |
+| CUTS | 1 to 64, 16 |
+| RATE | 1/32, 1/16T, 1/16*, 1/8T, 1/8, 1/4 |
+| SWING | 50 to 75, 50 |
+| MIX | 0 to 100, 100 |
+| VOLUME | 0 to 100, 100 |
+| PITCH | -24 to 24, 0 |
+| LEVEL | 0 to 100, 100 |
+| ROLL | Off*, x2, x3, x4, x6, x8 |
+| REVERSE | Off*, On |
+| GATE | 1 to 100, 100 |
+| PLAY | Mono*, Poly, Legato |
+| FINE | -100 to 100, 0 |
+| ATTACK | 1 to 500, 1 |
+| DECAY | 1 to 2000, 96 |
+| AMP ENV | Gate*, AD, ADSR |
+| SUSTAIN | 0 to 100, 70 |
+| RELEASE | 1 to 2000, 55 |
+| STICK | Straight*, Paradiddle, Para x2 |
+| FILTER | LP, HP*, BP |
+| CUTOFF | 20 to 20000, 194 |
+| RES | 0 to 100, 21 |
+| DRIVE | 0 to 100, 0 |
+| ENV OCT | -6 to 6, 4 |
+| FALL MS | 1 to 4000, 383 |
+| WAVE | Sine*, Triangle, Saw, Square |
+| LFO CLOCK | Free*, 1/16, 1/8, 1/4, 1/2, 1 bar, 2 bars |
+| LFO HZ | 0.01 to 30, 0.64 |
+| LFO OCT | -6 to 6, 1.1 |
+| SPECTRUM | Freeze, Smear*, Octave |
+| SPECTRAL | 0 to 100, 55 |
+| REVERB | 0 to 100, 45 |
+| SIZE | 0 to 100, 49 |
+| ECHO | Digital*, Tape, Ping pong |
+| DELAY | 0 to 100, 56 |
+| TIME | 1/32, 1/16*, 1/16D, 1/8, 1/8D, 1/4, 1/2 |
+| FEEDBACK | 0 to 100, 69 |
+| GLITCH | 12b 26k*, Crush, Gate |
+| CRUNCH | 0 to 100, 75 |
+| COMPRESS | 0 to 100, 0 |
+| RND PITCH | 0 to 100, 0 |
+| RND SPAN | 1 to 24, 10 |
+| RND MODE | Up, Bipolar* |
+| SEED | 1 to 999, 7 |
+| A LENGTH | 1 to 16, 16 |
+| A MUTE | Off*, On |
+| B LENGTH | 1 to 16, 16 |
+| B MUTE | Off*, On |
+| C LENGTH | 1 to 16, 16 |
+| C MUTE | Off*, On |
+| D LENGTH | 1 to 16, 16 |
+| D MUTE | Off*, On |
+
 ## Pitch and resonance
 
 ### Doppler P01, Frequency shift
@@ -4758,6 +5149,29 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | HIT | 2 to 98, 30 |
 | SPREAD | 0 to 100, 25 |
 | MIX | 0 to 100, 60 |
+
+### Concord P16, Pitch mapping
+
+**In:** In (audio), Notes (audio), Shift (cv)  
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| FOLLOW | Own scale*, Song key, Song chords, Notes jack |
+| KEY | C*, C#, D, D#, E, F, F#, G, G#, A, A#, B |
+| SCALE | Chromatic, Major*, Minor, Harm. minor, Mel. minor, Dorian, Phrygian, Lydian, Mixolydian, Major pent., Minor pent., Blues, Whole tone |
+| OTHERS | Move*, Silence |
+| AMOUNT | 0 to 100, 100 |
+| GLIDE MS | 0 to 1000, 30 |
+| HUMAN | 0 to 100, 20 |
+| PARTIALS | 0 to 100, 0 |
+| SHIFT | -24 to 24, 0 |
+| NOISE | 0 to 200, 100 |
+| FROM HZ | 20 to 2000, 60 |
+| TO HZ | 500 to 20000, 5000 |
+| WINDOW | Quick, Fine* |
+| OUT DB | -24 to 24, 0 |
+| MIX | 0 to 100, 100 |
 
 ### Starling P06, Sound to notes
 
@@ -6032,6 +6446,11 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | CV AMT | -100 to 100, 40 |
 | KEY | 0 to 100, 30 |
 | DRIVE DB | -24 to 24, 0 |
+| CHARACTER | 0 to 100, 0 |
+| SPREAD | 0 to 100, 0 |
+| CAP BP | -2000 to 2000, 1250 |
+| DIV BP | -2500 to 2500, -937 |
+| SEED | 0 to 65535, 7 |
 
 ### Ion F47, Squelchy diodes
 

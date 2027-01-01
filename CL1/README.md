@@ -1,5 +1,11 @@
 # CL1 for Symbiosis
 
+[Launch S5.5 Stack](Open%20S5%20Stack.command) · [Mono, unison, fine tuning and warmth](Guides/S5%20Stack.md)
+
+[Launch S5.4 Vector](Open%20S5%20Vector.command) · [Pad engines, motion and eight sounds](Guides/S5%20Vector.md)
+
+[Launch S5.3 Color](Open%20S5%20Color.command) · [Six new patches and Color controls](Guides/S5%20Color.md)
+
 [Open the S5.2 Spectral Workstation guide](Guides/S5%20Workstation.md) for the native two-layer editor and Prismatic starter.
 
 **[Open C3 Dynamics](Open%20C3%20Dynamics.command)** to compare static saturation with capacitor memory, power-supply sag and thermal drift. [Five-row listening guide](Guides/C3%20Dynamics.md).

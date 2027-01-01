@@ -1,0 +1,641 @@
+{
+  "symbiosis_preset": 1,
+  "device": {
+    "id": 0,
+    "kind": "cl1_morph",
+    "row": 0,
+    "track": 0,
+    "off": false,
+    "settings": [
+      {
+        "name": "SCENE A",
+        "value": 0
+      },
+      {
+        "name": "SCENE B",
+        "value": 1
+      },
+      {
+        "name": "MORPH",
+        "value": 41
+      },
+      {
+        "name": "OPEN",
+        "value": 0
+      },
+      {
+        "name": "DRIVE",
+        "value": 0
+      },
+      {
+        "name": "BODY",
+        "value": 0
+      },
+      {
+        "name": "STRING",
+        "value": 0
+      },
+      {
+        "name": "LEVEL",
+        "value": 76
+      },
+      {
+        "name": "WAVE",
+        "value": 37
+      },
+      {
+        "name": "FM DEPTH",
+        "value": 0
+      },
+      {
+        "name": "WIDTH",
+        "value": 75
+      },
+      {
+        "name": "ROOM SEND",
+        "value": 23
+      },
+      {
+        "name": "BLEND MODE",
+        "value": 1
+      },
+      {
+        "name": "ANALOG",
+        "value": 42
+      },
+      {
+        "name": "TABLE",
+        "value": 0
+      },
+      {
+        "name": "FM",
+        "value": 0
+      },
+      {
+        "name": "A COLOR",
+        "value": 0
+      },
+      {
+        "name": "BRIGHT",
+        "value": 27
+      },
+      {
+        "name": "B MIX",
+        "value": 14
+      },
+      {
+        "name": "B COLOR",
+        "value": 0
+      },
+      {
+        "name": "B TUNE",
+        "value": 0
+      },
+      {
+        "name": "B CENTS",
+        "value": -6
+      },
+      {
+        "name": "B ORBIT",
+        "value": 0
+      },
+      {
+        "name": "SYNC",
+        "value": 0
+      },
+      {
+        "name": "PULSE",
+        "value": 0
+      },
+      {
+        "name": "PULSE WIDTH",
+        "value": 50
+      },
+      {
+        "name": "PWM",
+        "value": 0
+      },
+      {
+        "name": "FM RATIO",
+        "value": 2
+      },
+      {
+        "name": "FOLD",
+        "value": -65
+      },
+      {
+        "name": "METAL",
+        "value": -85
+      },
+      {
+        "name": "SUB",
+        "value": 24
+      },
+      {
+        "name": "NOISE",
+        "value": 0
+      },
+      {
+        "name": "NOISE TONE",
+        "value": 50
+      },
+      {
+        "name": "CUTOFF",
+        "value": 17
+      },
+      {
+        "name": "RESO",
+        "value": -32
+      },
+      {
+        "name": "ENV AMT",
+        "value": 0
+      },
+      {
+        "name": "ENV TIME",
+        "value": 0
+      },
+      {
+        "name": "KEY TRACK",
+        "value": 0
+      },
+      {
+        "name": "ATTACK",
+        "value": 31
+      },
+      {
+        "name": "DECAY",
+        "value": 0
+      },
+      {
+        "name": "SUSTAIN",
+        "value": 36
+      },
+      {
+        "name": "RELEASE",
+        "value": 36
+      },
+      {
+        "name": "UNISON",
+        "value": 22
+      },
+      {
+        "name": "DETUNE",
+        "value": -13
+      },
+      {
+        "name": "DRIFT",
+        "value": -38
+      },
+      {
+        "name": "DAMPING",
+        "value": 0
+      },
+      {
+        "name": "GRAIN",
+        "value": 0
+      },
+      {
+        "name": "LFO RATE",
+        "value": 0
+      },
+      {
+        "name": "LFO FILTER",
+        "value": -5
+      },
+      {
+        "name": "LFO2 RATE",
+        "value": 0
+      },
+      {
+        "name": "LFO2 TUNE",
+        "value": 0
+      },
+      {
+        "name": "CHORUS",
+        "value": 16
+      },
+      {
+        "name": "ECHO",
+        "value": -39
+      },
+      {
+        "name": "PRESS CUT",
+        "value": 24
+      },
+      {
+        "name": "H1",
+        "value": 0
+      },
+      {
+        "name": "H2",
+        "value": 3
+      },
+      {
+        "name": "H3",
+        "value": 2
+      },
+      {
+        "name": "H4",
+        "value": 0
+      },
+      {
+        "name": "H5-6",
+        "value": 0
+      },
+      {
+        "name": "H7-10",
+        "value": -3
+      },
+      {
+        "name": "H11-16",
+        "value": 0
+      },
+      {
+        "name": "H17-32",
+        "value": 0
+      },
+      {
+        "name": "ODD EVEN",
+        "value": 0
+      },
+      {
+        "name": "TILT",
+        "value": 0
+      },
+      {
+        "name": "A H01",
+        "value": 0
+      },
+      {
+        "name": "A H02",
+        "value": -10
+      },
+      {
+        "name": "A H03",
+        "value": 6
+      },
+      {
+        "name": "A H04",
+        "value": -12
+      },
+      {
+        "name": "A H05",
+        "value": 4
+      },
+      {
+        "name": "A H06",
+        "value": -8
+      },
+      {
+        "name": "A H07",
+        "value": 2
+      },
+      {
+        "name": "A H08",
+        "value": -3
+      },
+      {
+        "name": "A H09",
+        "value": 0
+      },
+      {
+        "name": "A H10",
+        "value": 1
+      },
+      {
+        "name": "A H11",
+        "value": 4
+      },
+      {
+        "name": "A H12",
+        "value": 6
+      },
+      {
+        "name": "A H13",
+        "value": 3
+      },
+      {
+        "name": "A H14",
+        "value": 1
+      },
+      {
+        "name": "A H15",
+        "value": -3
+      },
+      {
+        "name": "A H16",
+        "value": -7
+      },
+      {
+        "name": "A H17",
+        "value": -10
+      },
+      {
+        "name": "A H18",
+        "value": -8
+      },
+      {
+        "name": "A H19",
+        "value": -6
+      },
+      {
+        "name": "A H20",
+        "value": -4
+      },
+      {
+        "name": "A H21",
+        "value": -2
+      },
+      {
+        "name": "A H22",
+        "value": 0
+      },
+      {
+        "name": "A H23",
+        "value": -2
+      },
+      {
+        "name": "A H24",
+        "value": -4
+      },
+      {
+        "name": "A H25",
+        "value": -6
+      },
+      {
+        "name": "A H26",
+        "value": -8
+      },
+      {
+        "name": "A H27",
+        "value": -10
+      },
+      {
+        "name": "A H28",
+        "value": -12
+      },
+      {
+        "name": "A H29",
+        "value": -14
+      },
+      {
+        "name": "A H30",
+        "value": -16
+      },
+      {
+        "name": "A H31",
+        "value": -18
+      },
+      {
+        "name": "A H32",
+        "value": -20
+      },
+      {
+        "name": "B H01",
+        "value": -4
+      },
+      {
+        "name": "B H02",
+        "value": 6
+      },
+      {
+        "name": "B H03",
+        "value": 1
+      },
+      {
+        "name": "B H04",
+        "value": 7
+      },
+      {
+        "name": "B H05",
+        "value": -5
+      },
+      {
+        "name": "B H06",
+        "value": 3
+      },
+      {
+        "name": "B H07",
+        "value": -7
+      },
+      {
+        "name": "B H08",
+        "value": 1
+      },
+      {
+        "name": "B H09",
+        "value": -9
+      },
+      {
+        "name": "B H10",
+        "value": 0
+      },
+      {
+        "name": "B H11",
+        "value": -8
+      },
+      {
+        "name": "B H12",
+        "value": 3
+      },
+      {
+        "name": "B H13",
+        "value": -4
+      },
+      {
+        "name": "B H14",
+        "value": 6
+      },
+      {
+        "name": "B H15",
+        "value": 1
+      },
+      {
+        "name": "B H16",
+        "value": 7
+      },
+      {
+        "name": "B H17",
+        "value": 4
+      },
+      {
+        "name": "B H18",
+        "value": 2
+      },
+      {
+        "name": "B H19",
+        "value": 0
+      },
+      {
+        "name": "B H20",
+        "value": -3
+      },
+      {
+        "name": "B H21",
+        "value": -7
+      },
+      {
+        "name": "B H22",
+        "value": -12
+      },
+      {
+        "name": "B H23",
+        "value": -15
+      },
+      {
+        "name": "B H24",
+        "value": -19
+      },
+      {
+        "name": "B H25",
+        "value": -16
+      },
+      {
+        "name": "B H26",
+        "value": -12
+      },
+      {
+        "name": "B H27",
+        "value": -9
+      },
+      {
+        "name": "B H28",
+        "value": -6
+      },
+      {
+        "name": "B H29",
+        "value": -4
+      },
+      {
+        "name": "B H30",
+        "value": -3
+      },
+      {
+        "name": "B H31",
+        "value": -2
+      },
+      {
+        "name": "B H32",
+        "value": -1
+      },
+      {
+        "name": "M1 SOURCE",
+        "value": 0
+      },
+      {
+        "name": "M1 TARGET",
+        "value": 0
+      },
+      {
+        "name": "M1 DEPTH",
+        "value": 8
+      },
+      {
+        "name": "M2 SOURCE",
+        "value": 1
+      },
+      {
+        "name": "M2 TARGET",
+        "value": 5
+      },
+      {
+        "name": "M2 DEPTH",
+        "value": 16
+      },
+      {
+        "name": "M3 SOURCE",
+        "value": 3
+      },
+      {
+        "name": "M3 TARGET",
+        "value": 6
+      },
+      {
+        "name": "M3 DEPTH",
+        "value": 25
+      },
+      {
+        "name": "M4 SOURCE",
+        "value": 5
+      },
+      {
+        "name": "M4 TARGET",
+        "value": 2
+      },
+      {
+        "name": "M4 DEPTH",
+        "value": 20
+      },
+      {
+        "name": "BLOOM",
+        "value": 79
+      },
+      {
+        "name": "FOCUS",
+        "value": 23
+      },
+      {
+        "name": "BANDWIDTH",
+        "value": 44
+      },
+      {
+        "name": "EVEN",
+        "value": -28
+      },
+      {
+        "name": "SWEEP",
+        "value": 42
+      },
+      {
+        "name": "SPEED",
+        "value": 12
+      },
+      {
+        "name": "STRIKE",
+        "value": 24
+      },
+      {
+        "name": "FALL",
+        "value": 64
+      },
+      {
+        "name": "FINE",
+        "value": 17
+      },
+      {
+        "name": "TOUCH",
+        "value": 35
+      },
+      {
+        "name": "VEL TONE",
+        "value": 23
+      },
+      {
+        "name": "CIRCUIT",
+        "value": 68
+      },
+      {
+        "name": "HEAT",
+        "value": 36
+      },
+      {
+        "name": "BIAS",
+        "value": -16
+      },
+      {
+        "name": "FEEDBACK",
+        "value": 31
+      },
+      {
+        "name": "RESPONSE",
+        "value": 12
+      }
+    ],
+    "pads": [],
+    "plugin": null,
+    "sample": null,
+    "protein": null,
+    "device": ""
+  }
+}

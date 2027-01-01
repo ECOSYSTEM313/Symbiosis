@@ -139,6 +139,7 @@ pub fn model(comptime kind: Module.Kind, comptime original: []const u8) ?Model {
         .narrator => .{ .name = "Narrator P15" },
         .still_water => .{ .name = "Still D17" },
         .denoiser => .{ .name = "Hush D18" },
+        .pitch_map => .{ .name = "Concord P16" },
         .arpeggiator => .{ .name = "Ibex N01" },
         .chord => .{ .name = "Orion N02" },
         .random => .{ .name = "Tumble N06" },

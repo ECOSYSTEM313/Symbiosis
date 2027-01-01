@@ -128,7 +128,7 @@ pub const State = struct {
             }
             d.b_position = .{ b.analog, b.table, b.fm };
             const bank = if (v.cache) |c| c.eval(b.color) else v.model.eval(b.color);
-            const ratio = std.math.pow(f32, 2, p.tune / 12);
+            const ratio = std.math.pow(f32, 2, p.tune / 12) * (v.fine_b / v.fine_a);
             const hz = v.hz * ratio;
             d.b_hz = if (p.sync) v.hz else hz;
             const src = m.prepare(&bank, b, hz, v.rate);
