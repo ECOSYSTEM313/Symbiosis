@@ -352,3 +352,113 @@ test "MIDI discovery studio project binds six disarmed devices and maps a separa
     try std.testing.expectEqualSlices(u8, &.{ 0xb0, 29, 127 }, packet.bytes[0..packet.len]);
     try expect(s.engine.controls.empty());
 }
+
+test "MIDI discovery keeps Launch Control XL layers independent when both use the same channel and CC" {
+    const XL = @import("../surface/xl.zig");
+    const t = try Test.init();
+    defer t.deinit();
+    const d = try Desk.init(t);
+    defer d.deinit();
+    const x = &t.ui.discovery;
+    d.m.slots.getPtr(.in).items[Desk.knobs].name = .from("Launch Control XL");
+    d.m.tell();
+    d.tick();
+    try open(t);
+    try click(t, .listen);
+    // The first motion can identify User 1 before the hardware announces a template.
+    d.say(Desk.knobs, &.{ 0xbf, 13, 27 });
+    try equal(XL.device, x.opt.xl_template.?);
+    try equal(XL.device, Ui.Surfaces.xlTemplate(t.ui, Desk.knobs).?);
+    // The same wire address occurs on either side of a template change within one packet.
+    d.say(Desk.knobs, &(XL.select(XL.mix) ++ [_]u8{ 0xb8, 13, 93 } ++ XL.select(XL.device) ++ [_]u8{ 0xb8, 13, 17 }));
+    try equal(2, x.observed.len);
+    try equal(27, x.observed.entries[0].value);
+    try equal(17, x.observed.entries[1].value);
+    try equal(1, x.observed.entries[1].count);
+    try click(t, .{ .skip = 0 });
+    try click(t, .apply);
+    try equal(1, t.s.remote.links.items.len);
+    const from = t.s.remote.links.items[0].from;
+    try equal(XL.device, from.xl_template.?);
+    try equal(2, from.input.?);
+    try equal(8, from.channel);
+    try equal(13, from.number);
+    const user = t.s.patch.find(t.s.remote.links.items[0].to.setting.id).?;
+    d.say(Desk.knobs, &XL.select(XL.mix));
+    d.tick();
+    try equal(1, x.observed.len);
+    try equal(93, x.observed.entries[0].value);
+    try expect(!x.opt.skip.isSet(0));
+    try click(t, .apply);
+    try equal(2, t.s.remote.links.items.len);
+    try equal(XL.mix, t.s.remote.links.items[1].from.xl_template.?);
+    const factory = t.s.patch.find(t.s.remote.links.items[1].to.setting.id).?;
+    const before = user.get(0);
+    d.say(Desk.knobs, &.{ 0xb8, 13, 127 });
+    try equal(1000, factory.get(0));
+    try equal(before, user.get(0));
+    d.say(Desk.knobs, &(XL.select(XL.device) ++ [_]u8{ 0xb8, 13, 0 }));
+    try equal(1000, factory.get(0));
+    try equal(0, user.get(0));
+    d.tick();
+    try expect(x.opt.skip.isSet(0));
+}
+
+test "MIDI discovery saves and recalls separate User and Factory XL captures without carrying fine CC fragments" {
+    const XL = @import("../surface/xl.zig");
+    const t = try Test.init();
+    defer t.deinit();
+    const d = try Desk.init(t);
+    defer d.deinit();
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const path = try std.fmt.allocPrint(alloc, ".zig-cache/tmp/{s}/midi.json", .{tmp.sub_path});
+    defer alloc.free(path);
+    d.m.remember(std.testing.io, alloc, path);
+    d.m.slots.getPtr(.in).items[Desk.knobs].name = .from("Launch Control XL");
+    d.m.tell();
+    d.tick();
+    try open(t);
+    try click(t, .listen);
+    const x = &t.ui.discovery;
+    d.say(Desk.knobs, &(XL.select(XL.mix) ++ [_]u8{ 0xb8, 13, 52 } ++ XL.select(XL.device) ++ [_]u8{ 0xb8, 45, 71 }));
+    try equal(1, x.observed.len);
+    try equal(.control, x.observed.entries[0].kind);
+    try equal(45, x.observed.entries[0].number);
+    try click(t, .save);
+    d.say(Desk.knobs, &XL.select(XL.mix));
+    d.tick();
+    try click(t, .save);
+    try click(t, .clear);
+    try equal(0, x.observed.len);
+    try click(t, .recall);
+    try equal(1, x.observed.len);
+    try equal(13, x.observed.entries[0].number);
+    d.say(Desk.knobs, &XL.select(XL.device));
+    d.tick();
+    try click(t, .clear);
+    try click(t, .recall);
+    try equal(1, x.observed.len);
+    try equal(45, x.observed.entries[0].number);
+    try equal(71, x.observed.entries[0].value);
+    try equal(0, t.s.remote.links.items.len);
+}
+
+test "MIDI discovery preserves the XL layer when Apply enables a disabled input" {
+    const XL = @import("../surface/xl.zig");
+    const t = try Test.init();
+    defer t.deinit();
+    const d = try Desk.init(t);
+    defer d.deinit();
+    d.m.slots.getPtr(.in).items[Desk.knobs].name = .from("Launch Control XL");
+    d.m.flip(.in, Desk.knobs, .remote);
+    d.tick();
+    try equal(null, Ui.Surfaces.xlTemplate(t.ui, Desk.knobs));
+    try open(t);
+    try click(t, .listen);
+    d.say(Desk.knobs, &(XL.select(XL.device) ++ [_]u8{ 0xb8, 13, 62 }));
+    try equal(XL.device, t.ui.discovery.opt.xl_template.?);
+    try click(t, .apply);
+    try equal(XL.device, t.s.remote.links.items[0].from.xl_template.?);
+    try equal(XL.device, Ui.Surfaces.xlTemplate(t.ui, Desk.knobs).?);
+}

@@ -9,11 +9,13 @@ const Module = @import("../../rack/module.zig");
 const Locations = @import("../locations.zig");
 const style = @import("style.zig");
 const Preferences = @This();
+const Sh4d = @import("sh4d.zig");
 
 pub const Kind = Locations.Kind;
 pub const Page = enum {
     audio,
     midi,
+    sh4d,
     dj,
     plugins,
     drums,
@@ -33,6 +35,7 @@ pub const Press = union(enum) {
     consoles,
     close,
     page: Page,
+    sh4d: Sh4d.Press,
     add,
     rescan,
     reveal: usize,
@@ -46,6 +49,7 @@ pub const FolderRequest = union(enum) { add: Kind, reveal: struct { kind: Kind, 
 locations: Locations = .{},
 current: ?Page = null,
 last: Page = .audio,
+sh_channels: @import("../sh4d.zig").Channels = @import("../sh4d.zig").defaults,
 top: i32 = 0,
 scroll_remainder: i32 = 0,
 checks: @import("preferences_folders.zig") = .{},
@@ -189,6 +193,7 @@ pub fn press(ui: *Ui, s: *Session, action: Press, twice: bool) void {
             return;
         },
         .page => |page| return show(ui, s, page),
+        .sh4d => |what| return if (!twice) Sh4d.press(ui, s, what),
         .close => return close(ui, s),
         else => {},
     }
@@ -238,6 +243,7 @@ pub fn wheel(ui: *Ui, x: i32, y: i32, dx: i32, dy: i32) void {
     const p = &ui.preferences;
     const page = p.current orelse return;
     if (page == .audio and y < detail(ui).y + detail(ui).h) return Ui.Wires.wheel(ui, dx, dy);
+    if (page == .sh4d) return;
     if (page == .look) return Ui.Dresser.wheel(ui, x, dy);
     if (page == .midi) {
         if (ui.discovery.open) return Ui.Discovery.scroll(ui, dy);
@@ -276,11 +282,11 @@ pub fn draw(ui: *Ui, s: *const Session) void {
     _ = ui.cvOff(w - 192, 15);
     button(ui, w - 94, 11, 74, "DONE", style.teal, true, .close);
     var at: i32 = 20;
-    for (std.enums.values(Page), [_][]const u8{ "AUDIO", "MIDI", "DJ MUSIC", "PLUG-INS", "DRUM CANYON", "LOOK" }, [_]i32{ 88, 88, 104, 104, 122, 72 }) |target, label, width| {
+    for (std.enums.values(Page), [_][]const u8{ "AUDIO", "MIDI", "SH-4d", "DJ MUSIC", "PLUG-INS", "DRUM CANYON", "LOOK" }, [_]i32{ 88, 88, 84, 104, 104, 122, 72 }) |target, label, width| {
         const active = target == page;
         button(ui, at, 60, width, label, if (active) style.teal else style.dim, active, .{ .page = target });
         at += width + 6;
-        if (target == .midi) at += 12;
+        if (target == .sh4d) at += 12;
     }
     g.rect(0, 99, w, 1, style.edge);
     switch (page) {
@@ -296,6 +302,7 @@ pub fn draw(ui: *Ui, s: *const Session) void {
             Ui.Ports.takeover(ui);
             if (ui.maker.open) Ui.Maker.draw(ui) else Ui.Ports.draw(ui, s);
         },
+        .sh4d => Sh4d.draw(ui, s),
         .look => Ui.Dresser.draw(ui, s),
         else => folders(ui, page.kind().?),
     }
@@ -305,6 +312,7 @@ pub fn draw(ui: *Ui, s: *const Session) void {
         .midi => if (ui.discovery.open) Ui.Discovery.hint else if (ui.maker.open) Ui.Maker.hint(ui) else if (ui.nearby.open) Ui.Nearby.hint else "NOTES plays instruments. SYNC follows clock or time code, CLOCK and MTC send them. MAP enables control messages. Drag LATER BY to adjust timing.",
         .dj => "Removing a folder stops future scans. Songs, cue points and crates stay in the DJ library.",
         .plugins => "Only add folders you trust. Removing a location leaves its files on disk. Running plug-ins stay loaded.",
+        .sh4d => "Audio and MIDI are independent. Select each device once. Reconnecting the same interface restores its routes.",
         .look => Ui.Dresser.hint,
         .drums => "In DRUM CANYON, use SAMPLES to audition sounds. Drag to a pad or double-click to load the selected pad.",
     };
@@ -440,4 +448,8 @@ fn folders(ui: *Ui, k: Kind) void {
         .drums => style.print(&buf, "{d} folders    Your regular Sounds folders stay separate.", .{count}),
     };
     g.text(.small, 20, list_bottom + 12, style.dim, style.fit(info, style.small(w - 210)));
+}
+
+test {
+    _ = @import("sh4d_tests.zig");
 }

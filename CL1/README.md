@@ -1,5 +1,9 @@
 # CL1 for Symbiosis
 
+**[Open C3 Dynamics](Open%20C3%20Dynamics.command)** to compare static saturation with capacitor memory, power-supply sag and thermal drift. [Five-row listening guide](Guides/C3%20Dynamics.md).
+
+**[Open C2 Saturation](Open%20C2%20Saturation.command)** to compare dry, transistor and diode responses. [Controls and presets](Guides/C2%20Saturation.md).
+
 **[Open Rev and Great Basin](Open%20Rev%20and%20Great%20Basin.command)** to compare dry, Rev and Basin R03 on the same test note. [Material and room controls](Guides/Rev%20and%20Great%20Basin.md).
 
 **[Open Motion and Circuit](Open%20Motion%20and%20Circuit.command)** to compare two Morph sweeps and an IR3109 voice profile. The [preview guide](Guides/Motion%20and%20Circuit.md) covers audition, Keep, Cancel, Character and Spread. This preview uses its own app build.
@@ -49,3 +53,9 @@ To add it to an existing song in this build, search Instruments for **CL1 Morph*
 The rack and browser use the same frozen controller and three S5 scenes. The rack stores its eight controls in the song. Browser patch JSON is specific to the editor. CL1 performs inference locally, with no training or collection of music, projects or MIDI.
 
 [See the wired starter in the compiled Symbiosis rack](Preview/Rack.png)
+
+**[Calibrate Rev](Calibrate%20Rev.command)** creates an editable Rev preset from a local room impulse response. [Instructions and comparison](Guides/Rev%202.md).
+
+**[Open A2 Motion](Open%20A2%20Motion.command)** to rank editable OPEN and MORPH curves from the selected MIDI phrase. [A2 listening guide](Guides/A2%20Motion.md).
+
+**[Open A3 Motion](Open%20A3%20Motion.command)** to audition a coordinated six-lane Morph gesture and keep it in one undo step. [A3 listening guide](Guides/A3%20Motion.md).

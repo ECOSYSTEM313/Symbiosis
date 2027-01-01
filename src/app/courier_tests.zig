@@ -113,6 +113,101 @@ test "MIDI Control duplicates, presets, chains and tracks in another song start 
     try checkCopy(s.patch.find(replaced).?);
 }
 
+test "MIDI Control widget graphics survive projects, presets and undo without selecting an audio input" {
+    const s = try Session.create(alloc, 48000);
+    defer s.destroy();
+    const m = try add(s, 0);
+    const synth = try s.load(0, .{ .kind = .pigeon }, null);
+    const p = synth.state.pigeon;
+    p.name = .from("Studio Synth");
+    var arena = std.heap.ArenaAllocator.init(alloc);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const original = try Project.writePreset(a, s, m.id);
+    for ([_][]const u8{ "\"title\"", "\"accent\"", "\"style\"", "\"column\"", "\"widget\"" }) |field| {
+        try expect(std.mem.find(u8, original, field) == null);
+    }
+    try expect(std.mem.find(u8, try Project.writePreset(a, s, synth.id), "\"widget\"") == null);
+    try s.history.mark(s);
+    p.widget_name = .from("Percusión");
+    p.widget_color = 0x017ffc;
+    p.widget_kit = true;
+    p.widget_part = 5;
+    p.widget_pair = 128;
+    p.widget_pads[0] = .from("Kick");
+    p.widget_pads[15] = .from("Ride");
+    const expected = p.widget();
+    try s.history.mark(s);
+    try expect(try s.history.undo(s));
+    try expect(p.widget().empty());
+    try expect(try s.history.redo(s));
+    try std.testing.expectEqualDeep(expected, p.widget());
+
+    var cfg = assignments();
+    cfg.title = .from("Percusión controls");
+    cfg.accent = 0xfafe40;
+    cfg.slots[7].style = .button;
+    cfg.slots[7].column = 0;
+    cfg.slots[1].style = .fader;
+    try m.state.courier.configure(cfg);
+    try s.history.mark(s);
+    try expect(try s.history.undo(s));
+    try std.testing.expectEqualDeep(assignments(), m.state.courier.config);
+    try expect(try s.history.redo(s));
+    try std.testing.expectEqualDeep(cfg, m.state.courier.config);
+
+    const song = try Project.write(a, s);
+    const loaded = try Project.read(alloc, 48000, song);
+    defer loaded.destroy();
+    const copy = loaded.patch.find(synth.id).?;
+    try std.testing.expectEqualDeep(expected, copy.state.pigeon.widget());
+    try std.testing.expectEqualStrings("Studio Synth", copy.state.pigeon.name.text());
+    try equal(0, copy.get(1));
+    try std.testing.expectEqualDeep(cfg, loaded.patch.find(m.id).?.state.courier.config);
+    const panel = try Project.writePreset(a, s, m.id);
+    const device = try Project.writePreset(a, s, synth.id);
+    const new_m = s.patch.find(try Project.takePreset(alloc, s, m.id, panel)).?;
+    const new_synth = s.patch.find(try Project.takePreset(alloc, s, synth.id, device)).?;
+    try std.testing.expectEqualDeep(cfg, new_m.state.courier.config);
+    try std.testing.expectEqualDeep(expected, new_synth.state.pigeon.widget());
+    try equal(0, new_synth.get(1));
+}
+
+test "MIDI Control widget rejects malformed layouts before replacing a live instrument" {
+    const s = try Session.create(alloc, 48000);
+    defer s.destroy();
+    const m = try add(s, 0);
+    const synth = try s.load(0, .{ .kind = .pigeon }, null);
+    synth.state.pigeon.widget_part = 4;
+    synth.state.pigeon.widget_pads[0] = .from("Kick");
+    var cfg = assignments();
+    cfg.accent = 12;
+    cfg.slots[0].column = 1;
+    try m.state.courier.configure(cfg);
+    try arm(m);
+    var arena = std.heap.ArenaAllocator.init(alloc);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const panel = try Project.writePreset(a, s, m.id);
+    const device = try Project.writePreset(a, s, synth.id);
+    const last = s.patch.last_id;
+    for ([_]struct { *const Module, []const u8, []const u8, []const u8 }{
+        .{ m, panel, "\"accent\":12", "\"accent\":16777216" },
+        .{ m, panel, "\"column\":1", "\"column\":8" },
+        .{ synth, device, "\"part\":4", "\"part\":6" },
+        .{ synth, device, "\"pair\":0", "\"pair\":129" },
+        .{ synth, device, "\"color\":0", "\"color\":16777216" },
+        .{ synth, device, "Kick", "Ki\\nck" },
+        .{ synth, device, "\"Kick\"", "\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"Kick\"" },
+    }) |change| {
+        const bad = try std.mem.replaceOwned(u8, a, change[1], change[2], change[3]);
+        try fails(error.NoPreset, Project.takePreset(alloc, s, change[0].id, bad));
+        try fails(error.NoPreset, Luggage.takeDevice(alloc, s, bad, 0, null));
+        try equal(last, s.patch.last_id);
+        try expect(s.patch.find(synth.id) == synth and s.patch.find(m.id) == m and m.state.courier.armed());
+    }
+}
+
 test "MIDI Control rejects invalid templates and assignments before replacing a live device" {
     const s = try Session.create(alloc, 48000);
     defer s.destroy();

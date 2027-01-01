@@ -424,6 +424,7 @@ pub fn takeDevice(alloc: Allocator, s: *Session, text: []const u8, i: usize, beh
         const cfg = Project.controllerConfig(e) catch return error.NoPreset;
         Module.Courier.validate(cfg) catch return error.NoPreset;
     } else if (e.courier != null) return error.NoPreset;
+    if (e.widget != null) _ = Project.widgetConfig(e) catch return error.NoPreset;
     const entry = if (e.plugin) |*u| u.entry() catch return error.NoPreset else null;
     const item: Session.Item = if (kind != .plugin) .{ .kind = kind } else .{ .plugin = if (entry) |*x| x else return error.NoPreset };
     var room: [Session.longest]u32 = undefined;

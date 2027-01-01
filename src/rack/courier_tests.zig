@@ -124,6 +124,34 @@ test "MIDI Control coalesces automation, ignores unused bits and retries dropped
     try expect(poll(c, m, 256) == null);
 }
 
+test "MIDI Control widget columns change presentation without moving assignments or resending" {
+    const m = try Module.create(std.testing.allocator, .courier, 1, 48000);
+    defer m.release();
+    const c = m.state.courier;
+    var cfg = one();
+    try equal([8]u3{ 0, 1, 2, 3, 4, 5, 6, 7 }, cfg.order());
+    try c.configure(cfg);
+    c.route(2, 42);
+    c.arm(true);
+    try packet(poll(c, m, 64), 2, 42, &.{ 0xb3, 74, 0 });
+    cfg.title = .from("Filter");
+    cfg.accent = 0xffffff;
+    cfg.slots[0].name = .from("Cutoff");
+    cfg.slots[0].column = 7;
+    cfg.slots[0].style = .fader;
+    cfg.slots[2].column = 7;
+    cfg.slots[3].column = 0;
+    try equal([8]u3{ 3, 1, 2, 4, 5, 6, 7, 0 }, cfg.order());
+    try c.configure(cfg);
+    try expect(c.armed() and poll(c, m, 256) == null);
+    m.set(0, 8192);
+    try packet(poll(c, m, 256), 2, 42, &.{ 0xb3, 74, 64 });
+    cfg.accent += 1;
+    try fails(error.BadWidgetColor, Courier.validate(cfg));
+    try fails(error.BadWidgetColor, c.configure(cfg));
+    try expect(c.armed() and c.config.accent == 0xffffff);
+}
+
 test "MIDI Control gives each knob a turn and leaves wire time for long SysEx" {
     const m = try Module.create(std.testing.allocator, .courier, 1, 48000);
     defer m.release();

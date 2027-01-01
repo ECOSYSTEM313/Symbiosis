@@ -166,6 +166,13 @@ pub const Job = union(enum) {
     swing,
     launch_timing,
     drum_strip,
+    page_up,
+    page_down,
+    repeat_held,
+    scales,
+    show_clip,
+    double_loop,
+    master_view,
 
     pub const Tag = std.meta.Tag(Job);
     /// How many numbers it has.
@@ -398,6 +405,11 @@ pub fn nextRun(m: *const Model) u8 {
 pub fn fits(ways: []const u8, name: []const u8) bool {
     var it = std.mem.tokenizeScalar(u8, ways, '|');
     next: while (it.next()) |way| {
+        // A bare device name can also be the prefix of several unrelated ports.
+        if (way[0] == '=') {
+            if (std.ascii.eqlIgnoreCase(name, way[1..])) return true;
+            continue;
+        }
         // "MIDI Mix" should not claim a MIDI Mixer or an unrelated Mixtrack MIDI port.
         if (way.len >= 2 and way[0] == '"' and way[way.len - 1] == '"') {
             const phrase = way[1 .. way.len - 1];

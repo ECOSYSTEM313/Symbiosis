@@ -20,6 +20,10 @@ const Recorder = @import("../recorder.zig");
 const Label = @import("../../rack/label.zig");
 const Module = @import("../../rack/module.zig");
 const Track = @import("../../rack/track.zig");
+const Apc = @import("apc64.zig");
+const XL = @import("../surface/xl.zig");
+const xl_device = &@import("../surface/makers.zig").xl_device;
+const Actions = @import("push_actions.zig");
 const PushDrums = @import("push_drums.zig");
 const Drum = @import("../../rack/drum.zig");
 const Screen = @import("../screen.zig");
@@ -59,6 +63,11 @@ pub const Live = struct {
     entry: *Shelf.Entry,
     out: ?u8 = null,
     page: Page = .session,
+    /// Push 1 Note can show a scale by time, or 32 steps over a playing area.
+    melodic: bool = false,
+    split: bool = false,
+    degree: u8 = 0,
+    overview: bool = false,
     board: Board = .level,
     dials: Dials = .pan,
     swing: u8 = 0,
@@ -68,7 +77,7 @@ pub const Live = struct {
     /// The first track and the first scene in sight.
     x: i32 = 0,
     y: i32 = 0,
-    /// The first knob of the open device, in rows of eight.
+    /// Device page. XL uses three rows per page, other surfaces use one.
     bank: usize = 0,
     octave: i32 = 3,
     /// Where the steps in sight begin, in ticks, and the drum pad that they are about.
@@ -85,6 +94,14 @@ pub const Live = struct {
     shown: [Model.most]?Lamp = @splat(null),
     said: [2][128]u8 = @splat(@splat(0)),
     lcd: @import("push_lcd.zig") = .{},
+    apc: Apc = .{},
+    xl: ?struct {
+        template: u4 = XL.mix,
+        confirmed: bool = false,
+        input: u32,
+        output: u32 = 0,
+        painted: [2]bool = .{ false, false },
+    } = null,
     /// Before this it is still busy with its greeting.
     ready: u64 = 0,
     /// When it was told last that somebody is there, and when a fader was moved.
@@ -114,10 +131,22 @@ pub const Live = struct {
         live.forget();
         live.ready = after(seconds);
     }
+    fn keyMode(live: *const Live) Midi.PadMode {
+        if (live.melodic) return .melody;
+        if (live.page != .keys) return .silent;
+        return if (live.split) .split else .play;
+    }
+    pub fn apc64(live: *const Live) bool {
+        return !live.entry.own and std.mem.eql(u8, live.model().name.text(), "APC64");
+    }
     pub fn push1(live: *const Live) bool {
         return !live.entry.own and std.mem.eql(u8, live.model().name.text(), "Push");
     }
-    fn model(live: *const Live) *const Model {
+    fn xlDevice(live: *const Live) bool {
+        return live.xl != null and live.xl.?.template == XL.device;
+    }
+    pub fn model(live: *const Live) *const Model {
+        if (live.xlDevice()) return xl_device;
         return &live.entry.model;
     }
     pub fn holds(live: *const Live, tag: Job.Tag) bool {
@@ -175,7 +204,13 @@ pub fn reset(x: *Surfaces) void {
 pub fn entryOf(x: *const Surfaces, slot: *const Midi.Slot) ?*Shelf.Entry {
     const name = slot.surface.text();
     if (std.mem.eql(u8, name, "-")) return null;
-    if (name.len > 0) return x.shelf.find(name);
+    if (name.len > 0) {
+        const entry = x.shelf.find(name) orelse return null;
+        // A stale manual assignment must not swallow instrument or Custom data.
+        if (!entry.own and std.mem.eql(u8, entry.model.name.text(), "APC64") and
+            !Model.fits(entry.model.hears.text(), slot.name.text())) return null;
+        return entry;
+    }
     return x.shelf.known_by(slot.name.text());
 }
 /// Release gestures before discovery takes over an input, or the device goes
@@ -194,6 +229,7 @@ pub fn pauseInput(ui: *Ui, s: *Session, port: usize) void {
         // A fader may have moved during the scan. Require pickup again.
         live.links[i] = live.links[i].fresh();
     }
+    if (ui.midi) |m| m.padRepeat(port, 0);
     live.down = .empty;
     live.moved = null;
 }
@@ -215,16 +251,31 @@ fn settle(ui: *Ui, s: *Session, m: *Midi) !void {
         const live = x.live[port] orelse blk: {
             const new = try alloc.create(Live);
             new.* = .{ .entry = entry };
-            if (new.push1()) new.dials = .level;
+            if (new.push1() or new.apc64()) new.dials = .level;
+            if (new.apc64()) new.board = .arm;
             for (&new.links) |*l| l.* = .{ .from = .{}, .to = .yield };
             x.live[port] = new;
             break :blk new;
         };
+        if (!entry.own and std.mem.eql(u8, entry.model.name.text(), "Launch Control XL") and
+            (live.xl == null or live.xl.?.input != slot.endpoint))
+        {
+            if (live.xl != null) {
+                pauseInput(ui, s, port);
+                goodbye(m, live);
+                live.out = null;
+            }
+            live.xl = .{ .input = slot.endpoint };
+        }
+        // Do not acquire a Notes, MIDI or Custom cable even if a saved
+        // assignment points at it. Only pair the exact DAW endpoints.
         const out = partner(m, slot, &entry.model, &used);
         if (out) |o| {
             used.set(o);
             const to = &m.slots.getPtr(.out).items[o];
-            if (!to.met) {
+            // Taking DAW mode changes what the unit sends to every host.
+            // On APC64, require an explicit LIGHTS choice on the DAW port.
+            if (!to.met and !live.apc64()) {
                 // Somebody who plugs in such a device wants to see its lamps. Whoever
                 // switches them off later is left alone.
                 to.met = true;
@@ -234,18 +285,53 @@ fn settle(ui: *Ui, s: *Session, m: *Midi) !void {
             }
         }
         const lit: ?u8 = if (out) |o| (if (m.slots.getPtr(.out).items[o].use.remote) o else null) else null;
-        if (lit == live.out) continue;
-        if (live.out != null) goodbye(m, live);
+        if (lit == live.out and (live.xl == null or lit == null or live.xl.?.output == m.endpoint(lit.?)) and
+            (!live.apc64() or lit == null or
+                (live.apc.input == slot.endpoint and live.apc.output == m.endpoint(lit.?)))) continue;
+        if (live.out != null) {
+            if (live.apc64()) pauseInput(ui, s, port);
+            goodbye(m, live);
+        }
         live.out = lit;
-        if (lit != null) greet(m, live);
+        if (lit) |o| {
+            if (live.apc64()) {
+                live.apc = .{ .input = slot.endpoint, .output = m.endpoint(o) };
+                live.dials = .level;
+                live.page = .session;
+                live.apc.request(m, o);
+                live.forget();
+            } else if (live.xl) |*xl| {
+                xl.output = m.endpoint(o);
+                live.forget();
+            } else greet(m, live);
+        }
     }
 }
+fn apcBase(name: []const u8) []const u8 {
+    for ([_][]const u8{ " In", " Out" }) |suffix| {
+        if (name.len > suffix.len and std.ascii.eqlIgnoreCase(name[name.len - suffix.len ..], suffix))
+            return name[0 .. name.len - suffix.len];
+    }
+    return name;
+}
+
 /// The port that lights the lamps of a device.
 fn partner(m: *Midi, slot: *const Midi.Slot, model: *const Model, used: *const std.StaticBitSet(Midi.most)) ?u8 {
     const all = m.slots.getPtr(.out).slice();
     // Its twin by name is better than one of another device of the same kind.
     for (all, 0..) |*o, i| if (o.endpoint != 0 and !used.isSet(i) and std.mem.eql(u8, o.name.text(), slot.name.text())) return @intCast(i);
-    if (model.tells.len == 0) return null;
+    if (model.tells.len == 0 or std.mem.eql(u8, model.name.text(), "Launch Control XL")) return null;
+    if (std.mem.eql(u8, model.name.text(), "APC64")) {
+        // Some drivers add In and Out to otherwise identical DAW names.
+        // Never use the first arbitrary DAW port on a multi-controller rig.
+        const name = slot.name.text();
+        const base = apcBase(name);
+        for (all, 0..) |*o, i| {
+            if (o.endpoint == 0 or used.isSet(i) or !Model.fits(model.tells.text(), o.name.text())) continue;
+            if (std.ascii.eqlIgnoreCase(base, apcBase(o.name.text()))) return @intCast(i);
+        }
+        return null;
+    }
     for (all, 0..) |*o, i| if (o.endpoint != 0 and !used.isSet(i) and Model.fits(model.tells.text(), o.name.text())) return @intCast(i);
     return null;
 }
@@ -281,6 +367,24 @@ fn greet(m: *Midi, live: *Live) void {
 }
 fn goodbye(m: *Midi, live: *Live) void {
     const out = live.out orelse return;
+    if (live.xl) |*xl| {
+        if (xl.output != 0 and xl.output == m.endpoint(out)) {
+            for (xl.painted, [_]u4{ XL.mix, XL.device }) |painted, t| if (painted) {
+                var lights = XL.Lights.init(t);
+                for (0..48) |index| lights.put(@intCast(index), 12);
+                _ = m.finishSurface(out, xl.output, lights.message());
+            };
+        }
+        xl.output = 0;
+        xl.painted = .{ false, false };
+        live.forget();
+        return;
+    }
+    if (live.apc64()) {
+        live.apc.close(m, out);
+        live.forget();
+        return;
+    }
     const model = live.model();
     for (model.all(), 0..) |*c, i| if (live.shown[i]) |old| {
         if (old.role != .dark or old.level != 0) _ = light(m, out, model, c, .{}, true);
@@ -300,10 +404,93 @@ fn release(m: *Midi, port: usize, live: *Live) void {
     goodbye(m, live);
     live.out = null;
     m.pad_modifiers[port].store(0, .monotonic);
+    m.pad_pages[port].store(0, .release);
+    m.pad_notes[port].store(.silent, .release);
+    m.padRepeat(port, 0);
     for (live.model().all(), live.keys[0..live.model().count]) |*c, *k| if (k.on) {
         k.* = .{};
         m.pads[port][c.at.channel][c.at.number].store(0, .monotonic);
     };
+}
+pub fn xlTemplate(ui: *const Ui, port: usize) ?u4 {
+    const live = ui.surfaces.live[port] orelse return null;
+    const xl = live.xl orelse return null;
+    return xl.template;
+}
+
+/// Hardware reports share the ordered MIDI call queue with the next knob.
+/// Never echo a received template change back to the unit.
+pub fn xlChanged(ui: *Ui, s: *Session, m: *Midi, port: u8, template: u4) void {
+    const live = ui.surfaces.live[port] orelse return;
+    const xl = if (live.xl) |*x| x else return;
+    if (xl.input != m.slots.getPtr(.in).items[port].endpoint) return;
+    if (xl.template != template) {
+        Ui.Map.resetInput(ui, s, m, port);
+        pauseInput(ui, s, port);
+        live.others = .empty;
+    }
+    xl.template = template;
+    xl.confirmed = true;
+    live.forget();
+    ui.status = switch (template) {
+        XL.mix => "Launch Control XL  A MIX   •   Sends A/B, pan, level, select and mute",
+        XL.device => "Launch Control XL  B DEVICE   •   24 parameters, channel faders, select and solo",
+        else => "Launch Control XL  •  Choose Factory 1 for A Mix or User 1 for B Device.",
+    };
+}
+
+/// The unit need not announce the current template on USB connection.
+/// Our measured User 1 sends BF, the stock User 1 sends B0. A real report
+/// takes priority, even when User 1 is programmed to transmit on channel 9.
+pub fn xlBefore(ui: *Ui, s: *Session, m: *Midi, c: *const Remote.Call) void {
+    const live = ui.surfaces.live[c.port] orelse return;
+    const xl = live.xl orelse return;
+    if (xl.confirmed or (c.kind != .control and c.kind != .note)) return;
+    if (c.channel == 0 or c.channel == 15) xlChanged(ui, s, m, c.port, XL.device) else if (c.channel == 8) live.xl.?.confirmed = true;
+}
+
+/// LISTEN already paused and released the ordinary links on this input.
+pub fn xlObserved(ui: *Ui, port: u8, template: u4) void {
+    const live = ui.surfaces.live[port] orelse return;
+    const xl = if (live.xl) |*state| state else return;
+    if (xl.confirmed or !XL.layer(template)) return;
+    xl.template = template;
+    xl.confirmed = true;
+    live.forget();
+}
+
+pub fn xlSelect(ui: *Ui, s: *Session, port: u8, template: u4) void {
+    const m = ui.midi orelse return;
+    if (port >= Midi.most or !XL.layer(template)) return;
+    const live = ui.surfaces.live[port] orelse return;
+    const xl = live.xl orelse return;
+    const out = live.out orelse {
+        ui.status = "Turn on LIGHTS to switch the XL here, or use the hardware template buttons.";
+        return;
+    };
+    if (xl.input != m.slots.getPtr(.in).items[port].endpoint or !m.surfaceMessage(out, xl.output, &XL.select(template))) {
+        ui.status = "XL output unavailable. Check MIDI and try again.";
+        return;
+    }
+    xlChanged(ui, s, m, port, template);
+}
+
+/// The MIDI parser passes us only complete frames. No model, serial number or
+/// session state from one connection may authenticate a replacement port.
+pub fn apcReport(ui: *Ui, s: *Session, m: *Midi, port: u8, report: Apc.Event, time: u64) void {
+    const live = ui.surfaces.live[port] orelse return;
+    if (!live.apc64() or live.out == null or live.apc.input != m.slots.getPtr(.in).items[port].endpoint or
+        live.apc.output != m.endpoint(live.out.?)) return;
+    switch (live.apc.receive(report, time)) {
+        .ignore => {},
+        .verified => ui.status = "APC64 connected. Session launches clips. Fixed opens steps.",
+        .unfamiliar => ui.status = "APC64 identified. This firmware differs from the measured 1.2.1.6.",
+        .view => {
+            pauseInput(ui, s, port);
+            live.page = .session;
+            live.forget();
+        },
+    }
 }
 /// Whoever edits a model has to call this before, and then `settle` finds it again.
 pub fn drop(ui: *Ui, alloc: std.mem.Allocator, entry: *const Shelf.Entry) void {
@@ -360,6 +547,26 @@ fn scroll(s: *const Session, live: *Live, across: i32, down: i32) void {
     live.x = std.math.clamp(live.x + across, 0, @max(0, tracksIn(s) - width(model)));
     live.y = std.math.clamp(live.y + down, 0, @max(0, Session.scenes - height(model)));
 }
+/// Keep the bank in view without moving the selection. When the window is
+/// smaller than the bank, reveal the leading edge in the direction of travel.
+fn followFrame(ui: *Ui, s: *const Session, live: *const Live, across: i32, below: i32) void {
+    if (ui.view != .grid or ui.expandedClip()) return;
+    const p = grid.shape(ui);
+    const first = stripAt(s, live, 0) orelse return;
+    const size = live.model().grid();
+    var last = first;
+    for (1..size[0]) |col| last = stripAt(s, live, @intCast(col)) orelse break;
+    const left = grid.left(ui, s, first) - (p.area.x + 8);
+    const right = grid.left(ui, s, last) + grid.step - (p.area.x + p.area.w);
+    const top = live.y - ui.scene;
+    const bottom = top + size[1] - p.rows;
+    grid.scroll(ui, s, revealEdge(left, right, across), revealEdge(top, bottom, below));
+}
+fn revealEdge(start: i32, end: i32, direction: i32) i32 {
+    if (start >= end) return std.math.clamp(0, end, start);
+    if (direction == 0) return std.math.clamp(0, start, end);
+    return if (direction < 0) start else end;
+}
 /// Whether a device can go to other tracks by itself. One that cannot stands to the
 /// right of the one before it, as the extension of a mixer does.
 fn walks(model: *const Model) bool {
@@ -370,7 +577,11 @@ fn line_up(ui: *Ui, s: *const Session) void {
     var behind: ?i32 = null;
     for (ui.surfaces.live) |x| if (x) |live| {
         const model = live.model();
-        if (walks(model)) {
+        if (live.xl != null or (!live.entry.own and (std.mem.startsWith(u8, model.name.text(), "monome ") or
+            std.mem.startsWith(u8, model.name.text(), "nanoPAD"))))
+        {
+            scroll(s, live, 0, 0);
+        } else if (walks(model)) {
             scroll(s, live, 0, 0);
             behind = live.x + width(model);
         } else if (behind) |b| {
@@ -381,8 +592,11 @@ fn line_up(ui: *Ui, s: *const Session) void {
 }
 /// The device whose knobs are in hand: the one that is open, or else the instrument, or
 /// the first effect.
-fn device(ui: *const Ui, s: *Session) ?*Module {
-    if (ui.focus == .device) if (s.patch.find(ui.focus.device)) |m| return m;
+fn device(ui: *const Ui, s: *Session, live: *const Live) ?*Module {
+    if (ui.focus == .device) if (s.patch.find(ui.focus.device)) |m| {
+        // Track Focus can change while the old panel is still visible.
+        if (!live.xlDevice() or s.homeOf(m) == s.open.strip) return m;
+    };
     var room: [Session.longest]u32 = undefined;
     const i = s.open.strip;
     for (s.instrument(i, &room)) |id| if (s.patch.find(id)) |m| if (knobsOf(m, null) > 0) return m;
@@ -403,10 +617,11 @@ fn knobAt(ui: *const Ui, s: *Session, live: *const Live, k: u8) ?Hands.Knob {
     if (live.push1() and live.page == .keys) {
         if (drumKit(s)) |kit| return PushDrums.knob(s, kit, live.pad, live.bank, k);
     }
-    const m = device(ui, s) orelse return null;
+    const m = device(ui, s, live) orelse return null;
     var all: [Drum.rack_params.len]u16 = undefined;
     const n = knobsOf(m, &all);
-    const i = @min(live.bank, (n -| 1) / 8) * 8 + k;
+    const size: usize = if (live.xlDevice()) 24 else 8;
+    const i = @min(live.bank, (n -| 1) / size) * size + k;
     return if (i < n) .{ .id = m.id, .index = all[i] } else null;
 }
 /// What a control turns.
@@ -423,6 +638,25 @@ fn targetOf(ui: *const Ui, s: *Session, live: *const Live, job: Job) ?Target {
             return .{ .setting = .{ .id = strip.channel.id, .index = @intCast(index) } };
         }
     }.f;
+    if ((live.apc64() or live.xlDevice()) and job == .dial) {
+        const col = job.dial;
+        const mode: Apc.Strips = if (live.xlDevice()) .channel else live.apc.strips;
+        switch (mode) {
+            .off => return null,
+            .channel => {
+                const index = if (col < 2) @as(usize, col) else Module.Strip.sendIndex(col - 2);
+                if (col >= 2) {
+                    const present = for (s.strips.items) |*track| {
+                        if (track.sort() == .back and track.send == col - 2) break true;
+                    } else false;
+                    if (!present) return null;
+                }
+                return .{ .setting = .{ .id = s.strip().channel.id, .index = @intCast(index) } };
+            },
+            .sends => return channel(s, live, col, Module.Strip.sendIndex(live.apc.send_index)),
+            else => {},
+        }
+    }
     return switch (job) {
         .dj_dial => |data| .{ .dj = Decks.Target.dial(ui.dj.pair, data) orelse return null },
         .level => |c| channel(s, live, c, 0),
@@ -462,12 +696,13 @@ const Key = union(enum) {
     step: u32,
 };
 fn drumKit(s: *const Session) ?*const Module {
-    return if (s.strip().sort() == .midi) Tracker.drumKit(s) else null;
+    return s.drumPads();
 }
 /// Drum cells and lamps represent the receiving pad. Stored MIDI pitches
 /// remain unchanged, including GM aliases from older projects.
 fn gridPitch(kit: ?*const Module, pitch: u7) u7 {
-    return if (kit) |m| @intCast(Drum.first_key + Drum.padFor(m, pitch)) else pitch;
+    const m = kit orelse return pitch;
+    return if (m.kind == .drums) @intCast(Drum.first_key + Drum.padFor(m, pitch)) else pitch;
 }
 /// The key of a clip: its root, and its scale by its number.
 fn scaleOf(s: *const Session) struct { i32, chrono.music.PitchSet } {
@@ -491,6 +726,7 @@ fn keyAt(s: *const Session, kit: ?*const Module, live: *const Live, column: u8, 
         return .{ .note = .{ .pitch = pitch, .root = @mod(pitch - scaleOf(s)[0], 12) == 0 } };
     }
     const local: usize = if (size[1] < 4) @as(usize, column / 4) * size[1] * 4 + @as(usize, up) * 4 + column % 4 else if (up < 4 and column < 4) @as(usize, up) * 4 + column else {
+        if (live.pad >= Session.padCount(kit.?)) return .none;
         const chosen: u7 = @intCast(Drum.first_key + @as(usize, live.pad));
         if (gridPitch(kit, chosen) != chosen) return .alias;
         if (up < 4 and column < 8) return .{ .hard = .{ .pitch = chosen, .velocity = @intCast((@as(u32, up) * 4 + column - 3) * 127 / 16) } };
@@ -498,10 +734,21 @@ fn keyAt(s: *const Session, kit: ?*const Module, live: *const Live, column: u8, 
         return if (up >= 4) .{ .step = @as(u32, row) * size[0] + column } else .none;
     };
     const pad = @as(usize, live.pad / Drum.bank) * Drum.bank + local;
-    if (pad >= Drum.pads) return .none;
+    if (pad >= Session.padCount(kit.?)) return .none;
     const pitch: u7 = @intCast(Drum.first_key + pad);
     if (gridPitch(kit, pitch) != pitch) return .alias;
     return .{ .note = .{ .pitch = pitch, .drum = @intCast(pad) } };
+}
+/// The input thread always has the complete playing map. The UI overlays
+/// steps on its top half only while in the split layout.
+fn layoutKey(s: *const Session, kit: ?*const Module, live: *const Live, p: [2]u8) Key {
+    if (live.split and kit == null and p[1] < 4 and s.strip().sort() == .midi)
+        return .{ .step = @as(u32, p[1]) * 8 + p[0] };
+    return keyAt(s, kit, live, p[0], p[1]);
+}
+pub fn selectedPitch(s: *const Session, kit: ?*const Module, live: *const Live) ?u7 {
+    if (kit) |m| return if (live.pad < Session.padCount(m)) @intCast(Drum.first_key + @as(usize, live.pad)) else null;
+    return pitchOf(s, live.octave, live.degree);
 }
 /// How many steps of the chosen drum are in sight beside its pads.
 fn stepsBeside(live: *const Live) u32 {
@@ -517,7 +764,7 @@ fn rowPitch(s: *const Session, kit: ?*const Module, live: *const Live, row: u8) 
     const up = @as(i32, live.model().grid()[1]) - 1 - row;
     if (kit == null) return pitchOf(s, live.octave, up);
     const pad = live.kit + up;
-    return if (pad >= 0 and pad < Drum.pads) @intCast(Drum.first_key + pad) else null;
+    return if (pad >= 0 and pad < Session.padCount(kit.?)) @intCast(Drum.first_key + pad) else null;
 }
 /// How long everything is that is in sight.
 fn sight(ui: *const Ui, live: *const Live) u32 {
@@ -619,6 +866,7 @@ fn boardValue(board: Board, up: i32, rows: i32) i32 {
 /// Whether a message was for one of them.
 pub fn hear(ui: *Ui, s: *Session, m: *Midi, c: *const Remote.Call) bool {
     const live = ui.surfaces.live[c.port] orelse return false;
+    if (live.xl) |xl| if (!XL.layer(xl.template)) return false;
     const model = live.model();
     const at = Model.Address{ .kind = switch (c.kind) {
         .note => .note,
@@ -629,6 +877,15 @@ pub fn hear(ui: *Ui, s: *Session, m: *Midi, c: *const Remote.Call) bool {
     }, .channel = c.channel, .number = @intCast(c.number & 127) };
     const i = model.seek(at) orelse return false;
     const x = &model.controls[i];
+    if (live.apc64()) {
+        if (live.apc.phase != .active) return true;
+        if (live.apc.view != 0 and (x.job == .pad or x.job == .steps)) return true;
+        // Only these global controls are shared with the Custom project.
+        if (live.apc.view == 9) switch (x.job) {
+            .shift, .tap, .play, .halt, .walk_across => {},
+            else => return true,
+        };
+    }
     if (x.job == .dj or x.job == .dj_dial) {
         const key = (if (x.job == .dj) Decks.Target.surface(ui.dj.pair, x.job.dj) else Decks.Target.dial(ui.dj.pair, x.job.dj_dial)) orelse return false;
         if (key.op == .browse) {
@@ -674,8 +931,18 @@ fn turn(ui: *Ui, s: *Session, m: *Midi, live: *Live, i: usize, c: *const Remote.
     if (x.job == .drum_strip) {
         if (live.page != .keys or !live.touches(11)) return;
         const kit = drumKit(s) orelse return;
-        const bank = @as(usize, c.value) * (Drum.pads / Drum.bank) / 16384;
+        const bank = @as(usize, c.value) * padBanks(kit) / 16384;
         if (live.pad / Drum.bank != bank) choosePad(ui, s, live, kit, @intCast(bank * Drum.bank + live.pad % Drum.bank));
+        return;
+    }
+    if (live.apc64() and x.job == .walk_across) {
+        if (c.value == 0 or c.value == 64) return;
+        const by: i32 = if (c.value > 64) -1 else 1;
+        if (live.apc.strips == .device) {
+            if (live.holds(.shift)) nextDevice(ui, s, live, by) else bankKnobs(ui, s, live, by > 0);
+        } else if (live.apc.strips == .sends) {
+            live.apc.send_index = @intCast(@mod(@as(i32, live.apc.send_index) + by, Module.sends));
+        } else move(ui, s, live, by, 0, live.holds(.shift));
         return;
     }
     if (x.job == .walk_across or x.job == .walk_down) {
@@ -719,8 +986,12 @@ fn turn(ui: *Ui, s: *Session, m: *Midi, live: *Live, i: usize, c: *const Remote.
 }
 // Push labels the right-hand buttons in descending order, with 1/4 at the bottom.
 const divisions = [_]u32{ 80, 120, 160, 240, 320, 480, 640, 960 };
-fn choosePad(ui: *Ui, s: *Session, live: *Live, kit: *const Module, pad: u6) void {
-    if (pad >= Drum.pads) return;
+fn padBanks(kit: *const Module) u6 {
+    return (Session.padCount(kit) - 1) / Drum.bank + 1;
+}
+fn choosePad(ui: *Ui, s: *Session, live: *Live, kit: *const Module, requested: u6) void {
+    // A hardware kit may have a partial last bank.
+    const pad = @min(requested, Session.padCount(kit) - 1);
     if (live.pad != pad or live.drum_id != kit.id) live.bank = 0;
     live.pad = pad;
     live.kit = (pad / Drum.bank) * Drum.bank;
@@ -729,16 +1000,20 @@ fn choosePad(ui: *Ui, s: *Session, live: *Live, kit: *const Module, pad: u6) voi
 }
 fn followPad(s: *Session, live: *Live) void {
     if (!live.push1()) return;
-    const kit = if (live.page == .keys) drumKit(s) else null;
+    // When the selected track changes, Note follows its instrument. Keep
+    // the melodic layout for the return trip. The input gate uses the same
+    // distinction through PadPages.melodic.
+    const kit = drumKit(s);
+    if (live.melodic) live.page = if (kit != null) .keys else .steps;
     if (kit) |rack| {
-        const pad: u6 = @intCast(@min(Drum.pads - 1, rack.chosen));
+        const pad: u6 = @intCast(@min(Session.padCount(rack) - 1, rack.chosen));
         if (rack.id != live.drum_id or live.pad != pad) {
             live.drum_id = rack.id;
             live.pad = pad;
             live.kit = (pad / Drum.bank) * Drum.bank;
             live.bank = 0;
         }
-        live.bank = @min(live.bank, PushDrums.banks(s, rack, pad) -| 1);
+        if (live.page == .keys) live.bank = @min(live.bank, PushDrums.banks(s, rack, pad) -| 1);
     } else if (live.drum_id != 0) {
         live.drum_id = 0;
         live.bank = 0;
@@ -746,7 +1021,8 @@ fn followPad(s: *Session, live: *Live) void {
 }
 fn bankKnobs(ui: *Ui, s: *Session, live: *Live, next: bool) void {
     const kit = if (live.push1() and live.page == .keys) drumKit(s) else null;
-    const last = if (kit) |rack| PushDrums.banks(s, rack, live.pad) -| 1 else if (device(ui, s)) |m| (knobsOf(m, null) -| 1) / 8 else 0;
+    const size: usize = if (live.xlDevice()) 24 else 8;
+    const last = if (kit) |rack| PushDrums.banks(s, rack, live.pad) -| 1 else if (device(ui, s, live)) |m| (knobsOf(m, null) -| 1) / size else 0;
     live.bank = if (next) @min(last, live.bank + 1) else @min(last, live.bank) -| 1;
 }
 fn trackGesture(s: *Session, live: *const Live, i: usize) bool {
@@ -759,40 +1035,169 @@ fn trackGesture(s: *Session, live: *const Live, i: usize) bool {
     } else return false;
     return true;
 }
+fn noteGrid(s: *const Session, live: *const Live) bool {
+    return live.push1() and (live.page == .keys or live.melodic) and s.strip().sort() == .midi;
+}
+
+fn scalePad(p: [2]u8) ?struct { root: bool, index: u8 } {
+    if (p[1] < 5) {
+        const index = p[1] * 8 + p[0];
+        if (index < chrono.music.catalog.len) return .{ .root = false, .index = index };
+    } else if (p[1] >= 6) {
+        const index = (7 - p[1]) * 8 + p[0];
+        if (index < 12) return .{ .root = true, .index = index };
+    }
+    return null;
+}
+
+fn chooseScale(ui: *Ui, s: *Session, p: [2]u8) void {
+    const choice = scalePad(p) orelse return;
+    const n = s.slot() orelse {
+        ui.status = "Select or create a MIDI clip to choose its scale.";
+        return;
+    };
+    const c = &n.clip;
+    if (s.recording() or c.native_key != null) {
+        ui.status = "Choose a MIDI clip outside recording with its own key.";
+        return;
+    }
+    if (choice.root) {
+        if (choice.index == c.settings.root) return;
+        c.settings.root = @intCast(choice.index);
+    } else {
+        if (choice.index == c.settings.scale) return;
+        c.settings.scale = @intCast(choice.index);
+    }
+    c.version +%= 1;
+    s.commit();
+}
+
+fn bankAt(s: *const Session, p: [2]u8) ?[2]i32 {
+    const col = @as(i32, p[0]) * 8;
+    const row = @as(i32, p[1]) * 8;
+    if (col >= tracksIn(s) or row >= Session.scenes) return null;
+    return .{ @min(col, @max(0, tracksIn(s) - 8)), @min(row, Session.scenes - 8) };
+}
+
 fn press(ui: *Ui, s: *Session, live: *Live, c: *const Model.Control, hard: u7, time: u64) void {
     ui.status = "";
     const model = live.model();
     const shift = live.holds(.shift);
     const kit = if (c.job == .pad and (live.page == .keys or live.page == .steps)) drumKit(s) else null;
     ui.map.moved = Midi.now();
+    if (live.apc64()) switch (c.job) {
+        .dials => |index| {
+            const mode = std.enums.fromInt(Apc.Strips, index) orelse return;
+            if (mode == .sends and live.apc.strips == .sends)
+                live.apc.send_index = @intCast(@mod(@as(i32, live.apc.send_index) + (if (shift) @as(i32, -1) else 1), Module.sends));
+            live.apc.strips = mode;
+            live.dials = switch (mode) {
+                .device => .device,
+                .pan => .pan,
+                .sends => .send_a,
+                else => .level,
+            };
+            if (mode == .device) live.bank = 0;
+            live.apc.invalidate();
+            live.forget();
+            return;
+        },
+        .board => |b| {
+            live.board = @fromBackingInt(@intCast(b));
+            return;
+        },
+        .arm => |column| {
+            const i = stripAt(s, live, column) orelse return;
+            switch (live.board) {
+                .mute => flip(s, i, 2),
+                .solo => flip(s, i, 3),
+                .stop => Groups.stop(s, i),
+                else => armOrOpen(ui, s, i),
+            }
+            return;
+        },
+        .steps => {
+            if (live.hold != null) Tracker.letGo(ui, s);
+            live.hold = null;
+            live.page = if (live.page == .steps) .session else .steps;
+            turnPage(ui, s, live, 0);
+            return;
+        },
+        .scene => |row| if (live.page == .steps and shift) {
+            if (live.hold != null) Tracker.letGo(ui, s);
+            live.hold = null;
+            notes.setGrid(ui, divisions[row]);
+            turnPage(ui, s, live, 0);
+            return;
+        },
+        .halt => if (shift) return s.stopAll(),
+        .tap => if (shift) return ui.toggleClick(s),
+        else => {},
+    };
+    if (live.push1()) {
+        if (c.job == .pad and live.overview) {
+            const bank = bankAt(s, c.job.pad) orelse return;
+            const dx = bank[0] - live.x;
+            const dy = bank[1] - live.y;
+            scroll(s, live, dx, dy);
+            followFrame(ui, s, live, dx, dy);
+            live.overview = false;
+            return;
+        }
+        if (c.job == .scene and (live.overview or (live.page == .keys and s.strip().sort() != .midi))) return;
+        if (c.job == .pad and live.holds(.scales) and kit == null and (live.page == .keys or live.page == .steps) and s.strip().sort() == .midi)
+            return chooseScale(ui, s, c.job.pad);
+        if (c.job == .scene and noteGrid(s, live) and !(live.page == .steps and shift)) {
+            if (live.hold != null) Tracker.letGo(ui, s);
+            live.hold = null;
+            notes.setGrid(ui, divisions[c.job.scene]);
+            turnPage(ui, s, live, 0);
+            return;
+        }
+        if (c.job == .keys or c.job == .session or c.job == .mixer or c.job == .steps or c.job == .scales) {
+            if (live.hold != null) Tracker.letGo(ui, s);
+            live.hold = null;
+            if (c.job != .scales) {
+                live.overview = c.job == .session and shift;
+                if (c.job != .keys) {
+                    live.split = false;
+                    live.melodic = false;
+                }
+            }
+        }
+    }
     switch (c.job) {
         .dj_dial, .dj, .none, .select_only, .mute_held, .solo_held, .swing, .drum_strip, .shift, .delete, .double, .touch, .level, .pan, .send, .master, .tempo, .knob, .dial, .walk_across, .walk_down => {},
+        .repeat_held, .scales => {},
+        .show_clip => Actions.clip(ui, s, shift),
+        .double_loop => Actions.double(ui, s),
+        .master_view => Actions.master(ui, s),
+        .page_up, .page_down => move(ui, s, live, 0, if (c.job == .page_up) -1 else 1, true),
         .accent => live.accent = !live.accent,
         .stop_held => if (shift) s.stopAll(),
         .launch_timing => ui.nextLaunchTiming(s),
         .pad => |p| switch (live.page) {
             .session => pressClip(ui, s, live, p),
-            .keys => switch (keyAt(s, kit, live, p[0], p[1])) {
+            .keys => switch (layoutKey(s, kit, live, p)) {
                 .none, .hard => {},
                 .alias => ui.status = Tracker.alias_warning,
                 .note => |k| if (k.drum) |d| {
                     if (live.holds(.mute_held) or live.holds(.solo_held)) {
-                        PushDrums.toggle(s, s.patch.find(kit.?.id) orelse return, d, live.holds(.solo_held));
+                        if (kit.?.kind == .pigeon) {
+                            ui.status = "Set individual drum mutes on your MIDI instrument.";
+                        } else PushDrums.toggle(s, s.patch.find(kit.?.id) orelse return, d, live.holds(.solo_held));
                     } else if (live.push1()) choosePad(ui, s, live, kit.?, d) else live.pad = d;
+                } else if (live.split) {
+                    live.degree = p[0] + (7 - p[1]) * 3;
                 },
-                .step => |k| pressStep(ui, s, kit, live, p, @intCast(Drum.first_key + @as(usize, live.pad)), live.at + k * notes.stepOf(ui), if (live.accent) 127 else 100),
+                .step => |k| pressStep(ui, s, kit, live, p, selectedPitch(s, kit, live) orelse return, live.at + k * notes.stepOf(ui), if (live.accent) 127 else 100),
             },
             .steps => if (rowPitch(s, kit, live, p[1])) |pitch| pressStep(ui, s, kit, live, p, pitch, live.at + p[0] * notes.stepOf(ui), if (live.accent) 127 else if (model.flat) 100 else hard),
             .mixer => pressBoard(ui, s, live, p),
         },
         .scene => |r| switch (live.page) {
             .session, .keys => {
-                if (live.push1() and live.page == .keys and drumKit(s) != null and r < divisions.len) {
-                    if (live.hold != null) Tracker.letGo(ui, s);
-                    live.hold = null;
-                    notes.setGrid(ui, divisions[r]);
-                    turnPage(ui, s, live, 0);
-                } else if (live.y + r < Session.scenes) {
+                if (live.y + r < Session.scenes) {
                     const scene: usize = @intCast(live.y + r);
                     if (live.holds(.select_only)) s.show(.{ .strip = s.open.strip, .scene = scene }) else ui.fire(s, scene);
                 }
@@ -808,6 +1213,7 @@ fn press(ui: *Ui, s: *Session, live: *Live, c: *const Model.Control, hard: u7, t
         .stop => |x| if (stripAt(s, live, x)) |i| Groups.stop(s, i),
         .select => |x| if (stripAt(s, live, x)) |i| {
             if (trackGesture(s, live, i)) return;
+            if (live.xl != null and i != s.open.strip) live.bank = 0;
             if (i == s.open.strip and !ui.master and s.strips.items[i].group) ui.foldTrack(s, i) else ui.select(s, i);
         },
         .mute, .solo => |x| if (stripAt(s, live, x)) |i| {
@@ -816,7 +1222,7 @@ fn press(ui: *Ui, s: *Session, live: *Live, c: *const Model.Control, hard: u7, t
         .arm => |x| if (stripAt(s, live, x)) |i| armOrOpen(ui, s, i),
         .dials => |d| if (d <= 4) {
             if (live.push1() and shift and d == 3) {
-                const selected = if (live.page == .keys and drumKit(s) != null) drumKit(s) else device(ui, s);
+                const selected = if (live.page == .keys and drumKit(s) != null) drumKit(s) else device(ui, s, live);
                 if (selected) |m| if (Ui.Lab.Starters.onPanel(s, m)) |id| {
                     Ui.Lab.press(ui, s, .{ .derive = id }, 0, 0, false);
                     return;
@@ -844,8 +1250,13 @@ fn press(ui: *Ui, s: *Session, live: *Live, c: *const Model.Control, hard: u7, t
             if (live.push1()) live.dials = .level;
         },
         .keys => {
-            live.page = .keys;
-            if (live.push1() and drumKit(s) != null) live.dials = .device;
+            const mode = live.keyMode().note(live.push1() and s.strip().sort() == .midi and drumKit(s) == null, shift);
+            live.melodic = mode == .melody;
+            live.split = mode == .split;
+            live.page = if (live.melodic) .steps else .keys;
+            if (live.push1()) if (drumKit(s)) |rack| {
+                live.dials = if (rack.kind == .drums) .device else .level;
+            };
         },
         .steps => live.page = .steps,
         .mixer => live.page = .mixer,
@@ -861,7 +1272,7 @@ fn press(ui: *Ui, s: *Session, live: *Live, c: *const Model.Control, hard: u7, t
         .record => ui.say(s.record()),
         .launch => ui.start(s),
         .stop_all => s.stopAll(),
-        .new_clip => ui.command(s, .new_clip),
+        .new_clip => if (shift and live.push1()) Actions.capture(ui, s) else ui.command(s, .new_clip),
         .undo => ui.command(s, if (shift) .redo else .undo),
         .redo => ui.command(s, .redo),
         .tap => s.tap(@as(f64, @floatFromInt(time)) / Midi.second()),
@@ -887,23 +1298,24 @@ fn move(ui: *Ui, s: *Session, live: *Live, across: i32, below: i32, far: bool) v
     if (model.grid()[0] > 0) switch (live.page) {
         .keys, .steps => {
             if (across != 0) return turnPage(ui, s, live, if (far) 4 * across else across);
-            if (drumKit(s) != null) {
+            if (drumKit(s)) |rack| {
                 if (live.page == .keys) {
-                    const bank = std.math.clamp(@as(i32, live.pad / Drum.bank) - below, 0, Drum.pads / Drum.bank - 1);
-                    const pad: u6 = @intCast(bank * Drum.bank + live.pad % Drum.bank);
+                    const bank = std.math.clamp(@as(i32, live.pad / Drum.bank) - below, 0, @as(i32, padBanks(rack)) - 1);
+                    const pad: u6 = @intCast(@min(bank * Drum.bank + live.pad % Drum.bank, Session.padCount(rack) - 1));
                     if (live.push1()) {
-                        choosePad(ui, s, live, drumKit(s).?, pad);
+                        choosePad(ui, s, live, rack, pad);
                     } else {
                         live.pad = pad;
                         live.kit = bank * Drum.bank;
                     }
-                } else live.kit = std.math.clamp(live.kit - 4 * below, 0, @max(0, Drum.pads - @as(i32, model.grid()[1])));
+                } else live.kit = std.math.clamp(live.kit - 4 * below, 0, @max(0, @as(i32, Session.padCount(rack)) - model.grid()[1]));
             } else live.octave = std.math.clamp(live.octave - below, -1, 8);
             return;
         },
         .session, .mixer => {},
     };
     scroll(s, live, across * (if (far) width(model) else 1), below * (if (far) height(model) else 1));
+    if (live.push1() or live.apc64()) followFrame(ui, s, live, across, below);
 }
 fn flip(s: *Session, i: usize, index: u16) void {
     Hands.pick(s, .{ .id = s.strips.items[i].channel.id, .index = index }, @intFromBool(!switched(s, i, index)));
@@ -933,7 +1345,7 @@ fn nextDevice(ui: *Ui, s: *Session, live: *Live, by: i32) void {
         n += 1;
     }
     if (n == 0) return;
-    const now = if (device(ui, s)) |m| std.mem.findScalar(u32, all[0..n], m.id) else null;
+    const now = if (device(ui, s, live)) |m| std.mem.findScalar(u32, all[0..n], m.id) else null;
     const to: i32 = if (now) |k| std.math.clamp(@as(i32, @intCast(k)) + by, 0, @as(i32, @intCast(n - 1))) else 0;
     ui.low = true;
     ui.show(s, all[@intCast(to)]);
@@ -957,7 +1369,7 @@ fn pressClip(ui: *Ui, s: *Session, live: *Live, p: [2]u8) void {
     }
     // The other pages are about what was touched last.
     const select_only = live.holds(.shift) or live.holds(.select_only);
-    if (ui.view == .grid or (live.push1() and (select_only or !s.time.front))) {
+    if (ui.view == .grid or ((live.push1() or live.apc64()) and (select_only or !s.time.front))) {
         ui.master = false;
         s.show(spot);
         if (ui.view == .grid) {
@@ -1013,6 +1425,34 @@ fn darker(color: u24, by: u32) u24 {
 fn lampOf(color: u24, on: bool) Lamp {
     return if (on) .{ .color = color, .role = .on } else .{ .color = darker(color, 8), .role = .dim };
 }
+/// A row launches every track, including children of folded groups and tracks
+/// outside the current bank. A pad covers one track or its folded family.
+fn pushLaunchLamp(s: *const Session, scene: usize, track: ?usize) Lamp {
+    const first = track orelse 0;
+    const last = if (track) |i| (if (s.strips.items[i].group or Groups.folded(s, i)) Groups.end(s, i) else i + 1) else s.strips.items.len;
+    const playing = s.engine.playing.load(.monotonic);
+    var role = Role.dark;
+    for (s.strips.items[first..last], first..) |*x, i| {
+        if (x.under != 0) continue;
+        const c = x.clips[scene] orelse continue;
+        if (c.recording() or Recorder.runOf(s, c.id()) != null) return .{ .color = red, .role = .records, .beat = .pulse };
+        if (role == .dark) role = .idle;
+        // The audio thread may still be playing the previous launch until
+        // the queued clip or stop reaches its quantization boundary.
+        const current = x.current()[0] == c.id();
+        if (x.launched == scene and !current) role = .waits;
+        if (role != .waits and current and playing and !s.done(.{ .strip = i, .scene = scene })) role = .plays;
+    }
+    switch (role) {
+        .plays => return .{ .color = green, .role = .plays, .beat = .pulse },
+        .waits => return .{ .color = green, .role = .waits, .beat = .blink },
+        .idle => {
+            if (track) |i| return .{ .color = vivid(grid.colorAt(s, i)), .role = .idle };
+            return .{ .color = if (scene == s.open.scene) 0xffff00 else 0x502000, .role = .idle };
+        },
+        else => return if (track != null and s.strips.items[first].armed) .{ .color = 0x400000, .role = .dim } else .{},
+    }
+}
 fn clipLamp(s: *const Session, spot: Session.Spot) Lamp {
     const x = &s.strips.items[spot.strip];
     if (x.sort() == .back) return .{};
@@ -1045,7 +1485,7 @@ const Steps = struct {
             if (when >= live.at) x.head = (when - live.at) / x.step;
         }
         var rows: [Model.wide]?u7 = @splat(null);
-        if (live.page == .keys) rows[0] = @intCast(Drum.first_key + @as(usize, live.pad)) else for (rows[0..live.model().grid()[1]], 0..) |*r, i| r.* = rowPitch(s, kit, live, @intCast(i));
+        if (live.page == .keys) rows[0] = selectedPitch(s, kit, live) else for (rows[0..live.model().grid()[1]], 0..) |*r, i| r.* = rowPitch(s, kit, live, @intCast(i));
         if (c.sequencer) {
             const pass = clip.passOf(s, c);
             for (ui.work.sequenceAt(c, pass, clip.songOrigin(s))) |m| if (m.lane == s.lane()) x.put(live, &rows, gridPitch(kit, m.pitch), m.tick - pass * x.long, m.end - pass * x.long, 1);
@@ -1074,9 +1514,23 @@ const Steps = struct {
 };
 fn padLamp(ui: *const Ui, s: *Session, kit: ?*const Module, live: *const Live, steps: *const Steps, p: [2]u8, pressed: bool) Lamp {
     const color = vivid(grid.colorAt(s, s.open.strip));
+    if (live.overview) {
+        const bank = bankAt(s, p) orelse return .{};
+        return if (live.x == bank[0] and live.y == bank[1]) .{ .color = white, .role = .on } else .{ .color = 0x3080ff, .role = .idle };
+    }
+    if ((live.page == .keys or live.page == .steps) and kit == null and live.holds(.scales) and s.strip().sort() == .midi) {
+        const choice = scalePad(p) orelse return .{};
+        const c = &(s.slot() orelse return .{}).clip;
+        const selected = choice.index == if (choice.root) @as(u8, c.settings.root) else @as(u8, c.settings.scale);
+        return if (selected) .{ .color = white, .role = .on } else .{ .color = if (choice.root) amber else color, .role = .idle };
+    }
     switch (live.page) {
-        .session => return clipLamp(s, spotAt(s, live, p[0], p[1]) orelse return .{}),
-        .keys => switch (keyAt(s, kit, live, p[0], p[1])) {
+        .session => {
+            const spot = spotAt(s, live, p[0], p[1]) orelse return .{};
+            if (live.push1() or live.apc64()) return pushLaunchLamp(s, spot.scene, spot.strip);
+            return clipLamp(s, spot);
+        },
+        .keys => switch (layoutKey(s, kit, live, p)) {
             .none, .alias => return .{},
             .hard => |k| return if (pressed) .{ .color = white, .role = .plays } else .{ .color = darker(amber, 1 + (127 - @as(u32, k.velocity)) / 12), .role = if (k.velocity > 100) .on else .dim },
             .step => |k| return steps.lamp(0, k, live.at + k * steps.step, color),
@@ -1090,6 +1544,7 @@ fn padLamp(ui: *const Ui, s: *Session, kit: ?*const Module, live: *const Live, s
                     if (!state.present) return .{};
                 };
                 if (k.drum) |d| return if (d == live.pad) .{ .color = white, .role = .on } else .{ .color = darker(color, 2), .role = .idle };
+                if (live.split and k.pitch == selectedPitch(s, kit, live)) return .{ .color = white, .role = .on };
                 return if (k.root) .{ .color = color, .role = .on } else .{ .color = 0x303030, .role = .dim };
             },
         },
@@ -1133,6 +1588,23 @@ fn padLamp(ui: *const Ui, s: *Session, kit: ?*const Module, live: *const Live, s
 /// The lamp of a button, by what it does.
 fn buttonLamp(ui: *const Ui, s: *Session, live: *const Live, job: Job) Lamp {
     const plays = s.engine.playing.load(.monotonic);
+    if (live.xlDevice()) switch (job) {
+        .last_knobs => return lampOf(amber, live.bank > 0),
+        .next_knobs => return lampOf(amber, if (device(ui, s, live)) |d| (live.bank + 1) * 24 < knobsOf(d, null) else false),
+        else => {},
+    };
+    if (live.apc64()) switch (job) {
+        .arm => |c| switch (live.board) {
+            .mute => return buttonLamp(ui, s, live, .{ .mute = c }),
+            .solo => return buttonLamp(ui, s, live, .{ .solo = c }),
+            .stop => return buttonLamp(ui, s, live, .{ .stop = c }),
+            else => {},
+        },
+        .board => |b| return lampOf(white, @backingInt(live.board) == b),
+        .dials => |d| return lampOf(white, @backingInt(live.apc.strips) == d),
+        .scene => |r| if (live.page == .steps and live.holds(.shift)) return lampOf(white, notes.stepOf(ui) == divisions[r]),
+        else => {},
+    };
     switch (job) {
         .dj => |data| {
             const key = Decks.Target.surface(ui.dj.pair, data) orelse return .{};
@@ -1140,7 +1612,8 @@ fn buttonLamp(ui: *const Ui, s: *Session, live: *const Live, job: Job) Lamp {
         },
         .dj_dial, .none, .pad => return .{},
         .scene => |r| {
-            if (live.page == .keys and live.push1() and drumKit(s) != null and r < divisions.len)
+            if (live.overview or (live.push1() and live.page == .keys and s.strip().sort() != .midi)) return .{};
+            if (noteGrid(s, live) and !(live.page == .steps and live.holds(.shift)) and r < divisions.len)
                 return lampOf(amber, notes.gridOf(ui) == divisions[r]);
             if (live.page == .mixer) return if (r < 8) lampOf(amber, @backingInt(live.board) == r) else .{};
             if (live.page == .steps) {
@@ -1150,23 +1623,38 @@ fn buttonLamp(ui: *const Ui, s: *Session, live: *const Live, job: Job) Lamp {
             }
             const scene = live.y + r;
             if (scene >= Session.scenes) return .{};
+            if (live.page == .session and (live.push1() or live.apc64())) return pushLaunchLamp(s, @intCast(scene), null);
             var any = false;
             for (0..s.strips.items.len) |i| any = any or s.at(.{ .strip = i, .scene = @intCast(scene) }) != null;
             return if (any) .{ .color = 0x00a040, .role = .idle } else .{ .color = faint, .role = .dim };
         },
         .stop => |c| {
             const i = stripAt(s, live, c) orelse return .{};
-            const on = for (s.strips.items[i..Groups.end(s, i)]) |*x| {
+            const on = for (s.strips.items[i..Groups.end(s, i)], i..) |*x, k| {
+                if (live.push1() and (live.page == .session or live.page == .mixer)) {
+                    if (x.under != 0) continue;
+                    if (x.launched) |scene| {
+                        if (!s.done(.{ .strip = k, .scene = scene })) break true;
+                    } else if (plays and s.waits(k)) break true;
+                    continue;
+                }
                 if (x.launched != null) break true;
             } else false;
             return lampOf(red, on);
         },
         .select => |c| {
             const i = stripAt(s, live, c) orelse return .{};
+            if (live.push1() and (live.page == .session or live.page == .mixer)) {
+                if (live.holds(.stop_held)) return buttonLamp(ui, s, live, .{ .stop = c });
+                if (live.holds(.mute_held)) return lampOf(amber, switched(s, i, 2));
+                // The upper row has no blue. Use its yellow solo lamp.
+                if (live.holds(.solo_held)) return lampOf(0xffff00, switched(s, i, 3));
+            }
             return if (i == s.open.strip and !ui.master) .{ .color = white, .role = .on } else .{ .color = darker(vivid(grid.colorAt(s, i)), 3), .role = .dim };
         },
         .mute => |c| {
             if (live.holds(.stop_held)) return buttonLamp(ui, s, live, .{ .stop = c });
+            if (live.push1() and (live.page == .session or live.page == .mixer) and live.holds(.mute_held)) return lampOf(amber, switched(s, stripAt(s, live, c) orelse return .{}, 2));
             if (live.holds(.solo_held) or (live.push1() and live.holds(.shift))) return buttonLamp(ui, s, live, .{ .solo = c });
             return lampOf(amber, switched(s, stripAt(s, live, c) orelse return .{}, 2));
         },
@@ -1189,16 +1677,20 @@ fn buttonLamp(ui: *const Ui, s: *Session, live: *const Live, job: Job) Lamp {
         .bank_left, .bank_right => if (live.push1() and live.dials == .device) {
             const many = if (live.page == .keys and drumKit(s) != null)
                 PushDrums.banks(s, drumKit(s).?, live.pad)
-            else if (device(ui, s)) |m| (knobsOf(m, null) + 7) / 8 else 0;
+            else if (device(ui, s, live)) |m| (knobsOf(m, null) + 7) / 8 else 0;
             return lampOf(white, if (job == .bank_left) live.bank > 0 else live.bank + 1 < many);
         } else return buttonLamp(ui, s, live, if (job == .bank_left) .left else .right),
         .left => return lampOf(white, if (live.page == .session or live.page == .mixer) live.x > 0 else live.at > 0),
         .right => return lampOf(white, if (live.page == .session or live.page == .mixer) live.x + width(live.model()) < tracksIn(s) else if (s.slot()) |n| live.at + sight(ui, live) < n.clip.length() else false),
-        .up => return lampOf(white, (live.page != .session and live.page != .mixer) or live.y > 0),
-        .down => return lampOf(white, (live.page != .session and live.page != .mixer) or live.y + height(live.model()) < Session.scenes),
+        .up, .page_up => return lampOf(white, (live.page != .session and live.page != .mixer) or live.y > 0),
+        .down, .page_down => return lampOf(white, (live.page != .session and live.page != .mixer) or live.y + height(live.model()) < Session.scenes),
         .session => return lampOf(green, live.page == .session or live.page == .mixer and !live.model().has(.mixer)),
-        .keys => return lampOf(0x2060ff, live.page == .keys),
-        .steps => return lampOf(0xc030ff, live.page == .steps),
+        .keys => return lampOf(0x2060ff, live.page == .keys or live.melodic),
+        .steps => return lampOf(0xc030ff, live.page == .steps and !live.melodic),
+        .repeat_held, .scales => return lampOf(amber, live.holds(job)),
+        .master_view => return lampOf(white, ui.master),
+        .show_clip => return lampOf(white, ui.low and ui.tab == .clip),
+        .double_loop => return lampOf(white, s.slot() != null),
         .mixer => return lampOf(amber, live.page == .mixer),
         .board => |b| return lampOf(amber, live.page == .mixer and @backingInt(live.board) == b),
         .launch_timing => return lampOf(amber, s.quantize != .bar),
@@ -1232,7 +1724,7 @@ fn light(m: *Midi, out: u8, model: *const Model, c: *const Model.Control, l: Lam
     }) | at.channel;
     const v: u7 = switch (c.paint) {
         .none => return true,
-        .onoff => if (@backingInt(l.role) >= @backingInt(Role.idle)) c.span[1] else c.span[0],
+        .onoff => if (l.role == .dark and firm and std.mem.eql(u8, model.name.text(), "Push")) 0 else if (@backingInt(l.role) >= @backingInt(Role.idle)) c.span[1] else c.span[0],
         .red_green => switch (l.role) {
             .dark => 0x0c,
             .dim => 0x1d,
@@ -1240,7 +1732,14 @@ fn light(m: *Midi, out: u8, model: *const Model, c: *const Model.Control, l: Lam
             .plays, .waits => 0x3c,
             .records => 0x0f,
         },
-        .traffic => switch (l.role) {
+        .traffic => if (std.mem.startsWith(u8, model.name.text(), "monome grid")) switch (l.role) {
+            .dark => 0,
+            .dim => 15,
+            .idle => 40,
+            .on => 74,
+            .plays, .waits => 127,
+            .records => 97,
+        } else switch (l.role) {
             .dark, .dim => 0,
             .idle, .on => 5,
             .plays, .waits => 1,
@@ -1283,9 +1782,17 @@ pub fn tick(ui: *Ui, s: *Session, m: *Midi, taken: *[Midi.most][16][Remote.words
         others(s, m, l, port);
         followPad(s, l);
         const kit = if (l.page == .keys or l.page == .steps) drumKit(s) else null;
-        if (l.push1() and (l.page == .steps or kit != null)) turnPage(ui, s, l, 0);
-        claim(l, kit, port, taken);
-        play(s, kit, m, l, port);
+        if (l.apc64() and l.page == .steps) turnPage(ui, s, l, 0);
+        if (l.push1()) {
+            if (l.page == .steps or kit != null or l.split) turnPage(ui, s, l, 0);
+            // A release can reach the MIDI input while the UI queue is full.
+            if (!m.repeat_down[port].load(.acquire)) {
+                if (l.model().seek(.{ .kind = .control, .number = 56 })) |i| l.down.unset(i);
+            }
+            m.padRepeat(port, if (l.page == .keys and l.holds(.repeat_held) and s.strip().sort() == .midi) notes.stepOf(ui) else 0);
+        }
+        play(s, if (l.push1()) drumKit(s) else kit, m, l, port, &taken[port][0]);
+        if (l.xl == null or XL.layer(l.xl.?.template)) claim(l, kit, port, taken);
         shine(ui, s, kit, m, l);
     };
 }
@@ -1293,13 +1800,11 @@ pub fn tick(ui: *Ui, s: *Session, m: *Midi, taken: *[Midi.most][16][Remote.words
 fn others(s: *const Session, m: *Midi, live: *Live, port: usize) void {
     const was = live.others;
     live.others = .empty;
-    const name = m.slots.getPtr(.in).items[port].name.text();
     for (s.remote.links.items) |*l| {
         // Two copies of a grid may exchange their numbered port names when
         // reconnected. Reserve a learned pad on the same input as the link.
-        if (l.from.input != null) {
-            if (!m.accepts(&l.from, @intCast(port))) continue;
-        } else if (!std.mem.eql(u8, l.from.device.text(), name)) continue;
+        if (!m.accepts(&l.from, @intCast(port))) continue;
+        if (l.from.xl_template) |template| if (live.xl == null or template != live.xl.?.template) continue;
         const at = Model.Address{ .kind = switch (l.from.kind) {
             .note => .note,
             .control => .control,
@@ -1307,7 +1812,10 @@ fn others(s: *const Session, m: *Midi, live: *Live, port: usize) void {
             .pressure => .pressure,
             else => continue,
         }, .channel = l.from.channel, .number = @intCast(l.from.number & 127) };
-        if (live.model().seek(at)) |i| live.others.set(i);
+        if (live.model().seek(at)) |i| {
+            live.others.set(i);
+            live.down.unset(i);
+        }
     }
     // Whoever gets one back does not know what it shows.
     var it = was.differenceWith(live.others).iterator(.{});
@@ -1316,20 +1824,8 @@ fn others(s: *const Session, m: *Midi, live: *Live, port: usize) void {
 fn claim(live: *const Live, kit: ?*const Module, port: usize, taken: *[Midi.most][16][Remote.words]u64) void {
     const model = live.model();
     if (model.whole) {
-        // The first Push owns the entire input, including pressure from
-        // non-playing pads. Midi.tap forwards per-key pressure for held
-        // notes. Preserve any manual mappings of the two expression axes.
-        const mapped = taken[port][0];
+        // Midi.playsAxis exempts playing pressure and bend at packet time.
         taken[port] = @splat(@splat(~@as(u64, 0)));
-        if (live.push1() and live.page == .keys) {
-            var buf: [6]usize = undefined;
-            for ([_]Remote.Kind{ .pressure, .bend }) |kind| {
-                if (kind == .bend and kit != null) continue;
-                const k = Remote.claims(&.{ .kind = kind, .channel = 0, .number = 0 }, &buf)[0];
-                const mask = @as(u64, 1) << @intCast(k % 64);
-                if (mapped[k / 64] & mask == 0) taken[port][0][k / 64] &= ~mask;
-            }
-        }
         return;
     }
     for (model.all()) |*c| {
@@ -1347,51 +1843,147 @@ fn claim(live: *const Live, kit: ?*const Module, port: usize, taken: *[Midi.most
     }
 }
 /// Tells the MIDI thread which pads are keys, so that they sound at once.
-fn play(s: *const Session, kit: ?*const Module, m: *Midi, live: *Live, port: usize) void {
+fn play(s: *const Session, kit: ?*const Module, m: *Midi, live: *Live, port: usize, mapped: *const [Remote.words]u64) void {
     const model = live.model();
+    const push = live.push1();
+    const prepare = push or live.page == .keys;
+    var pages = Midi.PadPages{ .melodic = kit == null and s.strip().sort() == .midi };
+    if (push and s.strip().sort() == .midi) {
+        // A learned assignment always wins. Drums use the strip for banks.
+        var buf: [6]usize = undefined;
+        for ([_]Remote.Kind{ .pressure, .bend }) |kind| {
+            const k = Remote.claims(&.{ .kind = kind, .channel = 0, .number = 0 }, &buf)[0];
+            const mask = @as(u64, 1) << @intCast(k % 64);
+            if (mapped[k / 64] & mask != 0) continue;
+            if (kind == .pressure) pages.pressure = true else pages.bend = kit == null;
+        }
+    }
     var modifiers: u32 = 0;
-    if (live.page == .keys and kit != null) {
+    if (prepare and (kit != null or push)) {
         for (model.all(), 0..) |*c, i| {
             if (c.at.kind != .control or live.others.isSet(i)) continue;
-            if (c.job == .select_only or c.job == .mute_held or c.job == .solo_held)
+            if (c.job == .select_only or kit != null and (c.job == .mute_held or c.job == .solo_held))
                 modifiers = (modifiers << 8) | (@as(u32, c.at.number) + 1);
         }
     }
     m.pad_modifiers[port].store(modifiers, .monotonic);
     for (model.all(), 0..) |*c, i| {
+        if (push and c.at.kind == .control and !live.others.isSet(i)) {
+            const code = @as(u8, c.at.number) + 1;
+            switch (c.job) {
+                .keys => pages.note = code,
+                .session => pages.session = code,
+                .mixer => pages.mixer = code,
+                .steps => pages.steps = code,
+                .shift => pages.shift = code,
+                .scales => pages.scales = code,
+                else => {},
+            }
+        }
         if (c.job != .pad) continue;
         var pad = Midi.Pad{};
-        if (live.page == .keys and !live.others.isSet(i)) switch (keyAt(s, kit, live, c.job.pad[0], c.job.pad[1])) {
+        if (prepare and !live.others.isSet(i)) switch (keyAt(s, kit, live, c.job.pad[0], c.job.pad[1])) {
             .none, .alias, .step => {},
-            .note => |k| pad = .{ .on = true, .pitch = k.pitch, .velocity = if (live.accent) 127 else if (model.flat) 100 else 0, .editable = k.drum != null and modifiers != 0 },
+            .note => |k| pad = .{ .on = true, .pitch = k.pitch, .velocity = if (live.accent) 127 else if (model.flat) 100 else 0, .editable = modifiers != 0 },
             .hard => |k| pad = .{ .on = true, .pitch = k.pitch, .velocity = k.velocity },
         };
+        pad.page_key = push and pad.on;
         if (std.meta.eql(pad, live.keys[i])) continue;
         live.keys[i] = pad;
         m.pads[port][c.at.channel][c.at.number].store(@bitCast(pad), .monotonic);
     }
+    if (push) m.padLayout(port, pages, live.keyMode());
 }
+/// The same channel and CC may mean two different things. Send template-
+/// addressed LED frames, never raw control values that could hit another bank.
+fn xlShine(ui: *Ui, s: *Session, m: *Midi, live: *Live, out: u8) void {
+    const xl = &live.xl.?;
+    if (!XL.layer(xl.template)) return;
+    var lights = XL.Lights.init(xl.template);
+    var next = live.shown;
+    for (live.model().all(), 0..) |*c, i| {
+        const index = XL.index(c.at) orelse continue;
+        const lamp: Lamp = if (live.others.isSet(i)) .{ .role = .on, .color = amber } else buttonLamp(ui, s, live, c.job);
+        if (next[i]) |old| if (std.meta.eql(old, lamp)) continue;
+        const value: u7 = if (live.others.isSet(i)) 62 else if (index < 24)
+            (if (targetOf(ui, s, live, c.job) == null) @as(u7, 12) else if (xl.template == XL.device) @as(u7, 63) else @as(u7, 60))
+        else switch (lamp.role) {
+            .dark => 12,
+            .dim => 13,
+            .records => 15,
+            else => switch (c.job) {
+                .mute, .record => 15,
+                .solo => 62,
+                else => if (xl.template == XL.device) @as(u7, 63) else @as(u7, 60),
+            },
+        };
+        lights.put(index, value);
+        next[i] = lamp;
+    }
+    if (lights.len == 8 or !m.surfaceMessage(out, xl.output, lights.message())) return;
+    live.shown = next;
+    xl.painted[@intFromBool(xl.template == XL.device)] = true;
+}
+
 fn shine(ui: *Ui, s: *Session, kit: ?*const Module, m: *Midi, live: *Live) void {
     const out = live.out orelse return;
     if (Midi.now() < live.ready) return;
+    if (live.xl != null) return xlShine(ui, s, m, live, out);
+    const apc = live.apc64();
+    if (apc and !live.apc.ready(m, out)) {
+        if (live.apc.phase == .waiting and live.apc.attempts == 3 and
+            !live.apc.warned and since(live.apc.last_request) >= 1)
+        {
+            live.apc.warned = true;
+            ui.status = "No APC64 reply. Check both DAW ports, then switch LIGHTS off and on.";
+        }
+        return;
+    }
     const model = live.model();
     if (model.alive.len > 0 and since(live.alive) >= 1) {
         live.alive = Midi.now();
         _ = tell(m, out, model.alive.text(), &.{}, false);
     }
-    const steps = if (live.page == .steps or live.page == .keys and kit != null) Steps.see(ui, s, kit, live) else Steps{};
+    const steps = if (live.page == .steps or live.page == .keys and (kit != null or live.split)) Steps.see(ui, s, kit, live) else Steps{};
     // While the song stands still, what waits blinks all the same.
     const beat = if (s.engine.playing.load(.monotonic)) ui.beats else @as(f64, @floatFromInt(Midi.now())) / Midi.second() * 2;
     var left: usize = at_once;
     for (model.all(), 0..) |*c, i| {
         if (c.paint == .none or live.others.isSet(i)) continue;
+        if (apc and live.apc.view != 0 and (c.job == .pad or live.apc.view == 9)) continue;
         var l = Lamp{};
         if (c.paint == .value) {
+            if (apc and c.job == .dial) {
+                const col = c.job.dial;
+                if (live.touches(col)) continue;
+                const has = targetOf(ui, s, live, c.job) != null;
+                const bipolar = live.apc.strips == .pan or (live.apc.strips == .channel and col == 1);
+                const color = if (live.apc.strips == .channel or live.apc.strips == .device)
+                    vivid(grid.colorAt(s, s.open.strip))
+                else if (stripAt(s, live, col)) |track| vivid(grid.colorAt(s, track)) else 0;
+                if (!live.apc.strip(m, out, col, if (has) Model.nearest(&plain, color) else 0, if (!has) 0 else if (bipolar) 3 else 1)) break;
+                if (!has) {
+                    live.shown[i] = null;
+                    continue;
+                }
+            }
             // Nothing pulls at what somebody holds.
             if (live.shown[i] != null and since(live.links[i].turned) < 0.4 and c.way == .absolute) continue;
             if (c.job == .level and live.touches(c.job.level) or c.job == .master and live.touches(@intCast(@min(255, width(model))))) continue;
             if (targetOf(ui, s, live, c.job)) |to| l.level = @intFromFloat(@round(std.math.clamp(Remote.current(s, to), 0, 1) * 16383));
         } else l = if (c.job == .pad) padLamp(ui, s, kit, live, &steps, c.job.pad, live.down.isSet(i)) else buttonLamp(ui, s, live, c.job);
+        if (apc) {
+            if (live.shown[i]) |old| if (std.meta.eql(old, l)) continue;
+            if (left == 0) break;
+            const sent = if (c.job == .dial)
+                live.apc.write(m, out, &.{ 0xe0 | @as(u8, c.at.channel), @intCast(l.level & 127), @intCast(l.level >> 7) })
+            else
+                live.apc.led(m, out, c, l, Model.nearest(&plain, l.color));
+            if (!sent) break;
+            live.shown[i] = l;
+            left -= 1;
+            continue;
+        }
         switch (l.beat) {
             .still => {},
             .blink => if (@mod(beat * 2, 1) >= 0.5) {
@@ -1416,7 +2008,35 @@ fn shine(ui: *Ui, s: *Session, kit: ?*const Module, m: *Midi, live: *Live) void 
         live.shown[i] = l;
         left -= 1;
     }
-    write(ui, s, m, live, out);
+    if (apc) {
+        if (live.apc.view == 0) apcDisplay(ui, s, m, live, out);
+    } else write(ui, s, m, live, out);
+}
+fn apcDisplay(ui: *const Ui, s: *Session, m: *Midi, live: *Live, out: u8) void {
+    var buf: [96]u8 = undefined;
+    var top = Apc.label(style.print(&buf, "T{d}-{d} S{d}-{d}", .{ live.x + 1, @min(tracksIn(s), live.x + 8), live.y + 1, live.y + 8 }));
+    var bottom = Apc.label(style.print(&buf, "{s} {s}", .{ @tagName(live.apc.strips), @tagName(live.board) }));
+    if (live.apc.strips == .sends) bottom = Apc.label(style.print(&buf, "Send {c} {s}", .{ @as(u8, 'A') + live.apc.send_index, @tagName(live.board) }));
+    if (live.apc.strips == .device) bottom = Apc.label(style.print(&buf, "Device bank {d}", .{live.bank + 1}));
+    if (live.page == .steps) {
+        const first = live.at / notes.stepOf(ui) + 1;
+        top = Apc.label(style.print(&buf, "Steps {d}-{d}", .{ first, first + 7 }));
+        bottom = Apc.label(notes.stepName(ui));
+    }
+    for (0..8) |i| {
+        const col: u8 = @intCast(i);
+        if (!live.touches(col)) continue;
+        const to = targetOf(ui, s, live, .{ .dial = col }) orelse break;
+        const key = to.setting;
+        const mod = s.patch.find(key.id) orelse break;
+        var title: [Label.room + 8]u8 = undefined;
+        const track = if (live.apc.strips == .channel or live.apc.strips == .device) s.open.strip else stripAt(s, live, col) orelse break;
+        top = Apc.label(s.title(track, &title));
+        var little: [16]u8 = undefined;
+        bottom = Apc.label(style.print(&buf, "{s} {s}", .{ panel.nameOf(mod, key.index) orelse "", panel.valueOf(mod, key.index, &little) }));
+        break;
+    }
+    live.apc.display(m, out, .{ top, bottom });
 }
 /// The letters on a device.
 fn write(ui: *Ui, s: *Session, m: *Midi, live: *Live, out: u8) void {
@@ -1490,6 +2110,7 @@ pub fn draw(ui: *Ui, s: *const Session) void {
     for (ui.surfaces.live) |x| if (x) |live| {
         const model = live.model();
         if (model.grid()[0] == 0 or live.page != .session) continue;
+        if (live.apc64() and (live.apc.phase != .active or live.apc.view != 0)) continue;
         defer n += 1;
         const first = stripAt(s, live, 0) orelse continue;
         var last = first;
@@ -1524,4 +2145,10 @@ test {
     _ = @import("../surface/shelf.zig");
     _ = @import("surfaces_tests.zig");
     _ = @import("push_tests.zig");
+    _ = @import("push_session_nav_tests.zig");
+    _ = @import("push_actions_tests.zig");
+    _ = @import("push_mapping_tests.zig");
+    _ = @import("additional_controller_tests.zig");
+    _ = @import("apc64_tests.zig");
+    _ = @import("xl_tests.zig");
 }

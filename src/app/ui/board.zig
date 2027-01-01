@@ -11,7 +11,8 @@ const Steps = @import("../../performance/steps.zig");
 const style = @import("style.zig");
 const Area = style.Area;
 const Board = @This();
-const Page = enum { custom, mixer, steps };
+const Widget = @import("widget.zig");
+const Page = enum { custom, mixer, steps, widget };
 pub const Position = struct {
     bank: u2,
     slot: u3,
@@ -55,6 +56,7 @@ pub const Press = union(enum) {
     clip: i8,
     launch,
     sequence: Steps.Action,
+    widget: Widget.Press,
 };
 
 page: Page = .custom,
@@ -65,6 +67,7 @@ mix: usize = 0,
 folded: bool = false,
 learning: ?Position = null,
 steps: Steps = .{},
+widget: Widget = .{},
 
 pub const learning_hint = "Pick a device knob, choice or fader for this slot. Esc cancels.";
 pub fn hint(ui: *const Ui) []const u8 {
@@ -72,6 +75,7 @@ pub fn hint(ui: *const Ui) []const u8 {
     return switch (ui.controls_page.page) {
         .custom => "Select a slot and pick a parameter. PIN TO GRID also shows the bank in Session.",
         .mixer => "Touch a channel name to select its track. Drag a fader or tap MUTE. The master stays in place.",
+        .widget => "Pick a pad and tap steps. NOTES plays the synth. ARM PAGE sends the current values. ROUTE opens MIDI and audio settings.",
         .steps => "Tap to add or remove a note. Row arrows change pitch or pad. SEQ toggles the sequencer.",
     };
 }
@@ -194,7 +198,7 @@ pub fn press(ui: *Ui, s: *Session, p: Press, a: Area, x: i32, y: i32, twice: boo
     const bank = &s.surface.banks[pos.bank];
     const slot = pos.edit(s);
     if (ui.view_locked or ui.map.on) switch (p) {
-        .background, .page, .value, .bank, .bubble_bank, .fold, .mix, .sequence, .track, .clip, .launch => {},
+        .background, .page, .value, .bank, .bubble_bank, .fold, .mix, .sequence, .track, .clip, .launch, .widget => {},
         else => return,
     };
     switch (p) {
@@ -296,11 +300,12 @@ pub fn press(ui: *Ui, s: *Session, p: Press, a: Area, x: i32, y: i32, twice: boo
         .clip => |by| ui.step(s, 0, by),
         .launch => if (s.at(s.open) != null) s.launch(s.open),
         .sequence => |action| b.steps.press(s, action),
+        .widget => |action| Widget.press(ui, s, action, a, x, y, twice),
     }
 }
 
 const colors = [_]u32{ style.teal, style.audio, 0xb294ff, 0xffb056 };
-fn column(a: Area, index: usize, count: i32) Area {
+pub fn column(a: Area, index: usize, count: i32) Area {
     const i: i32 = @intCast(index);
     const left = @divTrunc(i * a.w, count);
     return .{ .x = a.x + left + 3, .w = @divTrunc((i + 1) * a.w, count) - left - 6, .y = a.y, .h = a.h };
@@ -317,7 +322,7 @@ fn center(ui: *Ui, a: Area, y: i32, color: u32, label: []const u8) void {
 fn scale(i: i32) f32 {
     return @floatFromInt(2 * i);
 }
-fn dial(ui: *Ui, a: Area, f: f32, color: u32) void {
+pub fn dial(ui: *Ui, a: Area, f: f32, color: u32) void {
     const g = &ui.screen;
     const x = scale(midpoint(a));
     const y = scale(a.y + @divTrunc(a.h, 2));
@@ -338,7 +343,7 @@ fn dial(ui: *Ui, a: Area, f: f32, color: u32) void {
     const dy = -@cos(angle) * r;
     g.line(x + dx * 0.35, y + dy * 0.35, x + dx * 0.71, y + dy * 0.71, 4, color);
 }
-fn fader(ui: *Ui, a: Area, f: f32, color: u32) void {
+pub fn fader(ui: *Ui, a: Area, f: f32, color: u32) void {
     const g = &ui.screen;
     const x = midpoint(a);
     const y = a.y + @as(i32, @intFromFloat(@round((1 - f) * @as(f32, @floatFromInt(a.h)))));
@@ -481,10 +486,10 @@ pub fn draw(ui: *Ui, s: *const Session) void {
     const right = a.x + a.w - 14;
     const w = right - x;
     g.text(.value, x, y + 12, style.bright, "CONTROLS");
-    for ([_]Page{ .custom, .mixer, .steps }, [_][]const u8{ "MY BANKS", "MIXER", "STEPS" }, 0..) |page, text, i| {
+    for ([_]Page{ .custom, .mixer, .steps, .widget }, [_][]const u8{ "MY BANKS", "MIXER", "STEPS", "WIDGET" }, 0..) |page, text, i| {
         button(ui, x + 90 + @as(i32, @intCast(i)) * 93, y, 88, 40, text, style.teal, b.page == page, .{ .page = page });
     }
-    const tx = x + 388;
+    const tx = x + 481;
     button(ui, tx, y, 42, 40, "←", style.dim, false, .{ .track = -1 });
     button(ui, right - 42, y, 42, 40, "→", style.dim, false, .{ .track = 1 });
     const title = Area{ .x = tx + 46, .y = y, .w = right - tx - 92, .h = 40 };
@@ -499,6 +504,7 @@ pub fn draw(ui: *Ui, s: *const Session) void {
         .custom => custom(ui, s, body),
         .mixer => mixer(ui, s, body),
         .steps => sequence(ui, s, body),
+        .widget => Widget.draw(ui, s, body),
     }
 }
 

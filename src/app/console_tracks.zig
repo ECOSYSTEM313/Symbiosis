@@ -25,7 +25,7 @@ pub fn required(layout: Layout) usize {
     return input(layout, @intCast(count(layout) - 1)).last;
 }
 
-const Input = struct {
+pub const Input = struct {
     first: u16, // one-based, including 256
     last: u16,
     name: Label,
@@ -102,32 +102,52 @@ pub fn addGroup(s: *Session, group: *const Group) !usize {
     return publish(s, sources[0..n]);
 }
 
-fn publish(s: *Session, sources: []const Input) !usize {
-    const n = sources.len;
-    if (s.mix.preview or s.trail.on() or s.capture or s.hands.writing() or s.chronicle.on()) return error.Busy;
-    for (0..s.strips.items.len) |i| if (Recorder.running(s, i) != null) return error.Busy;
-    if (s.headroom.full) return error.AudioBusy;
-    if (sources[n - 1].last > s.inputs) return error.NotEnoughInputs;
-    const strips = s.strips.items.len;
-    if (n > Session.max_strips - strips) return error.TooManyTracks;
-    if (3 * n > Patch.max_modules - s.patch.modules.items.len or 3 * n > std.math.maxInt(u32) - s.patch.last_id) return error.TooManyModules;
+/// Prepare a set of new tracks without exposing a half-wired interface to
+/// the audio callback. Only append new strips, modules, cables and mappings.
+pub const Batch = struct {
+    first: usize,
+    strips: usize,
+    places: usize,
+    links: usize,
+    last_id: u32,
+    lookup: @FieldType(Patch, "by_id"),
 
-    const first = Session.Groups.tracks(s);
-    const start = s.places.items.len;
-    const id = s.patch.last_id;
-    const lookup = s.patch.by_id;
-    try s.strips.ensureUnusedCapacity(s.engine.alloc, n);
-    // Do not publish intermediate graphs or ask the audio thread to roll back.
-    // Only the fresh input, tape and channel modules live beyond 'start'.
-    errdefer {
-        while (s.strips.items.len > strips) _ = s.strips.orderedRemove(first);
-        while (s.places.items.len > start) s.drop(s.places.items[s.places.items.len - 1].id);
-        s.patch.last_id = id;
-        s.patch.by_id = lookup;
+    pub fn begin(s: *Session, tracks: usize, modules: usize) !Batch {
+        if (s.mix.preview or s.trail.on() or s.capture or s.hands.writing() or s.chronicle.on()) return error.Busy;
+        for (0..s.strips.items.len) |i| if (Recorder.running(s, i) != null) return error.Busy;
+        if (s.headroom.full) return error.AudioBusy;
+        const strips = s.strips.items.len;
+        if (tracks > Session.max_strips - strips) return error.TooManyTracks;
+        if (modules > Patch.max_modules - s.patch.modules.items.len or modules > std.math.maxInt(u32) - s.patch.last_id) return error.TooManyModules;
+        try s.strips.ensureUnusedCapacity(s.engine.alloc, tracks);
+        return .{ .first = Session.Groups.tracks(s), .strips = strips, .places = s.places.items.len, .links = s.remote.links.items.len, .last_id = s.patch.last_id, .lookup = s.patch.by_id };
     }
+    pub fn cancel(batch: *const Batch, s: *Session) void {
+        s.remote.links.shrinkRetainingCapacity(batch.links);
+        while (s.strips.items.len > batch.strips) _ = s.strips.orderedRemove(batch.first);
+        while (s.places.items.len > batch.places) s.drop(s.places.items[s.places.items.len - 1].id);
+        s.patch.last_id = batch.last_id;
+        s.patch.by_id = batch.lookup;
+    }
+    pub fn finish(batch: *const Batch, s: *Session) !usize {
+        try s.engine.publish(&s.patch);
+        if (s.open.strip >= batch.first and s.open.strip < batch.strips) s.open.strip += s.strips.items.len - batch.strips;
+        s.balance();
+        return batch.first;
+    }
+};
+
+pub fn publish(s: *Session, sources: []const Input) !usize {
+    if (sources.len == 0) return error.InvalidRange;
+    for (sources) |spec| {
+        if (spec.last > s.inputs) return error.NotEnoughInputs;
+        if (spec.first == 0 or (spec.first != spec.last and (spec.first % 2 == 0 or spec.last -| spec.first != 1))) return error.InvalidRange;
+    }
+    const batch = try Batch.begin(s, sources.len, 3 * sources.len);
+    errdefer batch.cancel(s);
     for (sources, 0..) |spec, i| {
         var prepared = try s.prepareTrack(.audio);
-        std.debug.assert(prepared.index == first + i);
+        std.debug.assert(prepared.index == batch.first + i);
         prepared.strip.name = spec.name;
         const tape = prepared.strip.module;
         tape.set(0, @backingInt(Module.Tape.Monitor.off));
@@ -141,10 +161,7 @@ fn publish(s: *Session, sources: []const Input) !usize {
         s.moveModule(source.id, row, tape.id);
         s.strips.insertAssumeCapacity(prepared.index, prepared.strip);
     }
-    try s.engine.publish(&s.patch);
-    if (s.open.strip >= first and s.open.strip < strips) s.open.strip += n;
-    s.balance();
-    return first;
+    return batch.finish(s);
 }
 
 const expect = std.testing.expect;

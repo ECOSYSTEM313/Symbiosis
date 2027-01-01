@@ -217,7 +217,7 @@ fn heading(ui: *Ui, s: *const Session, owner: *const Ui, i: usize, a: Area) void
 }
 // Molded key with a recessed surround, a scalloped rim and a fine diffuser.
 // Touch targets continue to occupy the entire cell between neighbouring caps.
-fn cap(g: *Screen, a: Area, hue: u32, filled: bool, on: bool, held: bool, focus: bool) Area {
+pub fn cap(g: *Screen, a: Area, hue: u32, filled: bool, on: bool, held: bool, focus: bool) Area {
     const well = inset(a, 1);
     const rim = if (focus) T.text else if (on) Screen.mix(hue, T.text, 1, 2) else if (filled) hue else 0x3b414b;
     const body = if (on) Screen.mix(hue, 0xffffff, 1, 6) else if (filled) Screen.mix(0x14191f, hue, 27, 100) else 0x1e2229;

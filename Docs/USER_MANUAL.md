@@ -458,9 +458,17 @@ Plug in a keyboard and it plays the open track. In the **MIDI** tab, say what ea
 
 **Map mode** (**⌘M**): click something on screen, then move a knob or press a key on your controller.
 
-Launchpads, APCs, Pushes and Mackie-style mixers are recognised. **SURFACES** lets you describe your own.
+Use the [controller profiles](CONTROLLER_PROFILES.md) to pick the control port for Launchpads, APCs, Pushes, Korg pads and mixers. **SURFACES** lets you describe your own.
 
-On the [original Push](PUSH_1.md), **Session** launches clips. **Select + pad** opens a clip silently. On a drum track, press **Note** to play 16 drums, try 16 velocities and edit 32 steps. **Shift + Device** opens a Protein for a supported sound. [Print the map](Push%201%20Quick%20Reference.pdf) or [open a session with all 48 pads filled](Push%201%20Session.symbiosis).
+For [APC64](APC64.md), enable **MAP** and **LIGHTS** on **APC64 DAW**. Press **Session** for clips or **Fixed** for steps. Keep **APC64 Notes** for expressive playing. For [monome Grid and Arc](MONOME.md), start the serialosc bridge. Both integrations still need physical validation.
+
+On the [original Push](PUSH_1.md), **Session** launches clips. **Select + pad** opens a clip silently. **Octave −/+** pages down or up eight scenes. On a melodic track, press **Note** to play, **Note** again to sequence, or **Shift + Note** to split the grid between steps and playing pads. On a drum track, press **Note** to play 16 drums, try 16 velocities and edit 32 steps. **Shift + Device** opens a Protein for a supported sound. [Print the map](Push%201%20Quick%20Reference.pdf) or [open a session with all 48 pads filled](Push%201%20Session.symbiosis).
+
+In **Controls → Widget**, drop a [hardware widget](Widgets/README.md) to build a track with a custom panel, step sequencer and audio return.
+
+Choose **Settings → SH-4d** for [Roland USB audio and MIDI](SH-4D.md). Open **Help** to display and print the SH-4d, Launch Control XL, Push 1 and APC64 cards.
+
+On [Launch Control XL](LAUNCH_CONTROL_XL.md), choose **A MIX** to mix eight tracks or **B DEV** to edit the selected device. Both layers accept **⌘M** assignments. Learned controls follow their MIDI input. Disconnecting one named controller leaves its controls idle on other devices.
 
 Symbiosis records channel and per-key aftertouch, and MPE.
 
@@ -563,7 +571,7 @@ The menus and **⌘P** show the rest.
 
 - The full editor runs on macOS only.
 - Audio files and recordings are limited to twelve minutes each.
-- Several features have been checked with tests and simulated devices but not with the real hardware: control surfaces, Bluetooth instruments, a second computer, large audio interfaces, CV, the game controller, the tablet app and Akai MPC builds. [Feature readiness](READINESS.md) has the current list.
+- Hardware testing remains open for control surfaces beyond the [eight measured Push 1 controls](PUSH_1_MAPPING.md), Bluetooth instruments, a second computer, large audio interfaces, CV, the game controller, the tablet app and Akai MPC builds. [Feature readiness](READINESS.md) has the current list.
 - Lyrics analysis knows American English. Other languages are guesses.
 - Models of hardware are built from published circuits and figures, not measured from real units.
 - No MIDI machine control yet. No VST2.

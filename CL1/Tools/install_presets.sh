@@ -7,6 +7,8 @@ for file in Presets/*.symbiosis-preset; do
     case "$kind" in
         cl1_morph) device="CL1 Morph" ;;
         ir3109) device="Lyra F46" ;;
+        c3_dynamics) device="C3 Dynamics" ;;
+        c2_saturation) device="C2 Saturation" ;;
         rev) device="Rev" ;;
         *) printf 'Unknown preset device %s in %s\n' "$kind" "$file" >&2; exit 1 ;;
     esac

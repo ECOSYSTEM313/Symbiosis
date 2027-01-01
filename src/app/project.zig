@@ -191,6 +191,7 @@ pub const File = struct {
         protein: ?[]const u8 = null,
         device: []const u8 = "",
         courier: ?Controller = null,
+        widget: ?Widget = null,
         layer: u2 = 0,
         skin: []const u8 = "",
         /// What a voltage recorder has on its tape, in base 64.
@@ -202,6 +203,7 @@ pub const File = struct {
             try w.beginObject();
             inline for (comptime std.meta.fieldNames(Entry)) |name| {
                 if ((!std.mem.eql(u8, name, "courier") or x.courier != null) and
+                    (!std.mem.eql(u8, name, "widget") or x.widget != null) and
                     (!std.mem.eql(u8, name, "layer") or x.layer != 0) and
                     (!std.mem.eql(u8, name, "bundle") or x.bundle != null) and
                     (!std.mem.eql(u8, name, "skin") or x.skin.len > 0) and
@@ -215,8 +217,55 @@ pub const File = struct {
         }
     };
     /// Only the assignments travel with the song. The port and permission to send are local.
-    pub const Controller = struct { channel: u4, slots: []const Assignment };
-    pub const Assignment = struct { mode: Module.Courier.Mode, number: u14, name: []const u8, pattern: []const u8 };
+    pub const Controller = struct {
+        channel: u4,
+        slots: []const Assignment,
+        title: []const u8 = "",
+        accent: u32 = 0,
+
+        pub fn jsonStringify(x: Controller, w: *std.json.Stringify) std.json.Stringify.Error!void {
+            try w.beginObject();
+            inline for (comptime std.meta.fieldNames(Controller)) |name| {
+                if ((!std.mem.eql(u8, name, "title") or x.title.len != 0) and
+                    (!std.mem.eql(u8, name, "accent") or x.accent != 0))
+                {
+                    try w.objectField(name);
+                    try w.write(@field(x, name));
+                }
+            }
+            try w.endObject();
+        }
+    };
+    pub const Assignment = struct {
+        mode: Module.Courier.Mode,
+        number: u14,
+        name: []const u8,
+        pattern: []const u8,
+        style: Module.Courier.Style = .knob,
+        column: ?u3 = null,
+
+        pub fn jsonStringify(x: Assignment, w: *std.json.Stringify) std.json.Stringify.Error!void {
+            try w.beginObject();
+            inline for (comptime std.meta.fieldNames(Assignment)) |name| {
+                if ((!std.mem.eql(u8, name, "style") or x.style != .knob) and
+                    (!std.mem.eql(u8, name, "column") or x.column != null))
+                {
+                    try w.objectField(name);
+                    try w.write(@field(x, name));
+                }
+            }
+            try w.endObject();
+        }
+    };
+    /// Optional appearance and suggested input for an external instrument.
+    pub const Widget = struct {
+        name: []const u8 = "",
+        color: u32 = 0,
+        kit: bool = false,
+        part: u8 = 0,
+        pair: u8 = 0,
+        pads: []const []const u8 = &.{},
+    };
     /// What stands on the pad of a drum rack.
     pub const Pad = struct { pad: u32, kind: []const u8, settings: []const Setting, sample: ?Sample = null };
     /// A sound that was loaded into a sampler, squeezed and then in base 64.
@@ -557,6 +606,8 @@ pub const File = struct {
     pub const Control = struct {
         device: []const u8 = "",
         input: ?i32 = null,
+        manual: bool = false,
+        xl_template: ?u4 = null,
         kind: []const u8,
         channel: u32,
         number: u32 = 0,
@@ -592,10 +643,15 @@ pub const File = struct {
         try w.beginObject();
         const T = if (@typeInfo(@TypeOf(x)) == .pointer) @TypeOf(x.*) else @TypeOf(x);
         inline for (comptime std.meta.fieldNames(T)) |name| {
-            if (comptime std.mem.eql(u8, name, "input")) {
-                if (x.input) |uid| {
+            if (comptime std.mem.eql(u8, name, "input") or std.mem.eql(u8, name, "xl_template")) {
+                if (@field(x, name)) |value| {
                     try w.objectField(name);
-                    try w.write(uid);
+                    try w.write(value);
+                }
+            } else if (comptime std.mem.eql(u8, name, "manual")) {
+                if (x.manual) {
+                    try w.objectField(name);
+                    try w.write(true);
                 }
             } else if (!std.mem.eql(u8, name, "choice_max") or x.choice_max != null) {
                 try w.objectField(name);
@@ -839,14 +895,28 @@ fn decode(alloc: std.mem.Allocator, text: []const u8) ![]u8 {
     return out;
 }
 fn controllerOf(a: std.mem.Allocator, cfg: *const Module.Courier.Config) !File.Controller {
+    if (cfg.accent > 0xffffff) return error.NotAProject;
     const slots = try a.alloc(File.Assignment, cfg.slots.len);
     for (slots, &cfg.slots) |*dest, *src| dest.* = .{
         .mode = src.mode,
         .number = src.number,
         .name = try a.dupe(u8, src.name.text()),
         .pattern = try a.dupe(u8, src.pattern.text()),
+        .style = src.style,
+        .column = src.column,
     };
-    return .{ .channel = cfg.channel, .slots = slots };
+    return .{ .channel = cfg.channel, .slots = slots, .title = try a.dupe(u8, cfg.title.text()), .accent = cfg.accent };
+}
+fn widgetOf(a: std.mem.Allocator, p: *const Module.Pigeon) !?File.Widget {
+    const w = p.widget();
+    if (w.empty()) return null;
+    if (!w.valid()) return error.NotAProject;
+    // Only keep the labels through the last named pad. Empty places matter.
+    var n = w.pads.len;
+    while (n > 0 and w.pads[n - 1].len == 0) n -= 1;
+    const pads = try a.alloc([]const u8, n);
+    for (pads, w.pads[0..n]) |*dest, *src| dest.* = try a.dupe(u8, src.text());
+    return .{ .name = try a.dupe(u8, w.name.text()), .color = w.color, .kit = w.kit, .part = w.part, .pair = w.pair, .pads = pads };
 }
 /// A truncated name could point to a different device, or a shortened template send other bytes.
 fn exactLabel(str: []const u8) !Label {
@@ -856,15 +926,37 @@ fn exactLabel(str: []const u8) !Label {
 }
 pub fn controllerConfig(e: *const File.Entry) !Module.Courier.Config {
     const saved = e.courier orelse return error.NotAProject;
-    var cfg = Module.Courier.Config{ .name = try exactLabel(e.device), .channel = saved.channel };
+    if (saved.accent > 0xffffff) return error.NotAProject;
+    var cfg = Module.Courier.Config{
+        .name = try exactLabel(e.device),
+        .channel = saved.channel,
+        .title = try exactLabel(saved.title),
+        .accent = saved.accent,
+    };
     if (saved.slots.len != cfg.slots.len) return error.NotAProject;
     for (&cfg.slots, saved.slots) |*dest, *src| dest.* = .{
         .mode = src.mode,
         .number = src.number,
         .name = try exactLabel(src.name),
         .pattern = try exactLabel(src.pattern),
+        .style = src.style,
+        .column = src.column,
     };
     return cfg;
+}
+pub fn widgetConfig(e: *const File.Entry) !Module.Pigeon.Widget {
+    const saved = e.widget orelse return .{};
+    if (Module.kindNamed(e.kind) != .pigeon) return error.NotAProject;
+    var w = Module.Pigeon.Widget{
+        .name = try exactLabel(saved.name),
+        .color = saved.color,
+        .kit = saved.kit,
+        .part = saved.part,
+        .pair = saved.pair,
+    };
+    if (!w.valid() or saved.pads.len > w.pads.len) return error.NotAProject;
+    for (saved.pads, 0..) |pad, i| w.pads[i] = try exactLabel(pad);
+    return w;
 }
 pub fn entryOf(a: std.mem.Allocator, s: *const Session, p: Session.Place) !File.Entry {
     const m = s.patch.find(p.id).?;
@@ -889,6 +981,7 @@ pub fn entryOf(a: std.mem.Allocator, s: *const Session, p: Session.Place) !File.
             else => "",
         },
         .courier = if (m.state == .courier) try controllerOf(a, &m.state.courier.config) else null,
+        .widget = if (m.state == .pigeon) try widgetOf(a, m.state.pigeon) else null,
         .layer = if (m.state == .pigeon) m.state.pigeon.layer else 0,
         .skin = try a.dupe(u8, m.skin.text()),
         .recorded = try recordedOf(a, m),
@@ -951,7 +1044,8 @@ pub fn build(alloc: std.mem.Allocator, s: *Session, e: *const File.Entry, number
     if (m.state == .pigeon) {
         m.state.pigeon.name = if (e.layer != 0) try exactLabel(e.device) else .from(e.device);
         m.state.pigeon.layer = e.layer;
-    } else if (e.layer != 0) return error.NotAProject;
+        m.state.pigeon.setWidget(&try widgetConfig(e));
+    } else if (e.layer != 0 or e.widget != null) return error.NotAProject;
     if (m.state == .courier) {
         m.state.courier.configure(try controllerConfig(e)) catch return error.NotAProject;
     } else if (e.courier != null) return error.NotAProject;
@@ -1711,7 +1805,7 @@ fn takeSurface(s: *Session, ids: *const std.AutoHashMapUnmanaged(u32, *Module), 
 }
 
 fn controlOf(a: std.mem.Allocator, s: *const Session, l: *const Remote.Link) !?File.Control {
-    var x = File.Control{ .input = l.from.input, .device = try a.dupe(u8, l.from.device.text()), .kind = @tagName(l.from.kind), .channel = @as(u32, l.from.channel) + 1, .number = l.from.number, .top = if (l.from.kind.numbered()) l.from.top else 0, .to = @tagName(l.to), .low = l.low, .high = l.high, .way = @tagName(l.way) };
+    var x = File.Control{ .input = l.from.input, .manual = l.from.manual, .xl_template = l.from.xl_template, .device = try a.dupe(u8, l.from.device.text()), .kind = @tagName(l.from.kind), .channel = @as(u32, l.from.channel) + 1, .number = l.from.number, .top = if (l.from.kind.numbered()) l.from.top else 0, .to = @tagName(l.to), .low = l.low, .high = l.high, .way = @tagName(l.way) };
     const id = switch (l.to) {
         .setting => |t| t.id,
         .clip => |t| t.id,
@@ -1765,7 +1859,7 @@ pub fn takeReins(s: *Session, ids: *const std.AutoHashMapUnmanaged(u32, *Module)
 }
 /// Null for what this version does not know, or what is not there.
 fn linkOf(s: *const Session, ids: *const std.AutoHashMapUnmanaged(u32, *Module), x: *const File.Control) ?Remote.Link {
-    var from = Remote.Source{ .input = x.input, .device = .from(x.device), .channel = std.math.cast(u4, x.channel -% 1) orelse return null, .kind = std.meta.stringToEnum(Remote.Kind, x.kind) orelse return null, .number = std.math.cast(u14, x.number) orelse return null };
+    var from = Remote.Source{ .input = x.input, .manual = x.manual, .xl_template = x.xl_template, .device = .from(x.device), .channel = std.math.cast(u4, x.channel -% 1) orelse return null, .kind = std.meta.stringToEnum(Remote.Kind, x.kind) orelse return null, .number = std.math.cast(u14, x.number) orelse return null };
     if (from.number > @as(u14, if (from.kind.numbered()) 16383 else if (from.kind == .fine) 31 else 127)) return null;
     if (from.kind.numbered() and x.top > 0) from.top = std.math.cast(u14, x.top) orelse return null;
     const rack = ids.get(x.module);

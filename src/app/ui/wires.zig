@@ -145,6 +145,7 @@ pub fn tick(ui: *Ui, s: *Session) bool {
     if (s.engine.inlet) |i| for (&w.loud, &i.levels, 1..) |*to, *level, ch| {
         const now: f32 = @bitCast(level.swap(0, .monotonic));
         const next = @max(now, to.* * 0.85);
+        if (ui.preferences.current == .sh4d and ch <= 12 and @abs(next - to.*) > 0.001) changed = true;
         if (inSight(ui)) {
             if (!w.cv_panel and w.side == .in and (next > 0.01) != (to.* > 0.01)) changed = true;
             if (w.cv_panel and w.cv_tune and x.cv.receiving and ch == x.cv.input and voltage.signal(next) != voltage.signal(to.*)) changed = true;

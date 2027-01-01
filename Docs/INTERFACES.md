@@ -2,6 +2,8 @@
 
 Open **Window → Studio Consoles** (**⌥⌘I**) and choose **Interfaces**. The same window is available in **Settings → Audio**. Choose a playback device in Audio settings first. You can keep the WING as your monitor mixer while recording from the other interfaces.
 
+For a single [Roland SH-4d](SH-4D.md), use **Settings → SH-4d** to add stereo pairs with part names or select its stereo output.
+
 ## Build the input list
 
 1. **Start with the transport stopped.** In **Sources → Devices**, click **+** beside the interface you want as the main clock. Add up to seven others at the same sample rate, with up to 256 input channels total. Symbiosis keeps playback on your current output. Check it again if you disconnect that device.

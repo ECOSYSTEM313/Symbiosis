@@ -171,7 +171,7 @@ test "a click and a control belong together from then on" {
     d.tick();
     d.say(Desk.knobs, &.{ 0xb2, 21, 90 });
     const l = s.remote.find(level).?;
-    try expect(l.from.same(&.{ .device = .from("Knobs"), .channel = 2, .number = 21 }));
+    try expect(l.from.same(&.{ .device = .from("Knobs"), .input = 2, .manual = true, .channel = 2, .number = 21 }));
     try expect(before == m.get(0) and s.engine.inbox.pop() == null);
     // Another one takes its place.
     d.say(Desk.keys, &.{ 0xb0, 7, 90 });
@@ -190,11 +190,12 @@ test "a click and a control belong together from then on" {
     // The same control of another device does nothing, but plays.
     d.say(Desk.keys, &.{ 0xb2, 21, 3 });
     try expect(m.get(0) == 125 and s.engine.inbox.pop() != null);
-    // Unless its own is away.
+    // Unplugging the assigned device must not give another one its mapping.
     d.m.settle(.in, &.{.{ .endpoint = 10, .unique = 1, .name = .from("Keys") }});
     d.tick();
     d.say(Desk.keys, &.{ 0xb2, 21, 0 });
-    try equal(0, m.get(0));
+    try equal(125, m.get(0));
+    try expect(s.engine.inbox.pop() != null);
 }
 test "half a message, a release and a held key are not learned" {
     const t = try Test.init();
@@ -729,4 +730,155 @@ test "a knob follows how hard one key is held, and goes back when it is let go" 
     const was = osc.get(0);
     d.say(Desk.knobs, &.{ 0xa0, 60, 90 });
     try equal(was, osc.get(0));
+}
+
+test "MAP isolates identical CCs by physical input across label swaps, disabled MAP and project reload" {
+    const t = try Test.init();
+    defer t.deinit();
+    const d = try Desk.init(t);
+    defer d.deinit();
+    const m = t.s.strip().channel;
+    const level = Target{ .setting = .{ .id = m.id, .index = 0 } };
+    const pan = Target{ .setting = .{ .id = m.id, .index = 1 } };
+    Map.flip(t.ui);
+    Map.choose(t.ui, level);
+    d.tick();
+    d.say(Desk.keys, &.{ 0xb0, 13, 60 });
+    Map.choose(t.ui, pan);
+    d.say(Desk.knobs, &.{ 0xb0, 13, 60 });
+    Map.flip(t.ui);
+    d.tick();
+    const keys = &t.s.remote.find(level).?.from;
+    const knobs = &t.s.remote.find(pan).?.from;
+    try equal(1, keys.input.?);
+    try equal(2, knobs.input.?);
+    try expect(keys.manual and knobs.manual);
+    try expect(!keys.same(knobs));
+    const encoded = try Project.write(alloc, t.s);
+    defer alloc.free(encoded);
+    const copy = try Project.read(alloc, 48000, encoded);
+    defer copy.destroy();
+    try expect(copy.remote.links.items[0].from.same(keys));
+    try expect(copy.remote.links.items[1].from.same(knobs));
+    d.say(Desk.keys, &.{ 0xb0, 13, 0 });
+    d.say(Desk.knobs, &.{ 0xb0, 13, 127 });
+    try equal(0, m.get(0));
+    try equal(100, m.get(1));
+    // An identical pair can return in the opposite order after restarting.
+    const in = d.m.slots.getPtr(.in);
+    std.mem.swap(@TypeOf(in.items[1].name), &in.items[1].name, &in.items[2].name);
+    d.m.tell();
+    d.tick();
+    d.say(Desk.keys, &.{ 0xb0, 13, 127 });
+    d.say(Desk.knobs, &.{ 0xb0, 13, 0 });
+    try equal(125, m.get(0));
+    try equal(-100, m.get(1));
+    d.m.flip(.in, Desk.keys, .remote);
+    d.tick();
+    d.say(Desk.knobs, &.{ 0xb0, 13, 32 });
+    try equal(125, m.get(0));
+    try expect(m.get(1) > -100);
+    // Feedback follows the matched live input's output, not its old label.
+    d.m.flip(.out, Desk.keys, .remote);
+    d.m.flip(.out, Desk.knobs, .remote);
+    d.tick();
+    const led = d.m.lights.pop().?;
+    try equal(Desk.keys, led.port);
+    try equal(20, led.expected);
+    try equal(13, led.message[1]);
+    try equal(null, d.m.lights.pop());
+}
+
+test "MAP ignores stale calls, wrong identities and disconnected names" {
+    const t = try Test.init();
+    defer t.deinit();
+    const d = try Desk.init(t);
+    defer d.deinit();
+    const m = t.s.strip().channel;
+    const target = Target{ .setting = .{ .id = m.id, .index = 0 } };
+    const old = try d.link(target, .{ 0xb0, 13 }, null);
+    const start = m.get(0);
+    d.m.parse(Desk.knobs, Midi.now(), &.{ 0xb0, 13, 0 });
+    d.m.settle(.in, &.{ .{ .name = .from("Keys"), .unique = 1, .endpoint = 10 }, .{ .name = .from("Knobs"), .unique = 7, .endpoint = 17 } });
+    d.m.tell();
+    d.tick();
+    try equal(start, m.get(0));
+    // Legacy names and controllers without persistent IDs match exactly.
+    d.say(Desk.knobs, &.{ 0xb0, 13, 0 });
+    try equal(0, m.get(0));
+    old.from.input = 0;
+    d.say(Desk.knobs, &.{ 0xb0, 13, 127 });
+    try equal(125, m.get(0));
+    old.from.input = 2;
+    d.tick();
+    d.say(Desk.knobs, &.{ 0xb0, 13, 0 });
+    try equal(125, m.get(0));
+    old.from.input = null;
+    d.plug(false);
+    d.tick();
+    d.say(Desk.keys, &.{ 0xb0, 13, 0 });
+    try equal(125, m.get(0));
+    try equal(null, d.m.inputFor(&old.from));
+    try expect(d.m.accepts(&.{}, Desk.keys));
+    try expect(!d.m.accepts(&.{ .input = 0 }, Desk.keys));
+}
+
+test "MAP isolates learning gestures and partial messages across ports and channels" {
+    const t = try Test.init();
+    defer t.deinit();
+    const d = try Desk.init(t);
+    defer d.deinit();
+    Map.flip(t.ui);
+    Map.choose(t.ui, .tempo);
+    d.tick();
+    const when = Midi.now();
+    d.m.parse(Desk.knobs, when, &.{ 0xb0, 13, 64 });
+    d.m.parse(Desk.keys, when, &.{ 0xb0, 13, 0 });
+    d.m.parse(Desk.knobs, when, &.{ 0xb1, 13, 0, 0xb0, 45, 50 });
+    d.tick();
+    const link = t.s.remote.find(.tempo).?;
+    try equal(.fine, link.from.kind);
+    try equal(2, link.from.input.?);
+    d.say(Desk.keys, &.{ 0x90, 60, 96 });
+    d.say(Desk.knobs, &.{ 0xd0, 55 });
+    try equal(.pressure, link.from.kind);
+    try equal(2, link.from.input.?);
+    d.say(Desk.keys, &.{ 0xb0, 99, 2, 0xb0, 98, 2, 0xb0, 6, 64 });
+    try equal(.nrpn, link.from.kind);
+    try equal(1, link.from.input.?);
+    d.say(Desk.knobs, &.{ 0xb0, 6, 77 });
+    try equal(.control, link.from.kind);
+    try equal(2, link.from.input.?);
+    // A switch between templates must also discard partial controller input.
+    d.say(Desk.knobs, &.{ 0xb0, 99, 1, 0xb0, 98, 2 });
+    Map.resetInput(t.ui, t.s, d.m, Desk.knobs);
+    d.say(Desk.knobs, &.{ 0xb0, 6, 50 });
+    try equal(.control, link.from.kind);
+    try equal(6, link.from.number);
+}
+
+test "MAP saves both XL template identities and never borrows a non-XL port" {
+    const t = try Test.init();
+    defer t.deinit();
+    const d = try Desk.init(t);
+    defer d.deinit();
+    var source = Remote.Source{ .device = .from("Knobs"), .input = 2, .manual = true, .number = 13, .xl_template = 0 };
+    _ = try t.s.remote.join(alloc, source, .play, .onoff);
+    source.xl_template = 8;
+    _ = try t.s.remote.join(alloc, source, .record, .onoff);
+    try expect(!source.same(&t.s.remote.find(.play).?.from));
+    const encoded = try Project.write(alloc, t.s);
+    defer alloc.free(encoded);
+    const copy = try Project.read(alloc, 48000, encoded);
+    defer copy.destroy();
+    try equal(0, copy.remote.find(.play).?.from.xl_template.?);
+    try equal(8, copy.remote.find(.record).?.from.xl_template.?);
+    d.m.flip(.out, Desk.knobs, .remote);
+    d.tick();
+    try expect(d.m.lights.empty());
+    const before = t.s.engine.playing.load(.monotonic);
+    d.say(Desk.knobs, &.{ 0xb0, 13, 127 });
+    try equal(before, t.s.engine.playing.load(.monotonic));
+    try expect(!t.s.recording());
+    try expect(t.s.engine.inbox.pop() != null);
 }

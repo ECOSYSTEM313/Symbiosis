@@ -46,6 +46,11 @@ pub const Kind = enum {
 pub const words = (4 * 128 + 2 + 63) / 64;
 /// A message that belongs to the mapping. Releases have the value zero.
 pub const Call = struct {
+    /// The receiving endpoint at enqueue time. A replacement can reuse its slot.
+    endpoint: u32 = 0,
+    /// A pad-mode change must precede the next pad even in a single packet.
+    xl_template: ?u4 = null,
+    apc_report: ?@import("surface/apc64_report.zig").Event = null,
     time: u64 = 0,
     port: u8 = 0,
     channel: u4 = 0,
@@ -197,18 +202,22 @@ pub const Ear = struct {
 
 /// What is turned or pressed.
 pub const Source = struct {
-    /// By name. While it is not there, every other device will do.
+    /// A display label and the exact fallback for ports without a persistent ID.
     device: Label = .{},
-    /// Bank learning pins the input. Zero uses an exact name when there is no
-    /// persistent CoreMIDI ID. Null preserves manual MAP's fallback and lamps.
+    /// A nonzero CoreMIDI input ID wins even if a duplicate port's label changes.
+    /// Null identifies an older assignment. Only an unnamed legacy source is global.
     input: ?i32 = null,
+    /// Manual MAP controls may receive feedback. Discovered synths stay input-only.
+    manual: bool = false,
+    /// The Launch Control XL template number, independent of the transmitted channel.
+    xl_template: ?u4 = null,
     channel: u4 = 0,
     kind: Kind = .control,
     number: u14 = 0,
     /// The largest value of a parameter, for not all of them use all the way.
     top: u14 = 16383,
     pub fn same(a: *const Source, b: *const Source) bool {
-        return a.input == b.input and a.channel == b.channel and a.kind == b.kind and a.number == b.number and std.mem.eql(u8, a.device.text(), b.device.text());
+        return a.input == b.input and a.manual == b.manual and a.xl_template == b.xl_template and a.channel == b.channel and a.kind == b.kind and a.number == b.number and std.mem.eql(u8, a.device.text(), b.device.text());
     }
     /// As it is written on the control, if there is room for so little.
     pub fn text(x: *const Source, buf: *[16]u8) []const u8 {

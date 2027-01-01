@@ -155,19 +155,8 @@ fn controls(r: *Report, ui: *const Ui, s: *const Session) void {
         if (l.to != .show and l.to != .section) continue;
         if (l.to == .section and s.time.set.index(l.to.section) == null) continue;
         mapped += 1;
-        // A named input that's gone can fall back to another mapped port.
-        // Surface this even when the virtual Symbiosis endpoint is available.
         const device = &l.from.device;
-        if (ui.midi) |m| {
-            if (device.len != 0 and m.find(.in, device) != null) continue;
-            if (device.len == 0) {
-                const inputs = m.slots.getPtr(.in);
-                const any = for (inputs.items[0..inputs.count]) |*slot| {
-                    if (slot.endpoint != 0 and slot.use.remote) break true;
-                } else false;
-                if (any) continue;
-            }
-        }
+        if (ui.midi) |m| if (m.inputFor(&l.from) != null) continue;
         if (missing == 0) first = if (device.len > 0) device.text() else "MIDI input";
         missing += 1;
     }

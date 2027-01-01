@@ -1,4 +1,4 @@
-//! Local A1 comparison. Render a fresh Morph from clip zero, independent
+//! Local Motion comparison. Render a fresh Morph from clip zero, independent
 //! of the live graph, its playhead, plug-ins and any recording input.
 const std = @import("std");
 const Session = @import("../session.zig");
@@ -7,7 +7,12 @@ const sig = @import("../../rack/signal.zig");
 const Curves = @import("../../rack/track.zig").Curves;
 const Sound = Module.Tape.Sound;
 
+pub const Lane = struct { knob: Curves.Knob, points: [5]Curves.Point };
 pub fn render(s: *const Session, k: Curves.Knob, proposal: ?[]const Curves.Point) !*Sound {
+    return renderMany(s, k, proposal, &.{});
+}
+
+pub fn renderMany(s: *const Session, k: Curves.Knob, proposal: ?[]const Curves.Point, lanes_to_hear: []const Lane) !*Sound {
     const source = s.patch.find(k.id) orelse return error.NoClip;
     const slot = s.slot() orelse return error.NoClip;
     const clip = &slot.clip;
@@ -21,12 +26,13 @@ pub fn render(s: *const Session, k: Curves.Knob, proposal: ?[]const Curves.Point
     const m = try Module.create(alloc, .cl1_morph, source.id, @floatCast(rate));
     defer m.release();
     const lanes = s.opened().?.curves();
-    var curves: [8][]const Curves.Point = @splat(&.{});
+    var curves: [Module.Cl1Morph.params.len][]const Curves.Point = @splat(&.{});
     for (&curves, 0..) |*curve, i| {
         m.set(i, s.hands.standing(source, i));
         if (lanes.lookup(.{ .id = k.id, .index = @intCast(i) })) |w| curve.* = lanes.of(w);
     }
     if (proposal) |points| curves[k.index] = points;
+    for (lanes_to_hear) |*lane| curves[lane.knob.index] = &lane.points;
     const frames = try alloc.alloc(sig.Pair, @intFromFloat(length));
     {
         errdefer alloc.free(frames);
@@ -59,5 +65,5 @@ pub fn render(s: *const Session, k: Curves.Knob, proposal: ?[]const Curves.Point
         const fade = @min(frames.len, 128);
         for (frames[frames.len - fade ..], 0..) |*sample, i| sample.* *= sig.both(@as(f32, @floatFromInt(fade - 1 - i)) / @as(f32, @floatFromInt(fade)));
     }
-    return Sound.init(alloc, "A1 Motion", @floatCast(rate), frames);
+    return Sound.init(alloc, "CL1 Motion", @floatCast(rate), frames);
 }

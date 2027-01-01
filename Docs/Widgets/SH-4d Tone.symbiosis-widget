@@ -1,0 +1,231 @@
+{
+  "version": 1,
+  "name": "SH-4d Tone",
+  "input": "SH-4d",
+  "output": "SH-4d",
+  "channel": 1,
+  "audio_pair": 2,
+  "accent": "#52e4bd",
+  "pages": [
+    {
+      "title": "Filter",
+      "accent": "#52e4bd",
+      "controls": [
+        {
+          "name": "Cutoff",
+          "number": 74,
+          "style": "knob",
+          "value": 64,
+          "listen": true
+        },
+        {
+          "name": "Resonance",
+          "number": 71,
+          "style": "knob",
+          "value": 64,
+          "listen": true
+        },
+        {
+          "name": "High pass",
+          "number": 79,
+          "style": "knob",
+          "value": 64,
+          "listen": true
+        },
+        {
+          "name": "Filter tracking",
+          "number": 78,
+          "style": "knob",
+          "value": 64,
+          "listen": true
+        },
+        {
+          "name": "Filter attack",
+          "number": 82,
+          "style": "fader",
+          "value": 64,
+          "listen": true
+        },
+        {
+          "name": "Filter decay",
+          "number": 83,
+          "style": "fader",
+          "value": 64,
+          "listen": true
+        },
+        {
+          "name": "Filter sustain",
+          "number": 28,
+          "style": "fader",
+          "value": 64,
+          "listen": true
+        },
+        {
+          "name": "Filter release",
+          "number": 29,
+          "style": "fader",
+          "value": 64,
+          "listen": true
+        }
+      ]
+    },
+    {
+      "title": "Amp",
+      "accent": "#72afff",
+      "controls": [
+        {
+          "name": "Amp attack",
+          "number": 73,
+          "style": "fader",
+          "value": 64,
+          "listen": true
+        },
+        {
+          "name": "Amp decay",
+          "number": 75,
+          "style": "fader",
+          "value": 64,
+          "listen": true
+        },
+        {
+          "name": "Amp sustain",
+          "number": 31,
+          "style": "fader",
+          "value": 64,
+          "listen": true
+        },
+        {
+          "name": "Amp release",
+          "number": 72,
+          "style": "fader",
+          "value": 64,
+          "listen": true
+        },
+        {
+          "name": "Part level",
+          "number": 7,
+          "style": "knob",
+          "value": 64,
+          "listen": true
+        },
+        {
+          "name": "Part pan",
+          "number": 10,
+          "style": "knob",
+          "value": 64,
+          "listen": true
+        },
+        {
+          "name": "Filter env",
+          "number": 81,
+          "style": "knob",
+          "value": 64,
+          "listen": true
+        },
+        {
+          "name": "Drive",
+          "number": 90,
+          "style": "knob",
+          "value": 64,
+          "listen": true
+        }
+      ]
+    },
+    {
+      "title": "LFO",
+      "accent": "#bf91ff",
+      "controls": [
+        {
+          "name": "LFO rate",
+          "number": 16,
+          "style": "knob",
+          "value": 64,
+          "listen": true
+        },
+        {
+          "name": "LFO fade",
+          "number": 20,
+          "style": "knob",
+          "value": 64,
+          "listen": true
+        },
+        {
+          "name": "Pitch LFO",
+          "number": 18,
+          "style": "knob",
+          "value": 64,
+          "listen": true
+        },
+        {
+          "name": "Filter LFO",
+          "number": 19,
+          "style": "knob",
+          "value": 64,
+          "listen": true
+        },
+        {
+          "name": "Amp LFO",
+          "number": 80,
+          "style": "knob",
+          "value": 64,
+          "listen": true
+        },
+        {
+          "name": "Mod wheel",
+          "number": 1,
+          "style": "knob",
+          "value": 64,
+          "listen": true
+        },
+        {
+          "name": "Pitch",
+          "number": 21,
+          "style": "knob",
+          "value": 64,
+          "listen": true
+        },
+        {
+          "name": "Timbre",
+          "number": 77,
+          "style": "knob",
+          "value": 64,
+          "listen": true
+        }
+      ]
+    },
+    {
+      "title": "Osc",
+      "accent": "#ffbc61",
+      "controls": [
+        {
+          "name": "Slider 1",
+          "number": 85,
+          "style": "fader",
+          "value": 64,
+          "listen": true
+        },
+        {
+          "name": "Slider 2",
+          "number": 86,
+          "style": "fader",
+          "value": 64,
+          "listen": true
+        },
+        {
+          "name": "Slider 3",
+          "number": 87,
+          "style": "fader",
+          "value": 64,
+          "listen": true
+        },
+        {
+          "name": "Slider 4",
+          "number": 88,
+          "style": "fader",
+          "value": 64,
+          "listen": true
+        }
+      ]
+    }
+  ]
+}

@@ -53,6 +53,8 @@ const usage = Fm1.help ++
     \\                                   change them, and write it as a new WAV
     \\Symbiosis room RESPONSE            listen to the recorded response of a room, and say
     \\                                   how to set Great Basin so that it sounds like it
+    \\Symbiosis fit-rev RESPONSE NEW.symbiosis-preset WIDTH DEPTH HEIGHT
+    \\                                   calibrate Rev offline using room dimensions in metres
     \\Symbiosis balance PROJECT.symbiosis [LUFS]
     \\                                   say how loud each track is, and where its fader
     \\                                   would make all of them as loud as each other
@@ -143,6 +145,21 @@ pub fn main(init: std.process.Init) !void {
         for (args[4..], n[0 .. args.len - 4]) |a, *x| x.* = try std.fmt.parseFloat(f32, a);
         for (n) |x| if (!(@abs(x) <= 60)) return error.InvalidArgument;
         try voice(init, alloc, args[2], args[3], n);
+    } else if (is(args[1], "fit-rev") and args.len == 7) {
+        if (!std.mem.endsWith(u8, args[3], ".symbiosis-preset")) return error.InvalidArgument;
+        var metres: [3]f32 = undefined;
+        for (&metres, args[4..7]) |*v, arg| v.* = try std.fmt.parseFloat(f32, arg);
+        const sound = try Sound.open(alloc, args[2]);
+        defer sound.release();
+        const fit = try @import("fx").RevFit.fit(alloc, sound.frames, sound.rate, metres);
+        var data = std.Io.Writer.Allocating.init(alloc);
+        defer data.deinit();
+        try fit.preset(&data.writer);
+        try std.Io.Dir.cwd().writeFile(init.io, .{ .sub_path = args[3], .data = data.written(), .flags = .{ .exclusive = true } });
+        var buf: [1024]u8 = undefined;
+        var file = say(init, &buf);
+        try fit.tell(&file.interface);
+        try file.interface.flush();
     } else if (is(args[1], "room") and args.len == 3) {
         const sound = try Sound.open(alloc, args[2]);
         defer sound.release();

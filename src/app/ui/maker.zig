@@ -28,6 +28,7 @@ pub const Flag = enum { flat, whole, loose };
 pub const Press = union(enum) {
     /// For a port, or only to look around.
     open: ?u8,
+    xl: struct { port: u8, template: u4 },
     close,
     auto,
     none,
@@ -182,6 +183,7 @@ pub fn press(ui: *Ui, s: *Session, p: Press, px: i32, py: i32, twice: bool) void
     const alloc = s.engine.alloc;
     const shelf = &ui.surfaces.shelf;
     switch (p) {
+        .xl => |choice| Surfaces.xlSelect(ui, s, choice.port, choice.template),
         .open => |port| {
             shelf.read(alloc, ui.io) catch |e| return ui.say(e);
             keep(ui, s);
@@ -228,7 +230,7 @@ pub fn press(ui: *Ui, s: *Session, p: Press, px: i32, py: i32, twice: bool) void
                 return;
             };
             keep(ui, s);
-            made(ui, shelf.make(alloc, &from.model, from.model.name.text()) catch |err| return ui.say(err));
+            made(ui, shelf.make(alloc, visibleModel(ui, from), from.model.name.text()) catch |err| return ui.say(err));
         },
         .delete => {
             const e = change(ui, s) orelse return;
@@ -412,6 +414,26 @@ fn tryOut(ui: *Ui) void {
         ui.status = "Nothing is plugged in here that could light up.";
         return;
     };
+    if (!e.own and std.mem.eql(u8, e.model.name.text(), "Launch Control XL")) {
+        const XL = @import("../surface/xl.zig");
+        const port = x.port orelse return;
+        const live = ui.surfaces.live[port] orelse return;
+        const xl = live.xl orelse return;
+        if (!XL.layer(xl.template) or out != live.out) return;
+        var lights = XL.Lights.init(xl.template);
+        const model = live.model();
+        for (model.all(), 0..) |*control, i| {
+            if (x.chosen != null and !meant(x, model, i)) continue;
+            const index = XL.index(control.at) orelse continue;
+            lights.put(index, ([_]u7{ 60, 63, 15 })[index % 3]);
+        }
+        if (lights.len > 8 and m.surfaceMessage(out, xl.output, lights.message())) {
+            live.xl.?.painted[@intFromBool(xl.template == XL.device)] = true;
+            live.pause(1.5);
+            x.tries = Midi.now();
+        }
+        return;
+    }
     var n: usize = 0;
     for (e.model.all(), 0..) |*c, i| if (x.chosen == null or meant(x, &e.model, i)) {
         _ = Surfaces.show(m, out, &e.model, c, n);
@@ -934,6 +956,13 @@ fn nameOf(tag: Job.Tag) []const u8 {
         .swing => "STEP SWING",
         .launch_timing => "LAUNCH GRID",
         .drum_strip => "DRUM BANK",
+        .page_up => "PAGE UP",
+        .page_down => "PAGE DOWN",
+        .repeat_held => "HOLD REPEAT",
+        .scales => "SCALES",
+        .show_clip => "SHOW CLIP",
+        .double_loop => "DOUBLE LOOP",
+        .master_view => "MASTER VIEW",
     };
 }
 /// The same for a small button: four letters at most.
@@ -977,6 +1006,13 @@ fn shortOf(tag: Job.Tag) []const u8 {
         .swing => "SWNG",
         .launch_timing => "QNT",
         .drum_strip => "BANK",
+        .page_up => "PGUP",
+        .page_down => "PGDN",
+        .repeat_held => "RPT",
+        .scales => "KEY",
+        .show_clip => "CLIP",
+        .double_loop => "x2",
+        .master_view => "MAIN",
         .walk_across => "TR",
         .walk_down => "SC",
         else => nameOf(tag),
@@ -1015,6 +1051,13 @@ fn wayName(w: Model.Way) []const u8 {
     };
 }
 
+fn visibleModel(ui: *const Ui, e: *const Shelf.Entry) *const Model {
+    if (ui.maker.port) |port| if (ui.surfaces.live[port]) |live| {
+        if (live.entry == e and live.xl != null) return live.model();
+    };
+    return &e.model;
+}
+
 pub fn draw(ui: *Ui) void {
     const g = &ui.screen;
     const x = &ui.maker;
@@ -1039,7 +1082,12 @@ pub fn draw(ui: *Ui) void {
         at = p.picture.x;
         down += 23;
     }
-    for ([_][]const u8{ "+ PADS", "+ BUTTONS", "+ KNOBS", "+ FADERS", "+ ONE" }, [_]i32{ 56, 72, 60, 66, 48 }, std.enums.values(Add)) |label, w, what| {
+    const xl = if (x.port) |port| Surfaces.xlTemplate(ui, port) else null;
+    if (xl != null and e != null and !own and std.mem.eql(u8, e.?.model.name.text(), "Launch Control XL")) {
+        ui.small(at, down, 108, 18, "A MIX   F1", style.teal, xl.? == 8, .{ .maker = .{ .xl = .{ .port = x.port.?, .template = 8 } } });
+        ui.small(at + 112, down, 116, 18, "B DEVICE   U1", style.audio, xl.? == 0, .{ .maker = .{ .xl = .{ .port = x.port.?, .template = 0 } } });
+        ui.small(at + 232, down, 78, 18, "HELP CARD", style.bright, false, .{ .help_card = .launch_control_xl });
+    } else for ([_][]const u8{ "+ PADS", "+ BUTTONS", "+ KNOBS", "+ FADERS", "+ ONE" }, [_]i32{ 56, 72, 60, 66, 48 }, std.enums.values(Add)) |label, w, what| {
         ui.small(at, down, w, 18, label, if (own) style.teal else style.off, x.asks == what, .{ .maker = .{ .add = what } });
         at += w + 4;
     }
@@ -1050,7 +1098,7 @@ pub fn draw(ui: *Ui) void {
     }
     drawList(ui, p.list);
     if (e) |k| {
-        drawPicture(ui, &k.model, p.picture);
+        drawPicture(ui, visibleModel(ui, k), p.picture);
         // What somebody has to know about it, in full lines.
         var rest = k.hint;
         const room = style.small(p.picture.w);
@@ -1066,8 +1114,8 @@ pub fn draw(ui: *Ui) void {
     ui.within(p.side);
     defer ui.whole();
     const tall = switch (x.page) {
-        .control => if (e) |k| drawControl(ui, &k.model, own, p.side) else 0,
-        .device => if (e) |k| drawDevice(ui, &k.model, own, p.side, &buf) else 0,
+        .control => if (e) |k| drawControl(ui, visibleModel(ui, k), own, p.side) else 0,
+        .device => if (e) |k| drawDevice(ui, visibleModel(ui, k), own, p.side, &buf) else 0,
         .monitor => drawMonitor(ui, p.side),
     };
     x.low = std.math.clamp(x.low, 0, @max(0, tall - p.side.h + 6));
@@ -1222,7 +1270,7 @@ fn drawControl(ui: *Ui, m: *const Model, own: bool, a: Area) i32 {
         .send => .{ "TRACK", "RETURN" },
         .scene => .{ "ROW", "" },
         .knob => .{ "KNOB", "" },
-        .dials => .{ ([_][]const u8{ "PAN", "SEND A", "SEND B", "DEVICE", "LEVEL" })[@min(4, c.job.at(0))], "" },
+        .dials => .{ ([_][]const u8{ "PAN", "SEND A", "SEND B", "DEVICE", "LEVEL", "CHANNEL", "OFF" })[@min(6, c.job.at(0))], "" },
         .board => .{ ([_][]const u8{ "LEVEL", "PAN", "SEND A", "SEND B", "STOP", "MUTE", "SOLO", "ARM" })[@min(7, c.job.at(0))], "" },
         else => .{ "TRACK", "" },
     };

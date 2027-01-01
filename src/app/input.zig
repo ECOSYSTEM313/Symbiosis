@@ -502,19 +502,24 @@ test "what the device hands over gets into the rack with its time" {
     const Source = struct {
         fn play(_: *anyopaque, _: *u32, stamp: *const Audio.Stamp, _: u32, frames: u32, list: ?*Audio.Buffers) callconv(.c) i32 {
             const from: usize = @intFromFloat(stamp.sample);
-            for (0..frames * 3) |i| list.?.data.?[i] = value(from + i / 3, i % 3);
+            const stride = list.?.channels;
+            for (0..frames * stride) |i| list.?.data.?[i] = value(from + i / stride, i % stride);
             return 0;
         }
         fn value(frame: usize, channel: usize) f32 {
-            return @as(f32, @floatFromInt(frame * 4 + channel)) / 4096;
+            return @as(f32, @floatFromInt(frame * 16 + channel)) / 32768;
         }
     };
-    for ([_]u32{ 1, 2, 3 }, 1..) |count, run| {
+    for ([_]u32{ 1, 2, 3, 12 }, 1..) |count, run| {
         const unit = try Audio.make("genr");
         defer Audio.dispose(unit);
         x.setup = .{ .device = 0, .rate = 44100, .count = count, .same = false, .converters = 0 };
         x.device = .{ .run = @intCast(run), .frame = 500, .count = count };
-        try Audio.set(unit, 8, 1, 0, &Audio.Format{ .rate = 44100, .packet_bytes = 12, .frame_bytes = 12, .channels = 3 });
+        // Exercise both a narrowed stream and the SH-4d's 12 interleaved
+        // channels, which span two eight-lane groups in the inlet.
+        const width = @max(count, 3);
+        const frames: u32 = if (count == 12) 512 else 300;
+        try Audio.set(unit, 8, 1, 0, &Audio.Format{ .rate = 44100, .packet_bytes = 4 * width, .frame_bytes = 4 * width, .channels = width });
         try x.listen(unit, 0);
         try Audio.set(unit, 23, 1, 0, &Audio.Callback{ .run = &Source.play, .context = x });
         try std.testing.expectEqual(0, AudioUnitInitialize(unit));
@@ -522,18 +527,18 @@ test "what the device hands over gets into the rack with its time" {
         var stamp = std.mem.zeroes(Audio.Stamp);
         var flags: u32 = 0;
         for (0..3) |k| {
-            stamp.sample = @floatFromInt(k * 300);
+            stamp.sample = @floatFromInt(k * frames);
             stamp.host = 1_000_000 * (k + 1);
             // The second one does not know when it was heard.
             stamp.flags = if (k == 1) 1 else 3;
             const before = Midi.now();
-            try std.testing.expectEqual(0, hear(x, &flags, &stamp, 0, 300, null));
+            try std.testing.expectEqual(0, hear(x, &flags, &stamp, 0, frames, null));
             const mark = x.inlet.marks.pop().?;
             try std.testing.expect(mark.here >= before and mark.here <= Midi.now());
-            try std.testing.expectEqual(if (k == 1) mark.here - 300 * 500 else stamp.host, mark.heard);
-            try std.testing.expect(mark.first == from + 300 * k and mark.frames == 300 and mark.device.run == run);
+            try std.testing.expectEqual(if (k == 1) mark.here - frames * 500 else stamp.host, mark.heard);
+            try std.testing.expect(mark.first == from + frames * k and mark.frames == frames and mark.device.run == run);
         }
-        for (0..900) |i| for (0..Inlet.channels) |c| {
+        for (0..3 * frames) |i| for (0..Inlet.channels) |c| {
             const want = if (c < count) Source.value(i, c) else 0;
             const have = @as([8]f32, x.inlet.ring[@intCast(from + i)][c / 8])[c % 8];
             // One channel can be all of them together. This unit takes the first.

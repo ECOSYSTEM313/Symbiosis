@@ -129,3 +129,113 @@ test "C1 Circuit starter routes Morph through the IR3109 and recalls the exporte
     try T.expectEqual(70, filter.get(filter.settingIndex("SPREAD").?));
     try T.expectEqual(65535, filter.get(filter.settingIndex("SEED").?));
 }
+
+test "C2 Saturation reloads both fitted profiles and renders distinct rows" {
+    const project = try Project.load(T.io, a, 48000, "CL1/C2 Saturation.symbiosis");
+    defer project.destroy();
+    const saved = try Project.write(a, project);
+    defer a.free(saved);
+    const n = 24000;
+    const samples = try a.alloc(Pair, 3 * n);
+    defer a.free(samples);
+    for (0..3) |row| {
+        const s = try Project.read(a, 48000, saved);
+        defer s.destroy();
+        const effect = try find(s, .c2_saturation);
+        try T.expectEqual(646, effect.get(effect.settingIndex("POS START").?));
+        try T.expectEqual(199, effect.get(effect.settingIndex("NEG KNEE").?));
+        s.launchScene(row);
+        const audio = samples[row * n ..][0..n];
+        var i: usize = 0;
+        while (i < n) : (i += 480) s.engine.render(audio[i..][0..480]);
+        var energy: f32 = 0;
+        for (audio) |v| energy += @reduce(.Add, v * v);
+        try T.expect(energy > 0.01 and std.math.isFinite(energy));
+        for (0..row) |prior| {
+            var diff: f32 = 0;
+            for (audio, samples[prior * n ..][0..n]) |v, w| diff += @reduce(.Add, (v - w) * (v - w));
+            try T.expect(diff > 0.0001);
+        }
+    }
+    var id = (try find(project, .c2_saturation)).id;
+    for ([_][]const u8{ "C2 Transistor", "C2 Diode" }, 0..) |name, i| {
+        const path = try std.fmt.allocPrint(a, "CL1/Presets/{s}.symbiosis-preset", .{name});
+        defer a.free(path);
+        const bytes = try Project.readText(T.io, a, path);
+        defer a.free(bytes);
+        id = try Project.takePreset(a, project, id, bytes);
+        const m = project.patch.find(id).?;
+        try T.expectEqual(@as(i32, @intCast(i)), m.get(m.settingIndex("CIRCUIT").?));
+        try T.expectEqual(319, m.get(m.settingIndex("NEG START").?));
+    }
+}
+
+test "C3 Dynamics retains the calibrated controls and the five rows change the sound" {
+    const original = try Project.load(T.io, a, 48000, "CL1/C3 Dynamics.symbiosis");
+    defer original.destroy();
+    const preset = try Project.readText(T.io, a, "CL1/Presets/C3 Dynamics.symbiosis-preset");
+    defer a.free(preset);
+    const saved = try Project.write(a, original);
+    defer a.free(saved);
+    const frames = 24000;
+    const baseline = try a.alloc(Pair, frames);
+    defer a.free(baseline);
+    for (0..5) |row| {
+        const s = try Project.read(a, 48000, saved);
+        defer s.destroy();
+        const m = try find(s, .c3_dynamics);
+        try T.expectEqual(59, m.get(m.settingIndex("MEMORY").?));
+        s.launchScene(row);
+        var energy: f64 = 0;
+        var diff: f64 = 0;
+        var i: usize = 0;
+        while (i < frames) : (i += 480) {
+            var block: [480]Pair = undefined;
+            s.engine.render(&block);
+            for (block, baseline[i..][0..480]) |v, *b| {
+                energy += @reduce(.Add, v * v);
+                if (row == 0) b.* = v else diff += @reduce(.Add, (v - b.*) * (v - b.*));
+            }
+        }
+        try T.expect(std.math.isFinite(energy) and energy > 0.01);
+        if (row != 0) try T.expect(diff > 0.000001);
+    }
+    const id = try Project.takePreset(a, original, (try find(original, .c3_dynamics)).id, preset);
+    const m = original.patch.find(id).?;
+    try T.expectEqual(83, m.get(m.settingIndex("SAG").?));
+    try T.expectEqual(86, m.get(m.settingIndex("HEAT").?));
+    try T.expectEqual(12, m.get(m.settingIndex("DRIVE DB").?));
+}
+
+test "A3 Motion Morph keeps legacy indices and each new control changes the held tone" {
+    const sig = @import("../rack/signal.zig");
+    const source = try Project.load(T.io, a, 48000, "CL1/A2 Motion.symbiosis");
+    defer source.destroy();
+    const legacy = try find(source, .cl1_morph);
+    for ([_][]const u8{ "SCENE A", "SCENE B", "MORPH", "OPEN", "DRIVE", "BODY", "STRING", "LEVEL" }, 0..) |name, i| try T.expectEqual(i, legacy.settingIndex(name).?);
+    const names = [_][]const u8{ "WAVE", "FM DEPTH", "WIDTH", "ROOM SEND" };
+    for (names, [_]i32{ 0, 0, 50, 0 }) |name, v| try T.expectEqual(v, legacy.get(legacy.settingIndex(name).?));
+    const reference = try a.alloc(Pair, 128 * sig.block);
+    defer a.free(reference);
+    for (0..5) |pass| {
+        const m = try Module.create(a, .cl1_morph, 42, 48000);
+        defer m.release();
+        if (pass > 0) try T.expect(m.setNamed(names[pass - 1], 85));
+        const input = try a.create(Module.Inputs);
+        defer a.destroy(input);
+        input.* = .{ .values = undefined, .count = @splat(0), .voices = 1, .notes = undefined, .note_count = 1, .rewired = false };
+        var notes = sig.Notes{};
+        input.notes[0] = &notes;
+        const ctx = sig.Context{ .rate = 48000, .tempo = 120, .playing = true, .jump = false, .position = 0, .increment = 0.04, .frames = sig.block };
+        _ = notes.push(.{ .frame = 0, .lane = 0, .drum = false, .on = true, .pitch = 57, .velocity = 112 });
+        var diff: f32 = 0;
+        for (0..128) |i| {
+            m.process(input, &ctx, 0, sig.block);
+            notes.clear();
+            for (m.out[0].audio.data[0], reference[i * sig.block ..][0..sig.block]) |p, *base| {
+                if (pass == 0) base.* = p else diff += @reduce(.Add, @abs(p - base.*));
+            }
+        }
+        if (pass > 0) try T.expect(std.math.isFinite(diff) and diff > 0.001);
+    }
+}

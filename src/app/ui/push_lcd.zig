@@ -138,9 +138,9 @@ pub const Page = struct {
         }
         p.detail(&rows[2], ui, s, live);
         const page: []const u8 = switch (live.page) {
-            .session => "SESSION",
-            .keys => if (p.kit != null) "DRUMS" else "NOTES",
-            .steps => "STEPS",
+            .session => if (live.overview) "OVERVIEW" else "SESSION",
+            .keys => if (p.kit != null) "DRUMS" else if (live.split) "SPLIT" else "NOTES",
+            .steps => if (live.melodic) "MELODY" else "STEPS",
             .mixer => "MIXER",
         };
         const dials: []const u8 = switch (live.dials) {
@@ -181,6 +181,7 @@ pub const Page = struct {
         switch (live.page) {
             .mixer => {},
             .session => {
+                if (live.overview) return put(row, "Choose a bank of 8 tracks x 8 scenes. Session returns to clips.");
                 var clip: [32]u8 = undefined;
                 put(row[0..23], s.title(s.open.strip, &title));
                 print(row[24..34], "Scene {d}", .{s.open.scene + 1});
@@ -194,12 +195,25 @@ pub const Page = struct {
                     print(row[0..33], "Pad {d} {s}{s}{s}", .{ @as(usize, live.pad) + 1, if (pad.mute) "M " else "", if (pad.solo) "S " else "", drums.name(s, kit, live.pad, &buf) });
                 } else {
                     const st = if (s.slot()) |n| n.clip.settings else music.Settings{ .root = 0, .scale = 0 };
-                    print(row[0..33], "Oct {d}  {s} {s}", .{ live.octave, music.roots[st.root], music.catalog[st.scale].name });
+                    if (live.holds(.scales)) {
+                        if (s.slot() == null) return put(row, "Select or create a MIDI clip first.");
+                        if (s.slot().?.clip.native_key != null) return put(row, "The scene controls the key of this clip.");
+                        print(row, "SCALES  {s} {s}   Upper pads: scale   Lower: root", .{ music.roots[st.root], music.catalog[st.scale].name });
+                        return;
+                    }
+                    if (live.split) {
+                        if (@import("surfaces.zig").selectedPitch(s, null, live)) |pitch|
+                            print(row[0..33], "Key {s}{d}   {s} {s}", .{ music.roots[pitch % 12], @as(i32, pitch / 12) - 1, music.roots[st.root], music.catalog[st.scale].name })
+                        else
+                            put(row[0..33], "Out of range - lower octave");
+                    } else print(row[0..33], "Oct {d}  {s} {s}", .{ live.octave, music.roots[st.root], music.catalog[st.scale].name });
                 }
-                if (live.page == .steps or p.kit != null) {
+                const grid = if (notes.gridOf(ui) > 1) notes.stepName(ui) else "1/16";
+                if (live.page == .keys and live.holds(.repeat_held)) {
+                    print(row[34..], "REPEAT  {s}{s}", .{ grid, if (live.accent) " ACC" else "" });
+                } else if (live.page == .steps or p.kit != null or live.split) {
                     const first = live.at / notes.stepOf(ui) + 1;
                     const last = first + @as(u32, if (live.page == .steps) 7 else 31);
-                    const grid = if (notes.gridOf(ui) > 1) notes.stepName(ui) else "1/16";
                     print(row[34..], "Steps {d}-{d}  {s}  Swing {d}%{s}", .{ first, last, grid, live.swing, if (live.accent) " ACC" else "" });
                 } else put(row[34..], s.title(s.open.strip, &title));
             },

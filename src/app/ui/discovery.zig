@@ -3,6 +3,7 @@
 const std = @import("std");
 const Ui = @import("../ui.zig");
 const Midi = @import("../midi.zig");
+const XL = @import("../surface/xl.zig");
 const Session = @import("../session.zig");
 const Remote = @import("../remote.zig");
 const Observe = @import("../midi_observe.zig");
@@ -60,12 +61,32 @@ pub const Press = union(enum) {
     show,
 };
 
+/// Preserve each layer's observed controls and exclusions across hardware
+/// switches. An incomplete CC pair or NRPN cannot span a switch.
+const Layer = struct {
+    entries: [Observe.capacity]Observe.Item = undefined,
+    len: usize = 0,
+    overflow: bool = false,
+    skip: Plan.Skip = .empty,
+    channel: ?u4 = null,
+
+    fn index(template: ?u4) ?usize {
+        return switch (template orelse return null) {
+            XL.mix => 0,
+            XL.device => 1,
+            else => null,
+        };
+    }
+};
+
 open: bool = false,
 input: ?Port = null,
 output: ?Port = null,
 manual: bool = false,
 listening: bool = false,
 observed: Observe = .{},
+layers: [2]Layer = @splat(.{}),
+xl_confirmed: bool = false,
 opt: Plan.Options = .{},
 id: ?Observe.Identity = null,
 multiple: bool = false,
@@ -96,12 +117,62 @@ fn select(x: *Learn, m: *const Midi, port: ?Port) void {
         x.opt.mode = .factory;
     }
 }
-fn drain(x: *Learn, m: *Midi) bool {
+fn changeLayer(x: *Learn, template: ?u4) bool {
+    if (x.opt.xl_template == template) return false;
+    if (Layer.index(x.opt.xl_template)) |i| {
+        const old = &x.layers[i];
+        old.len = x.observed.len;
+        @memcpy(old.entries[0..old.len], x.observed.items());
+        old.overflow = x.observed.overflow;
+        old.skip = x.opt.skip;
+        old.channel = x.opt.channel;
+    }
+    x.opt.xl_template = template;
+    x.observed = .{};
+    x.opt.skip = .empty;
+    x.opt.channel = null;
+    x.opt.page = 0;
+    x.under = 0;
+    if (Layer.index(template)) |i| {
+        const saved = &x.layers[i];
+        x.observed.len = saved.len;
+        @memcpy(x.observed.entries[0..saved.len], saved.entries[0..saved.len]);
+        x.observed.overflow = saved.overflow;
+        x.opt.skip = saved.skip;
+        x.opt.channel = saved.channel;
+    }
+    return true;
+}
+/// While listening, reports must be consumed from the observation queue in
+/// wire order. The ordinary MAP queue may already have advanced to another layer.
+fn followLayer(x: *Learn, ui: *const Ui) bool {
+    const input = x.input orelse return false;
+    // LISTEN also operates when MAP is disabled. In that case there is
+    // no live surface yet, so keep the observed layer until Apply starts it.
+    const slot = Port.get(input, ui.midi orelse return false, .in) orelse return false;
+    if (!slot.use.remote) {
+        if (ui.surfaces.entryOf(slot)) |entry| {
+            if (!entry.own and std.mem.eql(u8, entry.model.name.text(), "Launch Control XL"))
+                return x.changeLayer(x.opt.xl_template orelse XL.mix);
+        }
+    }
+    const template = Ui.Surfaces.xlTemplate(ui, input.slot);
+    x.xl_confirmed = if (template != null) ui.surfaces.live[input.slot].?.xl.?.confirmed else false;
+    return x.changeLayer(template);
+}
+fn drain(x: *Learn, ui: *Ui, m: *Midi) bool {
     var dirty = false;
     while (m.observations.pop()) |event| {
         const b = &event.bytes;
         switch (b[0]) {
             0xf0 => {
+                if (x.opt.xl_template != null) {
+                    if (XL.read(b[0..event.length])) |template| {
+                        x.xl_confirmed = true;
+                        dirty = x.changeLayer(template) or dirty;
+                        continue;
+                    }
+                }
                 const id = Observe.identify(b[0..event.length]) orelse continue;
                 if (x.id) |prev| if (!std.meta.eql(prev, id)) {
                     x.multiple = true;
@@ -124,12 +195,28 @@ fn drain(x: *Learn, m: *Midi) bool {
             },
             else => {
                 const call = Remote.Call.from(x.input.?.slot, event.time, b[0..3].*) orelse continue;
+                if (x.opt.xl_template != null and !x.xl_confirmed and (call.kind == .control or call.kind == .note)) {
+                    const guess: ?u4 = switch (call.channel) {
+                        0, 15 => XL.device,
+                        8 => XL.mix,
+                        else => null,
+                    };
+                    if (guess) |template| {
+                        x.xl_confirmed = true;
+                        _ = x.changeLayer(template);
+                        Ui.Surfaces.xlObserved(ui, call.port, template);
+                    }
+                }
                 x.observed.feed(call);
             },
         }
         dirty = true;
     }
     if (m.observations.rejected.swap(0, .monotonic) != 0) {
+        // A dropped report could have changed which layer owns a control.
+        if (x.opt.xl_template != null) {
+            for (&x.layers) |*saved| saved.overflow = true;
+        }
         x.observed.overflow = true;
         dirty = true;
     }
@@ -146,7 +233,7 @@ pub fn stop(ui: *Ui) void {
     x.listening = false;
     if (ui.midi) |m| {
         m.listen(Midi.nobody);
-        _ = x.drain(m);
+        _ = x.drain(ui, m);
     }
     x.started = null;
 }
@@ -164,12 +251,12 @@ pub fn tick(ui: *Ui, m: *Midi) bool {
         ui.status = "MIDI output disconnected. Check the route before scanning or adding a device.";
         return true;
     }
-    if (!x.listening) return false;
+    if (!x.listening) return x.followLayer(ui);
     if (!visible(ui) or ui.view_locked or ui.map.on) {
         stop(ui);
         return true;
     }
-    return x.drain(m);
+    return x.drain(ui, m);
 }
 fn preview(x: *const Learn, s: *const Session, m: *const Midi) Plan {
     return Plan.preview(s, &x.opt, Port.get(x.input, m, .in), Port.get(x.output, m, .out), x.observed.items());
@@ -227,8 +314,12 @@ fn apply(ui: *Ui, s: *Session, m: *Midi) void {
     if (result.bank) |b| ui.controls_page.selected = .{ .bank = b, .slot = 0 };
     if (!bank.mode.sends()) {
         const slot = x.input.?.slot;
-        if (!m.slots.getPtr(.in).items[slot].use.remote) m.flip(.in, slot, .remote);
+        const enable = !m.slots.getPtr(.in).items[slot].use.remote;
+        if (enable) m.flip(.in, slot, .remote);
         Ui.Map.tick(ui, s, m);
+        if (enable and x.xl_confirmed) {
+            if (x.opt.xl_template) |template| Ui.Surfaces.xlChanged(ui, s, m, slot, template);
+        }
     }
     var room: [40]u8 = undefined;
     const also = if (result.bank) |b| style.print(&room, " Also in Controls bank {d}.", .{@as(u8, b) + 1}) else "";
@@ -238,6 +329,7 @@ pub fn press(ui: *Ui, s: *Session, action: Press) void {
     const x = &ui.discovery;
     const m = ui.midi orelse return;
     if (ui.view_locked and action != .close) return;
+    if (!x.listening) _ = x.followLayer(ui);
     switch (action) {
         .open => |port| {
             stop(ui);
@@ -249,6 +341,7 @@ pub fn press(ui: *Ui, s: *Session, action: Press) void {
                 x.opt.bank = ui.controls_page.selected.bank;
             }
             x.open = true;
+            _ = x.followLayer(ui);
         },
         .close => {
             stop(ui);
@@ -257,6 +350,7 @@ pub fn press(ui: *Ui, s: *Session, action: Press) void {
         .input => |by| {
             stop(ui);
             x.select(m, Port.next(x.input, m, .in, by));
+            _ = x.followLayer(ui);
             x.opt.bank = ui.controls_page.selected.bank;
         },
         .output => |by| {
@@ -276,6 +370,7 @@ pub fn press(ui: *Ui, s: *Session, action: Press) void {
             } else @as(i32, 0);
             const n: usize = @intCast(@mod(which + by, @as(i32, Profiles.profiles.len + 1)));
             x.opt.profile = if (n == 0) null else &Profiles.profiles[n - 1];
+            x.opt.page = 0;
             x.manual = true;
         },
         .channel => |by| x.channel(by),
@@ -320,19 +415,20 @@ pub fn press(ui: *Ui, s: *Session, action: Press) void {
                     ui.status = "Capture a complete set of controls before saving.";
                     return;
                 }
-                Library.store(s.engine.alloc, m, input, if (x.opt.profile) |p| p.name else "", x.observed.items()) catch {
+                Library.store(s.engine.alloc, m, input, x.opt.xl_template, if (x.opt.profile) |p| p.name else "", x.observed.items()) catch {
                     ui.status = "Could not save this input's capture in MIDI preferences.";
                     return;
                 };
                 ui.status = "Saved this input's control list for other projects.";
             } else {
-                const name = Library.recall(s.engine.alloc, m, input, &x.observed) catch {
+                const name = Library.recall(s.engine.alloc, m, input, x.opt.xl_template, &x.observed) catch {
                     ui.status = "No readable capture saved for this input.";
                     return;
                 };
                 x.opt.profile = for (&Profiles.profiles) |*p| {
                     if (std.mem.eql(u8, p.name, name.text())) break p;
                 } else null;
+                x.opt.page = 0;
                 x.manual = true;
                 x.no_reply = false;
                 x.id = null;
@@ -435,7 +531,11 @@ pub fn draw(ui: *Ui, s: *const Session) void {
     const w = @divTrunc(width - 312, 3);
     g.rect(a.x, a.y + 26, a.w, a.h - 26, style.deep);
     button(ui, left, y, 60, "PORTS", style.dim, false, .close);
-    picker(ui, left + 68, y, w, if (input) |p| style.print(&buf, "IN  {s}", .{p.name.text()}) else "NO INPUT", .{ .input = -1 }, .{ .input = 1 }, style.teal);
+    const input_label = if (input) |p| blk: {
+        if (x.opt.xl_template) |id| break :blk style.print(&buf, "{c}{d}  {s}", .{ if (id >= 8) @as(u8, 'F') else 'U', id % 8 + 1, p.name.text() });
+        break :blk style.print(&buf, "IN  {s}", .{p.name.text()});
+    } else "NO INPUT";
+    picker(ui, left + 68, y, w, input_label, .{ .input = -1 }, .{ .input = 1 }, style.teal);
     picker(ui, left + 74 + w, y, w, if (out) |p| style.print(&buf, "OUT  {s}", .{p.name.text()}) else "NO OUTPUT", .{ .output = -1 }, .{ .output = 1 }, style.cv);
     picker(ui, left + 80 + 2 * w, y, w, if (x.opt.profile) |p| p.name else "GENERIC", .{ .profile = -1 }, .{ .profile = 1 }, style.bright);
     button(ui, right - 222, y, 65, "SCAN ID", style.audio, false, .scan);
@@ -445,7 +545,11 @@ pub fn draw(ui: *Ui, s: *const Session) void {
     const message = if (x.multiple) "Several ID replies. Select a profile and channel." else if (x.id) |id| id.text(&title) else if (x.started != null) "Waiting for identity reply..." else if (x.no_reply) "No identity reply. Continue with panel gestures." else if (x.listening) "Listening on this input only. Move controls in order." else "SCAN ID requests identity. LISTEN runs a passive test.";
     const middle = left + @divTrunc(width * 55, 100);
     g.text(.small, left + 2, y + 29, if (x.no_reply or x.multiple) style.cv else style.audio, style.fit(message, style.small(middle - left - 10)));
-    const guide = if (x.opt.profile) |p| p.hint else "For DIN connections select a profile with the arrows above.";
+    const guide: []const u8 = if (x.opt.xl_template) |id| switch (id) {
+        XL.mix => "A MIX   •   SAVE and RECALL use this layer only.",
+        XL.device => "B DEVICE   •   SAVE and RECALL use this layer only.",
+        else => "Choose Factory 1 or User 1 for the two XL layers.",
+    } else if (x.opt.profile) |p| p.hint else "For DIN connections select a profile with the arrows above.";
     g.text(.small, middle + 2, y + 29, style.dim, style.fit(guide, style.small(right - middle - 5)));
     const options = y + 48;
     const step = @divTrunc(width - 240, @as(i32, mode_names.len));
@@ -477,7 +581,8 @@ pub fn draw(ui: *Ui, s: *const Session) void {
         .cc => "CC",
         .program => "PROGRAM",
     }, style.audio, false, .pads);
-    picker(ui, right - 139, head + 1, 137, style.print(&buf, "PAGE {d}/{d}", .{ plan.page + 1, plan.pages }), .{ .page = -1 }, .{ .page = 1 }, color);
+    const page_name = if (plan.mode == .factory and plan.pages > 1) x.opt.profile.?.bankName(plan.page) else style.print(&buf, "PAGE {d}/{d}", .{ plan.page + 1, plan.pages });
+    picker(ui, right - 139, head + 1, 137, page_name, .{ .page = -1 }, .{ .page = 1 }, color);
     const count: i32 = @intCast(@max(x.observed.len, plan.len));
     const max_y = @max(0, line * count - high);
     x.under = std.math.clamp(x.under, 0, max_y);

@@ -1073,6 +1073,14 @@ test "A1 Motion protects original, keeps a single undoable lane, rejects conflic
 }
 
 test "A1 Motion isolated audition and kept points render identically from clip zero" {
+    try compareMotion(.start);
+}
+
+test "A2 Motion isolated audition and kept points render identically from clip zero" {
+    try compareMotion(.suggest);
+}
+
+fn compareMotion(action: Automation.Gesture) !void {
     const t = try Test.init();
     defer t.deinit();
     const s = t.s;
@@ -1085,7 +1093,7 @@ test "A1 Motion isolated audition and kept points render identically from clip z
     try t.click(.automate);
     const k = Curves.Knob{ .id = m.id, .index = @intCast(index(m, "OPEN")) };
     Automation.choose(t.ui, s, .{ .knob = k });
-    try t.click(.{ .a1 = .start });
+    try t.click(.{ .a1 = action });
     const render = @import("motion_preview.zig").render;
     const original = try render(s, k, null);
     defer original.release();
@@ -1188,4 +1196,101 @@ test "A1 Motion lane changes stop only their own audition" {
     Automation.choose(t.ui, s, open);
     try equal(before + 4, bus.serial);
     try expect(t.ui.auto.preview == null);
+}
+
+test "A2 Motion ranks a selected phrase, cycles proposals and keeps only on request" {
+    const t = try Test.init();
+    defer t.deinit();
+    const s = t.s;
+    try s.unload(0);
+    const m = try s.load(0, .{ .kind = .cl1_morph }, null);
+    try s.newClip(.{ .strip = 0, .scene = 0 });
+    s.setLength(64);
+    try expect(m.setNamed("OPEN", 50));
+    try t.click(.automate);
+    const k = Curves.Knob{ .id = m.id, .index = @intCast(index(m, "OPEN")) };
+    Automation.choose(t.ui, s, .{ .knob = k });
+    try t.click(.{ .a1 = .suggest });
+    try expect(t.ui.auto.preview == null);
+    const clip = &s.slot().?.clip;
+    try expect(clip.add(.{ .start = 0, .length = 2800, .lane = 0, .pitch = 67, .velocity = 120 }));
+    try expect(clip.add(.{ .start = 11520, .length = 3500, .lane = 0, .pitch = 50, .velocity = 35 }));
+    const c = s.at(s.open).?.curves();
+    try s.history.mark(s);
+    try t.click(.{ .a1 = .suggest });
+    try expect(t.ui.auto.preview.?.request.shape == .dip);
+    const first = t.ui.auto.preview.?.points;
+    try t.click(.{ .a1 = .next });
+    try expect(!Curves.same(&first, Automation.ghost(t.ui, s).?));
+    try t.click(.{ .a1 = .cancel });
+    try expect(c.lookup(k) == null);
+    try t.click(.{ .a1 = .suggest });
+    try expect(Curves.same(&first, Automation.ghost(t.ui, s).?));
+    try t.click(.{ .a1 = .keep });
+    try expect(c.of(c.lookup(k).?).len == 5);
+    Automation.gesture(t.ui, s, .suggest);
+    try expect(t.ui.auto.preview == null);
+    t.ui.command(s, .undo);
+    try expect(s.at(s.open).?.curves().lookup(k) == null);
+}
+
+test "A3 Motion checks every target, previews the six saved curves and undoes together" {
+    const t = try Test.init();
+    defer t.deinit();
+    const s = t.s;
+    try s.unload(0);
+    const m = try s.load(0, .{ .kind = .cl1_morph }, null);
+    try s.newClip(.{ .strip = 0, .scene = 0 });
+    s.setLength(16);
+    try expect(s.slot().?.clip.add(.{ .start = 0, .length = 3700, .lane = 0, .pitch = 57, .velocity = 90 }));
+    try expect(m.setNamed("OPEN", 25));
+    try t.click(.automate);
+    const k = Curves.Knob{ .id = m.id, .index = @intCast(index(m, "OPEN")) };
+    Automation.choose(t.ui, s, .{ .knob = k });
+    const c = s.at(s.open).?.curves();
+    try t.click(.{ .a1 = .arrange });
+    try t.click(.{ .a1 = .cancel });
+    try equal(0, c.count);
+    try t.click(.{ .a1 = .arrange });
+    try expect(m.setNamed("WIDTH", 72));
+    Automation.gesture(t.ui, s, .keep);
+    try equal(0, c.count);
+    try expect(t.ui.auto.preview == null);
+    try t.click(.{ .a1 = .arrange });
+    const send = Curves.Knob{ .id = m.id, .index = @intCast(index(m, "ROOM SEND")) };
+    const w = c.place(send, false).?;
+    try expect(c.put(w, &.{.{ .wheel = w, .at = 0, .value = 123 }}));
+    Automation.gesture(t.ui, s, .keep);
+    try equal(1, c.count);
+    try equal(123, c.of(w)[0].value);
+    try expect(c.put(w, &.{}));
+    try s.history.mark(s);
+    try t.click(.{ .a1 = .arrange });
+    try t.click(.{ .a1 = .next });
+    const lanes = &t.ui.auto.preview.?.group.?.lanes;
+    const preview = @import("motion_preview.zig");
+    const heard = try preview.renderMany(s, k, null, lanes);
+    defer heard.release();
+    const single = try preview.render(s, k, Automation.ghost(t.ui, s).?);
+    defer single.release();
+    try expect(!std.mem.eql(u8, std.mem.sliceAsBytes(heard.frames), std.mem.sliceAsBytes(single.frames)));
+    try t.click(.{ .a1 = .keep });
+    try equal(30, c.count);
+    const kept = try preview.render(s, k, null);
+    defer kept.release();
+    try expect(std.mem.eql(u8, std.mem.sliceAsBytes(heard.frames), std.mem.sliceAsBytes(kept.frames)));
+    const Project = @import("../project.zig");
+    const bytes = try Project.write(std.testing.allocator, s);
+    defer std.testing.allocator.free(bytes);
+    const restored = try Project.read(std.testing.allocator, 48000, bytes);
+    defer restored.destroy();
+    const saved = restored.at(s.open).?.curves();
+    for (@import("../../cl1/ensemble.zig").names) |name| {
+        const knob = Curves.Knob{ .id = m.id, .index = @intCast(index(m, name)) };
+        try expect(Curves.same(c.of(c.lookup(knob).?), saved.of(saved.lookup(knob).?)));
+    }
+    t.ui.command(s, .undo);
+    try equal(0, s.at(s.open).?.curves().count);
+    t.ui.command(s, .redo);
+    try equal(30, s.at(s.open).?.curves().count);
 }

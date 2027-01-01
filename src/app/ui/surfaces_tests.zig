@@ -566,7 +566,17 @@ test "every built-in device stands whatever comes in, and says only what MIDI al
     for (&makers.all, 0..) |*made, k| {
         // Two devices at once, so that there is time for all of them.
         if (k % 2 == 1) continue;
-        const b = try Bench.init(&.{ "One", "Two" });
+        // Replay the same DAW-port opt-in and identity reply as a real
+        // APC64. A manually assigned unrelated port must stay unclaimed.
+        var names = [_][]const u8{ "One", "Two" };
+        var apc: ?u8 = null;
+        for (makers.all[k..@min(k + 2, makers.all.len)], 0..) |profile, i| {
+            if (std.mem.eql(u8, profile.name, "APC64")) {
+                names[i] = "APC64 DAW";
+                apc = @intCast(i + 1);
+            }
+        }
+        const b = try Bench.init(&names);
         defer b.deinit();
         const s = b.t.s;
         _ = try s.addTrack(.audio);
@@ -578,7 +588,15 @@ test "every built-in device stands whatever comes in, and says only what MIDI al
         for (b.m.slots.getPtr(.out).slice()) |*x| x.met = false;
         b.m.tell();
         b.settle();
+        if (apc) |port| {
+            b.m.flip(.out, port, .remote);
+            b.tick();
+            b.say(port, &@import("apc64_tests.zig").identity);
+            b.settle();
+            try equal(.active, b.live(port).apc.phase);
+        }
         try same(made.name, b.live(1).entry.model.name.text());
+        if (k + 1 < makers.all.len) try same(makers.all[k + 1].name, b.live(2).entry.model.name.text());
         var random = std.Random.DefaultPrng.init(k);
         const r = random.random();
         for (0..600) |_| {

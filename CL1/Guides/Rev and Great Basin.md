@@ -27,3 +27,5 @@ The launcher opens a new application instance. Save a copy of the starter projec
 zig-out/cl1-rev/Symbiosis.app/Contents/MacOS/Symbiosis render \
   "zig-out/cl1-rev/Rev and Great Basin.wav" 4 "$PWD/CL1/Rev and Great Basin.symbiosis" saved
 ```
+
+[Calibrate Rev](Rev%202.md) from a selected room impulse response and save an editable preset.

@@ -28,6 +28,25 @@ fn first(t: Test) Ui.Finder.What {
     return t.ui.finder.found[0].what;
 }
 
+test "quick reference cards are reachable by controller name and by a direct button" {
+    const t = try Test.init();
+    defer t.deinit();
+    for (Menus.cards, [_][]const u8{ "lcxl", "sh4d", "push1", "apc64" }) |entry, query| {
+        const card = entry.card.?;
+        look(t, query);
+        try expect(t.ui.finder.count > 0);
+        try equal(card, first(t).menu.card.?);
+        enter(t);
+        try equal(card, t.ui.wants.?.menu.card.?);
+        t.ui.wants = null;
+        t.ui.count = 0;
+        t.ui.hit(10, 10, 70, 20, .{ .help_card = card });
+        t.ui.down(t.s, 20, 20, 1);
+        try equal(card, t.ui.wants.?.menu.card.?);
+        t.ui.wants = null;
+    }
+}
+
 test "the finder knows commands by their names and by what others call them" {
     const t = try Test.init();
     defer t.deinit();

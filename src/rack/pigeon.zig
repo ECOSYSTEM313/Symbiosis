@@ -63,6 +63,13 @@ pub const about: Module.Descriptor = .{
 
 /// Main thread: the device, which may not be there.
 name: Label = .{},
+/// Main-thread appearance. A suggested USB pair never selects an input.
+widget_name: Label = .{},
+widget_color: u32 = 0,
+widget_kit: bool = false,
+widget_part: u8 = 0,
+widget_pair: u8 = 0,
+widget_pads: [16]Label = @splat(.{}),
 /// Zero for a rack instrument, otherwise its fixed slot in a MIDI channel.
 /// Assigned before publishing. A channel never holds a pointer back.
 layer: u2 = 0,
@@ -95,6 +102,40 @@ touches: usize = 0,
 due: u64 = 0,
 gain: Module.Glide = .{},
 right: Module.Glide = .{},
+
+/// A value copy for project snapshots and undo, independent of the MIDI destination.
+pub const Widget = struct {
+    name: Label = .{},
+    color: u32 = 0,
+    kit: bool = false,
+    part: u8 = 0,
+    pair: u8 = 0,
+    /// MIDI pitches 36 through 51.
+    pads: [16]Label = @splat(.{}),
+
+    pub fn valid(w: *const Widget) bool {
+        return w.color <= 0xffffff and w.part <= 5 and w.pair <= 128;
+    }
+
+    pub fn empty(w: *const Widget) bool {
+        if (w.name.len != 0 or w.color != 0 or w.kit or w.part != 0 or w.pair != 0) return false;
+        for (&w.pads) |*pad| if (pad.len != 0) return false;
+        return true;
+    }
+};
+
+pub fn widget(p: *const Pigeon) Widget {
+    return .{ .name = p.widget_name, .color = p.widget_color, .kit = p.widget_kit, .part = p.widget_part, .pair = p.widget_pair, .pads = p.widget_pads };
+}
+
+pub fn setWidget(p: *Pigeon, w: *const Widget) void {
+    p.widget_name = w.name;
+    p.widget_color = w.color;
+    p.widget_kit = w.kit;
+    p.widget_part = w.part;
+    p.widget_pair = w.pair;
+    p.widget_pads = w.pads;
+}
 
 /// Keep the mixer controls alive across plan changes, deletion and undo.
 pub fn attach(p: *Pigeon, channel: *Module) void {

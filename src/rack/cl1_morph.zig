@@ -3,6 +3,7 @@ const std = @import("std");
 const s5 = @import("cl1/flagship.zig");
 const sig = @import("signal.zig");
 const Module = @import("module.zig");
+const Room = @import("../cl1/room_send.zig").Room;
 const Self = @This();
 const names = [_][]const u8{ "Amber", "Cedar", "Alloy" };
 pub const params = [_]Module.Param{
@@ -14,12 +15,18 @@ pub const params = [_]Module.Param{
     .{ .name = "BODY", .initial = 0 },
     .{ .name = "STRING", .initial = 0 },
     .{ .name = "LEVEL", .initial = 75 },
+    .{ .name = "WAVE", .initial = 0 },
+    .{ .name = "FM DEPTH", .initial = 0 },
+    .{ .name = "WIDTH", .initial = 50 },
+    .{ .name = "ROOM SEND", .initial = 0 },
 };
+room: Room,
 engine: s5.Engine,
-last: [7]f32 = @splat(-1),
+last: [9]f32 = @splat(-1),
 pub fn create(alloc: std.mem.Allocator, rate: f32) !*Self {
     const x = try alloc.create(Self);
     errdefer alloc.destroy(x);
+    x.room = Room.init(rate);
     x.last = @splat(-1);
     try x.engine.init(@embedFile("cl1/synth4.cl1m"), @intFromFloat(rate));
     return x;
@@ -30,15 +37,27 @@ pub fn process(x: *Self, m: *Module, in: *const Module.Inputs, ctx: *const sig.C
         if (in.rewired or ctx.jump) {
             e.rack.panic();
             e.fx.reset();
+            x.room.reset();
         }
         _ = m.follow(ctx.frames);
     }
-    const current = m.smooth[0..7].*;
+    const current = m.smooth[0..7].* ++ m.smooth[8..10].*;
     if (!std.mem.eql(f32, &current, &x.last)) {
         x.last = current;
         const a = s5.scenes[@intCast(std.math.clamp(m.nearest(0), 0, 2))];
         const b = s5.scenes[@intCast(std.math.clamp(m.nearest(1), 0, 2))];
-        e.apply(a.blend(b, current[2] * 0.01), .{ current[3] * 0.01, current[4] * 0.01, current[5] * 0.01, current[6] * 0.01 });
+        var scene = a.blend(b, current[2] * 0.01);
+        const wave = current[7] * 0.01;
+        // Sweep the table layer and bring it forward without moving the scene knob.
+        scene.tone[5] += wave * (1 - scene.tone[5]);
+        scene.tone[6] += wave * (1 - scene.tone[6]);
+        e.apply(scene, .{ current[3] * 0.01, current[4] * 0.01, current[5] * 0.01, current[6] * 0.01 });
+        if (current[8] > 0) {
+            var patch = e.rack.master;
+            patch.fm_index = current[8] * 0.05;
+            patch.fm_mix = current[8] * 0.008;
+            e.rack.patch(patch);
+        }
     }
     var l: [sig.block]f32 = undefined;
     var r: [sig.block]f32 = undefined;
@@ -52,7 +71,14 @@ pub fn process(x: *Self, m: *Module, in: *const Module.Inputs, ctx: *const sig.C
             if (n.frame == at) e.rack.midi((if (on) @as(u8, 0x90) else 0x80) | n.lane, n.pitch, n.velocity);
         };
         e.render(l[at..end], r[at..end], ctx.tempo);
-        for (at..end) |i| m.out[0].audio.data[0][i] = sig.Pair{ l[i], r[i] } * sig.both(m.smooth[7] * 0.01);
+        for (at..end) |i| {
+            var pair = x.room.tick(.{ l[i], r[i] }, m.smooth[11] * 0.01);
+            if (m.smooth[10] != 50) {
+                const side = (pair[0] - pair[1]) * 0.01 * (m.smooth[10] - 50);
+                pair += sig.Pair{ side, -side };
+            }
+            m.out[0].audio.data[0][i] = pair * sig.both(m.smooth[7] * 0.01);
+        }
         at = end;
     }
 }

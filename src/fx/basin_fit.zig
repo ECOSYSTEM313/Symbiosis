@@ -58,7 +58,7 @@ pub const Fit = struct {
 
 /// Without `whole` only the beginning is looked at. In the sound of the device there is
 /// nothing that comes straight.
-fn hear(alloc: Alloc, x: []const Pair, rate: f32, straight: bool, whole: bool) !Heard {
+pub fn hear(alloc: Alloc, x: []const Pair, rate: f32, straight: bool, whole: bool) !Heard {
     var out = Heard{};
     var top: f32 = 0;
     for (x) |v| top = @max(top, d.loudest(v));
@@ -169,10 +169,14 @@ fn lasts(power: []const f32, rate: f32) ?f32 {
 
 /// The device alone after one click.
 fn play(alloc: Alloc, values: *const Values, rate: f32, frames: usize) ![]Pair {
-    var s = try Basin.init(alloc, rate);
+    return render(Basin, alloc, values, rate, frames);
+}
+
+pub fn render(comptime Device: type, alloc: Alloc, values: *const [Device.info.params.len]i32, rate: f32, frames: usize) ![]Pair {
+    var s = try Device.init(alloc, rate);
     defer s.deinit(alloc);
     const out = try alloc.alloc(Pair, frames);
-    var v: [params.len]f32 = undefined;
+    var v: [Device.info.params.len]f32 = undefined;
     for (&v, values) |*to, x| to.* = @floatFromInt(x);
     var clock = d.Clock{ .rate = rate };
     for (out, 0..) |*y, i| {
@@ -184,7 +188,7 @@ fn play(alloc: Alloc, values: *const Values, rate: f32, frames: usize) ![]Pair {
     }
     return out;
 }
-fn index(comptime name: []const u8) usize {
+pub fn index(comptime name: []const u8) usize {
     inline for (params, 0..) |p, i| if (comptime std.mem.eql(u8, p.name, name)) return i;
     @compileError("no setting is called " ++ name);
 }

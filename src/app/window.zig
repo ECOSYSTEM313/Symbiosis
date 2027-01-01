@@ -26,6 +26,7 @@ const Editor = @import("editor.zig");
 const Archive = @import("archive.zig");
 const Marker = @import("marker.zig");
 const Menus = @import("menus.zig");
+const HelpWindow = @import("help_window.zig");
 const cocoa = @import("cocoa.zig");
 const Gamepad = @import("gamepad.zig");
 const Module = @import("../rack/module.zig");
@@ -155,6 +156,7 @@ pub fn run(system: std.Io, alloc: std.mem.Allocator, s: *Session, sockets: *Inte
     _ = class_addMethod(class, sel_registerName("performDragOperation:"), @ptrCast(&dropped), "B@:@");
     registerPointer(class);
     registerEdits(class);
+    registerHelp(class);
     objc_registerClassPair(class);
 
     // There is only one project, so there is nothing to put into tabs.
@@ -191,6 +193,7 @@ pub fn run(system: std.Io, alloc: std.mem.Allocator, s: *Session, sockets: *Inte
     call(void, app, "setDelegate:", .{view});
     defer call(void, app, "setDelegate:", .{@as(?Obj, null)});
     menu(app);
+    defer HelpWindow.shutdown();
     folders();
     songFolders();
     // Beside the user's music, and in the browser with it.
@@ -286,6 +289,13 @@ pub fn run(system: std.Io, alloc: std.mem.Allocator, s: *Session, sockets: *Inte
     ui.draw(session);
     call(void, window, "makeKeyAndOrderFront:", .{@as(?Obj, null)});
     call(void, app, "activateIgnoringOtherApps:", .{true});
+    // Return through the ordinary shutdown path on termination signals so MIDI can
+    // relinquish DAW mode. CoreMIDI and AppKit are unsafe in signal handlers.
+    const signals = [_]std.posix.SIG{ .TERM, .INT, .HUP };
+    var prior: [signals.len]std.posix.Sigaction = undefined;
+    const action = std.posix.Sigaction{ .handler = .{ .handler = requestTermination }, .mask = std.mem.zeroes(std.posix.sigset_t), .flags = 0 };
+    for (signals, &prior) |signal, *old| std.posix.sigaction(signal, &action, old);
+    defer for (signals, &prior) |signal, *old| std.posix.sigaction(signal, old, null);
     call(void, app, "run", .{});
     call(void, timer, "invalidate", .{});
     if (pads) |t| call(void, t, "invalidate", .{});
@@ -339,6 +349,11 @@ const edits = [_]struct { name: Text, what: Ui.Command }{
 fn registerEdits(c: Obj) void {
     for (edits) |e| _ = class_addMethod(c, sel_registerName(e.name), @ptrCast(&command), "v@:@");
 }
+fn registerHelp(c: Obj) void {
+    _ = class_addMethod(c, sel_registerName("showHelpCard:"), @ptrCast(&showHelpCard), "v@:@");
+    _ = class_addMethod(c, sel_registerName("fitHelpCard:"), @ptrCast(&HelpWindow.fit), "v@:@");
+    _ = class_addMethod(c, sel_registerName("printHelpCard:"), @ptrCast(&HelpWindow.print), "v@:@");
+}
 fn editSelector(what: Ui.Command) ?Text {
     for (edits) |e| if (e.what == what) return e.name;
     return null;
@@ -360,16 +375,18 @@ fn menu(app: Obj) void {
                 continue;
             };
             const edit = if (i.what) |what| editSelector(what) else null;
-            const action: Text = if (i.window != null) "windowAction:" else edit orelse if (i.action) |x| x.ptr else "command:";
+            const action: Text = if (i.window != null) "windowAction:" else if (i.card != null) "showHelpCard:" else edit orelse if (i.action) |x| x.ptr else "command:";
             const item = call(Obj, call(Obj, objc_getClass("NSMenuItem"), "alloc", .{}), "initWithTitle:action:keyEquivalent:", .{ string(text), sel_registerName(action), string(i.key) });
             call(void, item, "setKeyEquivalentModifierMask:", .{Menus.command | i.with});
             if (i.what) |w| call(void, item, "setTag:", .{@as(isize, @backingInt(w))});
             if (i.window) |w| call(void, item, "setTag:", .{@as(isize, @backingInt(w))});
+            if (i.card) |card| call(void, item, "setTag:", .{@as(isize, @backingInt(card))});
             // Let the active text field, plug-in or window handle standard edits.
             if (edit == null and class_getInstanceMethod(call(Obj, view, "class", .{}), sel_registerName(action)) != null) call(void, item, "setTarget:", .{view});
             call(void, list, "addItem:", .{item});
         }
         if (std.mem.eql(u8, title, "Window")) call(void, app, "setWindowsMenu:", .{list});
+        if (std.mem.eql(u8, title, "Help")) call(void, app, "setHelpMenu:", .{list});
         call(void, slot, "setSubmenu:", .{list});
         call(void, bar, "addItem:", .{slot});
     }
@@ -1205,8 +1222,19 @@ fn displaysChanged(_: Obj, _: Obj, _: ?Obj) callconv(.c) void {
 fn windowAction(_: Obj, _: Obj, item: Obj) callconv(.c) void {
     arrange(@fromBackingInt(@intCast(call(isize, item, "tag", .{}))));
 }
+fn showHelpCard(_: Obj, _: Obj, item: Obj) callconv(.c) void {
+    const index = std.math.cast(usize, call(isize, item, "tag", .{})) orelse return;
+    if (index < Menus.cards.len) carryOut(&Menus.cards[index]);
+}
 /// The finder has found one of the menu items that only the window system can carry out.
 fn carryOut(i: *const Menus.Item) void {
+    if (i.card) |card| {
+        HelpWindow.show(card, view, window) catch {
+            ui.status = "The quick reference could not be read. Check the PDF in the app’s Resources folder.";
+            awake = 3;
+        };
+        return;
+    }
     if (i.window) |w| return arrange(w);
     const sel = sel_registerName(i.action orelse return);
     const to: ?Obj = if (class_getInstanceMethod(call(Obj, view, "class", .{}), sel) != null) view else null;
@@ -1514,9 +1542,20 @@ fn hearPad(_: Obj, _: Obj, _: ?Obj) callconv(.c) void {
         call(void, t, "invalidate", .{});
     };
 }
+var terminating: std.atomic.Value(bool) = .init(false);
+fn requestTermination(_: std.posix.SIG) callconv(.c) void {
+    terminating.store(true, .release);
+}
+
 /// The look that the head of the window belongs to.
 var worn: u32 = 0;
 fn refresh(_: Obj, _: Obj, _: ?Obj) callconv(.c) void {
+    if (terminating.swap(false, .acq_rel)) {
+        const app = call(Obj, objc_getClass("NSApplication"), "sharedApplication", .{});
+        call(void, app, "stop:", .{@as(?Obj, null)});
+        call(void, app, "postEvent:atStart:", .{ cocoa.nudge(), true });
+        return;
+    }
     session.engine.collect();
     Narrate.tend(session);
     if (audio) |a| {
@@ -1790,6 +1829,7 @@ test "display native view hit testing and responder-directed editing across aspe
     _ = class_addMethod(class, sel_registerName("windowAction:"), @ptrCast(&windowAction), "v@:@");
     registerPointer(class);
     registerEdits(class);
+    registerHelp(class);
     objc_registerClassPair(class);
     ui = t.ui;
     session = t.s;
@@ -1809,9 +1849,16 @@ test "display native view hit testing and responder-directed editing across aspe
     try std.testing.expect(call(usize, call(Obj, view, "trackingAreas", .{}), "count", .{}) > 0);
     const previous = call(?Obj, app, "mainMenu", .{});
     const windows_menu = call(?Obj, app, "windowsMenu", .{});
+    const help_menu = call(?Obj, app, "helpMenu", .{});
     defer call(void, app, "setMainMenu:", .{previous});
     defer call(void, app, "setWindowsMenu:", .{windows_menu});
+    defer call(void, app, "setHelpMenu:", .{help_menu});
     menu(app);
+    for (Menus.cards, 0..) |card, i| {
+        const item = call(Obj, call(Obj, app, "helpMenu", .{}), "itemWithTitle:", .{string(card.title.?)});
+        try std.testing.expect(call(?Obj, item, "target", .{}) == view);
+        try std.testing.expectEqual(@as(isize, @intCast(i)), call(isize, item, "tag", .{}));
+    }
     const bar = call(Obj, app, "mainMenu", .{});
     const edit = call(Obj, call(Obj, bar, "itemAtIndex:", .{@as(isize, 2)}), "submenu", .{});
     inline for (.{ "Cut", "Paste", "Delete", "Undo" }) |title| {

@@ -78,6 +78,81 @@ test "Push 1 touch contacts stay silent, notes and pressure play, relative knobs
     try expect(s.engine.inbox.pop() == null);
 }
 
+test "Push 1 SH-4d rhythm uses literal MIDI notes and a partial second bank" {
+    const Track = @import("../../rack/track.zig");
+    const PushDrums = @import("push_drums.zig");
+    const b = try Bench.init(&.{ user, "SH-4d" });
+    defer b.deinit();
+    const s = b.t.s;
+    const track = try s.prepareTrack(.midi);
+    const p = try s.put(.pigeon, 1, track.strip.module.id);
+    p.set(7, 1);
+    p.set(0, 4);
+    p.state.pigeon.name = .from("SH-4d");
+    p.state.pigeon.widget_kit = true;
+    p.state.pigeon.widget_pads[0] = .from("Low kick");
+    try s.patch.connect(track.strip.module, Track.first_lane + Track.drum_lane, p, 0);
+    try s.patch.connect(p, 0, track.strip.channel, 0);
+    const i = try s.finishTrack(track);
+    b.t.ui.select(s, i);
+    b.tick();
+    try equal(Track.drum_lane, s.lane());
+    try equal(null, Ui.Tracker.drumKit(s));
+    try equal(p.id, s.drumPads().?.id);
+    var buf: [48]u8 = undefined;
+    try std.testing.expectEqualStrings("Low kick", PushDrums.name(s, p, 0, &buf));
+    b.hit(1, 0xb0, 50);
+    const live = b.live(1);
+    try equal(.keys, live.page);
+    try expect(!live.split);
+    try equal(.level, live.dials);
+    b.hit(1, 0x90, 63);
+    try equal(15, live.pad);
+    b.hit(1, 0xb0, 55);
+    try equal(25, live.pad);
+    try equal(25, p.chosen);
+    try std.testing.expectEqualStrings("R26 C#4", PushDrums.name(s, p, 25, &buf));
+    const last: Midi.Pad = @bitCast(b.m.pads[1][0][53].load(.monotonic));
+    const extra: Midi.Pad = @bitCast(b.m.pads[1][0][54].load(.monotonic));
+    try expect(last.on and last.pitch == 61 and !extra.on);
+    b.hit(1, 0xb0, 55);
+    try equal(25, live.pad);
+    while (s.engine.inbox.pop() != null) {}
+    b.hit(1, 0x90, 54);
+    b.say(1, &.{ 0xb0, 60, 127, 0x90, 36, 127, 0x80, 36, 0, 0xb0, 60, 0 });
+    try equal(null, s.engine.inbox.pop());
+    try equal(1, p.get(7));
+    try equal(25, live.pad);
+    b.hit(1, 0x90, 92);
+    const c = &s.slot().?.clip;
+    try equal(1, c.count);
+    try equal(61, c.played[0].pitch);
+    try equal(Track.drum_lane, c.played[0].lane);
+    try equal(0, c.silent >> Track.drum_lane);
+    b.t.render(2);
+    try equal(null, s.engine.outbox.pop());
+    b.hit(1, 0x90, 92);
+    try equal(0, c.count);
+    b.t.render(2);
+    try equal(null, s.engine.outbox.pop());
+    // Only a deliberate unmute lets a press reach the simulated synth.
+    p.set(7, 0);
+    b.t.render(1);
+    b.say(1, &.{ 0x90, 53, 111 });
+    b.t.render(1);
+    const on = s.engine.outbox.pop() orelse return error.MissingNote;
+    try equal(2, on.to);
+    try equal([3]u8{ 0x94, 61, 111 }, on.message);
+    p.set(7, 1);
+    b.t.render(1);
+    const off = s.engine.outbox.pop() orelse return error.MissingNote;
+    try equal(0x84, off.message[0]);
+    try equal(61, off.message[1]);
+    b.say(1, &.{ 0x80, 53, 0 });
+    b.t.render(1);
+    try equal(null, s.engine.outbox.pop());
+}
+
 test "Push 1 drum modifiers are silent even in the same packet and follow all three banks" {
     const b = try Bench.init(&.{user});
     defer b.deinit();

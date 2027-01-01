@@ -79,6 +79,8 @@ pub const Line = struct {
     }
 };
 pub const Options = struct {
+    /// The active XL input layer. Never inferred from a CC number.
+    xl_template: ?u4 = null,
     mode: Mode = .macros,
     page: usize = 0,
     bank: u2 = 0,
@@ -114,7 +116,9 @@ pub fn preview(s: *const Session, opt: *const Options, input: ?*const Midi.Slot,
                 plan.problem = "This track already plays that port and channel.";
         };
     } else if (mode == .factory) {
-        if (opt.profile) |p| for (p.bank()) |param| {
+        if (opt.profile) |p| plan.pages = @max(1, p.bankCount());
+        plan.page = @min(opt.page, plan.pages - 1);
+        if (opt.profile) |p| for (p.bankAt(plan.page)) |param| {
             const ch = opt.channel orelse p.channel;
             const value: u14 = for (items) |item| {
                 if (item.channel == ch and item.number == param.number and item.kind == param.kind and !item.relative()) break item.value;
@@ -159,7 +163,7 @@ pub fn preview(s: *const Session, opt: *const Options, input: ?*const Midi.Slot,
             line.* = .{
                 .at = i,
                 .name = Line.label(opt.profile, item.kind, item.number),
-                .from = .{ .device = input.?.name, .input = input.?.unique, .channel = item.channel, .kind = item.kind, .number = item.number, .top = if (limit != null and limit.? >= item.high and limit.? != 0) limit.? else item.top() },
+                .from = .{ .device = input.?.name, .input = input.?.unique, .xl_template = opt.xl_template, .channel = item.channel, .kind = item.kind, .number = item.number, .top = if (limit != null and limit.? >= item.high and limit.? != 0) limit.? else item.top() },
                 .value = item.value,
                 .relative = item.relative(),
             };

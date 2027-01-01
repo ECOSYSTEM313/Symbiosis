@@ -247,7 +247,14 @@ fn row(ui: *Ui, m: *const Midi, p: Port, x: i32, y: i32, w: i32) void {
         // Which control surface it is, if it is one.
         const e = Ui.Surfaces.entryOf(&ui.surfaces, s);
         at -= 126;
-        ui.small(at, y + 2, 122, line - 7, if (e) |k| style.fit(k.model.name.text(), 19) else "SURFACE", if (e != null) style.lanes[2] else style.dim, e != null and s.use.remote, .{ .maker = .{ .open = p.index } });
+        if (Ui.Surfaces.xlTemplate(ui, p.index)) |t| {
+            ui.small(at, y + 2, 26, line - 7, "XL", style.lanes[2], true, .{ .maker = .{ .open = p.index } });
+            ui.small(at + 29, y + 2, 42, line - 7, "A MIX", style.teal, t == 8, .{ .maker = .{ .xl = .{ .port = p.index, .template = 8 } } });
+            ui.small(at + 74, y + 2, 48, line - 7, "B DEV", style.audio, t == 0, .{ .maker = .{ .xl = .{ .port = p.index, .template = 0 } } });
+        } else if (e == null and @import("../sh4d.zig").main(s.name.text())) {
+            ui.small(at, y + 2, 77, line - 7, "SH-4d", style.teal, false, .{ .preferences = .{ .page = .sh4d } });
+            ui.small(at + 81, y + 2, 41, line - 7, "EDIT", style.dim, false, .{ .maker = .{ .open = p.index } });
+        } else ui.small(at, y + 2, 122, line - 7, if (e) |k| style.fit(k.model.name.text(), 19) else "SURFACE", if (e != null) style.lanes[2] else style.dim, e != null and s.use.remote, .{ .maker = .{ .open = p.index } });
     }
     const can_learn = p.side == .in and p.index != Midi.own;
     g.text(.body, x + 22, y + 4, if (can_learn) style.teal else style.bright, style.fit(s.name.text(), style.body(at - x - 28)));

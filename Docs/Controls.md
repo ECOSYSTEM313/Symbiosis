@@ -6,6 +6,10 @@ Open [Controls.symbiosis](Controls.symbiosis) in Symbiosis and press **⌥⌘8**
 
 For a drum performance, [Canyon48.symbiosis](Canyon48.symbiosis) comes with four mapped banks. [See the kit guide](DRUM_CANYON.md) for the pad layout and the macro assignments.
 
+## Hardware widgets
+
+Select **WIDGET** for the selected track’s hardware sequencer, MIDI controls and audio return. Try the [SH-4d setup](SH-4D.md), use **+ MIDI WIDGET** or [write a layout](Widgets/README.md).
+
 ## Try a performance
 
 1. Open **STEPS** on Enceladus. Tap a few pads in the blank Steps clip. Press **LAUNCH** and start playback.

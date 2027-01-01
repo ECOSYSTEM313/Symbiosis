@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "name": "SH-4d Rhythm",
+  "output": "SH-4d",
+  "input": "SH-4d",
+  "channel": 5,
+  "audio_pair": 6,
+  "accent": "#ff768d",
+  "drums": true,
+  "pads": [
+    "R01 C2", "R02 C#2", "R03 D2", "R04 D#2",
+    "R05 E2", "R06 F2", "R07 F#2", "R08 G2",
+    "R09 G#2", "R10 A2", "R11 A#2", "R12 B2",
+    "R13 C3", "R14 C#3", "R15 D3", "R16 D#3"
+  ]
+}

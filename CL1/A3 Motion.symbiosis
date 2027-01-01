@@ -1,0 +1,753 @@
+{
+  "symbiosis": 5,
+  "tempo": 120,
+  "open": [
+    0,
+    0
+  ],
+  "output": 4,
+  "modules": [
+    {
+      "id": 1,
+      "kind": "track",
+      "row": 0,
+      "track": 1,
+      "settings": []
+    },
+    {
+      "id": 2,
+      "kind": "cl1_morph",
+      "row": 0,
+      "track": 1,
+      "settings": [
+        {
+          "name": "SCENE A",
+          "value": 0
+        },
+        {
+          "name": "SCENE B",
+          "value": 1
+        },
+        {
+          "name": "MORPH",
+          "value": 42
+        },
+        {
+          "name": "OPEN",
+          "value": 25
+        },
+        {
+          "name": "DRIVE",
+          "value": 26
+        },
+        {
+          "name": "BODY",
+          "value": 56
+        },
+        {
+          "name": "STRING",
+          "value": 32
+        },
+        {
+          "name": "LEVEL",
+          "value": 60
+        },
+        {
+          "name": "WAVE",
+          "value": 0
+        },
+        {
+          "name": "FM DEPTH",
+          "value": 0
+        },
+        {
+          "name": "WIDTH",
+          "value": 50
+        },
+        {
+          "name": "ROOM SEND",
+          "value": 0
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "kind": "ir3109",
+      "row": 0,
+      "track": 1,
+      "off": false,
+      "settings": [
+        {
+          "name": "MODE",
+          "value": 0
+        },
+        {
+          "name": "CUTOFF",
+          "value": 1200
+        },
+        {
+          "name": "RESO",
+          "value": 30
+        },
+        {
+          "name": "CV AMT",
+          "value": 40
+        },
+        {
+          "name": "KEY",
+          "value": 30
+        },
+        {
+          "name": "DRIVE DB",
+          "value": 0
+        },
+        {
+          "name": "CHARACTER",
+          "value": 0
+        },
+        {
+          "name": "SPREAD",
+          "value": 0
+        },
+        {
+          "name": "CAP BP",
+          "value": 1250
+        },
+        {
+          "name": "DIV BP",
+          "value": -937
+        },
+        {
+          "name": "SEED",
+          "value": 7
+        }
+      ],
+      "pads": [],
+      "plugin": null,
+      "sample": null,
+      "protein": null,
+      "device": ""
+    },
+    {
+      "id": 3,
+      "kind": "channel",
+      "row": 0,
+      "track": 1,
+      "settings": [
+        {
+          "name": "LEVEL",
+          "value": 100
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "kind": "out",
+      "row": 0,
+      "settings": [
+        {
+          "name": "LEVEL",
+          "value": 80
+        }
+      ]
+    }
+  ],
+  "cables": [
+    [
+      1,
+      1,
+      2,
+      0
+    ],
+    [
+      2,
+      0,
+      5,
+      0
+    ],
+    [
+      5,
+      0,
+      3,
+      0
+    ],
+    [
+      3,
+      0,
+      4,
+      0
+    ]
+  ],
+  "tracks": [
+    {
+      "module": 1,
+      "channel": 3,
+      "number": 0,
+      "name": "CL1 Morph",
+      "mode": "read",
+      "launched": 0,
+      "clips": [
+        {
+          "scene": 0,
+          "name": "Plain",
+          "steps": 64,
+          "notes": [
+            [
+              0,
+              14880,
+              0,
+              57,
+              90
+            ]
+          ]
+        },
+        {
+          "scene": 1,
+          "name": "A3 1 Late lift",
+          "steps": 64,
+          "notes": [
+            [
+              0,
+              14880,
+              0,
+              57,
+              90
+            ]
+          ],
+          "knobs": [
+            {
+              "module": 2,
+              "setting": "OPEN",
+              "corners": [
+                [
+                  0,
+                  2048
+                ],
+                [
+                  9600,
+                  2048
+                ],
+                [
+                  11520,
+                  6144
+                ],
+                [
+                  12480,
+                  6144
+                ],
+                [
+                  14400,
+                  2048
+                ]
+              ]
+            },
+            {
+              "module": 2,
+              "setting": "MORPH",
+              "corners": [
+                [
+                  0,
+                  3441
+                ],
+                [
+                  9600,
+                  3441
+                ],
+                [
+                  11520,
+                  5817
+                ],
+                [
+                  12480,
+                  5817
+                ],
+                [
+                  14400,
+                  3441
+                ]
+              ]
+            },
+            {
+              "module": 2,
+              "setting": "WAVE",
+              "corners": [
+                [
+                  0,
+                  0
+                ],
+                [
+                  9840,
+                  0
+                ],
+                [
+                  11760,
+                  2540
+                ],
+                [
+                  12720,
+                  2540
+                ],
+                [
+                  14640,
+                  0
+                ]
+              ]
+            },
+            {
+              "module": 2,
+              "setting": "FM DEPTH",
+              "corners": [
+                [
+                  0,
+                  0
+                ],
+                [
+                  9600,
+                  0
+                ],
+                [
+                  11520,
+                  1516
+                ],
+                [
+                  12480,
+                  758
+                ],
+                [
+                  14400,
+                  0
+                ]
+              ]
+            },
+            {
+              "module": 2,
+              "setting": "WIDTH",
+              "corners": [
+                [
+                  0,
+                  4096
+                ],
+                [
+                  9840,
+                  4096
+                ],
+                [
+                  11760,
+                  5980
+                ],
+                [
+                  12720,
+                  5980
+                ],
+                [
+                  14640,
+                  4096
+                ]
+              ]
+            },
+            {
+              "module": 2,
+              "setting": "ROOM SEND",
+              "corners": [
+                [
+                  0,
+                  0
+                ],
+                [
+                  10080,
+                  0
+                ],
+                [
+                  12000,
+                  590
+                ],
+                [
+                  12960,
+                  1311
+                ],
+                [
+                  14880,
+                  0
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "scene": 2,
+          "name": "A3 2 Gradual lift",
+          "steps": 64,
+          "notes": [
+            [
+              0,
+              14880,
+              0,
+              57,
+              90
+            ]
+          ],
+          "knobs": [
+            {
+              "module": 2,
+              "setting": "OPEN",
+              "corners": [
+                [
+                  0,
+                  2048
+                ],
+                [
+                  960,
+                  2048
+                ],
+                [
+                  11520,
+                  6144
+                ],
+                [
+                  12480,
+                  6144
+                ],
+                [
+                  14400,
+                  2048
+                ]
+              ]
+            },
+            {
+              "module": 2,
+              "setting": "MORPH",
+              "corners": [
+                [
+                  0,
+                  3441
+                ],
+                [
+                  960,
+                  3441
+                ],
+                [
+                  11520,
+                  5817
+                ],
+                [
+                  12480,
+                  5817
+                ],
+                [
+                  14400,
+                  3441
+                ]
+              ]
+            },
+            {
+              "module": 2,
+              "setting": "WAVE",
+              "corners": [
+                [
+                  0,
+                  0
+                ],
+                [
+                  1200,
+                  0
+                ],
+                [
+                  11760,
+                  2540
+                ],
+                [
+                  12720,
+                  2540
+                ],
+                [
+                  14640,
+                  0
+                ]
+              ]
+            },
+            {
+              "module": 2,
+              "setting": "FM DEPTH",
+              "corners": [
+                [
+                  0,
+                  0
+                ],
+                [
+                  960,
+                  0
+                ],
+                [
+                  11520,
+                  1516
+                ],
+                [
+                  12480,
+                  758
+                ],
+                [
+                  14400,
+                  0
+                ]
+              ]
+            },
+            {
+              "module": 2,
+              "setting": "WIDTH",
+              "corners": [
+                [
+                  0,
+                  4096
+                ],
+                [
+                  1200,
+                  4096
+                ],
+                [
+                  11760,
+                  5980
+                ],
+                [
+                  12720,
+                  5980
+                ],
+                [
+                  14640,
+                  4096
+                ]
+              ]
+            },
+            {
+              "module": 2,
+              "setting": "ROOM SEND",
+              "corners": [
+                [
+                  0,
+                  0
+                ],
+                [
+                  1440,
+                  0
+                ],
+                [
+                  12000,
+                  590
+                ],
+                [
+                  12960,
+                  1311
+                ],
+                [
+                  14880,
+                  0
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "scene": 3,
+          "name": "A3 3 Short return",
+          "steps": 64,
+          "notes": [
+            [
+              0,
+              14880,
+              0,
+              57,
+              90
+            ]
+          ],
+          "knobs": [
+            {
+              "module": 2,
+              "setting": "OPEN",
+              "corners": [
+                [
+                  0,
+                  2048
+                ],
+                [
+                  9600,
+                  2048
+                ],
+                [
+                  11520,
+                  6144
+                ],
+                [
+                  12480,
+                  6144
+                ],
+                [
+                  13440,
+                  2048
+                ]
+              ]
+            },
+            {
+              "module": 2,
+              "setting": "MORPH",
+              "corners": [
+                [
+                  0,
+                  3441
+                ],
+                [
+                  9600,
+                  3441
+                ],
+                [
+                  11520,
+                  5817
+                ],
+                [
+                  12480,
+                  5817
+                ],
+                [
+                  13440,
+                  3441
+                ]
+              ]
+            },
+            {
+              "module": 2,
+              "setting": "WAVE",
+              "corners": [
+                [
+                  0,
+                  0
+                ],
+                [
+                  9840,
+                  0
+                ],
+                [
+                  11760,
+                  2540
+                ],
+                [
+                  12720,
+                  2540
+                ],
+                [
+                  13680,
+                  0
+                ]
+              ]
+            },
+            {
+              "module": 2,
+              "setting": "FM DEPTH",
+              "corners": [
+                [
+                  0,
+                  0
+                ],
+                [
+                  9600,
+                  0
+                ],
+                [
+                  11520,
+                  1516
+                ],
+                [
+                  12480,
+                  758
+                ],
+                [
+                  13440,
+                  0
+                ]
+              ]
+            },
+            {
+              "module": 2,
+              "setting": "WIDTH",
+              "corners": [
+                [
+                  0,
+                  4096
+                ],
+                [
+                  9840,
+                  4096
+                ],
+                [
+                  11760,
+                  5980
+                ],
+                [
+                  12720,
+                  5980
+                ],
+                [
+                  13680,
+                  4096
+                ]
+              ]
+            },
+            {
+              "module": 2,
+              "setting": "ROOM SEND",
+              "corners": [
+                [
+                  0,
+                  0
+                ],
+                [
+                  10080,
+                  0
+                ],
+                [
+                  12000,
+                  590
+                ],
+                [
+                  12960,
+                  1311
+                ],
+                [
+                  13920,
+                  0
+                ]
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "export": [
+    {
+      "name": "what",
+      "value": 1
+    },
+    {
+      "name": "from",
+      "value": 1
+    },
+    {
+      "name": "to",
+      "value": 4
+    },
+    {
+      "name": "tail",
+      "value": 0
+    },
+    {
+      "name": "rate",
+      "value": 48000
+    },
+    {
+      "name": "level",
+      "value": 1
+    },
+    {
+      "name": "dither",
+      "value": 0
+    }
+  ]
+}

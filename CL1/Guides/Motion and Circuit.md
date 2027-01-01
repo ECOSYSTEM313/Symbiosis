@@ -25,3 +25,5 @@ Audition is a bounded synchronous render on the control thread, so the interface
 ## Where the code lives
 
 The host ships the gesture and circuit math in `src/cl1`. The automation controls and audition live in `src/app/ui/automation.zig` and `motion_preview.zig`. The filter is in `src/rack/vintage.zig` and `src/analog/vcf.zig`. CAP BP and DIV BP are signed changes in hundredths of a percent. The synthetic C1 preset is the same profile used in the fourth scene. The reference experiment and calibration instructions live in CL1 under `docs/symbiosis/Motion_and_Circuit.md`.
+
+For phrase-based suggestions, use the [A2 Motion preview](A2%20Motion.md). Its launcher opens this project in the newer build.

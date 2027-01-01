@@ -117,6 +117,7 @@ pub const Setting = struct { id: u32, index: usize };
 const Slot = struct { strip: usize, id: u32 };
 /// Tracks are numbers here, and the number after the last one is the master.
 pub const Action = union(enum) {
+    help_card: @import("help_cards.zig").Card,
     play,
     record,
     song_lanes,
@@ -448,6 +449,7 @@ pub const Drag = union(enum) {
     maker: Maker.Grip,
     skin: Dresser.Axis,
     piano,
+    widget_preview,
 };
 /// Where something goes that is let go of.
 pub const Target = union(enum) {
@@ -1313,6 +1315,7 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
         else => {},
     };
     switch (h.action) {
+        .help_card => |card| ui.wants = .{ .menu = &@import("menus.zig").cards[@backingInt(card)] },
         .touch_window => |mode| if (!ui.navigationBlocked()) Touch.open(ui, mode),
         .touch_key => {}, // Used only by the companion windows.
         .play => ui.playOrStop(s),
@@ -2039,6 +2042,7 @@ pub fn move(ui: *Ui, s: *Session, x: i32, y: i32) void {
             }
         },
         .piano => notes.press(ui, s, y),
+        .widget_preview => {},
         .pin => pins.move(ui, s, x),
         .slip => |d| clip.slip(s, d.from - @as(i64, @intFromFloat(@as(f64, @floatFromInt(x - d.x)) * clip.framesPer(ui, s) * @as(f64, if (s.sound() != null and s.sound().?.reverse) -1 else 1)))),
     }
@@ -2090,7 +2094,7 @@ pub fn up(ui: *Ui, s: *Session, x: i32, y: i32) void {
         .pack => |g| ui.say(Packs.leave(ui, s, g)),
         .dj => |g| DJ.drop(ui, s, g, x, y),
         .lab => |g| Lab.drop(ui, s, &g, x, y),
-        .piano => notes.letGo(ui, s),
+        .piano, .widget_preview => notes.letGo(ui, s),
         .skin => Dresser.settle(ui),
         .knob => |k| if (k.what == .click) {
             if (!k.held) ui.toggleClick(s);
@@ -2863,6 +2867,10 @@ pub fn drop(ui: *Ui, s: *Session, x: i32, y: i32, paths: []const []const u8) voi
     if (ui.view == .dj and ui.areas().main.has(x, y)) {
         DJ.import(ui, s, x, y, paths);
         return ui.mark(s);
+    }
+    if (std.mem.endsWith(u8, paths[0], @import("widget.zig").extension)) {
+        ui.say(@import("ui/widget.zig").drop(ui, s, paths[0], x, y));
+        return;
     }
     if (Module.Plugin.Format.of(paths[0]) == .pd) {
         ui.say(ui.dropPatch(s, x, y, paths[0]));

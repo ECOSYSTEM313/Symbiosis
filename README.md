@@ -264,8 +264,12 @@ Your own modules, presets (the arrow in a device's head) and whole device chains
 ## Controllers, sync and hardware
 
 - **MIDI.** In the **MIDI** tab, choose what each device may do: play, follow or lead the clock, control knobs, show the state. **Map mode** (**⌘M**) ties any control on screen to a knob or key.
-- **Grids and mixers.** Launchpad, APC, Push, Mackie-style mixers, DJ controllers and more are recognised, and a workshop builds your own surface. These profiles follow the makers' documents and are untried on the devices. [Guide](Docs/CONTROL.md).
-- **[Push 1](Docs/PUSH_1.md)** launches clips on an 8 × 8 grid, follows Drum Canyon and opens Proteins with **Shift + Device**. [Eight-track session](Docs/Push%201%20Session.symbiosis) · [Printable control map](Docs/Push%201%20Quick%20Reference.pdf).
+- **[Grids and mixers](Docs/CONTROLLER_PROFILES.md)** include Launchpads, APCs, Push, Korg nanos, Midi Fighters, DJ controllers and a DIY USB MIDI template. [Build your own surface](Docs/GUIDE.md#build-your-own).
+- **[Hardware widgets](Docs/Widgets/README.md)** put MIDI messages, a pad sequencer and audio returns on a track. Edit JSON to design your own controls.
+- **[Roland SH-4d](Docs/SH-4D.md)** adds five MIDI parts, 112 mapped controls, six stereo USB inputs and stereo playback in **Settings → SH-4d**. Find printable controller cards under **Help**.
+- **[Launch Control XL](Docs/LAUNCH_CONTROL_XL.md)** gives you A Mix and B Device. Both layers can learn their own targets. MIDI maps stay with the source input even when multiple controllers send the same CC. [Open the XL starter](Docs/Open%20Launch%20Control%20XL.command).
+- **[Akai APC64](Docs/APC64.md)** uses its DAW port for Session, steps, touch strips and OLED. **[monome Grid and Arc](Docs/MONOME.md)** use a macOS serialosc bridge. Both integrations have simulated tests and await hardware checks. [Open the controller build](Docs/Open%20Controllers.command).
+- **[Push 1](Docs/PUSH_1.md)** launches clips, pages through eight scenes with Octave −/+, and sequences melodic MIDI or Drum Canyon. **Shift + Note** splits the melodic grid into 32 steps and 32 playing pads. [Eight-track session](Docs/Push%201%20Session.symbiosis) · [Printable control map](Docs/Push%201%20Quick%20Reference.pdf).
 - **Sync.** MIDI clock in and out, and SynQ, our own network sync: a shared tempo and beat with no leader, with optional start and stop.
 - **Nearby.** Bluetooth instruments and controllers, and other computers over Ethernet or Wi-Fi. A tablet, a controller or a computer that you follow asks once for the code on its screen. **Nothing on the network is encrypted, so use it on a network of your own.** [Guide](Docs/NEARBY.md).
 - **Tablets and phones.** An instrument of their own that can take over the song on your computer, over Wi-Fi or USB. A first version that you build yourself. [Guide](Docs/TABLETS.md).

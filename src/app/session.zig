@@ -1327,6 +1327,48 @@ pub fn unheard(s: *const Session, i: usize) u4 {
 pub fn drummed(s: *const Session, i: usize) bool {
     return s.unheard(i) >> Track.drum_lane & 1 == 0;
 }
+/// Only a dedicated drum cable opts external hardware into pad layouts.
+/// A normal ALL connection can also play melodic notes on the same port.
+pub fn externalDrums(s: *const Session, i: usize) ?*const Module {
+    if (i >= s.strips.items.len or s.strips.items[i].sort() != .midi) return null;
+    // A control page passes all four lanes along. The dedicated output
+    // belongs to the last MIDI processor, or the track on a plain kit.
+    const id = Chain.source(s, i).id;
+    for (s.patch.cables.items) |c| {
+        if (c.muted or c.from != id or c.output != Track.first_lane + Track.drum_lane) continue;
+        const to = s.patch.find(c.to) orelse continue;
+        if (to.kind == .pigeon and s.drummed(i)) return to;
+    }
+    return null;
+}
+
+/// A native rack owns pad aliases and sound editing even if its lane
+/// also feeds a MIDI instrument. External pads use literal note numbers.
+pub fn drumPads(s: *const Session) ?*const Module {
+    if (s.strip().sort() != .midi or s.lane() != Track.drum_lane) return null;
+    var room: [longest]u32 = undefined;
+    for (s.instrument(s.open.strip, &room)) |id| {
+        const m = s.patch.find(id) orelse continue;
+        if (m.kind == .drums) return m;
+    }
+    return s.externalDrums(s.open.strip);
+}
+
+const widget_pads = @import("sh4d_kit.zig").all;
+fn widgetKit(receiver: *const Module) bool {
+    return receiver.kind == .pigeon and (receiver.state.pigeon.widget_kit or @import("sh4d.zig").main(receiver.state.pigeon.name.text()));
+}
+pub fn padCount(receiver: *const Module) u6 {
+    if (widgetKit(receiver)) return widget_pads.len;
+    return Drum.pads;
+}
+
+pub fn externalPadName(receiver: *const Module, pad: usize, buf: *[48]u8) []const u8 {
+    const labels = &receiver.state.pigeon.widget_pads;
+    if (pad < labels.len and labels[pad].len > 0) return labels[pad].text();
+    if (widgetKit(receiver) and pad < widget_pads.len) return widget_pads[pad].name;
+    return std.fmt.bufPrint(buf, "MIDI {d}", .{Drum.first_key + pad}) catch "MIDI";
+}
 const Heard = struct { pads: bool = false, rest: bool = false };
 /// A stack mirrors the existing performance. Its ALL cable must not make a
 /// drum kit melodic or hide an instrument's dedicated lane. A user-patched

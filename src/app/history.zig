@@ -29,6 +29,7 @@ pub const Entry = struct {
     draft: ?*Pd.Draft = null,
     // Only devices that send MIDI need the extra space in each undo state.
     goal: ?*const Label = null,
+    widget: ?*const Module.Pigeon.Widget = null,
     courier: ?*const Module.Courier.Config = null,
 };
 /// What somebody has built, if that is what a module is.
@@ -204,6 +205,12 @@ fn keep(h: *const History, s: *const Session) !*State {
                 const name = try a.create(Label);
                 name.* = p.name;
                 e.goal = name;
+                const widget = p.widget();
+                if (!widget.empty()) {
+                    const saved = try a.create(Module.Pigeon.Widget);
+                    saved.* = widget;
+                    e.widget = saved;
+                }
             },
             .courier => |c| {
                 const cfg = try a.create(Module.Courier.Config);
@@ -323,7 +330,13 @@ fn same(x: *const State, s: *const Session) bool {
     var i: usize = 0;
     for (x.modules, s.patch.modules.items) |e, m| {
         if (e.module != m or e.parent != m.parent or e.pad != m.pad or e.off != m.off.load(.monotonic) or !std.mem.eql(u8, e.skin.text(), m.skin.text()) or e.text != textOf(m) or !stands(e.draft, m)) return false;
-        if (e.goal) |name| if (!std.mem.eql(u8, name.text(), m.state.pigeon.name.text())) return false;
+        if (e.goal) |name| {
+            if (!std.mem.eql(u8, name.text(), m.state.pigeon.name.text())) return false;
+            const widget = m.state.pigeon.widget();
+            if (e.widget) |saved| {
+                if (!std.meta.eql(saved.*, widget)) return false;
+            } else if (!widget.empty()) return false;
+        }
         if (e.courier) |cfg| if (!std.meta.eql(cfg.*, m.state.courier.config)) return false;
         for (0..m.params.len) |k| if (x.settings[i + k] != m.get(k)) return false;
         i += m.params.len;
@@ -423,7 +436,10 @@ fn restore(h: *History, s: *Session, to: usize) !void {
     }
     for (x.modules) |*e| {
         e.module.refs += 1;
-        if (e.goal) |name| e.module.state.pigeon.name = name.*;
+        if (e.goal) |name| {
+            e.module.state.pigeon.name = name.*;
+            e.module.state.pigeon.setWidget(e.widget orelse &.{});
+        }
         if (e.courier) |cfg| {
             const c = e.module.state.courier;
             if (s.patch.find(e.module.id) != e.module) c.arm(false);

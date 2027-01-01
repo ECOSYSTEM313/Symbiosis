@@ -207,7 +207,7 @@ pub fn pairs(x: *const Interface) usize {
 pub fn begins(x: *Interface) ?f64 {
     x.count = x.system.list(&x.devices);
     const d = x.player() orelse return null;
-    if (x.wish.rate > 0 and can(d, x.wish.rate)) return @floatFromInt(x.wish.rate);
+    if (x.wish.rate > 0 and !x.misses(.out) and can(d, x.wish.rate)) return @floatFromInt(x.wish.rate);
     return if (d.rate >= 8000 and d.rate <= 384000) d.rate else null;
 }
 /// Many times a second. True if there is something new to show.
@@ -239,15 +239,22 @@ pub fn look(x: *Interface) bool {
         } else if (x.cv.confirmed) Cv.off(x);
     }
     if (Plugin.Live.setup != null) Plugin.Live.buffer(if (x.player()) |device| device.frames else 0);
+    var input_changed = false;
     if (x.input) |i| {
         // Both ways lead through the same computer, but not always through one clock.
-        i.wish = if (x.listener()) |d| d.id else 0;
-        i.away = x.misses(.in);
-        i.output = if (x.now) |d| d.id else 0;
+        const listen = if (x.listener()) |d| d.id else 0;
+        const away = x.misses(.in);
+        const play = if (x.now) |d| d.id else 0;
+        input_changed = i.wish != listen or i.away != away or i.output != play;
+        // The new route need not wait out a failed device's retry delay.
+        if (input_changed) i.rest = 0;
+        i.wish = listen;
+        i.away = away;
+        i.output = play;
         i.frames = if (x.wish.frames > 0) x.wish.frames else 128;
     }
     const new = .{ x.count, x.state, if (x.now) |d| d.id else 0, if (x.now) |d| d.rate else 0 };
-    if (lost_group or Cv.tick(x) or !std.meta.eql(old, new) or verified != x.cv.confirmed) return true;
+    if (lost_group or Cv.tick(x) or input_changed or !std.meta.eql(old, new) or verified != x.cv.confirmed) return true;
     return for (x.devices[0..x.count], before[0..x.count]) |*d, id| {
         if (d.id != id) break true;
     } else false;
@@ -255,6 +262,7 @@ pub fn look(x: *Interface) bool {
 fn next(x: *Interface) State {
     const d = x.player() orelse {
         x.close();
+        x.asked = .{};
         return .missing;
     };
     const calls = x.audio.calls.load(.monotonic);
@@ -268,9 +276,12 @@ fn next(x: *Interface) State {
         }
         if (other) x.close();
     }
-    if (x.turns(d)) return .turning;
+    // A temporary fallback keeps its own rate and buffer size. Keep the
+    // saved settings for the chosen device, even if it returns under a new ID.
+    const fallback = x.misses(.out);
+    if (fallback) x.asked = .{} else if (x.turns(d)) return .turning;
     if (x.now != null) return .open;
-    if (x.wish.frames > 0) _ = x.system.frames(d.id, std.math.clamp(x.wish.frames, d.least, @max(d.least, d.most)));
+    if (!fallback and x.wish.frames > 0) _ = x.system.frames(d.id, std.math.clamp(x.wish.frames, d.least, @max(d.least, d.most)));
     x.system.start(x.audio, d.id, d.outs) catch return x.fail();
     x.now = d.*;
     // It may have other buffers now.
@@ -286,7 +297,6 @@ fn next(x: *Interface) State {
 /// there plays as it is.
 fn turns(x: *Interface, d: *const Device) bool {
     const want = x.wish.rate;
-    // Without a choice of a device, the rate of the Mac's own is nobody's business here.
     if (want == 0 or !can(d, want) or d.rate == @as(f64, @floatFromInt(want))) return false;
     if (x.asked.id == d.id and x.asked.rate == want) {
         x.asked.looks += 1;
@@ -660,6 +670,74 @@ test "the chosen interface plays, and when it goes the Mac's own does until it i
     Fake.count = 0;
     wait(&x, 2, true);
     try expect(x.state == .missing and Fake.running == null and x.pairs() == 0);
+}
+test "a 12-in stereo interface reconnects by UID without imposing its settings on fallback playback" {
+    const alloc = std.testing.allocator;
+    Fake.reset();
+    Input.Fake.reset();
+    Fake.there[2] = Fake.device(3, "SH-4d", 12, 2);
+    Fake.there[2].rate = 44100;
+    const uid = Fake.there[2].uid;
+    const audio = try Audio.create(alloc, 48000);
+    defer audio.destroy(alloc);
+    const mic = try Input.create(alloc, 48000);
+    defer mic.destroy(alloc);
+    mic.system = Input.Fake.system;
+    var x = Interface{
+        .audio = audio,
+        .input = mic,
+        .system = Fake.system,
+        .wish = .{ .uid = .{ uid, uid }, .rate = 44100, .frames = 128 },
+    };
+    defer x.close();
+    try equal(44100, x.begins().?);
+    _ = x.look();
+    try equal(3, Fake.running);
+    try equal(1, x.pairs());
+    try equal(128, Fake.there[2].frames);
+    Input.Fake.there = .{ .device = 3, .count = 12, .rate = 44100, .same = false, .converters = 0 };
+    try expect(mic.tick(true) and mic.running);
+    try equal(12, mic.channels());
+
+    // Unplug while the input is between polls. Keep the Mac's stereo
+    // output at 48 kHz and 512 frames, and leave its microphone alone.
+    Fake.count = 2;
+    Input.Fake.there = null;
+    try expect(x.look());
+    try equal(1, Fake.running);
+    try equal(null, Fake.wanted);
+    try equal(512, Fake.there[0].frames);
+    try equal(48000, x.begins().?);
+    try expect(mic.away and mic.wish == 0 and mic.output == 1);
+    try expect(mic.tick(true) and mic.state == .missing);
+    try equal(0, mic.channels());
+
+    // The same UID returns at a different rate and with another HAL ID.
+    Fake.there[2].id = 9;
+    Fake.there[2].rate = 48000;
+    Fake.there[2].frames = 512;
+    Fake.count = 3;
+    try expect(x.look() and x.state == .turning);
+    try equal(9, Fake.wanted.?[0]);
+    try expect(x.look() and x.state == .open);
+    try equal(9, Fake.running);
+    try equal(44100, x.now.?.rate);
+    try equal(128, Fake.there[2].frames);
+    try expect(!mic.away and mic.wish == 9 and mic.output == 9);
+    Input.Fake.there = .{ .device = 9, .count = 12, .rate = 44100, .same = false, .converters = 0 };
+    try expect(mic.tick(true) and mic.running);
+    try equal(12, mic.channels());
+    try equal(2, Input.Fake.starts);
+    try equal(1, Input.Fake.stops);
+
+    // A stable route must still respect polling and retry intervals.
+    const rest = mic.rest;
+    try expect(rest > 0 and !x.look());
+    try equal(rest, mic.rest);
+    // Input can disappear independently of the output and device ID.
+    Fake.there[2].ins = 0;
+    try expect(x.look() and mic.away and mic.rest == 0);
+    try equal(9, Fake.running);
 }
 test "a rate and a length of the buffer are asked for once, and a device that will not have them plays" {
     const alloc = std.testing.allocator;

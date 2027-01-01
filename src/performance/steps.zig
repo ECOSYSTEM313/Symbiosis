@@ -31,23 +31,19 @@ kit: ?u32 = null,
 page: usize = 0,
 lane: usize = 0,
 
-fn rack(s: *const Session) ?*const Module {
-    if (s.lane() != Track.drum_lane) return null;
-    var room: [Session.longest]u32 = undefined;
-    for (s.instrument(s.open.strip, &room)) |id| {
-        if (s.patch.find(id)) |m| if (m.kind == .drums) return m;
-    }
-    return null;
-}
-
-fn row(kit: ?*const Module, pitch: u7) usize {
-    return if (kit) |m| Drum.padFor(m, pitch) else pitch;
+fn row(kit: ?*const Module, pitch: u7) ?usize {
+    const m = kit orelse return pitch;
+    if (m.kind == .drums) return Drum.padFor(m, pitch);
+    if (pitch < Drum.first_key or pitch - Drum.first_key >= Session.padCount(m)) return null;
+    return pitch - Drum.first_key;
 }
 
 fn title(p: *const Steps, s: *const Session, alias: bool) Label {
     var buf: [Label.room + 24]u8 = undefined;
     if (p.kit) |id| {
         var voice: [48]u8 = undefined;
+        if (s.patch.find(id)) |m| if (m.kind == .pigeon)
+            return .from(std.fmt.bufPrint(&buf, "Pad {d} {s}", .{ p.lane + 1, Session.externalPadName(m, p.lane, &voice) }) catch "Pad");
         const sound = if (alias) "Load sound (GM alias)" else if (s.patch.onPad(id, @intCast(p.lane))) |m| Drum.padTitle(m, &voice) else "Empty";
         return .from(std.fmt.bufPrint(&buf, "Pad {d} {s}", .{ p.lane + 1, sound }) catch "Pad");
     }
@@ -63,12 +59,13 @@ pub fn view(p: *Steps, s: *const Session) View {
     if (c.steps == 0) return empty;
     if (s.recording()) return .{ .name = .from("Recording") };
 
-    const m = rack(s);
+    const m = s.drumPads();
     const kit = if (m) |drums| drums.id else null;
-    if (c.id != p.clip or kit != p.kit or s.lane() != p.keys) {
+    const lanes: usize = if (m) |receiver| Session.padCount(receiver) else 128;
+    if (c.id != p.clip or kit != p.kit or s.lane() != p.keys or p.lane >= lanes) {
         p.* = .{ .clip = c.id, .keys = @intCast(s.lane()), .kit = kit, .lane = if (kit != null) 0 else 60 };
         for (c.notes()) |*n| if (n.lane == p.keys and n.start < c.length()) {
-            p.lane = row(m, n.pitch);
+            p.lane = row(m, n.pitch) orelse continue;
             p.page = n.start / (width * ticks);
             break;
         };
@@ -81,7 +78,7 @@ pub fn view(p: *Steps, s: *const Session) View {
         .page = p.page,
         .pages = pages,
         .lane = p.lane,
-        .lanes = if (kit != null) Drum.pads else 128,
+        .lanes = lanes,
         .name = p.title(s, alias),
     };
     if (alias) return v;
@@ -198,6 +195,54 @@ test "performance steps follow drum pad aliases and leave other voices intact" {
     try equal(Track.drum_lane, c.notes()[1].lane);
 }
 
+test "performance steps keep external SH-4d notes literal and ignore unrelated pitches" {
+    const s = try Session.create(std.testing.allocator, 48000);
+    defer s.destroy();
+    const track = try s.prepareTrack(.midi);
+    const page = try s.put(.courier, 1, track.strip.module.id);
+    const receiver = try s.put(.pigeon, 1, track.strip.module.id);
+    receiver.set(7, 1);
+    receiver.state.pigeon.name = .from("SH-4d");
+    receiver.state.pigeon.widget_pads[0] = .from("Low kick");
+    try s.patch.connect(track.strip.module, Track.all, page, 0);
+    try s.patch.connect(page, Track.first_lane + Track.drum_lane, receiver, 0);
+    try s.patch.connect(receiver, 0, track.strip.channel, 0);
+    const i = try s.finishTrack(track);
+    try s.newClip(.{ .strip = i, .scene = 0 });
+    const c = &s.slot().?.clip;
+    var p = Steps{};
+    try equal(Track.drum_lane, s.lane());
+    try expect(c.add(.{ .lane = Track.drum_lane, .pitch = 35, .start = 0, .length = 100, .velocity = 100 }));
+    try expect(c.add(.{ .lane = Track.drum_lane, .pitch = 62, .start = 0, .length = 100, .velocity = 100 }));
+    try equal(26, p.view(s).lanes);
+    try equal(0, p.view(s).bits);
+    try std.testing.expectEqualStrings("Pad 1 Low kick", p.view(s).name.text());
+    p.press(s, .{ .step = 0 });
+    try equal(36, c.notes()[2].pitch);
+    p.press(s, .{ .step = 0 });
+    p.press(s, .{ .lane = 127 });
+    try std.testing.expectEqualStrings("Pad 26 R26 C#4", p.view(s).name.text());
+    p.press(s, .{ .step = 1 });
+    try equal(2, p.view(s).bits);
+    try equal(61, c.notes()[2].pitch);
+    try equal(Track.drum_lane, c.notes()[2].lane);
+    p.press(s, .{ .step = 1 });
+    try equal(2, c.count);
+    try equal(35, c.notes()[0].pitch);
+    try equal(62, c.notes()[1].pitch);
+    // A melodic receiver on the same port must keep the pitch keyboard.
+    const tone = try s.prepareTrack(.midi);
+    const second = try s.put(.pigeon, 2, tone.strip.module.id);
+    second.state.pigeon.name = receiver.state.pigeon.name;
+    try s.patch.connect(tone.strip.module, Track.all, second, 0);
+    try s.patch.connect(second, 0, tone.strip.channel, 0);
+    const j = try s.finishTrack(tone);
+    try s.newClip(.{ .strip = j, .scene = 0 });
+    try equal(null, s.externalDrums(j));
+    try equal(128, p.view(s).lanes);
+    try equal(60, p.view(s).lane);
+}
+
 test "performance steps guard absent, recording, frozen, full and non-MIDI clips" {
     const s = try Session.blank(std.testing.allocator, 48000);
     defer s.destroy();
@@ -262,7 +307,7 @@ test "performance steps disable unassigned GM aliases only in the drum grid" {
     defer s.destroy();
     var p = Steps{};
     s.pickLane(Track.drum_lane);
-    const id = rack(s).?.id;
+    const id = s.drumPads().?.id;
     s.patch.find(id).?.set(Drum.legacy, 1);
     const c = &s.slot().?.clip;
     p.press(s, .{ .lane = 2 * Drum.bank });

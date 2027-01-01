@@ -11,6 +11,11 @@ pub const Parameter = struct {
     limit: u14,
 };
 
+const Bank = struct {
+    name: []const u8,
+    controls: [8]Parameter,
+};
+
 pub const Profile = struct {
     name: []const u8,
     hint: []const u8,
@@ -23,10 +28,27 @@ pub const Profile = struct {
     // Keep the explicit output list separate from the observed input labels.
     // For example, a TR-8S can report a fill trigger but cannot receive it.
     starter: []const Parameter = &.{},
+    starter_name: []const u8 = "Starter",
+    other_banks: []const Bank = &.{},
     inputs: []const Parameter = &.{},
 
     pub fn bank(p: *const Profile) []const Parameter {
         return p.starter;
+    }
+
+    pub fn bankCount(p: *const Profile) usize {
+        return if (p.starter.len == 0) 0 else 1 + p.other_banks.len;
+    }
+
+    pub fn bankName(p: *const Profile, index: usize) []const u8 {
+        if (index >= p.bankCount()) return "";
+        return if (index == 0) p.starter_name else p.other_banks[index - 1].name;
+    }
+
+    /// A stale page selection after a profile change must not send a different bank.
+    pub fn bankAt(p: *const Profile, index: usize) []const Parameter {
+        if (index >= p.bankCount()) return &.{};
+        return if (index == 0) p.bank() else &p.other_banks[index - 1].controls;
     }
 
     fn lookup(p: *const Profile, kind: Kind, number: u14) ?Parameter {
@@ -179,21 +201,42 @@ const minilogue = Profile{
     },
 };
 
+// Roland v2.00 Tone chart https://static.roland.com/manuals/sh-4d_v200/en-US/8752653986330635.html
+// The first eight keep the original MIDI Studio order. Exclude the receive-only
+// pedal and portamento commands. CC 1 is transmitted by D-MOTION, received via Matrix.
+const sh4d_controls = [_]Parameter{
+    cc(74, "Cutoff"),      cc(71, "Resonance"),   cc(81, "Filter env"),     cc(90, "Drive"),
+    cc(73, "Amp attack"),  cc(72, "Amp release"), cc(16, "LFO rate"),       cc(19, "Filter LFO"),
+    cc(1, "Mod wheel"),    cc(7, "Part level"),   cc(10, "Part pan"),       cc(18, "Pitch LFO"),
+    cc(20, "LFO fade"),    cc(21, "Pitch"),       cc(28, "Filter sustain"), cc(29, "Filter release"),
+    cc(31, "Amp sustain"), cc(75, "Amp decay"),   cc(77, "Timbre"),         cc(78, "Filter tracking"),
+    cc(79, "High pass"),   cc(80, "Amp LFO"),     cc(82, "Filter attack"),  cc(83, "Filter decay"),
+    cc(85, "Slider 1"),    cc(86, "Slider 2"),    cc(87, "Slider 3"),       cc(88, "Slider 4"),
+};
+
+fn sh4dBank(name: []const u8, comptime numbers: [8]u7) Bank {
+    var result: Bank = .{ .name = name, .controls = undefined };
+    for (&result.controls, numbers) |*control, n| {
+        control.* = for (sh4d_controls) |param| {
+            if (param.number == n) break param;
+        } else @compileError("Unknown SH-4d control");
+    }
+    return result;
+}
+
 const sh4d = Profile{
     .name = "Roland SH-4d Tone",
-    .hint = "Choose a Tone part's channel. Rhythm uses notes, no CC bank.",
+    .hint = "Match Part 1-4 Ch. Enable Tx CC to learn. Check Matrix routing.",
     .aliases = &.{"sh4d"},
-    .starter = &.{
-        cc(74, "Cutoff"),     cc(71, "Resonance"),   cc(81, "Filter env"), cc(90, "Drive"),
-        cc(73, "Amp attack"), cc(72, "Amp release"), cc(16, "LFO rate"),   cc(19, "Filter LFO"),
+    .starter = sh4d_controls[0..8],
+    .starter_name = "Tone",
+    .other_banks = &.{
+        sh4dBank("Filter", .{ 74, 71, 79, 78, 82, 83, 28, 29 }),
+        sh4dBank("Amp", .{ 73, 75, 31, 72, 7, 10, 80, 16 }),
+        sh4dBank("LFO", .{ 16, 20, 18, 19, 80, 1, 74, 21 }),
+        sh4dBank("Oscillator", .{ 85, 86, 87, 88, 21, 77, 74, 71 }),
     },
-    .inputs = &.{
-        cc(1, "Mod wheel"),    cc(7, "Part level"), cc(10, "Part pan"),       cc(18, "Pitch LFO"),
-        cc(20, "LFO fade"),    cc(21, "Pitch"),     cc(28, "Filter sustain"), cc(29, "Filter release"),
-        cc(31, "Amp sustain"), cc(75, "Amp decay"), cc(77, "Timbre"),         cc(78, "Filter tracking"),
-        cc(79, "High pass"),   cc(80, "Amp LFO"),   cc(82, "Filter attack"),  cc(83, "Filter decay"),
-        cc(85, "Slider 1"),    cc(86, "Slider 2"),  cc(87, "Slider 3"),       cc(88, "Slider 4"),
-    },
+    .inputs = sh4d_controls[8..],
 };
 
 const tr8s = Profile{
@@ -266,9 +309,11 @@ pub const profiles = [_]Profile{
         },
     },
     // A bare SH-4d port does not tell us which part is selected.
+    // Rhythm has no CC row https://static.roland.com/manuals/sh-4d_v200/en-US/8753165986331403.html
     .{
         .name = "Roland SH-4d Rhythm",
-        .hint = "Use the Rhythm channel for notes. Its chart has no CC controls.",
+        .hint = "Match Part R Ch in System Settings. Rhythm uses notes, no CC bank.",
+        .channel = 4,
         .aliases = &.{"sh4drhythm"},
     },
     sh4d,     tr8s,   drumbrute,
@@ -279,7 +324,7 @@ pub const profiles = [_]Profile{
     },
     .{
         .name = "Launch Control XL",
-        .hint = "Use a user template for learning or Factory 1 for the surface.",
+        .hint = "Factory 1 = A Mix. User 1 = B Device. Learn on either layer.",
         .aliases = &.{ "launchcontrolxl", "lcxl" },
     },
     .{
@@ -377,6 +422,8 @@ fn contains(port: []const u8, alias: []const u8) bool {
 }
 
 pub fn match(port_name: []const u8) ?*const Profile {
+    // The separate SH-4d CTRL endpoint must never inherit the main Tone bank.
+    if (contains(port_name, "sh4dctrl")) return null;
     // Different maps. A model sharing part of a name is not evidence of a
     // matching CC/note table. Leave these to the surface library or learning.
     for ([_][]const u8{ "drumbruteimpact", "push2", "push3", "apc40mkii", "apc40mk2", "deepmind12x", "deepmind6x", "deepmind12xd" }) |other| {
@@ -426,19 +473,59 @@ test "MIDI profiles each have an unambiguous set of labels and safe CC starter b
                 try strings(v.name, p.label(v.kind, v.number).?);
             }
         }
-        if (p.bank().len == 0) continue;
-        banks += 1;
-        try equal(8, p.bank().len);
-        for (p.bank()) |v| {
-            try equal(Kind.control, v.kind);
-            try expect(v.number < 120);
-            switch (v.number) {
-                0, 6, 32, 38, 64, 96...101 => return error.UnsafeStarter,
-                else => {},
+        try std.testing.expectEqualSlices(Parameter, p.bank(), p.bankAt(0));
+        try equal(0, p.bankAt(p.bankCount()).len);
+        try strings("", p.bankName(p.bankCount()));
+        if (p.bank().len > 0) banks += 1;
+        for (0..p.bankCount()) |i| {
+            try expect(p.bankName(i).len > 0 and p.bankName(i).len <= 16);
+            try equal(8, p.bankAt(i).len);
+            var used = std.StaticBitSet(120).empty;
+            for (p.bankAt(i)) |v| {
+                try equal(Kind.control, v.kind);
+                try expect(v.number < 120);
+                try expect(!used.isSet(v.number));
+                used.set(v.number);
+                try strings(v.name, p.label(v.kind, v.number).?);
+                try equal(127, v.limit);
+                switch (v.number) {
+                    0, 6, 32, 38, 64, 96...101 => return error.UnsafeStarter,
+                    else => {},
+                }
             }
         }
     }
     try equal(7 + guests.all.len, banks);
+}
+
+test "MIDI profiles expose SH-4d Tone pages without sending CCs to Rhythm" {
+    const tone = match("SH-4d").?;
+    const rhythm = match("Roland SH-4d Rhythm").?;
+    try expect(match("SH-4d SH-4d") == tone);
+    for ([_][]const u8{ "SH-4d CTRL", "SH-4d SH-4d CTRL", "Roland SH4D (CTRL)" }) |port| try expect(match(port) == null);
+    try equal(4, rhythm.channel);
+    try equal(0, rhythm.bankCount());
+    try expect(rhythm.label(.control, 74) == null);
+    try equal(5, tone.bankCount());
+    const names = [_][]const u8{ "Tone", "Filter", "Amp", "LFO", "Oscillator" };
+    const expected = [_][8]u7{
+        .{ 74, 71, 81, 90, 73, 72, 16, 19 },
+        .{ 74, 71, 79, 78, 82, 83, 28, 29 },
+        .{ 73, 75, 31, 72, 7, 10, 80, 16 },
+        .{ 16, 20, 18, 19, 80, 1, 74, 21 },
+        .{ 85, 86, 87, 88, 21, 77, 74, 71 },
+    };
+    var covered = std.StaticBitSet(128).empty;
+    for (names, expected, 0..) |name, numbers, i| {
+        try strings(name, tone.bankName(i));
+        for (numbers, tone.bankAt(i)) |n, control| {
+            try equal(n, control.number);
+            covered.set(n);
+        }
+    }
+    try equal(28, covered.count());
+    for (sh4d_controls) |param| try expect(covered.isSet(param.number));
+    for ([_]u7{ 64, 65, 66, 84, 91, 93 }) |n| try expect(!covered.isSet(n));
 }
 
 test "MIDI profiles separate part roles, distinguish notes from controls and honor identity fields" {

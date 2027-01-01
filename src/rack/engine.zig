@@ -33,6 +33,7 @@ pub const Played = struct {
     pitch: u7 = 0,
     velocity: u7 = 0,
     trial: bool = false,
+    pad: bool = false,
     port: u8 = sig.computer,
     channel: u4 = 0,
     move: ?sig.Move = null,
@@ -136,6 +137,7 @@ punch: Atomic(u64) = .init(0),
 line: Atomic(u64) = .init(@bitCast(@as(f64, -1))),
 /// From the thread that reads the MIDI devices, and to the one that writes to them.
 inbox: Ring(Played, 1024) = .{},
+pad_repeat: @import("pad_repeat.zig") = .{},
 outbox: Ring(Sent, 1024) = .{},
 controls: Ring(Control, 128) = .{},
 control_ports: [sig.devices]struct { wait: usize = 0, next: usize = 0 } = @splat(.{}),
@@ -490,7 +492,7 @@ fn play(e: *Engine, out: []sig.Pair, samples: []const f32, channels: usize) void
     const playing = e.transport.begin(e);
     const live = e.listen(out.len);
     const open = if (channels != 0) true else if (e.host) |h| h.loud(out.len) else if (e.inlet) |x| x.begin(e.time, out.len) else false;
-    if (playing or live.len > 0 or open or outlet != null or e.turned()) e.quiet = 0;
+    if (playing or live.len > 0 or e.pad_repeat.count > 0 or open or outlet != null or e.turned()) e.quiet = 0;
     const rests = e.quiet > patience;
     if (rests) if (e.plan) |p| p.rest();
     defer _ = e.frames.fetchAdd(out.len, .monotonic);
@@ -522,7 +524,7 @@ fn play(e: *Engine, out: []sig.Pair, samples: []const f32, channels: usize) void
         }
         const first = heard;
         while (heard < live.len and live[heard].frame < done + ctx.frames) : (heard += 1) live[heard].frame -= @intCast(done);
-        ctx.live = live[first..heard];
+        ctx.live = e.pad_repeat.play(&ctx, live[first..heard]);
         ctx.input = if (channels != 0) blk: {
             for (0..ctx.frames) |i| for (0..channels) |c| {
                 const x = samples[(done + i) * channels + c];
@@ -598,6 +600,7 @@ fn change(e: *Engine, done: usize) void {
             e.fly(m, done);
         };
         if (plan.strange(old)) {
+            e.pad_repeat.count = 0;
             e.shade = 0;
             if (e.dj.load(.acquire)) |p| p.reset();
             e.retro.forget();
@@ -644,7 +647,7 @@ fn listen(e: *Engine, frames: usize) []sig.Live {
     var last: u32 = 0;
     while (n < e.live.len) : (n += 1) {
         const p = e.inbox.pop() orelse e.typed.pop() orelse break;
-        var l = sig.Live{ .frame = last, .on = p.on, .pitch = p.pitch, .velocity = p.velocity, .trial = p.trial, .port = p.port, .channel = p.channel, .move = p.move };
+        var l = sig.Live{ .frame = last, .on = p.on, .pitch = p.pitch, .velocity = p.velocity, .trial = p.trial, .pad = p.pad, .port = p.port, .channel = p.channel, .move = p.move };
         if (e.time) |t| {
             const ago = @as(f64, @floatFromInt(t.now -| p.time)) / t.frame;
             const at = @as(f64, @floatFromInt(frames)) - ago;

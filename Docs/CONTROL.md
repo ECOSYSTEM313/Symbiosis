@@ -2,7 +2,7 @@
 
 A study for Symbiosis, 2026-12-26. It says how devices speak, what Symbiosis does today, and what to build next for a full control input and output system.
 
-Facts come from makers' papers and the MIDI specification where a link stands beside them. **Measured** means tried on a Mac with virtual ports and silent audio. **Estimate** marks my own judgement. No grid, mixer, synthesizer or CV interface was connected.
+Facts come from makers' papers and the MIDI specification where a link stands beside them. **Measured** means tried on a Mac with virtual ports and silent audio. **Estimate** marks my own judgement. No grid, mixer, synthesizer or CV interface was connected during the December study. A [January check on an original Push](PUSH_1_MAPPING.md) confirmed eight input addresses on hardware.
 
 ## In short
 
@@ -20,8 +20,10 @@ Facts come from makers' papers and the MIDI specification where a link stands be
 | SysEx in | Put together over many packets, with clock ticks in between, up to 32 KB |
 | SysEx out | At most 255 bytes in a packet and 3125 bytes a second, the speed of a five-pin cable. Other messages to the same device wait until it is through |
 | Templates | Text with blanks, such as `F0 41 10 42 12 [ 40 00 04 {v} {sum} F7`. They know halves, half bytes, channels, colors, letters and two kinds of checksum |
-| Surfaces | Model, lamps, pages, workshop, monitor |
-| Identity | Asked by hand with **WHO IS IT** in the monitor |
+| Surfaces | Model, lamps, pages, workshop, monitor. [Working with Push 1 and Symbiosis](PUSH_1.md) covers the Session grid, MIDI sequencers and Repeat. |
+| [SH-4d](SH-4D.md) | Five MIDI parts and six stereo USB pairs. **Help** includes [the SH-4d quick reference](SH-4d%20Quick%20Reference.pdf). |
+| Controller setup | [Launch Control XL layers and isolation](LAUNCH_CONTROL_XL.md), [Launchpad protocol checks](LAUNCHPAD.md), [Port choices and DIY template](CONTROLLER_PROFILES.md), [APC64 session control](APC64.md), [monome Grid and Arc](MONOME.md) |
+| Identity | Asked by hand with **WHO IS IT** in the monitor. The built-in APC64 profile checks identity on its DAW port after LIGHTS is enabled. |
 | Echo | A control that is being turned gets nothing back until it has rested for 0.4 seconds |
 
 ## SysEx
@@ -104,7 +106,7 @@ The [practice rack](CV%20Practice.symbiosis) demonstrates steps 5 and 6 without 
 
 ## What is not certain
 
-- The surfaces follow makers' papers and what others have found out. The first test with each real device is still to come.
+- First-generation Push still needs a full performance pass. The other surface profiles need a first check on their respective controllers.
 - The pace of 3125 bytes a second is right for five-pin cables. Some old devices also need a pause between messages, which is not built.
 - Controller 63 as a prefix with three more bits, as on the minilogue xd, is not understood yet.
 - The papers for machine control are for members only. What is known here comes from second sources.

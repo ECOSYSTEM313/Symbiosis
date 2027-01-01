@@ -562,6 +562,7 @@ fn placeOf(s: *const Session, x: Which, buf: *[96]u8) []const u8 {
 pub fn addTools(t: *Tools, ui: *const Ui, s: *const Session, a: ?*const editor.Sheet) void {
     if (ui.auto.preview) |draft| {
         const r = draft.request;
+        if (draft.picks.count > 1) t.add(.{ .group = .tools, .least = 78, .label = t.print("{s} {d}/{d}", .{ if (draft.group != null) @as([]const u8, "A3") else "A2", draft.pick + 1, draft.picks.count }), .color = style.teal, .action = .{ .a1 = .next } });
         const labels = [_][]const u8{ switch (r.shape) {
             .lift => "LIFT",
             .dip => "DIP",
@@ -571,7 +572,11 @@ pub fn addTools(t: *Tools, ui: *const Ui, s: *const Session, a: ?*const editor.S
         return;
     }
     if (ui.auto.meant and !s.time.write_song) if (a) |x| {
-        if (x.m != null and x.m.?.kind == .cl1_morph) t.add(.{ .group = .tools, .least = 50, .label = "A1", .color = style.teal, .action = .{ .a1 = .start } });
+        if (x.m != null and x.m.?.kind == .cl1_morph) {
+            t.add(.{ .group = .tools, .least = 50, .label = "A1", .color = style.teal, .action = .{ .a1 = .start } });
+            t.add(.{ .group = .tools, .least = 50, .label = "A2", .color = style.teal, .action = .{ .a1 = .suggest } });
+            t.add(.{ .group = .tools, .least = 50, .label = "A3", .color = style.teal, .action = .{ .a1 = .arrange } });
+        }
     };
     for (std.enums.values(editor.Tool), [_][]const u8{ "STEP", "LINE", "CURVE", "FREE" }) |tool, label| {
         // What has only a few positions knows nothing but steps.
@@ -756,10 +761,18 @@ fn titleOf(s: *const Session, x: Fold, buf: *[96]u8) []const u8 {
 }
 
 const motion = @import("../../cl1/gesture.zig");
-pub const Gesture = enum { start, shape, depth, timing, tail, original, hear, keep, cancel };
+const phrase = @import("../../cl1/phrase.zig");
+pub const Gesture = enum { start, suggest, arrange, next, shape, depth, timing, tail, original, hear, keep, cancel };
 const Target = struct { revision: u64, clip_id: u32, knob: Knob, length: u32, step: u32, rest: i16 };
 const Audition = struct { bus: *@import("../../rack/preview.zig"), serial: u32 };
-const Preview = struct { audition: ?Audition = null, target: Target, request: motion.Request = .{}, points: [5]Curves.Point = undefined };
+const ensemble = @import("../../cl1/ensemble.zig");
+const audition = @import("motion_preview.zig");
+const Group = struct {
+    lead: usize = 0,
+    rest: ensemble.Rest = undefined,
+    lanes: [ensemble.names.len]audition.Lane = undefined,
+};
+const Preview = struct { group: ?Group = null, picks: phrase.Picks = .{}, pick: usize = 0, audition: ?Audition = null, target: Target, request: motion.Request = .{}, points: [5]Curves.Point = undefined };
 
 fn target(ui: *const Ui, s: *const Session) !Target {
     if (!ui.auto.on or !ui.auto.meant or s.time.write_song) return error.Select;
@@ -795,6 +808,58 @@ fn stopAudition(x: *Automation, s: *const Session) void {
     if (playing.bus == &s.engine.preview and playing.serial == s.engine.preview.serial) playing.bus.give(null);
 }
 
+fn suggestions(s: *const Session, pin: Target) !phrase.Picks {
+    const slot = s.slot() orelse return error.InvalidPhrase;
+    const source = slot.clip.notes();
+    var events: [256]phrase.Note = undefined;
+    if (source.len > events.len) return error.InvalidPhrase;
+    for (source, events[0..source.len]) |n, *event| {
+        if (n.condition != 0 or n.repeats != 1 or n.chance != 100) return error.InvalidPhrase;
+        event.* = .{ .start = n.start, .length = n.length, .pitch = n.pitch, .velocity = n.velocity };
+    }
+    return phrase.suggest(events[0..source.len], pin.length, pin.step, Curves.shareOf(@floatFromInt(pin.rest)));
+}
+
+// Only empty, independently owned lanes on this same Morph may move.
+fn groupFor(s: *const Session, pin: Target) ?Group {
+    const m = s.patch.find(pin.knob.id) orelse return null;
+    const c = (clipOf(s) orelse return null).curves();
+    if (c.count > Curves.most - 5 * ensemble.names.len) return null;
+    var used: usize = 0;
+    var i = c.firstKnob();
+    while (c.from(i)) |curve| : (i += curve.len) used += 1;
+    if (used > Curves.room - ensemble.names.len) return null;
+    var g = Group{};
+    for (ensemble.names, 0..) |name, j| {
+        const index = m.settingIndex(name) orelse return null;
+        const k = Knob{ .id = m.id, .index = @intCast(index) };
+        if (!m.moves(index) or c.lookup(k) != null or has(&s.time.lanes, .{ .knob = k }) or s.patch.leader(k.id, k.index) != null) return null;
+        if (k.index == pin.knob.index) g.lead = j;
+        g.lanes[j].knob = k;
+        g.rest[j] = Curves.shareOf(@floatFromInt(Curves.valueOf(m.shareAt(index, @floatFromInt(s.hands.standing(m, index))))));
+    }
+    return g;
+}
+
+fn validGroup(s: *const Session, pin: Target, old: *const Group) bool {
+    const fresh = groupFor(s, pin) orelse return false;
+    return std.meta.eql(fresh.rest, old.rest) and fresh.lead == old.lead;
+}
+
+fn keepGroup(s: *Session, g: *const Group) bool {
+    const c = (clipOf(s) orelse return false).curves();
+    // Stage the complete edit before publishing to playback or history.
+    var staged = c.*;
+    for (&g.lanes) |*lane| {
+        const w = staged.place(lane.knob, false) orelse return false;
+        if (!staged.put(w, &lane.points)) return false;
+    }
+    c.* = staged;
+    s.commit();
+    for (&g.lanes) |*lane| if (s.patch.find(lane.knob.id)) |m| m.yield(lane.knob.index);
+    return true;
+}
+
 pub fn gesture(ui: *Ui, s: *Session, action: Gesture) void {
     ui.auto.stopAudition(s);
     if (action == .cancel) {
@@ -808,20 +873,44 @@ pub fn gesture(ui: *Ui, s: *Session, action: Gesture) void {
             error.Macro => "A macro controls this knob.",
             error.Busy => "Stop recording and switch to READ first.",
             error.Full => editor.taken,
-            error.Occupied => "A1 protects existing points. Choose an empty lane.",
+            error.Occupied => "Motion protects existing points. Choose an empty lane.",
             else => "Select OPEN or MORPH on this clip's CL1 Morph.",
         };
         return;
     };
-    var draft = if (action == .start) Preview{ .target = pin } else ui.auto.preview orelse return;
+    var draft = if (action == .start or action == .suggest or action == .arrange) Preview{ .target = pin } else ui.auto.preview orelse return;
     if (!std.meta.eql(draft.target, pin)) {
         ui.auto.preview = null;
-        ui.status = "The project changed. Start A1 again.";
+        ui.status = "The project changed. Start Motion again.";
         return;
+    }
+    if (action == .arrange) {
+        draft.group = groupFor(s, pin) orelse {
+            ui.status = "A3 needs six free lanes. Check OPEN, MORPH, WAVE, FM DEPTH, WIDTH and ROOM SEND.";
+            return;
+        };
+    } else if (draft.group) |*g| {
+        if (!validGroup(s, pin, g)) {
+            ui.auto.preview = null;
+            ui.status = "A3 targets changed. Start again.";
+            return;
+        }
     }
     const r = &draft.request;
     switch (action) {
         .start => {},
+        .suggest, .arrange => {
+            draft.picks = suggestions(s, pin) catch |err| {
+                ui.status = if (err == error.CoarseGrid) "Use a finer grid for Motion." else "Motion needs 1 to 256 simple notes without repeats or conditions.";
+                return;
+            };
+            r.* = draft.picks.choices[0];
+        },
+        .next => {
+            if (draft.picks.count < 2) return;
+            draft.pick = (draft.pick + 1) % draft.picks.count;
+            r.* = draft.picks.choices[draft.pick];
+        },
         .shape => r.shape = switch (r.shape) {
             .lift => .dip,
             .dip => .answer,
@@ -831,11 +920,12 @@ pub fn gesture(ui: *Ui, s: *Session, action: Gesture) void {
         .timing => r.late = !r.late,
         .tail => r.return_early = !r.return_early,
         .original, .hear => {
-            const sound = @import("motion_preview.zig").render(s, pin.knob, if (action == .hear) &draft.points else null) catch |err| {
+            const extra: []const audition.Lane = if (action == .hear and draft.group != null) &draft.group.?.lanes else &.{};
+            const sound = audition.renderMany(s, pin.knob, if (action == .hear) &draft.points else null, extra) catch |err| {
                 ui.status = switch (err) {
-                    error.TooLong => "A1 can audition clips up to 12 seconds.",
-                    error.NoClip, error.Conditional, error.Dense => "A1 needs 1 to 256 simple notes without repeats or conditions.",
-                    else => "Could not render A1 preview.",
+                    error.TooLong => "Motion can audition clips up to 12 seconds.",
+                    error.NoClip, error.Conditional, error.Dense => "Motion needs 1 to 256 simple notes without repeats or conditions.",
+                    else => "Could not render Motion preview.",
                 };
                 return;
             };
@@ -845,6 +935,10 @@ pub fn gesture(ui: *Ui, s: *Session, action: Gesture) void {
         },
         .keep => {
             ui.auto.preview = null;
+            if (draft.group) |*g| {
+                if (!keepGroup(s, g)) ui.status = editor.taken;
+                return;
+            }
             const a = sheet(ui, s) orelse return;
             if (!editor.replace(s, &a, &draft.points)) ui.status = editor.taken;
             return;
@@ -858,6 +952,13 @@ pub fn gesture(ui: *Ui, s: *Session, action: Gesture) void {
         return;
     };
     for (&draft.points, points) |*to, v| to.* = .{ .at = v.tick, .value = Curves.valueOf(v.share), .wheel = .{ .code = 0, .lane = 0, .knob = true } };
+    if (draft.group) |*g| {
+        const plan = ensemble.arrange(pin.length, pin.step, g.rest, g.lead, r.*) catch return;
+        for (&g.lanes, plan) |*lane, curve| for (&lane.points, curve) |*p, v| {
+            p.* = .{ .at = v.tick, .value = Curves.valueOf(v.share), .wheel = .{ .code = 0, .lane = 0, .knob = true } };
+        };
+        ui.status = "A3 moves OPEN, MORPH, WAVE, FM DEPTH, WIDTH and ROOM SEND together.";
+    }
     ui.auto.preview = draft;
 }
 
@@ -865,5 +966,6 @@ pub fn ghost(ui: *Ui, s: *const Session) ?[]const Curves.Point {
     const draft = ui.auto.preview orelse return null;
     const pin = target(ui, s) catch return null;
     if (!std.meta.eql(draft.target, pin)) return null;
+    if (draft.group) |*g| if (!validGroup(s, pin, g)) return null;
     return &ui.auto.preview.?.points;
 }

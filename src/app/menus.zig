@@ -1,6 +1,7 @@
 //! The menus. The window makes them from this list, and the finder looks through it.
 const std = @import("std");
 const Ui = @import("ui.zig");
+const Cards = @import("help_cards.zig");
 
 /// What only concerns the windows themselves.
 pub const Window = enum { project_window, mixer, stage, fm1, consoles, emerald, move, recover_all, save1, save2, save3, recall1, recall2, recall3, touch_grid, quick_mix };
@@ -9,7 +10,7 @@ pub const shift = 1 << 17;
 pub const control = 1 << 18;
 pub const option = 1 << 19;
 pub const command = 1 << 20;
-/// One without a title is a line between the others. Exactly one of the last three says
+/// One without a title is a line between the others. Exactly one of the last four says
 /// what it does; `action` is a method of the application or the window.
 pub const Item = struct {
     title: ?[:0]const u8,
@@ -19,7 +20,15 @@ pub const Item = struct {
     also: []const u8 = "",
     what: ?Ui.Command = null,
     window: ?Window = null,
+    card: ?Cards.Card = null,
     action: ?[:0]const u8 = null,
+};
+pub const cards = blk: {
+    var list: [Cards.all.len]Item = undefined;
+    for (Cards.all, &list) |card, *item| {
+        item.* = .{ .title = card.title(), .card = card, .also = card.aliases() };
+    }
+    break :blk list;
 };
 pub const Menu = struct { title: [:0]const u8, items: []const Item };
 pub const consoles_window = Item{ .title = "Studio Consoles", .window = .consoles, .key = "i", .with = option, .also = "WING Rack Behringer Tascam Model 24 multitrack USB patch remote OSC" };
@@ -182,6 +191,7 @@ pub const all = [_]Menu{
         .{ .title = "Minimize", .action = "performMiniaturize:" },
         .{ .title = "Zoom", .action = "performZoom:" },
     } },
+    .{ .title = "Help", .items = &cards },
 };
 /// The keys of an item in words, since the letters of the window have no signs for them.
 pub fn keys(i: *const Item, buf: *[40]u8) []const u8 {
@@ -196,7 +206,7 @@ test "every line of the menus does one thing, and no two have the same keys" {
     var buf: [40]u8 = undefined;
     var other: [40]u8 = undefined;
     for (all, 0..) |m, a| for (m.items, 0..) |*i, b| {
-        const n = @as(usize, @intFromBool(i.what != null)) + @intFromBool(i.window != null) + @intFromBool(i.action != null);
+        const n = @as(usize, @intFromBool(i.what != null)) + @intFromBool(i.window != null) + @intFromBool(i.card != null) + @intFromBool(i.action != null);
         try std.testing.expectEqual(@as(usize, if (i.title == null) 0 else 1), n);
         if (i.key.len == 0) continue;
         for (all, 0..) |z, c| for (z.items, 0..) |*j, d| if (a != c or b != d) {

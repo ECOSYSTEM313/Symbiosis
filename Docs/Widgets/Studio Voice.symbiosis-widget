@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "name": "Studio Voice",
+  "output": "My Synth",
+  "input": "My Synth",
+  "channel": 1,
+  "accent": "#63e5cc",
+  "audio_pair": 1,
+  "pages": [
+    {
+      "title": "TONE",
+      "accent": "#ffb565",
+      "controls": [
+        { "name": "Cutoff", "number": 74, "value": 64, "listen": true },
+        { "name": "Resonance", "number": 71, "value": 24, "listen": true },
+        { "name": "Attack", "number": 73, "style": "fader", "column": 4 },
+        { "name": "Release", "number": 72, "style": "fader", "column": 5 },
+        { "name": "Hold", "number": 64, "style": "button", "column": 8 }
+      ]
+    },
+    {
+      "title": "MESSAGES",
+      "accent": "#b299ff",
+      "controls": [
+        { "name": "Fine", "mode": "pair", "number": 1, "value": 8192, "listen": true },
+        { "name": "Parameter", "mode": "nrpn", "number": 305, "value": 0, "listen": true },
+        { "name": "Prototype", "mode": "sysex", "pattern": "F0 7D 01 {v} F7", "style": "fader" }
+      ]
+    }
+  ]
+}

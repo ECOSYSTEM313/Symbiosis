@@ -1589,3 +1589,67 @@ test "the limiter lets the loudest band give way first, and can let go by itself
     errdefer std.debug.print("{any}\n", .{after});
     try expect(after[0] > after[1] * 1.2);
 }
+
+test "C2 Saturation delayed dry path, isolated stereo, stable block splits and different circuits" {
+    const sound = try Sound.init(4096);
+    defer sound.deinit();
+    for (sound.x, 0..) |*x, i| x.* = .{ @sin(@as(f32, @floatFromInt(i)) * 0.15) * 0.8, 0 };
+    const expected = try std.testing.allocator.alloc(Pair, sound.x.len);
+    defer std.testing.allocator.free(expected);
+    for (0..5) |pass| {
+        var rig = try Rig.init(.c2_saturation);
+        defer rig.deinit();
+        rig.set("CIRCUIT", if (pass == 2) 1 else 0);
+        rig.set("POS START", 650);
+        rig.set("NEG START", -350);
+        rig.set("CHARACTER", if (pass == 3) 0 else 100);
+        rig.set("MIX", if (pass == 4) 0 else 100);
+        rig.run(sound.x, sound.y, .{ .block = if (pass == 1) 1 else 64 });
+        var diff: f64 = 0;
+        for (sound.y, 0..) |y, i| {
+            try std.testing.expect(y[1] == 0 and std.math.isFinite(y[0]));
+            if (pass == 0) expected[i] = y;
+            if (pass == 4) try std.testing.expectEqual(if (i < fx.dsp.Twice.delay) fx.dsp.both(0) else sound.x[i - fx.dsp.Twice.delay], y);
+            diff += @abs(y[0] - expected[i][0]);
+        }
+        if (pass == 1) try std.testing.expectEqual(@as(f64, 0), diff);
+        if (pass == 2 or pass == 3) try std.testing.expect(diff > 1);
+    }
+}
+
+test "C3 Dynamics matches C2 at zero and each history control changes the next hit" {
+    const n = rate;
+    const audio = try Sound.init(n);
+    defer audio.deinit();
+    const reference = try alloc.alloc(Pair, n);
+    defer alloc.free(reference);
+    const hit = n - 4096;
+    for ([_]i32{ 0, 1 }) |kind| {
+        for (0..6) |pass| {
+            var r = try Rig.init(if (pass == 0) .c2_saturation else .c3_dynamics);
+            defer r.deinit();
+            r.set("CIRCUIT", kind);
+            r.set("DRIVE DB", 6);
+            r.set("POS START", 646);
+            r.set("NEG START", 319);
+            if (pass != 0) {
+                r.set("MEMORY", if (pass == 2 or pass >= 5) 100 else 0);
+                r.set("SAG", if (pass == 3 or pass >= 5) 100 else 0);
+                r.set("HEAT", if (pass >= 4) 100 else 0);
+            }
+            for (audio.x, 0..) |*pair, i| {
+                const t: f32 = @floatFromInt(i);
+                pair.* = .{ if (i < hit - 96) 0.25 + 0.45 * @sin(t * 0.04) else if (i < hit) 0 else 0.46 * @sin(t * 0.07), 0 };
+            }
+            r.run(audio.x, audio.y, .{ .block = if (pass == 1) 1 else 64 });
+            if (pass == 0) @memcpy(reference, audio.y);
+            if (pass == 1) try expect(std.mem.eql(u8, std.mem.sliceAsBytes(reference), std.mem.sliceAsBytes(audio.y)));
+            var diff: f64 = 0;
+            for (audio.y[hit..], reference[hit..]) |v, w| {
+                try expect(v[1] == 0 and std.math.isFinite(v[0]));
+                diff += @abs(v[0] - w[0]);
+            }
+            if (pass >= 2) try expect(diff > 0.01);
+        }
+    }
+}

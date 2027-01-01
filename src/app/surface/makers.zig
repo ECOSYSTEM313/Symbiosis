@@ -1,9 +1,10 @@
 //! The control surfaces that Symbiosis knows by itself. What they send and what lights
 //! them comes from the papers of their makers where there are any, and otherwise from
-//! what others have measured. None of them has been here in person.
+//! what others have measured. See Docs/PUSH_1.md for the Push hardware check.
 const std = @import("std");
 const midi = @import("midi");
 const Model = @import("model.zig");
+const Extra = @import("additional_controllers.zig");
 const Address = Model.Address;
 const Control = Model.Control;
 const Job = Model.Job;
@@ -21,17 +22,18 @@ pub const all = [_]Entry{
     .{ .name = "Launchpad X", .hint = "Symbiosis takes over the whole device, in its programmer mode.", .make = launchpadX },
     .{ .name = "Launchpad Mini MK3", .hint = "Symbiosis takes over the whole device, in its programmer mode.", .make = launchpadMini3 },
     .{ .name = "Launchpad Pro MK3", .hint = "Symbiosis takes over the whole device, in its programmer mode.", .make = launchpadPro3 },
-    .{ .name = "Launchpad Pro", .hint = "The first Launchpad Pro, on its Standalone Port.", .make = launchpadPro },
+    .{ .name = "Launchpad Pro", .hint = "First Launchpad Pro. Use the Standalone Port and set Programmer to MIDI channel 1.", .make = launchpadPro },
     .{ .name = "Launchpad MK2", .make = launchpad2 },
     .{ .name = "Launchpad", .hint = "The first Launchpad, S and Mini. The very first one needs the driver of Novation.", .make = launchpad },
     .{ .name = "Launchkey Mini MK3", .hint = "On its DAW port. Its keys play through the other one.", .make = launchkeyMini3 },
     .{ .name = "Launchkey MK3", .hint = "On its DAW port. Its keys play through the other one.", .make = launchkey3 },
     .{ .name = "Launchkey MK4", .hint = "Also the Mini MK4. On its DAW port. Its keys play through the other one.", .make = launchkey4 },
     .{ .name = "Launch Control XL 3", .hint = "On its DAW port.", .make = control3 },
-    .{ .name = "Launch Control XL", .hint = "It works with the first of its factory templates.", .make = controlXL },
+    .{ .name = "Launch Control XL", .hint = "A MIX on Factory 1, B DEVICE on User 1. Hold Factory or User and press the first Track Control. Map either layer with Cmd-M.", .make = controlXL },
     .{ .name = "Push", .hint = "Push 1 User Port. Session launches clips. Note plays the drum rack.", .make = push1 },
     .{ .name = "Push 2", .hint = "In its user mode. Its display stays dark, because it is no MIDI device.", .make = push2 },
     .{ .name = "Push 3", .hint = "As a controller, not on its own. Its display stays dark, because it is no MIDI device.", .make = push3 },
+    .{ .name = "APC64", .hint = "Use APC64 DAW for MAP and LIGHTS. Press Session for clips. Play instruments on APC64 Notes.", .make = apc64 },
     .{ .name = "APC40 mkII", .make = apc40b },
     .{ .name = "APC40", .make = apc40 },
     .{ .name = "APC mini mk2", .hint = "On its first port. The other one is for its own notes.", .make = apcMini2 },
@@ -46,6 +48,10 @@ pub const all = [_]Entry{
     .{ .name = "X-Touch Mini", .hint = "Symbiosis switches it to its MC mode.", .make = xtouchMini },
     .{ .name = "FaderPort 8", .hint = "Hold the first two SELECT buttons while you switch it on, and choose Studio One.", .make = faderport },
     .{ .name = "nanoKONTROL2", .hint = "In its native mode, on global channel 1. What it has stored stays as it is.", .make = nano },
+    .{ .name = "nanoKONTROL", .hint = "Original model, factory scene 1. Fader 9 controls the master.", .make = Extra.nanoKontrol },
+    .{ .name = "nanoPAD2", .hint = "Select manually. Factory scenes 1-4 control two Session rows each. Turn Touch Scale off.", .make = Extra.nanoPad2 },
+    .{ .name = "nanoPAD", .hint = "Select manually. Map 4 scenes of 12 momentary pads to notes 36-83 on channel 1.", .make = Extra.nanoPad },
+    .{ .name = "DIY 8x8", .hint = "Name your USB MIDI port Symbiosis DIY 8x8. Channel 1, notes 36-99 from bottom left. Velocity drives LEDs.", .make = Extra.diy },
     .{ .name = "Midi Fighter 64", .hint = "With its usual layout, Drum Rack.", .make = fighter64 },
     .{ .name = "Midi Fighter Twister", .make = twister },
     .{ .name = "Midi Fighter Spectra", .hint = "Its first bank, with its usual colors.", .make = spectra },
@@ -53,6 +59,9 @@ pub const all = [_]Entry{
     .{ .name = "DDJ-FLX4", .hint = "Select hot cue mode. DJ selects the active deck pair AB, CD or EF.", .make = ddj },
     .{ .name = "DDJ-400", .hint = "Select hot cue mode. DJ selects the active deck pair AB, CD or EF.", .make = ddj },
     .{ .name = "Behringer KICK", .hint = "In its MIDI control mode. Over a MIDI cable, choose it by hand at that input. Its pads send nothing until each has SET ALL on, and pad 11 needs note 10.", .make = kick },
+    .{ .name = "monome grid 128", .hint = "16 by 8. Start Connect monome in Docs to connect serialosc.", .make = monome128 },
+    .{ .name = "monome grid", .hint = "8 by 8. Start Connect monome in Docs to connect serialosc.", .make = monome64 },
+    .{ .name = "monome arc", .hint = "Start Connect monome in Docs. Turn for level, press for mute.", .make = monomeArc },
     .{ .name = "16 pads", .hint = "Any device with sixteen pads on channel 10 that begin with C1, as most drum pads do. Copy it to change that.", .make = pads10 },
     .{ .name = "16 pads, channel 1", .hint = "The same on channel 1.", .make = pads1 },
 };
@@ -62,7 +71,7 @@ pub const Kit = struct {
     m: *Model,
     run: u8 = 0,
 
-    const Look = struct {
+    pub const Look = struct {
         shape: Model.Shape = .button,
         paint: Paint = .none,
         way: Model.Way = .absolute,
@@ -79,7 +88,7 @@ pub const Kit = struct {
         const fresh = k.m.add(c);
         std.debug.assert(fresh);
     }
-    fn grid(k: *Kit, first: Address, across: Step, down: Step, columns: u8, rows: u8, x: i16, y: i16, look: Look) void {
+    pub fn grid(k: *Kit, first: Address, across: Step, down: Step, columns: u8, rows: u8, x: i16, y: i16, look: Look) void {
         k.run += 1;
         for (0..rows) |r| for (0..columns) |c| k.put(.{
             .at = first.plus(across, @intCast(c)).?.plus(down, @intCast(r)).?,
@@ -92,7 +101,7 @@ pub const Kit = struct {
         });
     }
     /// One after the other. Without a number there is nothing.
-    fn line(k: *Kit, kind: Model.Kind, channel: u4, numbers: []const u7, jobs: []const Job, x: i16, y: i16, look: Look) void {
+    pub fn line(k: *Kit, kind: Model.Kind, channel: u4, numbers: []const u7, jobs: []const Job, x: i16, y: i16, look: Look) void {
         k.run += 1;
         for (numbers, jobs, 0..) |n, job, i| k.put(.{
             .at = .{ .kind = kind, .channel = channel, .number = n },
@@ -114,10 +123,10 @@ pub const Kit = struct {
         k.run += 1;
         for (0..8) |i| k.put(.{ .at = .{ .kind = kind, .channel = @intCast(i), .number = number }, .job = .make(tag, @intCast(i), 0), .shape = look.shape, .paint = look.paint, .span = look.span, .x = x + @as(i16, @intCast(i)) * look.dx, .y = y, .w = look.w, .h = look.h, .run = k.run });
     }
-    fn one(k: *Kit, kind: Model.Kind, channel: u4, number: u7, job: Job, x: i16, y: i16, look: Look) void {
+    pub fn one(k: *Kit, kind: Model.Kind, channel: u4, number: u7, job: Job, x: i16, y: i16, look: Look) void {
         k.line(kind, channel, &.{number}, &.{job}, x, y, look);
     }
-    fn ports(k: *Kit, hears: []const u8, tells: []const u8) void {
+    pub fn ports(k: *Kit, hears: []const u8, tells: []const u8) void {
         k.m.hears = .from(hears);
         k.m.tells = .from(tells);
     }
@@ -138,12 +147,12 @@ fn cc(channel: u4, number: u7) Address {
     return .{ .kind = .control, .channel = channel, .number = number };
 }
 /// So many of the same kind. The second number of a send says which one.
-fn many(comptime tag: Job.Tag, comptime count: usize, comptime which: u8) [count]Job {
+pub fn many(comptime tag: Job.Tag, comptime count: usize, comptime which: u8) [count]Job {
     var a: [count]Job = undefined;
     for (&a, 0..) |*x, i| x.* = .make(tag, @intCast(i), which);
     return a;
 }
-fn seq(comptime first: i32, comptime by: i32, comptime count: usize) [count]u7 {
+pub fn seq(comptime first: i32, comptime by: i32, comptime count: usize) [count]u7 {
     var a: [count]u7 = undefined;
     for (&a, 0..) |*x, i| x.* = @intCast(first + by * @as(i32, @intCast(i)));
     return a;
@@ -249,19 +258,43 @@ fn launchkey4(k: *Kit) void {
     // Nobody says on which channel its buttons speak.
     k.m.loose = true;
 }
+const xl_ports = "Launch Control XL !LCXL3 !3 !HUI";
 fn controlXL(k: *Kit) void {
-    // XL 3 has separate DAW and custom MIDI ports. Leave its custom port alone.
-    const ports = "Launch Control XL !LCXL3 !3";
-    k.ports(ports, ports);
-    k.says("F0 00 20 29 02 11 77 08 F7 B8 00 00", "B8 00 00");
-    k.line(.control, 8, &seq(13, 1, 8), &many(.send, 8, 0), 0, 0, wheel);
-    k.line(.control, 8, &seq(29, 1, 8), &many(.send, 8, 1), 0, 5, wheel);
-    k.line(.control, 8, &seq(49, 1, 8), &many(.pan, 8, 0), 0, 10, wheel);
-    k.line(.control, 8, &seq(77, 1, 8), &many(.level, 8, 0), 0, 15, slider);
-    k.line(.note, 8, &.{ 41, 42, 43, 44, 57, 58, 59, 60 }, &many(.select, 8, 0), 0, 30, .{ .paint = .red_green });
-    k.line(.note, 8, &.{ 73, 74, 75, 76, 89, 90, 91, 92 }, &many(.mute, 8, 0), 0, 34, .{ .paint = .red_green });
-    k.line(.control, 8, &.{ 104, 105, 106, 107 }, &.{ .go_up, .go_down, .left, .right }, 33, 10, .{ .dx = 0, .dy = 4 });
-    k.line(.note, 8, &.{ 105, 106, 107, 108 }, &.{ .play, .click, .loop, .record }, 33, 26, .{ .paint = .red_green, .dx = 0, .dy = 3, .h = 3 });
+    k.ports(xl_ports, xl_ports);
+    // Preserve the template the musician selected. No mode change or preset write on attach.
+    xlLayout(k, false);
+}
+
+/// The second layout uses exactly the same physical coordinates and indices.
+/// User templates can change channel independently of the CC assignments.
+pub const xl_device = blk: {
+    @setEvalBranchQuota(200000);
+    var m = Model{ .name = .from("Launch Control XL"), .whole = true, .loose = true };
+    var k = Kit{ .m = &m };
+    k.ports(xl_ports, xl_ports);
+    xlLayout(&k, true);
+    break :blk m;
+};
+
+fn xlLayout(k: *Kit, device: bool) void {
+    const ch: u4 = if (device) 15 else 8;
+    const pot = Kit.Look{ .shape = .knob, .paint = .red_green };
+    for ([_][8]u7{ seq(13, 1, 8), seq(29, 1, 8), seq(49, 1, 8) }, 0..) |controls, row| {
+        var jobs = switch (row) {
+            0 => many(.send, 8, 0),
+            1 => many(.send, 8, 1),
+            else => many(.pan, 8, 0),
+        };
+        if (device) for (&jobs, 0..) |*job, i| {
+            job.* = .{ .knob = @intCast(row * 8 + i) };
+        };
+        k.line(.control, ch, &controls, &jobs, 0, @intCast(5 * row), pot);
+    }
+    k.line(.control, ch, &seq(77, 1, 8), if (device) &many(.dial, 8, 0) else &many(.level, 8, 0), 0, 15, slider);
+    k.line(.note, ch, &.{ 41, 42, 43, 44, 57, 58, 59, 60 }, &many(.select, 8, 0), 0, 30, .{ .paint = .red_green });
+    k.line(.note, ch, &.{ 73, 74, 75, 76, 89, 90, 91, 92 }, if (device) &many(.solo, 8, 0) else &many(.mute, 8, 0), 0, 34, .{ .paint = .red_green });
+    k.line(.control, ch, &.{ 104, 105, 106, 107 }, if (device) &.{ .last_knobs, .next_knobs, .last_device, .next_device } else &.{ .go_up, .go_down, .left, .right }, 33, 10, .{ .paint = .red_green, .dx = 0, .dy = 4 });
+    k.line(.note, ch, &.{ 105, 106, 107, 108 }, &.{ .play, .click, .loop, .record }, 33, 26, .{ .paint = .red_green, .dx = 0, .dy = 3, .h = 3 });
 }
 fn control3(k: *Kit) void {
     k.ports("LCXL3 DAW|Launch Control XL 3 DAW", "LCXL3 DAW|Launch Control XL 3 DAW");
@@ -296,7 +329,7 @@ fn pushes(k: *Kit, pads: Paint, rows: Paint, lit: [2]u7, first: bool) void {
     k.line(.control, 0, &.{ 85, 86 }, &.{ .play, .record }, 0, 39, plain);
     k.line(.control, 0, &.{ 60, 61, 29 }, if (first) &.{ .mute_held, .solo_held, .stop_held } else &.{ .{ .board = 5 }, .{ .board = 6 }, .stop_all }, 48, 8, plain);
     k.line(.control, 0, &.{ 44, 45, 46, 47 }, &.{ .left, .right, .up, .down }, 48, 39, plain);
-    k.line(.control, 0, &.{ 54, 55, 62, 63 }, &.{ .down, .up, .bank_left, .bank_right }, 48, 29, plain);
+    k.line(.control, 0, &.{ 54, 55, 62, 63 }, if (first) &.{ .page_down, .page_up, .bank_left, .bank_right } else &.{ .down, .up, .bank_left, .bank_right }, 48, 29, plain);
     k.line(.control, 0, &.{ 48, 49 }, &.{ if (first) .select_only else .launch, .shift }, 48, 34, plain);
 }
 fn push1(k: *Kit) void {
@@ -310,6 +343,8 @@ fn push1(k: *Kit) void {
     k.line(.control, 0, &.{ 115, 111, 52, 53 }, &.{ .{ .dials = 0 }, .{ .dials = 1 }, .last_device, .next_device }, 48, 18, .{ .paint = .onoff, .span = lit });
     const plain = Kit.Look{ .paint = .onoff, .span = lit };
     k.line(.control, 0, &.{ 114, 57, 116 }, &.{ .{ .dials = 4 }, .accent, .launch_timing }, 48, 23, plain);
+    k.line(.control, 0, &.{ 56, 58, 113, 117 }, &.{ .repeat_held, .scales, .show_clip, .double_loop }, 48, 0, plain);
+    k.one(.control, 0, 28, .master_view, 43, 5, .{ .paint = .onoff, .span = lit, .h = 3 });
     k.one(.control, 0, 15, .swing, 5, 0, .{ .shape = .knob, .way = .two });
     // Encoder contacts are notes too. Keep them off the instrument track.
     k.line(.note, 0, &seq(0, 1, 8), &many(.touch, 8, 0), 10, 4, .{ .h = 1 });
@@ -424,6 +459,45 @@ fn strips40(k: *Kit) void {
     k.line(.control, 0, &seq(0x10, 1, 4), &many(.knob, 4, 0), 39, 10, .{ .shape = .knob, .paint = .value });
     k.line(.control, 0, &seq(0x14, 1, 4), &.{ .{ .knob = 4 }, .{ .knob = 5 }, .{ .knob = 6 }, .{ .knob = 7 } }, 39, 15, .{ .shape = .knob, .paint = .value });
 }
+// The serialosc bridge normalizes orientation and translates 0..127 feedback.
+fn monome64(k: *Kit) void {
+    k.ports("Symbiosis monome grid !128", "Symbiosis monome grid !128");
+    k.grid(note(0, 0), right, .{ .number = 8 }, 8, 8, 0, 0, .{ .paint = .traffic });
+}
+fn monome128(k: *Kit) void {
+    k.ports("Symbiosis monome grid 128", "Symbiosis monome grid 128");
+    k.grid(note(0, 0), right, .{ .number = 16 }, 16, 8, 0, 0, .{ .paint = .traffic });
+}
+fn monomeArc(k: *Kit) void {
+    k.ports("Symbiosis monome arc", "Symbiosis monome arc");
+    k.line(.control, 0, &seq(16, 1, 4), &many(.level, 4, 0), 0, 0, .{ .shape = .knob, .way = .two, .paint = .value });
+    k.line(.note, 0, &seq(20, 1, 4), &many(.mute, 4, 0), 0, 4, .{});
+}
+
+// Only the dedicated DAW pair participates. The identity check and DAW
+// lifetime are handled by the built-in driver, never by a copied profile.
+fn apc64(k: *Kit) void {
+    const ports = "\"APC64 DAW\"|=APC64|=Akai APC64";
+    k.ports(ports, ports);
+    k.m.flat = true;
+    const rgb = Kit.Look{ .paint = .colors };
+    const lamp = Kit.Look{ .paint = .onoff, .span = .{ 0, 1 } };
+    k.grid(note(6, 56), right, eights, 8, 8, 0, 10, rgb);
+    k.line(.note, 0, &seq(112, 1, 8), &many(.scene, 8, 0), 33, 10, .{ .paint = .onoff, .dx = 0, .dy = 4 });
+    k.line(.note, 0, &seq(100, 1, 8), &many(.select, 8, 0), 0, 43, rgb);
+    k.line(.note, 0, &seq(64, 1, 8), &many(.arm, 8, 0), 0, 48, rgb);
+    k.line(.note, 0, &seq(108, 1, 4), &.{ .{ .board = 7 }, .{ .board = 5 }, .{ .board = 6 }, .{ .board = 4 } }, 38, 43, lamp);
+    k.line(.note, 0, &seq(72, 1, 6), &.{ .tap, .delete, .double, .launch_timing, .steps, .undo }, 0, 0, lamp);
+    k.line(.note, 0, &seq(91, 1, 3), &.{ .play, .record, .halt }, 0, 5, lamp);
+    k.line(.note, 0, &seq(94, 1, 4), &.{ .down, .up, .left, .right }, 12, 5, lamp);
+    k.one(.note, 0, 120, .shift, 28, 5, lamp);
+    k.one(.control, 0, 90, .walk_across, 25, 0, .{ .shape = .knob, .way = .two });
+    k.one(.note, 0, 90, .select_only, 29, 0, lamp);
+    k.line(.note, 0, &seq(121, 1, 6), &.{ .{ .dials = 3 }, .{ .dials = 4 }, .{ .dials = 0 }, .{ .dials = 1 }, .{ .dials = 5 }, .{ .dials = 6 } }, 38, 5, lamp);
+    k.strips(.bend, 0, .dial, 38, 10, .{ .shape = .fader, .paint = .value, .h = 27 });
+    k.line(.note, 0, &seq(82, 1, 8), &many(.touch, 8, 0), 38, 38, .{});
+}
+
 fn apc40b(k: *Kit) void {
     k.ports("APC40 mk", "APC40 mk");
     k.says("F0 47 7F 29 60 00 04 41 01 00 00 F7 B0 38 03 B0 39 03 B0 3A 03 B0 3B 03 B0 3C 03 B0 3D 03 B0 3E 03 B0 3F 03 B0 18 02 B0 19 02 B0 1A 02 B0 1B 02 B0 1C 02 B0 1D 02 B0 1E 02 B0 1F 02", "F0 47 7F 29 60 00 04 40 01 00 00 F7");
@@ -455,7 +529,8 @@ fn apcMini(k: *Kit) void {
     mini(k, 82, 64, 98, &.{ .up, .down, .left, .right, .session, .keys, .steps, .mixer });
 }
 fn apcMini2(k: *Kit) void {
-    k.ports("APC mini mk2 Control|APC mini mk2 !Notes", "APC mini mk2 Control|APC mini mk2 !Notes");
+    const ports = "APC mini mk2 Control|APC mini mk2 !Notes !MIDI !Port|\"APC mini mk2 MIDI 1\"|APC mini mk2 MIDIIN1|APC mini mk2 MIDIOUT1|APC mini mk2 Port 1";
+    k.ports(ports, ports);
     k.m.flat = true;
     // On the first channel its lamps are nearly dark.
     k.grid(note(0, 56), right, eights, 8, 8, 0, 0, .{ .paint = .colors, .lamp = note(6, 56) });
@@ -478,7 +553,8 @@ fn apcKey(k: *Kit) void {
     k.m.whole = false;
 }
 fn apcKey2(k: *Kit) void {
-    k.ports("APC Key 25 mk2 Control|APC Key 25 mk2 2", "APC Key 25 mk2 Control|APC Key 25 mk2 2");
+    const ports = "APC Key 25 mk2 Control|\"APC Key 25 mk2 MIDI 2\"|\"APC Key 25 mk2 2\"|APC Key 25 mk2 MIDIIN2|APC Key 25 mk2 MIDIOUT2";
+    k.ports(ports, ports);
     k.grid(note(0, 32), right, eights, 8, 5, 0, 0, .{ .paint = .colors, .lamp = note(6, 32) });
     key25(k, .two);
 }
@@ -729,6 +805,7 @@ test "every device is known by its own port and by no other" {
         .{ "Launchkey MK3 49 LKMK3 DAW Out", "Launchkey MK3" },
         .{ "Launchkey MK4 37 DAW Out", "Launchkey MK4" },
         .{ "Launch Control XL", "Launch Control XL" },
+        .{ "Launch Control XL HUI", null },
         .{ "LCXL3 1 DAW Out", "Launch Control XL 3" },
         .{ "LCXL3 1 MIDI Out", null },
         .{ "Launch Control XL 3 DAW In", "Launch Control XL 3" },
@@ -742,6 +819,15 @@ test "every device is known by its own port and by no other" {
         .{ "Ableton Push 2 User Port", "Push 2" },
         .{ "Ableton Push 2 Live Port", null },
         .{ "Ableton Push 3 Live Port", "Push 3" },
+        .{ "APC64 DAW (APC64)", "APC64" },
+        .{ "Akai APC64 DAW", "APC64" },
+        .{ "APC64", "APC64" },
+        .{ "APC64 Notes (APC64)", null },
+        .{ "APC64 Custom (APC64)", null },
+        .{ "APC64 MIDI (APC64)", null },
+        .{ "Symbiosis monome grid", "monome grid" },
+        .{ "Symbiosis monome grid 128", "monome grid 128" },
+        .{ "Symbiosis monome arc", "monome arc" },
         .{ "Akai APC40", "APC40" },
         .{ "APC40 mkII", "APC40 mkII" },
         .{ "APC MINI", "APC mini" },

@@ -16,6 +16,8 @@ pub const Status = struct {
 };
 
 pub fn status(s: *const Session, kit: *const Module, pad: u6) Status {
+    if (kit.kind == .pigeon and pad < Session.padCount(kit))
+        return .{ .present = true, .chosen = kit.chosen == pad };
     if (kit.kind != .drums or pad >= Drum.pads) return .{};
     const sound = s.patch.onPad(kit.id, pad);
     return .{
@@ -28,12 +30,18 @@ pub fn status(s: *const Session, kit: *const Module, pad: u6) Status {
 }
 
 pub fn name(s: *const Session, kit: *const Module, pad: u6, buf: *[48]u8) []const u8 {
+    if (kit.kind == .pigeon and pad < Session.padCount(kit))
+        return Session.externalPadName(kit, pad, buf);
     const sound = status(s, kit, pad).sound orelse return "Empty";
     return Drum.padTitle(sound, buf);
 }
 
 /// MIDI already sounds the hit. Selecting the pad must never audition it again.
 pub fn choose(ui: *Ui, s: *Session, kit: *Module, pad: u6) void {
+    if (kit.kind == .pigeon and pad < Session.padCount(kit)) {
+        kit.chosen = pad;
+        return;
+    }
     if (kit.kind != .drums or pad >= Drum.pads) return;
     kit.chosen = pad;
     if (s.stripOf(kit.id) != s.open.strip) return;

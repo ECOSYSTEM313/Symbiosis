@@ -33,6 +33,19 @@ const more = 36;
 const extra = [_]Target{ .left, .right, .up, .down, .launch, .{ .version = .older }, .{ .version = .newer } } ++ about_takes;
 const about_takes = [_]Target{ .{ .takes = .earlier }, .{ .takes = .later }, .{ .takes = .back }, .{ .takes = .on }, .{ .takes = .use }, .{ .takes = .everywhere }, .{ .takes = .sooner }, .{ .takes = .farther }, .{ .use = 0 } };
 
+/// Gesture history belongs to a single physical input and MIDI channel.
+const Gesture = struct {
+    last_cc: ?u14 = null,
+    last_time: u64 = 0,
+    key: bool = false,
+    key_time: ?u64 = null,
+    number_time: ?u64 = null,
+    fn recent(then: ?u64, now: u64, within: f64) bool {
+        const t = then orelse return false;
+        return now >= t and @as(f64, @floatFromInt(now - t)) < within * Midi.second();
+    }
+};
+
 on: bool = false,
 chosen: ?Target = null,
 /// How far the list is scrolled, how long it is, and whether it should go to
@@ -42,9 +55,9 @@ tall: i32 = 0,
 seek: bool = false,
 /// When a control moved something last. The history keeps it once it rests.
 moved: ?u64 = null,
-/// What the message before was, to tell the second half of a message from a
-/// control of its own.
-ear: struct { last: ?Call = null, key: ?Call = null, key_time: u64 = 0, number: ?Call = null } = .{},
+gestures: [Midi.most][16]Gesture = @splat(@splat(.{})),
+input_turns: ?u32 = null,
+inputs: [Midi.most]Midi.Slot = @splat(.{}),
 /// Puts together what comes in several messages.
 ears: [Midi.most][16]Remote.Ear = @splat(@splat(.{})),
 /// Whose lamps are lit by us.
@@ -72,6 +85,10 @@ pub fn targetOf(s: *const Session, action: Ui.Action) ?Target {
         .tap => .tap,
         .follow => .follow,
         .board => |p| switch (p) {
+            .widget => |w| switch (w) {
+                .knob => |k| .{ .setting = .{ .id = k.id, .index = @intCast(k.index) } },
+                else => return null,
+            },
             .sequence => |op| switch (op) {
                 .step => |n| .{ .step = n },
                 .sequence => .{ .sequence = .toggle },
@@ -156,13 +173,13 @@ pub fn targetOf(s: *const Session, action: Ui.Action) ?Target {
 pub fn choose(ui: *Ui, to: Target) void {
     ui.map.chosen = to;
     ui.map.seek = true;
-    ui.map.ear = .{};
+    ui.map.gestures = @splat(@splat(.{}));
 }
 pub fn flip(ui: *Ui) void {
     Ui.Board.cancel(ui);
     ui.map.on = !ui.map.on;
     ui.map.chosen = null;
-    ui.map.ear = .{};
+    ui.map.gestures = @splat(@splat(.{}));
 }
 /// Takes the control away from what is chosen. True if it had one.
 pub fn unlink(ui: *Ui, s: *Session) bool {
@@ -252,36 +269,68 @@ fn wayName(l: *const Link, sort: Remote.Sort) []const u8 {
     };
 }
 
-/// Whether a message is meant for a link. While its own device is not there,
-/// any other one will do.
-fn fits(m: *const Midi, l: *const Link, c: *const Call) bool {
+fn active(ui: *const Ui, m: *const Midi, f: *const Remote.Source, port: u8) bool {
+    if (!m.accepts(f, port)) return false;
+    return f.xl_template == null or f.xl_template == Ui.Surfaces.xlTemplate(ui, port);
+}
+fn fits(ui: *const Ui, m: *const Midi, l: *const Link, c: *const Call) bool {
     const f = &l.from;
     const presses = l.way == .press and f.kind == .note and c.kind == .touch;
     if (f.kind != c.kind and !presses or f.channel != c.channel or f.number != c.number) return false;
-    return m.accepts(f, c.port);
+    return active(ui, m, f, c.port);
 }
 /// Detach a port for testing. Its controls may return in different positions.
 pub fn pauseInput(ui: *Ui, s: *Session, m: *Midi, port: u8) void {
     _ = hear(ui, s);
+    resetInput(ui, s, m, port);
+}
+/// Safe during ordered template dispatch. Do not consume the next queued event.
+pub fn resetInput(ui: *Ui, s: *Session, m: *Midi, port: u8) void {
+    resetSlot(ui, s, &m.slots.getPtr(.in).items[port], port);
+}
+fn resetSlot(ui: *Ui, s: *Session, slot: *const Midi.Slot, port: usize) void {
     ui.map.ears[port] = @splat(.{});
+    ui.map.gestures[port] = @splat(.{});
     for (s.remote.links.items) |*l| {
-        if (!m.accepts(&l.from, port)) continue;
+        if (!slot.accepts(&l.from)) continue;
         if (l.held and l.to == .dj) Ui.DJ.letGo(s, l.to.dj);
         if (l.held and l.way == .absolute and Remote.sortOf(s, l.to) == .onoff)
             turn(ui, s, l.to, l.low > l.high);
         if (l.way == .press and l.held) Remote.place(s, l, l.low);
-        const lit = l.lit;
         l.* = l.fresh();
-        l.lit = lit;
+    }
+}
+/// Release held controls against the old identity before a reused slot can play.
+fn syncInputs(ui: *Ui, s: *Session, m: *Midi) void {
+    if (ui.map.input_turns == m.turns) return;
+    ui.map.input_turns = m.turns;
+    for (m.slots.getPtr(.in).slice(), 0..) |*slot, i| {
+        const old = &ui.map.inputs[i];
+        if (old.endpoint != slot.endpoint or old.unique != slot.unique or old.use.remote != slot.use.remote) {
+            if (old.endpoint != 0) resetSlot(ui, s, old, i);
+            old.* = slot.*;
+        }
     }
 }
 /// Does what devices ask for. True if there was anything.
 pub fn hear(ui: *Ui, s: *Session) bool {
     const m = ui.midi orelse return false;
+    syncInputs(ui, s, m);
     var any = false;
     while (m.calls.pop()) |c| {
+        const slot = &m.slots.getPtr(.in).items[c.port];
+        if (c.endpoint != slot.endpoint or slot.endpoint == 0 or !slot.use.remote) continue;
         any = true;
+        if (c.xl_template) |template| {
+            Ui.Surfaces.xlChanged(ui, s, m, c.port, template);
+            continue;
+        }
         if (ui.discovery.listening and ui.discovery.input.?.slot == c.port) continue;
+        Ui.Surfaces.xlBefore(ui, s, m, &c);
+        if (c.apc_report) |report| {
+            Ui.Surfaces.apcReport(ui, s, m, c.port, report, c.time);
+            continue;
+        }
         if (Ui.Maker.hear(ui, s, &c)) continue;
         const learns = ui.map.on and ui.map.chosen != null;
         // What the song says about a control comes before what its device does with it.
@@ -291,13 +340,25 @@ pub fn hear(ui: *Ui, s: *Session) bool {
     }
     return any;
 }
+fn learned(ui: *const Ui, m: *const Midi, c: *const Call) Remote.Source {
+    const slot = &m.slots.getPtrConst(.in).items[c.port];
+    return .{
+        .device = slot.name,
+        .input = slot.unique,
+        .manual = true,
+        .xl_template = Ui.Surfaces.xlTemplate(ui, c.port),
+        .channel = c.channel,
+        .kind = c.kind,
+        .number = c.number,
+    };
+}
 fn learn(ui: *Ui, s: *Session, m: *Midi, c: *const Call) void {
     const to = ui.map.chosen.?;
     const sort = Remote.sortOf(s, to) orelse return;
     if (ui.map.passes(c)) return;
     // The number of a parameter need not come again with every value.
-    if (c.kind == .control and (c.number == 6 or c.number == 38)) if (s.remote.find(to)) |l| if (l.from.kind.numbered() and l.from.channel == c.channel) return;
-    const l = s.remote.join(s.engine.alloc, .{ .device = m.slots.getPtr(.in).items[c.port].name, .channel = c.channel, .kind = c.kind, .number = c.number }, to, sort) catch |e| return ui.say(e);
+    if (c.kind == .control and (c.number == 6 or c.number == 38)) if (s.remote.find(to)) |l| if (l.from.kind.numbered() and l.from.channel == c.channel and active(ui, m, &l.from, c.port)) return;
+    const l = s.remote.join(s.engine.alloc, learned(ui, m, c), to, sort) catch |e| return ui.say(e);
     l.sense(c);
     l.before_time = c.time;
     ui.map.seek = true;
@@ -307,20 +368,20 @@ fn learn(ui: *Ui, s: *Session, m: *Midi, c: *const Call) void {
 fn refine(ui: *Ui, s: *Session, m: *Midi, c: *const Call) void {
     const to = ui.map.chosen.?;
     const sort = Remote.sortOf(s, to) orelse return;
-    const device = &m.slots.getPtr(.in).items[c.port].name;
+    var from = learned(ui, m, c);
     if (c.kind == .fine) {
         const l = s.remote.find(to) orelse return;
-        const first = Remote.Source{ .device = device.*, .channel = c.channel, .kind = .control, .number = c.number };
+        from.kind = .control;
         // Its other half has to come at once, or this is a knob of its own.
         const at = l.before_time orelse return;
-        if (!l.from.same(&first) or @as(f64, @floatFromInt(c.time -| at)) > 0.01 * Midi.second()) return;
+        if (!l.from.same(&from) or @as(f64, @floatFromInt(c.time -| at)) > 0.01 * Midi.second()) return;
         l.from.kind = .fine;
         if (l.way == .relative) l.way = .absolute;
         return;
     }
-    const from = Remote.Source{ .device = device.*, .channel = c.channel, .kind = c.kind, .number = c.number, .top = 127 };
+    from.top = 127;
     // Whoever has asked for a parameter long ago may turn an ordinary knob now.
-    const asked = if (ui.map.ear.number) |x| @as(f64, @floatFromInt(c.time -| x.time)) < 0.05 * Midi.second() else false;
+    const asked = Gesture.recent(ui.map.gestures[c.port][c.channel].number_time, c.time, 0.05);
     if (!asked and (s.remote.find(to) == null or !s.remote.find(to).?.from.same(&from))) return;
     const l = s.remote.join(s.engine.alloc, from, to, sort) catch |e| return ui.say(e);
     grow(l, c.value);
@@ -337,36 +398,27 @@ fn grow(l: *Link, value: u14) void {
 }
 /// Whether a message is only part of another one, or the end of one.
 fn passes(x: *Map, c: *const Call) bool {
-    const ear = &x.ear;
-    const since = struct {
-        fn f(then: u64, now: *const Call) f64 {
-            return @as(f64, @floatFromInt(now.time -| then)) / Midi.second();
-        }
-    }.f;
-    const near = struct {
-        fn f(a: ?Call, b: *const Call, within: f64) bool {
-            const y = a orelse return false;
-            return y.port == b.port and y.channel == b.channel and since(y.time, b) < within;
-        }
-    }.f;
-    defer ear.last = c.*;
+    const ear = &x.gestures[c.port][c.channel];
+    defer {
+        ear.last_cc = if (c.kind == .control) c.number else null;
+        ear.last_time = c.time;
+    }
     switch (c.kind) {
         .note => {
             ear.key_time = c.time;
-            ear.key = if (c.value > 0) c.* else null;
+            ear.key = c.value > 0;
         },
         // A key that is held is also pressed.
         .touch => return true,
-        .pressure => if (ear.key != null or since(ear.key_time, c) < 0.3) return true,
+        .pressure => if (ear.key or Gesture.recent(ear.key_time, c.time, 0.3)) return true,
         .control => {
             // The finer half of a knob that speaks twice.
-            if (c.number >= 32 and c.number < 64 and near(ear.last, c, 0.01) and ear.last.?.kind == .control and ear.last.?.number == c.number - 32) return true;
-            // First the number of a knob, and then where it is.
+            if (c.number >= 32 and c.number < 64 and ear.last_cc == c.number - 32 and Gesture.recent(ear.last_time, c.time, 0.01)) return true;
             if (c.number >= 98 and c.number <= 101) {
-                ear.number = c.*;
+                ear.number_time = c.time;
                 return true;
             }
-            if ((c.number == 6 or c.number == 38) and near(ear.number, c, 0.05)) return true;
+            if ((c.number == 6 or c.number == 38) and Gesture.recent(ear.number_time, c.time, 0.05)) return true;
         },
         else => {},
     }
@@ -378,7 +430,7 @@ fn obey(ui: *Ui, s: *Session, m: *Midi, c: *const Call) bool {
     // Another version of the song has links of its own, so that comes last.
     var after: std.EnumMap(@FieldType(Target, "version"), ?bool) = .{};
     for (s.remote.links.items) |*l| {
-        if (!fits(m, l, c)) continue;
+        if (!fits(ui, m, l, c)) continue;
         any = true;
         const sort = Remote.sortOf(s, l.to) orelse continue;
         ui.map.moved = Midi.now();
@@ -507,10 +559,8 @@ pub fn tick(ui: *Ui, s: *Session, m: *Midi) void {
     for (s.remote.links.items) |*l| {
         var room: [6]usize = undefined;
         const parts = Remote.claims(&l.from, &room);
-        const own = if (l.from.input == null) m.find(.in, &l.from.device) else null;
-        for (m.slots.getPtr(.in).slice(), 0..) |*x, port| {
-            if (x.endpoint == 0 or !x.use.remote or own != null and own.? != port) continue;
-            if (l.from.input != null and !m.accepts(&l.from, @intCast(port))) continue;
+        for (0..m.slots.getPtr(.in).count) |port| {
+            if (!active(ui, m, &l.from, @intCast(port))) continue;
             for (parts) |k| taken[port][l.from.channel][k / 64] |= @as(u64, 1) << @intCast(k % 64);
             if (Remote.further(l)) |k| taken[port][l.from.channel][k / 64] |= @as(u64, 1) << @intCast(k % 64);
         }
@@ -536,8 +586,14 @@ fn shine(ui: *Ui, s: *Session, m: *Midi) void {
     if (there == 0) return;
     for (s.remote.links.items) |*l| {
         // A learned synth knob is an input. Blind feedback could edit a patch.
-        if (l.from.input != null) continue;
-        const out = m.find(.out, &l.from.device) orelse continue;
+        if (l.from.input != null and !l.from.manual) continue;
+        const port = m.inputFor(&l.from) orelse continue;
+        if (!active(ui, m, &l.from, port)) continue;
+        // XL LEDs have a template and position of their own. Echoing a raw
+        // CC can light another control or another template on the same unit.
+        if (Ui.Surfaces.xlTemplate(ui, port) != null) continue;
+        const input = &m.slots.getPtr(.in).items[port];
+        const out = m.find(.out, &input.name) orelse continue;
         // Nothing pulls at a fader that somebody holds.
         if (l.lit != null and @as(f64, @floatFromInt(Midi.now() -| l.turned)) < 0.4 * Midi.second()) continue;
         const v = Remote.level(s, l, ui.beats);
@@ -546,8 +602,10 @@ fn shine(ui: *Ui, s: *Session, m: *Midi) void {
         const all = Remote.messages(&l.from, v, &parts);
         // What does not fit into the queue comes the next time.
         if (m.lights.free() < all.len) continue;
-        for (all) |x| _ = m.light(out, x);
-        l.lit = v;
+        const expected = m.endpoint(out);
+        for (all) |x| {
+            if (!m.surfaceMessage(out, expected, &x)) break;
+        } else l.lit = v;
     }
 }
 
@@ -726,12 +784,18 @@ pub fn list(ui: *Ui, s: *const Session) void {
     ui.small(a.x + w - 52, a.y + 6, 44, 22, "DONE", style.audio, false, .map);
     // What to do next.
     var buf: [64]u8 = undefined;
-    const joined = if (x.chosen) |to| s.remote.find(to) != null else false;
-    const says: [2][]const u8 = if (x.chosen) |to| .{ nameOf(s, to, &buf), if (joined) "Another control takes its place." else "Now move a knob or press a key." } else .{ "Click something blue,", "then move a knob or press a key." };
+    const joined = if (x.chosen) |to| s.remote.find(to) else null;
+    var hint: [Label.room + 32]u8 = undefined;
+    const prompt = if (joined) |l| blk: {
+        const port = if (ui.midi) |m| m.inputFor(&l.from) else null;
+        const source = if (port) |i| ui.midi.?.slots.getPtr(.in).items[i].name.text() else l.from.device.text();
+        break :blk style.print(&hint, "{s}   Move to replace", .{source});
+    } else "Now move a knob or press a key.";
+    const says: [2][]const u8 = if (x.chosen) |to| .{ nameOf(s, to, &buf), prompt } else .{ "Click something blue,", "then move a knob or press a key." };
     g.rect(a.x + 8, a.y + 34, w - 16, 38, style.panel);
     if (x.chosen != null) g.frame(a.x + 8, a.y + 34, w - 16, 38, style.audio);
     g.text(.body, a.x + 15, a.y + 38, style.bright, style.fit(says[0], style.body(w - 30)));
-    g.text(.small, a.x + 15, a.y + 55, style.dim, says[1]);
+    g.text(.small, a.x + 15, a.y + 55, style.dim, style.fit(says[1], style.small(w - 30)));
     const area = Area{ .x = a.x, .y = a.y + head, .w = w, .h = a.h - head };
     x.under = std.math.clamp(x.under, 0, @max(0, x.tall - area.h));
     ui.within(area);
@@ -785,10 +849,15 @@ fn row(ui: *Ui, s: *const Session, l: *const Link, a: Area, chosen: bool) void {
     const wide = Screen.measure(.small, from, 0);
     g.text(.small, right - 20 - wide, a.y + 4, style.cv, from);
     g.text(.body, a.x + 15, a.y + 3, style.bright, style.fit(nameOf(s, l.to, &name), style.body(right - 26 - wide - a.x - 15)));
-    const there = if (ui.midi) |m| m.find(.in, &l.from.device) != null else false;
-    const channel = style.print(&little, "ch {d}", .{@as(u32, l.from.channel) + 1});
-    g.text(.small, right - Screen.measure(.small, channel, 0), a.y + 19, if (there) style.dim else style.red, channel);
-    g.text(.small, a.x + 15, a.y + 19, style.dim, style.fit(placeOf(s, l.to, &buf), style.small(right - 40 - a.x - 15)));
+    const port = if (ui.midi) |m| m.inputFor(&l.from) else null;
+    const channel = if (l.from.xl_template) |id|
+        style.print(&little, "{c}{d}  ch {d}", .{ if (id >= 8) @as(u8, 'F') else 'U', id % 8 + 1, @as(u32, l.from.channel) + 1 })
+    else
+        style.print(&little, "ch {d}", .{@as(u32, l.from.channel) + 1});
+    const bright = if (port) |i| active(ui, ui.midi.?, &l.from, i) else false;
+    const left = right - Screen.measure(.small, channel, 0);
+    g.text(.small, left, a.y + 19, if (port == null) style.red else if (bright and l.from.xl_template != null) style.audio else style.dim, channel);
+    g.text(.small, a.x + 15, a.y + 19, style.dim, style.fit(placeOf(s, l.to, &buf), style.small(left - 8 - a.x - 15)));
     if (!chosen) return;
     const sort = settles(s, l) orelse return;
     const y = a.y + line;

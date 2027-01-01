@@ -75,6 +75,8 @@ pub const Live = struct {
     late: f32 = 0,
     /// Only to be heard. Nobody records it.
     trial: bool = false,
+    /// A translated Push key eligible for momentary note repeat.
+    pad: bool = false,
     /// Where it came from.
     port: u8 = computer,
     channel: u4 = 0,

@@ -48,6 +48,7 @@ pub fn build(b: *std.Build) !void {
     }
     if (mac) {
         app.linkSystemLibrary("xml2", .{ .use_pkg_config = .no });
+        app.linkFramework("PDFKit", .{});
         // Both the app and hosted device editors compile the shared UI.
         app.linkFramework("IOKit", .{});
         app.linkFramework("CoreBluetooth", .{});
@@ -72,6 +73,10 @@ pub fn build(b: *std.Build) !void {
 
     const exe = b.addExecutable(.{ .name = "Symbiosis", .root_module = app });
     const install = b.addInstallFile(exe.getEmittedBin(), "Symbiosis.app/Contents/MacOS/Symbiosis");
+    if (mac) for (@import("src/app/help_cards.zig").all) |card| {
+        const source = b.path(b.fmt("Docs/{s}.pdf", .{card.title()}));
+        install.step.dependOn(&b.addInstallFile(source, b.fmt("Symbiosis.app/Contents/Resources/{s}.pdf", .{card.title()})).step);
+    };
     if (pd) {
         for ([_]*std.Build.Module{ app, player }) |m| try pureData(b, m);
         install.step.dependOn(&b.addInstallFile((try b.dependencyLazy("pure_data", .{})).path("LICENSE.txt"), "Symbiosis.app/Contents/Resources/PURE-DATA-LICENSE.txt").step);

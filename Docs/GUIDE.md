@@ -2547,7 +2547,7 @@ Plug in a keyboard and play: it plays the open track, with its wheels and pedals
 | **SYNC**, **CLOCK** | The song can follow its clock | It follows the song |
 | **MAP**, **LIGHTS** | Its knobs and keys can turn what is on the screen | Its lamps and motor faders show where that is |
 
-- At first, every device may do all three. Nothing is sent to it until you switch it on here. Only control surfaces that Symbiosis knows get their lamps at once.
+- At first, every device may do all three. Nothing is sent to it until you switch it on here. Most recognized surfaces get their lamps automatically. On [APC64](APC64.md), switch on **LIGHTS** explicitly to enter DAW mode.
 - **Other programs** is Symbiosis itself. They see it as a device called "Symbiosis", which they can play and listen to.
 - **LATER BY** makes up for devices that sound too early or too late. It delays what a device gets by up to 300 ms, or the song behind the clock of a device. Negative values make it earlier, by up to 50 ms.
 - The first MIDI track sends melody, bass and chords on channels 1 to 3, the next one on 4 to 6, and so on. After five tracks the channels start over. All drums go out on channel 10. To play one device from one track, on a channel you choose, use a [Homing Pigeon](#instruments-outside-the-computer).
@@ -2686,28 +2686,33 @@ If a key and the whole keyboard are pressed, the harder one counts. The other dr
 - **TAKEOVER**, above the list of devices, is for knobs that are not where the screen says. **JUMP** goes there at once, **PICK UP** waits until the knob comes past, and **SCALE** brings both together on the way.
 - The modes of the automation and **RESUME** can be mapped too, and so can every knob in its list.
 - On the timeline, keys can switch **LOOP**, **PUNCH** and **WRITE**, name a place, go from one name to the next, and give the tracks back.
-- A key that is mapped no longer plays. While a device is not there, the same knob or key of another one does its work.
+- A key used by MAP no longer plays an instrument on that input. New assignments use the CoreMIDI input ID when available, with exact input names for devices without stable IDs. A missing named device leaves its mapping inactive. Another controller can use the same channel and CC for a different target. Unnamed legacy mappings without an ID still listen on any MAP input.
+- [Hardware widgets](Widgets/README.md) use ordinary clips and support user-defined layouts, MIDI control pages and audio returns.
+- [Roland SH-4d](SH-4D.md) has its own settings page for 112 controls, rhythm notes, six stereo inputs and playback. Keep the reference window open from **Help** during setup.
+- [Launch Control XL](LAUNCH_CONTROL_XL.md) keeps **A MIX** (Factory 1) and **B DEV** (User 1) separate, even on the same MIDI channel and CC. Select the layer before learning a target. F1 and U1 in MAP show which layer owns it.
 
 - Knobs with 14 bits work too, as pairs of controllers and as numbered parameters (NRPN and RPN).
 
 ### Grids and mixers
 
-Plug in a Launchpad, an APC, a Push or a mixer that speaks Mackie Control, and it shows the song at once. The button beside **NOTES** in the list of devices says what Symbiosis takes it for. Click it to choose another one, or none. A frame in the grid shows which clips the pads are about.
+Start with the [controller and port guide](CONTROLLER_PROFILES.md) to choose the right input and output. For [APC64](APC64.md), enable **MAP** and **LIGHTS** on the DAW pair. For [monome Grid or Arc](MONOME.md), start the serialosc bridge. The button beside **NOTES** in the list of devices says what Symbiosis takes it for. Click it to choose another one, or none. A frame in the grid shows which clips the pads are about.
 
 ![A Launchpad X in the workshop: its lamps as they are now, and what the chosen button does](../src/app/assets/surfaces.png)
 
 | Maker | Known devices |
 | --- | --- |
-| Novation | Launchpad, MK2, X, Mini MK3, Pro and Pro MK3. Launchkey MK3, Mini MK3 and MK4. Launch Control XL and XL 3 |
-| Akai | APC40 and mkII, APC mini and mk2, APC Key 25 and mk2, Fire |
-| Ableton | [Push 1](PUSH_1.md) with four-line display and Drum Canyon controls. Push 2 and Push 3 as controllers without their displays |
+| Novation | [Launchpad, MK2, X, Mini MK3, Pro and Pro MK3](LAUNCHPAD.md). Launchkey MK3, Mini MK3 and MK4. [Launch Control XL and Mk2](LAUNCH_CONTROL_XL.md) and XL 3 |
+| Akai | [APC64](APC64.md), APC40 and mkII, APC mini and mk2, APC Key 25 and mk2, Fire, [MIDImix](MIDIMIX.md) |
+| Ableton | [Push 1](PUSH_1.md) with a four-line display, Session paging and melodic and drum sequencers. Push 2 and Push 3 as controllers without their displays |
 | Pioneer DJ | [DDJ-FLX4 and DDJ-400](#dj-controllers) |
 | Mixers | Mackie Control and what speaks like it, with its extender, X-Touch Compact and Mini, FaderPort 8 |
-| Others | nanoKONTROL2, Midi Fighter 64, Twister and Spectra, MiniLab 3, [Behringer KICK](GROOVEBOX.md#as-a-controller), and any sixteen drum pads |
+| Korg | [nanoKONTROL, nanoKONTROL2, nanoPAD and nanoPAD2](CONTROLLER_PROFILES.md#korg-nanokontrol) |
+| monome | [Grid 64, Grid 128, one half of Grid 256 and Arc](MONOME.md) |
+| Others | [DIY 8×8](CONTROLLER_PROFILES.md#diy-8x8), Midi Fighter 64, Twister and Spectra, MiniLab 3, [Behringer KICK](GROOVEBOX.md#as-a-controller), and any sixteen drum pads |
 
-On the first **Push**, use the **User Port** and choose **Push**. In **Session**, hold **Select** to open a clip silently, **Stop** and a track button to stop one track, or **Shift + Stop** to stop all clips. For a first run, [open the eight-track session](Push%201%20Session.symbiosis) and [print the controls](Push%201%20Quick%20Reference.pdf).
+On the first **Push**, use the **User Port** and choose **Push**. In **Session**, hold **Select** to open a clip silently, **Stop** and a track button to stop one track, or **Shift + Stop** to stop all clips. Octave −/+ pages eight scenes. Press **Note** twice on a melodic MIDI track to sequence eight pitches, or **Shift + Note** for a split layout. [Working with Push 1 and Symbiosis](PUSH_1.md) walks through a two-bar loop. For a first run, [open the eight-track session](Push%201%20Session.symbiosis) and [print the controls](Push%201%20Quick%20Reference.pdf).
 
-The pads have four pages. A device without a button for the mixer gets there with a second press on the button for the clips.
+The available pages depend on the profile. Some devices reach the mixer with a second press on the clip button. APC64 has dedicated strips for mixing and uses **Fixed** for the Symbiosis step editor.
 
 | Page | |
 | --- | --- |
@@ -2961,7 +2966,7 @@ If the end came while a song was being opened, one of its plug-ins may be the re
 - The full editor runs on macOS. The [Windows and Linux players](PLATFORMS.md) read WAV, Wave64, AIFF, AU, CAF, FLAC and Apple Lossless media and omit plug-ins. Windows has playback only. Linux adds live input, WAV recording, MIDI and an optional performance screen. Physical hardware tests are still pending.
 - Recall keeps 60 seconds of sound. A minute takes 23 MB for each track at 48 kHz and more at higher rates. All tracks share 256 MB, about ten of them at 48 kHz. Beyond that, the track that has not listened for longest gives its memory away, and a track for which there is no room keeps nothing.
 - The graphics processor paints the windows on Macs with Apple silicon. Windows of our own plug-ins in other programs are still painted by the main processor. If something ever looks wrong, `defaults write com.deastrobooking.symbiosis PlainDrawing -bool YES` turns it off from the next start on.
-- The control surfaces follow the papers of their makers and what others have measured. None of them was here, so what a real one does was not yet tried. Displays that are no MIDI devices, such as those of the Pushes, stay dark.
+- The control surfaces follow the makers’ documentation and measurements. [Eight Push 1 inputs were checked on hardware](PUSH_1_MAPPING.md). Its four-line display uses MIDI. Push 2 and Push 3 displays are unsupported.
 - [Nearby](NEARBY.md) was tested with devices made by software and within one computer. No Bluetooth instrument, second computer, switch or Wi-Fi network was tried yet. On macOS 12, Bluetooth instruments have to be connected in Audio MIDI Setup.
 - The [tablet app](TABLETS.md) has to be built from source and always opens the same song. It was tried in a window on a Mac, and not yet on an iPad or an Android device.
 - One game controller works at a time, and only while Symbiosis is in front. It has no button for redo. It was tested with a controller made by software, and not yet with a real one.

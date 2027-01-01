@@ -1,0 +1,13 @@
+{"symbiosis_preset":1,"device":{"id":0,"kind":"rev","row":0,"track":0,"settings":[{"name":"ROOM W","value":57},
+{"name":"ROOM D","value":74},
+{"name":"ROOM H","value":25},
+{"name":"WALLS","value":5},
+{"name":"FLOOR","value":2},
+{"name":"CEILING","value":2},
+{"name":"RESONANCE","value":45},
+{"name":"DECAY","value":56},
+{"name":"EARLY","value":45},
+{"name":"PRE MS","value":2},
+{"name":"DIFFUSE","value":75},
+{"name":"WIDTH","value":100},
+{"name":"MIX","value":35}],"off":false,"pads":[],"plugin":null,"sample":null,"protein":null,"device":""}}

@@ -11,16 +11,56 @@ const Courier = @This();
 pub const count = 8;
 pub const full = 16383;
 pub const Mode = enum { off, cc, pair, nrpn, sysex };
+pub const Style = enum { knob, fader, button };
 pub const Slot = struct {
     mode: Mode = .off,
     number: u14 = 0,
     pattern: Label = .{},
     name: Label = .{},
+    style: Style = .knob,
+    column: ?u3 = null,
 };
 pub const Config = struct {
+    /// Only name identifies the output port.
     name: Label = .{},
+    title: Label = .{},
+    accent: u32 = 0,
     channel: u4 = 0,
     slots: [count]Slot = @splat(.{}),
+
+    /// Column to original slot. The first request for a column wins.
+    /// Fill the gaps in slot order, preserving every automation address.
+    pub fn order(cfg: *const Config) [count]u3 {
+        var result: [count]u3 = undefined;
+        var taken: [count]bool = @splat(false);
+        var waiting: [count]u3 = undefined;
+        var n: usize = 0;
+        for (&cfg.slots, 0..) |*slot, i| {
+            if (slot.column) |col| {
+                if (!taken[col]) {
+                    result[col] = @intCast(i);
+                    taken[col] = true;
+                    continue;
+                }
+            }
+            waiting[n] = @intCast(i);
+            n += 1;
+        }
+        var next: usize = 0;
+        for (&result, taken) |*index, placed| if (!placed) {
+            index.* = waiting[next];
+            next += 1;
+        };
+        return result;
+    }
+
+    fn sameMessages(cfg: *const Config, other: *const Config) bool {
+        if (cfg.channel != other.channel or !std.mem.eql(u8, cfg.name.text(), other.name.text())) return false;
+        for (&cfg.slots, &other.slots) |*a, *b| {
+            if (a.mode != b.mode or a.number != b.number or !std.mem.eql(u8, a.pattern.text(), b.pattern.text())) return false;
+        }
+        return true;
+    }
 };
 
 const params = blk: {
@@ -139,6 +179,7 @@ pub fn encode(slot: Slot, channel: u4, value: u14, out: *[Phrase.most]u8) ![]con
     return control.write(channel, value, out);
 }
 pub fn validate(cfg: Config) !void {
+    if (cfg.accent > 0xffffff) return error.BadWidgetColor;
     for (&cfg.slots) |*slot| _ = try Control.init(slot);
 }
 
@@ -246,7 +287,12 @@ pub fn forward(c: *Courier, m: *Module, in: []const *const midi.Notes, rewired: 
 
 /// Reject an invalid edit without touching the current destination or output.
 pub fn configure(c: *Courier, cfg: Config) !void {
-    if (std.meta.eql(c.config, cfg)) return;
+    if (cfg.accent > 0xffffff) return error.BadWidgetColor;
+    // Drawing or renaming a control never resends its value or changes arming.
+    if (c.config.sameMessages(&cfg)) {
+        c.config = cfg;
+        return;
+    }
     var setup = Setup{ .channel = cfg.channel };
     if (std.mem.eql(u8, cfg.name.text(), c.config.name.text())) {
         setup.port = c.setup.port;

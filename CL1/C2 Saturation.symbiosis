@@ -1,0 +1,307 @@
+{
+  "symbiosis": 5,
+  "tempo": 120,
+  "open": [
+    0,
+    0
+  ],
+  "output": 4,
+  "modules": [
+    {
+      "id": 1,
+      "kind": "track",
+      "row": 0,
+      "track": 1,
+      "settings": []
+    },
+    {
+      "id": 2,
+      "kind": "cl1_morph",
+      "row": 0,
+      "track": 1,
+      "settings": [
+        {
+          "name": "SCENE A",
+          "value": 0
+        },
+        {
+          "name": "SCENE B",
+          "value": 1
+        },
+        {
+          "name": "MORPH",
+          "value": 42
+        },
+        {
+          "name": "OPEN",
+          "value": 25
+        },
+        {
+          "name": "DRIVE",
+          "value": 26
+        },
+        {
+          "name": "BODY",
+          "value": 56
+        },
+        {
+          "name": "STRING",
+          "value": 32
+        },
+        {
+          "name": "LEVEL",
+          "value": 60
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "kind": "c2_saturation",
+      "row": 0,
+      "track": 1,
+      "off": false,
+      "settings": [
+        {
+          "name": "CIRCUIT",
+          "value": 0
+        },
+        {
+          "name": "DRIVE DB",
+          "value": 24
+        },
+        {
+          "name": "CHARACTER",
+          "value": 100
+        },
+        {
+          "name": "POS START",
+          "value": 646
+        },
+        {
+          "name": "POS KNEE",
+          "value": 366
+        },
+        {
+          "name": "NEG START",
+          "value": 319
+        },
+        {
+          "name": "NEG KNEE",
+          "value": 199
+        },
+        {
+          "name": "OUT DB",
+          "value": -22
+        },
+        {
+          "name": "MIX",
+          "value": 100
+        }
+      ],
+      "pads": [],
+      "plugin": null,
+      "sample": null,
+      "protein": null,
+      "device": ""
+    },
+    {
+      "id": 3,
+      "kind": "channel",
+      "row": 0,
+      "track": 1,
+      "settings": [
+        {
+          "name": "LEVEL",
+          "value": 100
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "kind": "out",
+      "row": 0,
+      "settings": [
+        {
+          "name": "LEVEL",
+          "value": 80
+        }
+      ]
+    }
+  ],
+  "cables": [
+    [
+      1,
+      1,
+      2,
+      0
+    ],
+    [
+      2,
+      0,
+      5,
+      0
+    ],
+    [
+      5,
+      0,
+      3,
+      0
+    ],
+    [
+      3,
+      0,
+      4,
+      0
+    ]
+  ],
+  "tracks": [
+    {
+      "module": 1,
+      "channel": 3,
+      "number": 0,
+      "name": "C2 Saturation",
+      "mode": "read",
+      "launched": 0,
+      "clips": [
+        {
+          "scene": 0,
+          "name": "Dry",
+          "steps": 32,
+          "notes": [
+            [
+              0,
+              6720,
+              0,
+              57,
+              100
+            ]
+          ],
+          "knobs": [
+            {
+              "module": 5,
+              "setting": "MIX",
+              "corners": [
+                [
+                  0,
+                  0
+                ]
+              ]
+            },
+            {
+              "module": 5,
+              "setting": "CIRCUIT",
+              "corners": [
+                [
+                  0,
+                  0
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "scene": 1,
+          "name": "Transistor",
+          "steps": 32,
+          "notes": [
+            [
+              0,
+              6720,
+              0,
+              57,
+              100
+            ]
+          ],
+          "knobs": [
+            {
+              "module": 5,
+              "setting": "MIX",
+              "corners": [
+                [
+                  0,
+                  8192
+                ]
+              ]
+            },
+            {
+              "module": 5,
+              "setting": "CIRCUIT",
+              "corners": [
+                [
+                  0,
+                  0
+                ]
+              ]
+            }
+          ]
+        },
+        {
+          "scene": 2,
+          "name": "Diode",
+          "steps": 32,
+          "notes": [
+            [
+              0,
+              6720,
+              0,
+              57,
+              100
+            ]
+          ],
+          "knobs": [
+            {
+              "module": 5,
+              "setting": "MIX",
+              "corners": [
+                [
+                  0,
+                  8192
+                ]
+              ]
+            },
+            {
+              "module": 5,
+              "setting": "CIRCUIT",
+              "corners": [
+                [
+                  0,
+                  8192
+                ]
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "export": [
+    {
+      "name": "what",
+      "value": 1
+    },
+    {
+      "name": "from",
+      "value": 1
+    },
+    {
+      "name": "to",
+      "value": 3
+    },
+    {
+      "name": "tail",
+      "value": 0
+    },
+    {
+      "name": "rate",
+      "value": 48000
+    },
+    {
+      "name": "level",
+      "value": 1
+    },
+    {
+      "name": "dither",
+      "value": 0
+    }
+  ]
+}

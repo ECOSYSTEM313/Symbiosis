@@ -10,37 +10,39 @@ const File = struct {
     version: u16 = 1,
     device: []const u8,
     uid: i32,
+    xl_template: ?u4 = null,
     profile: []const u8,
     controls: []const Observe.Item,
 };
-fn path(a: Alloc, m: *const Midi, input: *const Midi.Slot) ![]u8 {
+fn path(a: Alloc, m: *const Midi, input: *const Midi.Slot, template: ?u4) ![]u8 {
     if (m.file.len == 0) return error.NoPreferences;
     const folder = std.fs.path.dirname(m.file) orelse ".";
     const key = if (input.unique != 0) @as(u64, @as(u32, @bitCast(input.unique))) else std.hash.Wyhash.hash(0, input.name.text());
+    if (template) |t| return std.fmt.allocPrint(a, "{s}/MIDI Learn/{x}-xl-{d}.json", .{ folder, key, t });
     return std.fmt.allocPrint(a, "{s}/MIDI Learn/{x}.json", .{ folder, key });
 }
 
-pub fn store(a: Alloc, m: *const Midi, input: *const Midi.Slot, profile: []const u8, items: []const Observe.Item) !void {
+pub fn store(a: Alloc, m: *const Midi, input: *const Midi.Slot, template: ?u4, profile: []const u8, items: []const Observe.Item) !void {
     const io = m.io orelse return error.NoPreferences;
-    const file = try path(a, m, input);
+    const file = try path(a, m, input, template);
     defer a.free(file);
-    const data = File{ .device = input.name.text(), .uid = input.unique, .profile = profile, .controls = items };
+    const data = File{ .device = input.name.text(), .uid = input.unique, .xl_template = template, .profile = profile, .controls = items };
     const bytes = try std.json.Stringify.valueAlloc(a, data, .{ .whitespace = .indent_1 });
     defer a.free(bytes);
     try std.Io.Dir.cwd().createDirPath(io, std.fs.path.dirname(file).?);
     try Project.save(io, a, file, bytes);
 }
 
-pub fn recall(a: Alloc, m: *const Midi, input: *const Midi.Slot, o: *Observe) !@import("../rack/label.zig") {
+pub fn recall(a: Alloc, m: *const Midi, input: *const Midi.Slot, template: ?u4, o: *Observe) !@import("../rack/label.zig") {
     const io = m.io orelse return error.NoPreferences;
-    const file = try path(a, m, input);
+    const file = try path(a, m, input, template);
     defer a.free(file);
     const bytes = try std.Io.Dir.cwd().readFileAlloc(io, file, a, .limited(512 * 1024));
     defer a.free(bytes);
     const parsed = try std.json.parseFromSlice(File, a, bytes, .{ .ignore_unknown_fields = true });
     defer parsed.deinit();
     const f = parsed.value;
-    if (f.version != 1 or f.uid != input.unique or (f.uid == 0 and !std.mem.eql(u8, f.device, input.name.text())) or f.controls.len > Observe.capacity) return error.BadCapture;
+    if (f.version != 1 or f.xl_template != template or f.uid != input.unique or (f.uid == 0 and !std.mem.eql(u8, f.device, input.name.text())) or f.controls.len > Observe.capacity) return error.BadCapture;
     for (f.controls, 0..) |c, i| {
         const last: u14 = switch (c.kind) {
             .control => 119,
@@ -80,19 +82,19 @@ test "MIDI observer library recalls independent captures by port ID and falls ba
     for ([_]u14{ 1, 1, 1, 127 }) |v| heard.feed(.{ .kind = .control, .number = 21, .value = v });
     heard.feed(.{ .kind = .nrpn, .channel = 6, .number = 471, .value = 15347 });
     var restored = Observe{};
-    try t.expectError(error.NoPreferences, store(a, m, &input, "Synth A", heard.items()));
+    try t.expectError(error.NoPreferences, store(a, m, &input, null, "Synth A", heard.items()));
     m.remember(t.io, a, file);
-    try t.expectError(error.FileNotFound, recall(a, m, &input, &restored));
-    try store(a, m, &input, "Synth A", heard.items());
-    try store(a, m, &other, "Synth B", heard.items()[1..]);
-    try store(a, m, &unnamed, "Keys", heard.items()[0..1]);
+    try t.expectError(error.FileNotFound, recall(a, m, &input, null, &restored));
+    try store(a, m, &input, null, "Synth A", heard.items());
+    try store(a, m, &other, null, "Synth B", heard.items()[1..]);
+    try store(a, m, &unnamed, null, "Keys", heard.items()[0..1]);
 
     // New endpoint and display name after reconnect. The stable ID survives.
     input.endpoint = 52;
     input.name = .from("Synth renamed");
     restored.overflow = true;
     restored.feed(.{ .kind = .control, .number = 99, .value = 3 });
-    const profile = try recall(a, m, &input, &restored);
+    const profile = try recall(a, m, &input, null, &restored);
     try t.expectEqualStrings("Synth A", profile.text());
     try t.expectEqualSlices(Observe.Item, heard.items(), restored.items());
     try t.expect(!restored.overflow and restored.items()[0].relative());
@@ -100,12 +102,12 @@ test "MIDI observer library recalls independent captures by port ID and falls ba
     restored.feed(.{ .kind = .control, .number = 98, .value = 5 });
     restored.feed(.{ .kind = .control, .number = 6, .value = 14 });
     try t.expectEqual(4, restored.items().len);
-    try t.expectEqualStrings("Synth B", (try recall(a, m, &other, &restored)).text());
+    try t.expectEqualStrings("Synth B", (try recall(a, m, &other, null, &restored)).text());
     try t.expectEqualSlices(Observe.Item, heard.items()[1..], restored.items());
-    try t.expectEqualStrings("Keys", (try recall(a, m, &unnamed, &restored)).text());
+    try t.expectEqualStrings("Keys", (try recall(a, m, &unnamed, null, &restored)).text());
     try t.expectEqualSlices(Observe.Item, heard.items()[0..1], restored.items());
-    try store(a, m, &unnamed, "Keys revised", &.{});
-    try t.expectEqualStrings("Keys revised", (try recall(a, m, &unnamed, &restored)).text());
+    try store(a, m, &unnamed, null, "Keys revised", &.{});
+    try t.expectEqualStrings("Keys revised", (try recall(a, m, &unnamed, null, &restored)).text());
     try t.expectEqual(0, restored.items().len);
     try t.expectEqual(.pickup, m.takeover);
     try t.expect(m.lights.pop() == null and engine.controls.pop() == null);
@@ -126,7 +128,7 @@ test "MIDI observer library rejects foreign, malformed and duplicate captures wi
     var o = Observe{};
     o.feed(.{ .kind = .note, .channel = 1, .number = 36, .value = 90 });
     const original = o.entries[0];
-    const target = try path(a, m, &input);
+    const target = try path(a, m, &input, null);
     defer a.free(target);
     try tmp.dir.createDirPath(t.io, "MIDI Learn");
     const item = Observe.Item{ .channel = 0, .kind = .control, .number = 74, .low = 2, .value = 80, .high = 100, .count = 3 };
@@ -154,7 +156,7 @@ test "MIDI observer library rejects foreign, malformed and duplicate captures wi
         const bytes = try std.json.Stringify.valueAlloc(a, invalid, .{});
         defer a.free(bytes);
         try std.Io.Dir.cwd().writeFile(t.io, .{ .sub_path = target, .data = bytes });
-        try t.expectError(error.BadCapture, recall(a, m, &input, &o));
+        try t.expectError(error.BadCapture, recall(a, m, &input, null, &o));
         try t.expectEqualSlices(Observe.Item, &.{original}, o.items());
     }
 }

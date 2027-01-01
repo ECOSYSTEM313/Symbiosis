@@ -9,8 +9,10 @@ root="$HOME/Music/Symbiosis/Presets"
 ./Tools/install_presets.sh >/dev/null
 for file in Presets/*.symbiosis-preset; do
     case "${file##*/}" in
+        C3\ *.symbiosis-preset) folder="C3 Dynamics" ;;
+        C2\ *.symbiosis-preset) folder="C2 Saturation" ;;
         C1.symbiosis-preset) folder="Lyra F46" ;;
-        Rev.symbiosis-preset) folder="Rev" ;;
+        Rev.symbiosis-preset|Rev\ *.symbiosis-preset) folder="Rev" ;;
         *) folder="CL1 Morph" ;;
     esac
     cmp "$file" "$root/$folder/CL1/${file##*/}"

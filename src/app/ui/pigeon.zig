@@ -29,6 +29,7 @@ pub fn draw(ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32, lines:
     var buf: [48]u8 = undefined;
     const g = &ui.screen;
     const at = y + panel.line;
+    if (p.layer == 0) ui.small(x + 4, at + 23, w - 8, 23, "WIDGET", style.teal, false, .{ .board = .{ .widget = .{ .open = m.id } } });
     if (p.name.len > 0 and !there) return g.text(.small, x + 5, at + 6, style.red, "This device is not there.");
     const says = if (Module.Pigeon.way(m) == null) "Its sound stays outside." else if (Pigeons.trip(m)) |ms| style.print(&buf, "Home after {d:.1} ms", .{ms}) else "Nothing comes in.";
     g.text(.small, x + 5, at + 6, style.dim, says);

@@ -1,0 +1,93 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Symbiosis hardware widget, version 1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "name", "output"],
+  "properties": {
+    "version": { "const": 1 },
+    "name": { "$ref": "#/definitions/label" },
+    "output": { "allOf": [{ "$ref": "#/definitions/label" }], "description": "Exact MIDI output port name." },
+    "input": { "allOf": [{ "$ref": "#/definitions/optionalLabel" }], "description": "MIDI input port for notes and linked controls." },
+    "channel": { "type": "integer", "minimum": 1, "maximum": 16, "default": 1 },
+    "audio_pair": {
+      "type": "integer", "minimum": 0, "maximum": 128, "default": 0,
+      "description": "Stereo input pair. 1 selects inputs 1/2. 0 leaves the return unassigned."
+    },
+    "accent": { "$ref": "#/definitions/color" },
+    "drums": { "type": "boolean", "default": false },
+    "pads": {
+      "type": "array", "maxItems": 16, "items": { "$ref": "#/definitions/label" },
+      "description": "Custom pad labels starting at MIDI note 36 on the lower left."
+    },
+    "pages": { "type": "array", "maxItems": 8, "items": { "$ref": "#/definitions/page" } }
+  },
+  "allOf": [
+    {
+      "if": { "required": ["pads"], "properties": { "pads": { "minItems": 1 } } },
+      "then": { "required": ["drums"], "properties": { "drums": { "const": true } } }
+    },
+    {
+      "if": {
+        "required": ["pages"],
+        "properties": {
+          "pages": {
+            "contains": {
+              "properties": {
+                "controls": { "contains": { "required": ["listen"], "properties": { "listen": { "const": true } } } }
+              }
+            }
+          }
+        }
+      },
+      "then": { "required": ["input"], "properties": { "input": { "minLength": 1 } } }
+    }
+  ],
+  "definitions": {
+    "label": { "allOf": [{ "$ref": "#/definitions/optionalLabel" }], "minLength": 1 },
+    "optionalLabel": { "type": "string", "maxLength": 96, "pattern": "^[^\\x00-\\x1f\\x7f]*$" },
+    "color": { "type": "string", "pattern": "^(#[0-9a-fA-F]{6})?$", "examples": ["#63e5cc"] },
+    "page": {
+      "type": "object", "additionalProperties": false,
+      "required": ["title", "controls"],
+      "properties": {
+        "title": { "$ref": "#/definitions/label" },
+        "accent": { "$ref": "#/definitions/color" },
+        "controls": { "type": "array", "minItems": 1, "maxItems": 8, "items": { "$ref": "#/definitions/control" } }
+      }
+    },
+    "control": {
+      "type": "object", "additionalProperties": false,
+      "required": ["name"],
+      "properties": {
+        "name": { "$ref": "#/definitions/label" },
+        "style": { "enum": ["knob", "fader", "button"], "default": "knob" },
+        "column": { "type": ["integer", "null"], "minimum": 1, "maximum": 8 },
+        "mode": { "enum": ["cc", "pair", "nrpn", "sysex"], "default": "cc" },
+        "number": { "type": "integer", "minimum": 0, "maximum": 16383, "default": 0 },
+        "value": { "type": "integer", "minimum": 0, "maximum": 16383, "default": 0 },
+        "listen": { "type": "boolean", "default": false },
+        "pattern": {
+          "allOf": [{ "$ref": "#/definitions/optionalLabel" }],
+          "description": "SysEx template with a fixed manufacturer ID and a variable value.",
+          "examples": ["F0 7D 01 {v} F7"]
+        }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "mode": { "const": "cc" } } },
+          "then": { "properties": { "number": { "maximum": 119 }, "value": { "maximum": 127 } } }
+        },
+        {
+          "if": { "required": ["mode"], "properties": { "mode": { "const": "pair" } } },
+          "then": { "properties": { "number": { "maximum": 31 } } }
+        },
+        {
+          "if": { "required": ["mode"], "properties": { "mode": { "const": "sysex" } } },
+          "then": { "required": ["pattern"], "properties": { "pattern": { "minLength": 1 }, "listen": { "const": false } } },
+          "else": { "properties": { "pattern": { "const": "" } } }
+        }
+      ]
+    }
+  }
+}

@@ -148,6 +148,7 @@ fn pageName(p: Preferences.Page) []const u8 {
     return switch (p) {
         .audio => "Audio settings",
         .midi => "MIDI settings",
+        .sh4d => "SH-4d settings",
         .dj => "DJ folders",
         .plugins => "Plug-in folders",
         .drums => "Drum folders",

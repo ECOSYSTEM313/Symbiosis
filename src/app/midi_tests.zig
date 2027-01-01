@@ -703,6 +703,56 @@ test "pads can be keys, and two of them the same one" {
     try equal(1, ends);
 }
 
+test "Push 1 Note Repeat routes only playable pads and releases on CC, page and disconnect" {
+    const d = try Desk.init();
+    defer d.deinit();
+    const Patch = @import("../rack/patch.zig");
+    const sig = @import("../rack/signal.zig");
+    var patch = Patch{ .alloc = alloc, .rate = 48000 };
+    defer patch.deinit();
+    const track = try patch.add(.track);
+    _ = try patch.add(.out);
+    try d.engine.publish(&patch);
+    d.engine.tempo.store(120, .release);
+    var frames: [6000]sig.Pair = undefined;
+    const notes = &track.out[0].notes;
+    const m = d.m;
+    const port = 2;
+    m.slots.getPtr(.in).items[port].use.remote = true;
+    m.tell();
+    for (&m.taken[port][0]) |*bits| bits.store(~@as(u64, 0), .monotonic);
+    m.pad_pages[port].store(@bitCast(Midi.PadPages{ .note = 51, .session = 52 }), .release);
+    m.pad_modifiers[port].store(49, .monotonic);
+    m.pads[port][0][36].store(@bitCast(Midi.Pad{ .on = true, .pitch = 40, .velocity = 110, .editable = true, .page_key = true }), .monotonic);
+    for (0..3) |stop| {
+        d.say(port, &.{ 0xb0, 50, 127, 0xb0, 50, 0, 0xb0, 56, 127 });
+        m.padRepeat(port, 240);
+        // Select+pad does not start a roll, even within one packet.
+        d.say(port, &.{ 0xb0, 48, 127, 0x90, 36, 101, 0x80, 36, 0, 0xb0, 48, 0 });
+        try d.nothing();
+        d.say(port, &.{ 0x90, 36, 101 });
+        d.engine.render(&frames);
+        try equal(1, track.state.track.down);
+        d.engine.render(frames[0..64]);
+        try equal(2, notes.count);
+        try expect(!notes.items[0].on and notes.items[1].on);
+        try equal(0, notes.items[1].frame);
+        try equal(40, notes.items[1].pitch);
+        try equal(110, notes.items[1].velocity);
+        switch (stop) {
+            0 => d.say(port, &.{ 0xb0, 56, 0 }),
+            1 => d.say(port, &.{ 0xb0, 51, 127, 0xb0, 51, 0 }),
+            else => m.quiet(port),
+        }
+        d.engine.render(frames[0..64]);
+        try equal(0, track.state.track.down);
+        try equal(0, d.engine.pad_repeat.count);
+        d.say(port, &.{ 0x80, 36, 0 });
+        d.engine.render(&frames);
+        try equal(0, track.state.track.down);
+    }
+}
+
 test "MPE parser keeps the release velocity of an explicit note off" {
     const d = try Desk.init();
     defer d.deinit();

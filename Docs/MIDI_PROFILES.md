@@ -29,6 +29,8 @@ Each of the 12 tracks has an empty 16-step clip with its sequencer off. Try mapp
 
 The [complete learn guide](GUIDE.md#map-mode) covers bulk mapping, saving captures and using one controller to drive another instrument. Try **FACTORY** on a synth first, then select a controller, capture its knobs and assign **CONTROLS** to the same touchscreen bank. You can move the hardware knobs from that controller, an automation lane or a macro after checking and arming the synth's MIDI Control device.
 
+For the [Roland SH-4d](SH-4D.md), **Settings → SH-4d → MAP 5 PARTS** adds the complete mapping. For an individual Tone bank, use **FACTORY** and the arrows to choose Tone, Filter, Amp, LFO or Oscillator.
+
 ## Starter banks
 
 The numbers are seven-bit CCs in knob order. Use the instrument's receive channel. You can link the resulting knobs to macros, use clip automation or drive them from the Controls view.
@@ -53,6 +55,7 @@ These assignments belong to the [Symbiosis board application](../hardware/fm1/RE
 ## Drum pads and mixer controls
 
 - **Original Arturia DrumBrute** has [17 factory pad assignments](https://downloads.arturia.com/products/drumbrute/manual/DrumBrute_Manual_1_2_DE.pdf#page=81) from note 36 through 52. Note 37 is the second kick. On a TR-8S that same note is the rim. Arturia's [MIDI notes and transport guide](https://support.arturia.com/hc/en-us/articles/4405748005650-DrumBrute-General-Questions) explains the limits on automating the analog voices. Use the pads for sequencer control. DrumBrute Impact has a different layout.
+- **[Launch Control XL and Mk2](LAUNCH_CONTROL_XL.md)** keep separate control lists for Factory 1 and User 1. Choose the layer on the hardware, then use LISTEN, SAVE or RECALL. New assignments follow the physical input and layer. Captures saved before this change lack a layer and should be relearned.
 - **Novation Launch Control XL 3** has a DAW port for its [built-in surface](GUIDE.md#grids-and-mixers). Learn your own [Custom Mode](https://userguides.novationmusic.com/hc/en-gb/articles/26190535820562-Using-Custom-Modes-on-the-Launch-Control-XL-3) on the MIDI port. Select each controller separately when using several. On an earlier XL use a user template for learning.
 - **Akai MIDImix** can use its factory surface. If you changed the template with [Akai's editor](https://support.akaipro.com/en/support/solutions/articles/69000856691-akai-pro-midimix-using-the-editor-for-customisation), capture the actual faders and buttons again.
 - **Original Push** supports [User mode](https://help.ableton.com/hc/en-us/articles/209071249-Push-User-Mode-for-custom-MIDI-mappings). On its User port choose **Push**. See the [Push 1 setup and controls](PUSH_1.md) for clip launching, drum steps and the display.

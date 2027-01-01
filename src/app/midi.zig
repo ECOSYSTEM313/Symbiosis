@@ -89,6 +89,14 @@ pub const Slot = struct {
     /// In milliseconds: how much later than this leader the song is heard, or
     /// how much later than the song this device plays.
     offset: i32 = 0,
+
+    pub fn accepts(slot: *const Slot, f: *const Remote.Source) bool {
+        if (slot.endpoint == 0 or !slot.use.remote) return false;
+        if (f.input) |uid| {
+            if (uid != 0) return slot.unique == uid;
+        } else if (f.device.len == 0) return true;
+        return std.mem.eql(u8, f.device.text(), slot.name.text());
+    }
 };
 pub const Slots = struct {
     items: [most]Slot = @splat(.{}),
@@ -128,8 +136,58 @@ pub const Pad = packed struct(u32) {
     velocity: u7 = 0,
     /// A select, mute or solo gesture should edit this pad silently.
     editable: bool = false,
-    _: u12 = 0,
+    page_key: bool = false,
+    _: u11 = 0,
 };
+
+/// Input-thread page switching. Only one of the four page controls plays
+/// notes. A zero byte denotes a control reserved for a manual mapping.
+pub const PadPages = packed struct(u64) {
+    note: u8 = 0,
+    session: u8 = 0,
+    mixer: u8 = 0,
+    steps: u8 = 0,
+    shift: u8 = 0,
+    scales: u8 = 0,
+    melodic: bool = false,
+    pressure: bool = false,
+    bend: bool = false,
+    _: u13 = 0,
+
+    fn held(code: u8, buttons: u128) bool {
+        return code != 0 and buttons & (@as(u128, 1) << @intCast(code - 1)) != 0;
+    }
+};
+
+pub const PadMode = enum(u8) {
+    silent,
+    play,
+    split,
+    melody,
+
+    pub fn note(old: PadMode, melodic: bool, shifted: bool) PadMode {
+        if (!melodic) return .play;
+        if (shifted) return if (old == .split) .play else .split;
+        return if (old == .play) .melody else .play;
+    }
+};
+
+/// A track selection and a layout change can arrive in one packet. At
+/// that point the parser still knows the previous instrument. Reconcile
+/// after handling its calls, without racing a newer packet or waiting for it.
+pub fn padLayout(m: *Midi, port: usize, pages: PadPages, mode: PadMode) void {
+    m.pad_pages[port].store(@bitCast(pages), .release);
+    if (mode == m.pad_notes[port].load(.acquire)) return;
+    if (!std.c.os_unfair_lock_trylock(&m.lock)) return;
+    defer std.c.os_unfair_lock_unlock(&m.lock);
+    if (m.calls.empty()) m.pad_notes[port].store(mode, .release);
+}
+
+/// Publish the held Push Repeat button and its division, or zero on release.
+/// The audio thread owns the held pitches and all timing.
+pub fn padRepeat(m: *Midi, port: usize, ticks: u32) void {
+    m.engine.pad_repeat.set(port, ticks);
+}
 
 engine: *Engine,
 client: u32 = 0,
@@ -163,6 +221,8 @@ calls: Ring(Remote.Call, 1024) = .{},
 bell: Atomic(?*const fn () void) = .init(null),
 /// From the main thread to the lamps of devices.
 lights: Ring(Light, 1024) = .{},
+// A full lamp queue must never strand an acquired APC64 in DAW mode.
+apc_end: [most]Atomic(u32) = @splat(.init(0)),
 letters: Stream(1 << 17) = .{},
 /// What pads play while they are keys. See `Pad`.
 pads: [most][16][128]Atomic(u32) = @splat(@splat(@splat(.init(0)))),
@@ -170,6 +230,10 @@ pads: [most][16][128]Atomic(u32) = @splat(@splat(@splat(.init(0)))),
 /// Each byte is CC + 1, or zero when unassigned. The UI publishes them
 /// together, so a button and hit in the same incoming packet work too.
 pad_modifiers: [most]Atomic(u32) = @splat(.init(0)),
+pad_pages: [most]Atomic(u64) = @splat(.init(0)),
+pad_notes: [most]Atomic(PadMode) = @splat(.init(.silent)),
+/// A lost button-up in a full UI queue must still end a held roll.
+repeat_down: [most]Atomic(bool) = @splat(.init(false)),
 /// Everything that this device says is also `heard`. Long data always is.
 watched: Atomic(u8) = .init(nobody),
 survey: u8 = nobody, // protected by lock
@@ -214,6 +278,9 @@ const Hand = struct {
     moved: bool = false,
     pedal: bool = false,
     down: u128 = 0,
+    /// Subset of sounding pitches owned by translated pads. A silent
+    /// control may have the same raw number as another pad's pitch.
+    pad_down: u128 = 0,
     buttons: u128 = 0,
     bent: bool = false,
     pressed: bool = false,
@@ -471,11 +538,16 @@ pub fn find(m: *const Midi, side: Side, name: *const Label) ?u8 {
     return null;
 }
 pub fn accepts(m: *const Midi, f: *const Remote.Source, port: u8) bool {
-    if (f.input) |uid| {
-        const p = &m.slots.getPtrConst(.in).items[port];
-        return p.endpoint != 0 and p.use.remote and (if (uid != 0) p.unique == uid else std.mem.eql(u8, f.device.text(), p.name.text()));
+    const all = m.slots.getPtrConst(.in);
+    return port < all.count and all.items[port].accepts(f);
+}
+/// The current input, including a device which has exchanged labels with a twin.
+pub fn inputFor(m: *const Midi, f: *const Remote.Source) ?u8 {
+    const all = m.slots.getPtrConst(.in);
+    for (all.items[0..all.count], 0..) |*slot, i| {
+        if (slot.accepts(f)) return @intCast(i);
     }
-    return (m.find(.in, &f.device) orelse port) == port;
+    return null;
 }
 /// How many messages have passed a port.
 pub fn seen(m: *const Midi, side: Side, i: usize) u32 {
@@ -491,6 +563,27 @@ pub fn light(m: *Midi, port: usize, message: [3]u8) bool {
 /// were sent, together with the lamps. False if there is no more room.
 pub fn send(m: *Midi, port: usize, bytes: []const u8, firm: bool) bool {
     return m.enqueue(port, bytes, firm, 0);
+}
+/// Messages for an identified surface must never follow a reused slot.
+pub fn surfaceMessage(m: *Midi, port: u8, expected: u32, bytes: []const u8) bool {
+    if (port == own or expected == 0 or m.endpoint(port) != expected or m.apc_end[port].load(.acquire) != 0) return false;
+    return m.enqueue(port, bytes, false, expected);
+}
+
+/// A final endpoint-bound clear when LIGHTS has just been switched off.
+pub fn finishSurface(m: *Midi, port: u8, expected: u32, bytes: []const u8) bool {
+    if (port == own or expected == 0 or m.endpoint(port) != expected) return false;
+    return m.enqueue(port, bytes, true, expected);
+}
+pub const apc_off = [_]u8{ 0xf0, 0x47, 0, 0x53, 0x1c, 0, 1, 0, 0xf7 };
+
+/// Only the matching DAW endpoint may receive the final mode release.
+pub fn releaseApc64(m: *Midi, port: u8, expected: u32) void {
+    if (expected == 0 or m.endpoint(port) != expected or port == own) return;
+    if (!m.enqueue(port, &apc_off, true, expected)) {
+        m.apc_end[port].store(expected, .release);
+        m.wake();
+    }
 }
 /// Only the universal non-realtime identity inquiry may bypass LIGHTS here.
 /// Bind it to this endpoint, even if a different device takes its slot.
@@ -658,6 +751,20 @@ fn finish(m: *Midi, port: u8, time: u64) void {
         for (m.reader.whole(all, time, m.course()).slice()) |p| m.follow(port, p);
         m.reading.store(false, .release);
     }
+    // Order view changes with the first press in that view. Monitoring
+    // uses a separate queue and may be serviced one refresh later.
+    if (x.count <= longest) {
+        if (@import("surface/xl.zig").read(all)) |template| {
+            if (m.queueCall(.{ .time = time, .port = port, .kind = .note, .value = 0, .xl_template = template })) {
+                if (m.bell.load(.acquire)) |ring| ring();
+            }
+        }
+        if (@import("surface/apc64_report.zig").read(all)) |report| {
+            if (m.queueCall(.{ .time = time, .port = port, .kind = .note, .value = 0, .apc_report = report })) {
+                if (m.bell.load(.acquire)) |ring| ring();
+            }
+        }
+    }
     if (x.count > longest or m.heard.free() == 0 or !m.tales.push(x.bytes[0..x.count])) return;
     _ = m.heard.push(.{ .port = port, .time = time, .long = @intCast(x.count) });
 }
@@ -765,6 +872,16 @@ pub fn pulse(m: *Midi, p: Follower.Pulse) void {
     if (p.what == .tick) _ = m.ticks.fetchAdd(1, .monotonic);
     _ = m.engine.pulses.push(p);
 }
+/// Only the playing page passes channel pressure and bend to the instrument.
+/// The UI may still be displaying the preceding page in this MIDI packet.
+fn playsAxis(m: *Midi, port: u8, status: u8) bool {
+    if (status != 0xd0 and status != 0xe0) return false;
+    const pages: PadPages = @bitCast(m.pad_pages[port].load(.acquire));
+    if (!(if (status == 0xd0) pages.pressure else pages.bend)) return false;
+    const mode = m.pad_notes[port].load(.acquire);
+    return mode != .silent and !(mode == .melody and pages.melodic) and !m.learning.load(.monotonic);
+}
+
 /// Keys, wheels, knobs and buttons.
 fn hear(m: *Midi, port: u8, time: u64, x: [3]u8) void {
     _ = m.ports.getPtr(.in)[port].seen.fetchAdd(1, .monotonic);
@@ -772,13 +889,17 @@ fn hear(m: *Midi, port: u8, time: u64, x: [3]u8) void {
     const a: u7 = @intCast(x[1]);
     const b: u7 = @intCast(x[2]);
     const use = m.useOf(.in, port);
-    const ours = use.remote and m.call(port, time, x);
+    if (x[0] == 0xb0 and a == 56) {
+        m.repeat_down[port].store(b != 0, .release);
+        if (b == 0) m.padRepeat(port, 0);
+    }
+    const ours = use.remote and !m.playsAxis(port, x[0]) and m.call(port, time, x);
     if (x[0] & 0xf0 == 0xb0) {
         const buttons = &m.hands[port][channel].buttons;
         const mask = @as(u128, 1) << a;
         if (ours and b > 0) buttons.* |= mask else buttons.* &= ~mask;
     }
-    if (m.tap(port, time, x)) return;
+    if (m.tap(port, time, x, use.notes)) return;
     if (!use.notes) return;
     const hand = &m.hands[port][channel];
     const bit = @as(u128, 1) << a;
@@ -786,11 +907,15 @@ fn hear(m: *Midi, port: u8, time: u64, x: [3]u8) void {
     switch (x[0] & 0xf0) {
         0x90, 0x80 => if (x[0] & 0xf0 == 0x90 and b > 0) {
             if (ours) return;
+            if (hand.pad_down & bit != 0) {
+                m.play(from, false, a, 0);
+                hand.pad_down &= ~bit;
+            }
             hand.down |= bit;
             m.play(from, true, a, b);
         } else {
             // Whatever began has to end, whoever wants this key by now.
-            if (hand.down & bit == 0) return;
+            if (hand.down & bit == 0 or hand.pad_down & bit != 0) return;
             hand.down &= ~bit;
             m.play(from, false, a, b);
         },
@@ -820,13 +945,22 @@ fn hear(m: *Midi, port: u8, time: u64, x: [3]u8) void {
 }
 /// Pads that are keys for now, whatever number they have. True if this is about one of
 /// them.
-fn tap(m: *Midi, port: u8, time: u64, x: [3]u8) bool {
+fn tap(m: *Midi, port: u8, time: u64, x: [3]u8, notes: bool) bool {
     const what = x[0] & 0xf0;
     if (what != 0x90 and what != 0x80 and what != 0xa0) return false;
     const old = &m.began[port][x[0] & 15][x[1]];
     const ends = what == 0x80 or what == 0x90 and x[2] == 0;
     const p: Pad = if (ends or what == 0xa0) old.* else @bitCast(m.pads[port][x[0] & 15][x[1]].load(.monotonic));
     if (!p.on or !ends and what != 0xa0 and m.learning.load(.monotonic)) return false;
+    // A Push in launcher-only use keeps its MAP controls but sends no
+    // instrument notes or pressure. Custom pad maps retain their own routing.
+    if (p.page_key and !notes and !ends) return true;
+    if (p.page_key and !ends and what == 0x90) {
+        const mode = m.pad_notes[port].load(.acquire);
+        if (mode == .silent) return true;
+        const pages: PadPages = @bitCast(m.pad_pages[port].load(.acquire));
+        if (pages.melodic and (mode == .melody or (mode == .split and x[1] >= 68) or PadPages.held(pages.scales, m.hands[port][0].buttons))) return true;
+    }
     if (p.editable and !ends and what == 0x90) {
         var codes = m.pad_modifiers[port].load(.monotonic);
         while (codes != 0) : (codes >>= 8) {
@@ -834,7 +968,7 @@ fn tap(m: *Midi, port: u8, time: u64, x: [3]u8) bool {
             if (cc != 0 and m.hands[port][x[0] & 15].buttons & (@as(u128, 1) << @intCast(cc - 1)) != 0) return true;
         }
     }
-    const from = Engine.Played{ .time = time, .port = port, .channel = p.channel };
+    const from = Engine.Played{ .time = time, .port = port, .channel = p.channel, .pad = p.page_key };
     if (what == 0xa0) {
         m.move(from, midi.pressure, unit(@intCast(x[2])), p.pitch);
         return true;
@@ -846,10 +980,15 @@ fn tap(m: *Midi, port: u8, time: u64, x: [3]u8) bool {
     if (ends) for (&m.began[port]) |*all| {
         for (all) |other| if (other.on and other.pitch == p.pitch and other.channel == p.channel) return true;
     };
+    if (ends and hand.pad_down & bit == 0) return true;
     if (hand.down & bit != 0) m.play(from, false, p.pitch, 0);
-    hand.down &= ~bit;
-    if (ends) return true;
+    if (ends) {
+        hand.down &= ~bit;
+        hand.pad_down &= ~bit;
+        return true;
+    }
     hand.down |= bit;
+    hand.pad_down |= bit;
     m.play(from, true, p.pitch, if (p.velocity > 0) p.velocity else @intCast(x[2]));
     return true;
 }
@@ -858,6 +997,7 @@ fn unit(v: u7) f32 {
 }
 /// Everything ends, also what the pedal holds.
 fn free(m: *Midi, from: Engine.Played, hand: *Hand) void {
+    hand.pad_down = 0;
     while (hand.down != 0) : (hand.down &= hand.down - 1) m.play(from, false, @intCast(@ctz(hand.down)), 0);
     if (hand.pedal) m.move(from, midi.pedal, 0, null);
     hand.pedal = false;
@@ -903,6 +1043,8 @@ pub fn listen(m: *Midi, port: u8) void {
     m.survey = port;
 }
 fn releaseHeld(m: *Midi, port: u8) void {
+    m.repeat_down[port].store(false, .release);
+    m.padRepeat(port, 0);
     m.began[port] = @splat(@splat(.{}));
     m.tale[port].on = false;
     for (&m.hands[port], 0..) |*hand, channel| {
@@ -912,13 +1054,35 @@ fn releaseHeld(m: *Midi, port: u8) void {
         m.free(from, hand);
     }
 }
+fn queueCall(m: *Midi, c: Remote.Call) bool {
+    var event = c;
+    event.endpoint = m.ports.getPtr(.in)[c.port].endpoint.load(.acquire);
+    return m.calls.push(event);
+}
 /// Hands a message to the mapping, if it belongs there.
 fn call(m: *Midi, port: u8, time: u64, x: [3]u8) bool {
     const c = Remote.Call.from(port, time, x) orelse return false;
     const k = c.key();
     const mine = m.taken[port][c.channel][k / 64].load(.monotonic) >> @intCast(k % 64) & 1 != 0;
     if (!mine and !m.learning.load(.monotonic)) return false;
-    if (m.calls.push(c)) if (m.bell.load(.acquire)) |ring| ring();
+    if (m.queueCall(c)) {
+        // Two presses may be in one packet. Select the prepared note map
+        // before the next pad arrives, even if the UI has not woken yet.
+        if (x[0] == 0xb0 and x[2] != 0 and !m.learning.load(.monotonic)) {
+            const pages: PadPages = @bitCast(m.pad_pages[port].load(.acquire));
+            const code = x[1] + 1;
+            if (code == pages.note or code == pages.session or code == pages.mixer or code == pages.steps) {
+                const buttons = m.hands[port][0].buttons;
+                if (!PadPages.held(code, buttons)) {
+                    const old = m.pad_notes[port].load(.acquire);
+                    const mode = if (code == pages.note) old.note(pages.melodic, PadPages.held(pages.shift, buttons)) else PadMode.silent;
+                    m.pad_notes[port].store(mode, .release);
+                    if (mode == .silent or mode == .melody) m.padRepeat(port, 0);
+                }
+            }
+        }
+        if (m.bell.load(.acquire)) |ring| ring();
+    }
     return true;
 }
 
@@ -1076,6 +1240,14 @@ fn shine(m: *Midi, mouths: *[most]Mouth, room: []u8) void {
         m.letters.pop(room[0..n]);
         if (goes_out) x.busy = m.putLong(x.endpoint, @max(now(), x.busy), room[0..n]);
         if (goes_out) _ = m.ports.getPtr(.out)[l.port].seen.fetchAdd(1, .monotonic);
+    }
+    // Drain the emergency release after any queued mode-on, including
+    // the last pass of deliver(). A replacement device gets nothing.
+    for (&m.apc_end, mouths, 0..) |*pending, *x, i| {
+        if (pending.load(.acquire) == 0) continue;
+        const endpoint_id = pending.swap(0, .acq_rel);
+        if (endpoint_id != 0 and endpoint_id == x.endpoint and endpoint_id == m.endpoint(@intCast(i)))
+            x.busy = m.putLong(endpoint_id, @max(now(), x.busy), &apc_off);
     }
 }
 /// Data of any length, in packets that every driver takes. The system does not wait for
