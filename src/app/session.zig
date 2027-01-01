@@ -1013,6 +1013,15 @@ pub fn title(s: *const Session, i: usize, buf: *[Label.room + 8]u8) []const u8 {
     const name = s.called(i, &own);
     return (if (x.name.len > 0 or x.sort() == .back) std.fmt.bufPrint(buf, "{s}", .{name}) else std.fmt.bufPrint(buf, "{d} {s}", .{ s.nth(i), name })) catch "";
 }
+/// A cabinet's pitched audio source can still name a partial patch. Workshop
+/// sources have their own cabling and need no generic oscillator starter.
+pub fn namesInstrument(kind: Module.Kind) bool {
+    if (Module.oscillates(kind)) return true;
+    if (Module.workshopOf(kind) == null) return false;
+    const d = Module.describe(kind);
+    return d.in.len > 0 and d.out.len > 0 and d.out[0].type == .audio and
+        std.mem.eql(u8, d.in[0].name, "Pitch");
+}
 /// The same without the number.
 pub fn called(s: *const Session, i: usize, buf: *[Label.room + 8]u8) []const u8 {
     const x = &s.strips.items[i];
@@ -1037,7 +1046,7 @@ pub fn called(s: *const Session, i: usize, buf: *[Label.room + 8]u8) []const u8 
         const m = s.patch.find(id).?;
         // The first layer stands for all of them.
         if (m.kind == .zones) break if (s.heardBy(id, 0)) |first| first.title() else m.title();
-        if (all.len == 1 or Module.oscillates(m.kind)) break m.title();
+        if (all.len == 1 or namesInstrument(m.kind)) break m.title();
     } else "MIDI";
     return std.fmt.bufPrint(buf, "{s}", .{name}) catch "";
 }

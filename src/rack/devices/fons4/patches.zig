@@ -6,5 +6,5 @@ pub const patch = Voice.About{ .name = "Fons4", .what = "Pin matrix synth", .wor
     .keys = Part{ .kind = .voices, .set = &.{.{ "VOICES", 1 }} },
     .core = Part{ .kind = .fons4, .under = true },
 }, .{
-    .{ .keys, "Pitch", .core, "Pitch" }, .{ .keys, "Gate", .core, "Gate" }, .{ .keys, "Velo", .core, "Velo" },
+    .{ .keys, "Pitch", .core, "Pitch" }, .{ .keys, "Gate", .core, "Gate" }, .{ .keys, "Velo", .core, "Velo" }, .{ .keys, "Press", .core, "Press" },
 }) };

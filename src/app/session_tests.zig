@@ -168,13 +168,14 @@ test "a track is called after its synthesizer for as long as all of it is there"
         const integrated = voice.programRole(x) != null or x == .cardea6 or x == .fons4;
         const osc = for (all) |id| {
             const part = s.patch.find(id).?;
-            if (part.state == .fly or part.state == .poly_keys or Module.oscillates(part.kind) or part.kind == .cardea6 or part.kind == .fons4) break part;
+            if (part.state == .fly or part.state == .poly_keys or Session.namesInstrument(part.kind) or part.kind == .cardea6 or part.kind == .fons4) break part;
         } else return error.NoOscillator;
         const target = if (osc.kind == .consus7_random) for (all) |id| {
             const part = s.patch.find(id).?;
             if (part.kind == .consus7_vco) break part;
         } else return error.NoPitchInput else osc;
-        try s.connect(.{ .from = more.id, .output = 0, .to = target.id, .input = 2 });
+        const input: u8 = if (Module.workshopOf(target.kind) != null) 1 else 2;
+        try s.connect(.{ .from = more.id, .output = 0, .to = target.id, .input = input });
         try equal(all.len + 1, s.instrument(0, &room).len);
         try same_text(name, s.called(0, &buf));
         // Copies and projects know it as well.
@@ -194,7 +195,14 @@ test "a track is called after its synthesizer for as long as all of it is there"
         }
         for (s.instrument(0, &room)) |id| {
             const kind = s.patch.find(id).?.kind;
-            if (kind != .cem3310 and kind != .vesta1_env and kind != .adsr and kind != .rc_envelope and kind != .geyser and kind != .switchback and kind != .pr_env and kind != .ap_env and kind != .rm_contour and kind != .consus7_contour and kind != .vu_motion) continue;
+            if (Module.workshopOf(kind) != null) {
+                // The workshop contour, slope or keyed percussion voice.
+                const inputs = Module.describe(kind).in;
+                if (inputs.len == 0 or !std.mem.eql(u8, inputs[0].name, "Gate")) continue;
+            } else switch (kind) {
+                .cem3310, .vesta1_env, .adsr, .rc_envelope, .geyser, .switchback, .pr_env, .ap_env, .rm_contour, .consus7_contour, .vu_motion => {},
+                else => continue,
+            }
             try s.removeModule(id);
             break;
         } else return error.NoEnvelope;

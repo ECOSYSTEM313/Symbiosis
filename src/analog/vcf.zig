@@ -183,11 +183,14 @@ fn Rungs(comptime paired: bool) type {
 }
 
 /// The TB-303's ladder of diodes. Every rung pulls on the ones beside it, and
-/// the lowest capacitor is half as large as the others, which gives the four
+/// by default the lowest capacitor is half the others, which gives the four
 /// poles that Tim Stinchcombe published. The coupling capacitors around it are
 /// reduced to the ones that can be heard: they thin out the bass, and keep the
 /// resonance away from it.
 pub const Diodes = struct {
+    /// C of each upper rung / C of the first. Scales both the charging
+    /// current term and its derivatives in the implicit solve.
+    first_ratio: f32 = 2,
     s: Charges = .{},
     node: w.Pole = .{},
     couple: w.Pole = .{},
@@ -215,24 +218,25 @@ pub const Diodes = struct {
         const lift = x + c.k * kept;
         var y = f.s.guess();
         f.s.rounds = 0;
-        const g2 = g + g;
+        const first = all(f.first_ratio);
+        const g0 = g * first;
         while (f.s.rounds < most) {
             const in = w.tanh(lift - k * y[3]);
             const t = Four{ w.tanh(y[0] - y[1]), w.tanh(y[1] - y[2]), w.tanh(y[2] - y[3]), w.tanh(y[3]) };
             var d: Four = undefined;
             for (&d, t) |*u, v| u.* = g * (all(1) - v * v);
             const r = Four{
-                f.s.held[0] + g2 * (in - t[0]) - y[0],
+                f.s.held[0] + g0 * (in - t[0]) - y[0],
                 f.s.held[1] + g * (t[0] - t[1]) - y[1],
                 f.s.held[2] + g * (t[1] - t[2]) - y[2],
                 f.s.held[3] + g * (t[2] - t[3]) - y[3],
             };
             // Each step is a number, plus a share of the next one, minus a
             // share of the last one.
-            const q0 = all(1) / (all(1) + d[0] + d[0]);
+            const q0 = all(1) / (all(1) + first * d[0]);
             const p0 = r[0] * q0;
-            const n0 = (d[0] + d[0]) * q0;
-            const e0 = g2 * k * (all(1) - in * in) * q0;
+            const n0 = first * d[0] * q0;
+            const e0 = g0 * k * (all(1) - in * in) * q0;
             const q1 = all(1) / (all(1) + d[0] + d[1] - d[0] * n0);
             const p1 = (r[1] + d[0] * p0) * q1;
             const n1 = d[1] * q1;

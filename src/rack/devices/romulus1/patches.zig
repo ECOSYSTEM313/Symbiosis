@@ -9,7 +9,7 @@ pub const patch = Voice.About{
         .keys = Part{ .kind = .voices, .set = &.{.{ "VOICES", 4 }} },
         .ampEnv = Part{ .kind = .rm_contour },
         .sweep = Part{ .kind = .rm_contour, .set = &.{ .{ "Delay", 28 }, .{ "Attack", 116 }, .{ "Decay", 780 }, .{ "Sustain", 39 } } },
-        .motion = Part{ .kind = .rm_bus, .set = &.{ .{ "AX", 31 }, .{ "BX", 22 }, .{ "BY", 8 }, .{ "CY", -12 }, .{ "DY", 9 } } },
+        .motion = Part{ .kind = .rm_bus, .set = &.{ .{ "AX", 31 }, .{ "BX", 22 }, .{ "BY", 8 }, .{ "CY", -12 }, .{ "DY", 46 } } },
         .a = Part{ .kind = .rm_saw },
         .b = Part{ .kind = .rm_saw, .set = &.{ .{ "Fine", 7 }, .{ "Saw", 15 }, .{ "Pulse", 68 }, .{ "Triangle", 29 }, .{ "Width", 32 } } },
         .mix = Part{ .kind = .rm_sum, .under = true },

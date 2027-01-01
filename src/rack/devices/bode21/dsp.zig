@@ -6,6 +6,7 @@ const Self = @This();
 const sat = lib.sat;
 const clamp = lib.clamp;
 const tau = 6.283185307;
+cells: @import("logic.zig").State = .{},
 panel: [16]f32 = @splat(50),
 spectrum: @import("spectral.zig") = .{},
 osc: lib.Osc = .{},
@@ -71,6 +72,8 @@ fn dome(s: *Self, x: f32, fs: f32) [2]f32 {
 pub fn tick(s: *Self, k: lib.Kind, p: lib.Params, x: lib.Frame, fs: f32, connected: [2]bool) lib.Frame {
     var y: lib.Frame = @splat(0);
     switch (k) {
+        .b21_cells => return s.cells.cells(p, x, fs),
+        .b21_matrix => return @import("logic.zig").matrix(p, x),
         .b21_bank => {
             s.spectrum.prepare(fs, p[0], 1, 1);
             const taps = s.spectrum.bank(x[0], s.panel, clamp(p[1] * 0.01 + x[1], -1, 1));

@@ -53,7 +53,7 @@ fn scalar(x: f64) f32 {
 }
 pub fn process(x: *Self, m: *Module, in: *const Module.Inputs, ctx: *const sig.Context, from: usize, to: usize) void {
     if (from == 0) _ = m.follow(ctx.frames);
-    const s = m.smooth;
+    const s = v.panelValues(m);
     const fs: f64 = m.rate;
     for (x.lanes[0..in.voices], 0..) |*l, n| {
         if (x.kind == .mn_core and in.asleep >> @intCast(n) & 1 != 0) {

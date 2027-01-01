@@ -3,6 +3,7 @@ const Ui = @import("../../../app/ui.zig");
 const Session = @import("../../../app/session.zig");
 const Module = @import("../../module.zig");
 const panel = @import("../../../app/ui/panel.zig");
+const daphne = @import("../daphne_ex/faceplate.zig");
 const kit = Module.Workshop;
 const night = 0x172937;
 const paper = 0xe4dfcd;
@@ -14,6 +15,11 @@ fn f(n: i32) f32 {
 fn legend(k: kit.Kind) []const u8 {
     return switch (k) {
         .de_motor => "SERVO   /   FILM   /   CLOCK",
+        .dl_source => "RC + TRIANGLE    /    SUB DIVIDER",
+        .dl_env => "GATE    >    SWEEP + VELOCITY",
+        .dl_filter => "C18   DIODE    /    C36   ACCENT",
+        .b21_cells => "16 CELLS   /   90 + 150",
+        .b21_matrix => "A B C D    >    1 2 3 4",
         .b21_bank => "16 BANDS    /    FOUR GROUP TAPS",
         .b21_voc => "DESTINATION ABOVE    SOURCE BELOW",
         .b21_caps => "SYNC   >   TWO BANKS OF EIGHT",
@@ -86,6 +92,7 @@ fn finish(k: kit.Kind) Finish {
     return switch (kit.family(k)) {
         .faraday1x => .{ .body = night, .ink = 0xf5f0de, .accent = sea, .rule = 0x476778, .cell = 0x203747, .mark = 0xffbf65, .footer = "F A R A D A Y    /    1X" },
         .vidar_e1 => .{ .body = paper, .ink = 0x1c2531, .accent = brick, .rule = 0x9d9a90, .cell = paper, .mark = 0x205894, .footer = "V I D A R    /    E1" },
+        .dark_lord => .{ .body = 0x1b161f, .ink = 0xffebd9, .accent = 0xff6750, .rule = 0x80515c, .cell = 0x332334, .mark = 0xffc066, .footer = "D A R K    /    L O R D" },
         .bode21 => .{ .body = 0x192531, .ink = 0xffedce, .accent = 0xffc34a, .rule = 0x5e7283, .cell = 0x253748, .mark = 0x73ecf2, .footer = "B O D E    /    21" },
         .daphne_ex => .{ .body = 0x352837, .ink = 0xffedc7, .accent = 0xffae80, .rule = 0x896377, .cell = 0x493548, .mark = 0x99e4cb, .footer = "D A P H N E    /    E X" },
         .digitalis_x => .{ .body = 0x202039, .ink = 0xf6f3ff, .accent = 0x93d7ff, .rule = 0x625e89, .cell = 0x303052, .mark = 0xff99bd, .footer = "D I G I T A L I S    /    X" },
@@ -96,6 +103,8 @@ fn finish(k: kit.Kind) Finish {
 pub fn draw(ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32, w: i32) void {
     const g = &ui.screen;
     const kind = Module.workshopOf(m.kind).?;
+    // Daphne EX has a faceplate of its own (prototype).
+    if (kit.family(kind) == .daphne_ex) return daphne.draw(ui, s, m, x, y, w, legend(kind));
     const skin = finish(kind);
     const east = kit.family(kind) != .vidar_e1;
     const bg = skin.body;
@@ -237,6 +246,7 @@ pub fn draw(ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32, w: i32
     }
 }
 pub fn jack(ui: *Ui, m: *const Module, j: Ui.Jack, at: [2]i32, name: []const u8, fits: bool) void {
+    if (kit.family(Module.workshopOf(m.kind).?) == .daphne_ex) return daphne.jack(ui, m, j, at, name, fits);
     const g = &ui.screen;
     const skin = finish(Module.workshopOf(m.kind).?);
     const east = kit.family(Module.workshopOf(m.kind).?) != .vidar_e1;

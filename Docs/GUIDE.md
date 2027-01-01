@@ -166,6 +166,8 @@ Requires **Zig 0.17.1** (and Apple Command Line Tools on macOS). On the first ma
 
 **Audio → Latency** shows where each route waits. Select a dedicated master feed and choose Live to remove its final wait. This advances all audio on that feed. [Read the monitoring guide](../CL1/Guides/PDC.md).
 
+Click [**LOAD**](Load.md) next to **SETTINGS** to inspect processing time per track and device.
+
 Press **⌘,** or choose **Symbiosis > Settings…**. You can also click **SETTINGS** at the bottom of the window. **Done** or **Esc** returns to the workspace you were using. Unlock the view first if the performance lock is on.
 
 ![Preferences showing simulated audio devices, track outputs and the six settings pages](../src/app/assets/preferences.png)
@@ -1383,6 +1385,8 @@ To try them side by side, open [Celestial](Celestial.symbiosis). Each track has 
 | Andromeda | A separate vector path for each key moves among SSM, Curtis, Juno and discrete oscillators | Let a chord evolve. Use the wheel to steer across the mix and [MPE timbre](#mpe-and-per-note-expression) to move up and down. |
 
 ### Vulcan1
+
+Choose **Instruments → Mono → [Dark Lord](../Rack/Dark%20Lord/README.md)** for bass and acid. Play overlapping notes for slide, raise velocity for accent or hold a note in Hive to hear cellular patterns.
 
 Choose **Instruments → Modular → [BODE 21 Choir](../Rack/BODE%2021/README.md)** for a playable 16-band vocoder. Hold a note in **Rack → 3U** and move the wheel to shift the formants. Try BODE 21 for switched capacitors or BODE 21 Drift for a clocked voltage sequence.
 
@@ -2641,6 +2645,8 @@ All of these are models of the circuits as published, not measurements of single
 ## The lab
 
 ![The lab: an echo as boxes and cables, and the same echo as text](../src/app/assets/lab.png)
+
+Open **LAB → Circuit Bench** to [draw passive circuits](CircuitBench.md), test component tolerances and make a Protein effect. In an open Protein editor click **Bench**.
 
 A **Protein** is a device that you build yourself. **LAB** at the top, or **⌘7**, is where that happens, while the song plays on.
 

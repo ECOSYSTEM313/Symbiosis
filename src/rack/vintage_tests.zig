@@ -375,25 +375,24 @@ fn playsAndRests(item: Session.Item) !void {
     s.engine.render(heard);
     errdefer std.debug.print("energy {d}\n", .{energy(heard)});
     try expect(energy(heard) > 5);
-    // The sound repeats with the pitch of the key, up to a few cents, and
-    // not a semitone off. Grains are scattered on purpose. Two periods,
-    // because some have a second voice an octave below.
-    const x = heard[rate / 6 ..];
-    const period = @as(f32, rate) / 110.0;
-    var best: f32 = 0;
-    var cents: f32 = 0;
-    for (0..21) |k| {
-        const c = @as(f32, @floatFromInt(k)) - 10;
-        const y = again(x, period * @exp2(-c / 1200));
-        if (y > best) {
-            best = y;
-            cents = c;
-        }
+    if (item == .ready and moving(item.ready)) {
+        // Repeat on a second key through the recalled project. Each test
+        // includes the original rhythmic and spectral processing.
+        try checkTones(item.ready, 57, heard, rate);
+        t.engine.render(heard);
+        try expect(t.engine.inbox.push(.{ .time = 0, .on = true, .pitch = 62, .velocity = 100 }));
+        t.engine.render(heard);
+        try expect(energy(heard) > 5);
+        try checkTones(item.ready, 62, heard, rate);
+    } else if (!(item == .voice and item.voice == .granular or item == .ready and (item.ready == .ant_colony or item.ready == .marsh_frogs))) {
+        // At A3 a sub one octave down repeats at 110 Hz. These bass
+        // patches transpose once before dividing a second time.
+        const bass = item == .ready and switch (item.ready) {
+            .king_fly, .kf_ant, .dark_lord, .dark_velvet, .dark_relay, .dark_claw => true,
+            else => false,
+        };
+        try checkPeriod(heard[rate / 6 ..], @as(f32, rate) / (if (bass) @as(f32, 55) else 110));
     }
-    errdefer std.debug.print("{d} at {d} cents\n", .{ best, cents });
-    // One of them plays a melody for each key.
-    const scattered = item == .voice and item.voice == .granular or item == .ready and (item.ready == .ant_colony or item.ready == .marsh_frogs);
-    if (!scattered) for ([_]f32{ -100, 100 }) |c| try expect(best > 0.85 and best > again(x, period * @exp2(-c / 1200)) + 0.01);
     _ = s.engine.inbox.push(.{ .time = 0, .on = false, .pitch = 57, .velocity = 0 });
     for (0..9) |_| s.engine.render(heard);
     try expect(energy(heard) < 0.0001);
@@ -410,6 +409,72 @@ fn playsAndRests(item: Session.Item) !void {
     for (0..12) |_| if (!rests(s.patch.modules.items)) s.engine.render(heard);
     try expect(rests(s.patch.modules.items));
 }
+fn moving(key: Ready) bool {
+    return switch (key) {
+        .dark_hive, .daphne_ex, .leto_stab, .leto_cascade, .ceres_relay, .ceres_lattice, .artemis_loom, .artemis_bit, .traveler_spire => true,
+        else => false,
+    };
+}
+
+/// Fraction of power at a pitched component by quadrature correlation.
+/// Gated arpeggios, tape and moving filters need not repeat as waveforms.
+fn tone(x: []const Pair, note: f64, rate: f64) f64 {
+    const step = std.math.tau * 440 * @exp2((note - 69) / 12) / rate;
+    var re: f64 = 0;
+    var im: f64 = 0;
+    var power: f64 = 0;
+    for (x, 0..) |pair, i| {
+        const angle = step * @as(f64, @floatFromInt(i));
+        const a: f64 = pair[0];
+        re += a * @cos(angle);
+        im += a * @sin(angle);
+        power += a * a;
+    }
+    if (power == 0) return 0;
+    return 2 * (re * re + im * im) / (power * @as(f64, @floatFromInt(x.len)));
+}
+
+fn checkTones(key: Ready, note: u7, heard: []const Pair, rate: f64) !void {
+    if (key == .dark_hive) {
+        // Three consecutive notes of the seeded 7.1 Hz sequence. Listen
+        // between glides. The minor grid requantizes after transposition.
+        const sequence: [3]f64 = if (note == 57) .{ 32, 34, 31 } else .{ 38, 39, 36 };
+        for (sequence, [_]usize{ 1200, 4650, 7750 }, [_]usize{ 3760, 6720, 10450 }) |pitch, start, end| {
+            const x = heard[start..end];
+            const share = tone(x, pitch, rate);
+            try expect(share > 0.3 and share > @max(tone(x, pitch - 1, rate), tone(x, pitch + 1, rate)) + 0.05);
+        }
+        return;
+    }
+    const x = heard[heard.len / 3 ..];
+    // The stab is in chord mode, with a strong major third. Relay's
+    // suboscillator is the lowest stable component.
+    const pitch = @as(f64, @floatFromInt(note)) + switch (key) {
+        .leto_stab => @as(f64, 4),
+        .ceres_relay => -12,
+        else => 0,
+    };
+    const share = @max(tone(x, pitch - 0.1, rate), tone(x, pitch, rate), tone(x, pitch + 0.1, rate));
+    const adjacent = @max(tone(x, pitch - 1, rate), tone(x, pitch + 1, rate));
+    errdefer std.debug.print("{t} key {d}, pitch share {d}, adjacent {d}\n", .{ key, note, share, adjacent });
+    try expect(share > 0.01 and share > 3 * adjacent);
+}
+
+fn checkPeriod(x: []const Pair, period: f32) !void {
+    var best: f32 = 0;
+    var cents: f32 = 0;
+    for (0..21) |k| {
+        const c = @as(f32, @floatFromInt(k)) - 10;
+        const y = again(x, period * @exp2(-c / 1200));
+        if (y > best) {
+            best = y;
+            cents = c;
+        }
+    }
+    errdefer std.debug.print("{d} at {d} cents\n", .{ best, cents });
+    for ([_]f32{ -100, 100 }) |c| try expect(best > 0.85 and best > again(x, period * @exp2(-c / 1200)) + 0.01);
+}
+
 /// How well a sound repeats after a time that lies between frames.
 fn again(x: []const Pair, period: f32) f32 {
     const whole: usize = @intFromFloat(period);
@@ -447,4 +512,19 @@ test "C1 Circuit IR3109 profile changes response, keeps stereo paired and slots 
     try equal(results[3], results[4]);
     try expect(!std.mem.eql(u8, std.mem.asBytes(&results[0]), std.mem.asBytes(&results[2])));
     try expect(!std.mem.eql(u8, std.mem.asBytes(&results[3][0]), std.mem.asBytes(&results[3][1])));
+}
+
+test "rack panel controls recover Hz, milliseconds and linear values after smoothing" {
+    const values = @import("vintage.zig").panelValues;
+    for ([_]Module.Kind{ .mn_filter, .pr_filter, .pr_env, .rm_poles, .rm_modes, .rm_contour, .ap_env, .ap_window, .ap_space, .dl_filter, .transient }) |kind| {
+        const m = try Module.create(alloc, kind, 1, 48000);
+        defer m.release();
+        _ = m.follow(sig.block);
+        const panel = values(m);
+        const count = @min(m.about.params.len, panel.len);
+        for (m.about.params[0..count], panel[0..count]) |param, actual| {
+            try std.testing.expectApproxEqAbs(@as(f32, @floatFromInt(param.initial)), actual, 0.001);
+        }
+        for (panel[count..]) |empty| try equal(@as(f32, 0), empty);
+    }
 }

@@ -4,6 +4,10 @@
 
 Choose **Instruments → Modular** and search for `BODE`. Open one of the three starters, select **Rack → 3U** and play a note. The projects have empty clips. Each starts with one keyboard voice. Search for BODE under **Modules → Vintage circuits** to patch the 21 individual devices. Cyan sockets carry audio and amber sockets carry control voltages. Square surrounds mark outputs.
 
+## Companion modules
+
+[Dark Lord Hive](../Dark%20Lord/README.md) demonstrates two additions to the original 21. **Colony** clocks a 16-cell pattern, with two gate taps, a pitch voltage, active-cell density and a change trigger. **Crossbar** routes four audio sources to four independent outputs. Set each row to the inputs you want to average, then adjust its gain. Both are in **Modules → Vintage circuits**.
+
 ## BODE 21
 
 [Project](BODE%2021.symbiosis) · [Chain](BODE%2021.symbiosis-chain)

@@ -59,6 +59,16 @@ pub fn range(name: []const u8, min: i32, max: i32, initial: i32) Param {
 pub fn curved(name: []const u8, min: i32, max: i32, initial: i32) Param {
     return .{ .name = name, .min = min, .max = max, .initial = initial, .log = true };
 }
+/// First eight panel values after Module.follow, in physical units. Curved
+/// controls glide in log2 space. Convert them back once per processing slice
+/// before using them as Hz or milliseconds in a voice.
+pub fn panelValues(m: *const Module) [8]f32 {
+    var values: [8]f32 = @splat(0);
+    for (m.about.params[0..@min(values.len, m.about.params.len)], 0..) |spec, j| {
+        values[j] = if (spec.log) @exp2(m.smooth[j]) else m.smooth[j];
+    }
+    return values;
+}
 pub fn choice(name: []const u8, comptime labels: []const []const u8, initial: i32) Param {
     return .{ .name = name, .max = labels.len - 1, .initial = initial, .labels = labels };
 }

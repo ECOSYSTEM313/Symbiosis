@@ -2,9 +2,9 @@
 
 [Open Fons4](Open%20Fons4.command) · [See the 3U panel](Preview/Fons4.png) · [Hear four preset tests](Preview/Fons4-A3.wav)
 
-Search **Instruments** for **Fons4** or **Fons4** on a MIDI track. Open **Rack → 3U** and scroll to the second row. Select the track, press **M** to play from your computer keyboard or use your controller. The project starts with an empty clip. **Wide** provides standard controls. Use **3U** to edit the board.
+Choose **Instruments → Modular → Fons4** on a MIDI track. Open **Rack → 3U** and scroll to the second row. Select the track, press **M** to play from your computer keyboard or use your controller. The project starts with an empty clip. **Wide** provides standard controls. Use **3U** to edit the board.
 
-Hold a low note and drag the stick sideways to sweep the filter. Move vertically to vary the spring mix. Double-click to center. For a slow wobble, select **Green** and click **N6**. The triangle from oscillator 3 now moves the cutoff. Turn **FREQ 3** to change the rate. Click N6 again to remove it.
+Hold a low note and press harder. The **Press** cable opens the filter by up to two octaves and raises the envelope output by up to 18%. Drag the stick sideways to sweep the filter. Move vertically to vary the spring mix. Double-click to center. For a slow wobble, select **Green** and click **N6**. The triangle from oscillator 3 now moves the cutoff. Turn **FREQ 3** to change the rate. Click N6 again to remove it.
 
 ## Read the board
 

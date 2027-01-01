@@ -2,7 +2,7 @@
 
 [Open the cabinet](Open%20Romulus1.command) · [Project](Romulus1.symbiosis) · [Strings](Strings.md) · [All instruments](../README.md)
 
-Choose **Instruments → Romulus1** and switch to **Rack → 3U**. Hold a chord, move the wheel, then press harder. The two filters run in parallel. **Cell → Blend** moves between the four-pole low-pass on A and the state-variable filter on B. Set Mix CV to zero to audition each filter in isolation.
+Choose **Instruments → Modular → Romulus1** and switch to **Rack → 3U**. Hold a chord, move the wheel, then press harder. The two filters run in parallel. **Cell → Blend** moves between the four-pole low-pass on A and the state-variable filter on B. Set Mix CV to zero to audition each filter in isolation.
 
 ![Wired Romulus1 cabinet](Preview/Romulus1-Rack.png)
 
@@ -37,7 +37,7 @@ The factory instrument uses four voices. You can patch each of the seven analog 
 | Upper | Contour 2 | Wheel | Velocity | Pressure | Ramp 1 PWM | Ramp 2 PWM |
 | Lower | Contour 2 | Wheel | Pressure | Ramp 2 triangle | Both filter sweeps | Pole resonance and Cell blend |
 
-These 16 depths use native rack cables. To change a destination, move the output cable. For vibrato, patch an LFO to a Ramp FM input through Cross and keep the gain low. One unit at FM shifts the pitch by one octave.
+The upper **DY** control starts at 46. Turn it down to soften how pressure widens the second oscillator’s pulse. These 16 depths use native rack cables. To change a destination, move the output cable. For vibrato, patch an LFO to a Ramp FM input through Cross and keep the gain low. One unit at FM shifts the pitch by one octave.
 
 ## Implementation
 

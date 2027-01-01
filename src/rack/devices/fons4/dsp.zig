@@ -13,7 +13,7 @@ pub const about = Module.Descriptor{
     .name = "Fons4",
     .what = "Pin matrix synth",
     .words = "ems vcs3 vcs 3 vc3 synthi pinboard joystick",
-    .in = &.{ cv("Pitch"), cv("Gate"), cv("Velo"), audio("In 1"), audio("In 2"), cv("Strike") },
+    .in = &.{ cv("Pitch"), cv("Gate"), cv("Velo"), audio("In 1"), audio("In 2"), cv("Strike"), cv("Press") },
     .out = &.{ audio("Out"), audio("Ch 1"), audio("Ch 2"), audio("Filter"), audio("Ring"), cv("Trap") },
     .params = &.{
         v.range("1 TUNE", -108, 60, 0),
@@ -300,14 +300,16 @@ pub fn process(x: *Self, m: *Module, in: *const Module.Inputs, ctx: *const sig.C
             const noise = l.noise();
             l.low += lp * (noise - l.low);
             r[6] = (noise + s[24] * 0.01 * (noise - l.low * 2)) * s[25] * 0.01;
-            const hz = @min(rate * 0.4, @exp2(clamp(s[13] + b[13] * 3, 3, 15)));
+            // Keyboard pressure adds up to two octaves to the matrix sweep.
+            const press = clamp(in.cvAt(6, n, i), 0, 1);
+            const hz = @min(rate * 0.4, @exp2(clamp(s[13] + b[13] * 3 + press * 2, 3, 15)));
             // The ladder integrates twice internally. Interpolate between pinboard samples.
             var filtered: f32 = 0;
             for ([2]f32{ (l.previous + b[7]) * 0.5, b[7] }) |u| filtered += l.filter.tick(u, hz, s[14] * 0.01, s[43] * 0.01, 0.08, rate * 2);
             l.previous = b[7];
             r[9] = filtered * 0.005 * s[15];
             r[10] = env * s[22] * 0.01;
-            r[11] = b[3] * env * l.contour.velocity * s[23] * 0.01;
+            r[11] = b[3] * env * l.contour.velocity * s[23] * 0.01 * (1 + 0.18 * press);
             const product = (b[4] + 0.019 * b[5]) * (b[5] - 0.012 * b[4]) + 0.006 * b[4] - 0.004 * b[5];
             l.dc += dc * (product - l.dc);
             r[12] = std.math.tanh(product - l.dc) * s[12] * 0.01;

@@ -5,6 +5,11 @@ cd "$(dirname "$0")"
 base="${HOME:?}/Music/Symbiosis"
 mkdir -p "$base/Premade" "$base/Presets/Chains"
 for src in \
+    "Dark Lord/Dark Lord Claw.symbiosis-chain" \
+    "Dark Lord/Dark Lord Hive.symbiosis-chain" \
+    "Dark Lord/Dark Lord Relay.symbiosis-chain" \
+    "Dark Lord/Dark Lord Velvet.symbiosis-chain" \
+    "Dark Lord/Dark Lord.symbiosis-chain" \
     "BODE 21/BODE 21 Choir.symbiosis-chain" \
     "BODE 21/BODE 21 Drift.symbiosis-chain" \
     "BODE 21/BODE 21.symbiosis-chain" \

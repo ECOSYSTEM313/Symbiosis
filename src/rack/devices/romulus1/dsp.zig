@@ -94,7 +94,7 @@ fn input(in: *const Module.Inputs, j: usize, n: usize, i: usize) sig.Pair {
 const ratios = [3][6]f32{ .{ 1, 1.51, 2.09, 2.64, 3.91, 5.12 }, .{ 1, 2.71, 4.13, 5.43, 8.21, 10.4 }, .{ 1, 1.73, 2.32, 3.47, 4.8, 6.6 } };
 pub fn process(x: *Self, m: *Module, in: *const Module.Inputs, ctx: *const sig.Context, from: usize, to: usize) void {
     if (from == 0) _ = m.follow(ctx.frames);
-    const s = m.smooth;
+    const s = v.panelValues(m);
     const sr = m.rate;
     for (x.lanes[0..in.voices], 0..) |*l, n| {
         if (x.kind == .rm_saw and in.asleep >> @intCast(n) & 1 != 0) {

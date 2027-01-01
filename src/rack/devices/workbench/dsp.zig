@@ -5,6 +5,7 @@ const sig = @import("../../signal.zig");
 const lib = @import("primitives.zig");
 const Faraday = @import("../faraday1x/dsp.zig");
 const Vidar = @import("../vidar_e1/dsp.zig");
+const Dark = @import("../dark_lord/dsp.zig");
 const Daphne = @import("../daphne_ex/dsp.zig");
 pub const Kind = lib.Kind;
 const Self = @This();
@@ -17,6 +18,7 @@ pub fn describe(k: Kind) *const Module.Descriptor {
             .digitalis_x => @import("../digitalis_x/modules.zig"),
             .substation01 => @import("../substation01/modules.zig"),
             .daphne_ex => @import("../daphne_ex/modules.zig"),
+            .dark_lord => @import("../dark_lord/modules.zig"),
             .bode21 => @import("../bode21/modules.zig"),
             .scorpio900 => @import("../scorpio900/modules.zig"),
         }, @tagName(key)),
@@ -26,13 +28,15 @@ pub const Lane = union(enum) {
     east: Faraday,
     west: Vidar,
     pioneer: Daphne,
+    dark: Dark,
     bode: @import("../bode21/dsp.zig"),
     diy: @import("diy.zig"),
-    pub fn init(k: Kind, seed: u32) Lane {
+    pub fn init(k: Kind, seed: u32, filters: ?*Dark.Bank) Lane {
         return switch (family(k)) {
             .faraday1x => .{ .east = .{ .random = .{ .seed = seed } } },
             .vidar_e1 => .{ .west = .{ .random = .{ .seed = seed + 101 } } },
             .daphne_ex => .{ .pioneer = .{ .random = .{ .seed = seed + 997 } } },
+            .dark_lord => .{ .dark = .{ .filters = filters } },
             .bode21 => .{ .bode = .{} },
             else => .{ .diy = .{ .random = .{ .seed = seed + 211 } } },
         };
@@ -45,11 +49,17 @@ pub const Lane = union(enum) {
 };
 kind: Kind,
 memory: []f32 = &.{},
+// Keep the two oversampled filter banks out of every other workshop lane.
+banks: ?*[sig.voices]Dark.Bank = null,
 lanes: [sig.voices]Lane = undefined,
 fn reset(s: *Self) void {
     for (&s.lanes, 0..) |*l, i| {
         const seed: u32 = @intCast(751 + 7919 * i);
-        l.* = Lane.init(s.kind, seed);
+        const bank = if (s.banks) |all| blk: {
+            all[i] = .{ .{}, .{} };
+            break :blk &all[i];
+        } else null;
+        l.* = Lane.init(s.kind, seed, bank);
         if (s.memory.len != 0) {
             const size = s.memory.len / sig.voices;
             l.pioneer.buffer = s.memory[i * size ..][0..size];
@@ -62,11 +72,13 @@ pub fn create(a: std.mem.Allocator, k: Kind, rate: f32) !*Self {
     s.* = .{ .kind = k };
     const size = Daphne.storage(k, rate);
     if (size != 0) s.memory = try a.alloc(f32, size * sig.voices);
+    if (k == .dl_filter) s.banks = try a.create([sig.voices]Dark.Bank);
     s.reset();
     return s;
 }
 pub fn destroy(s: *Self, a: std.mem.Allocator) void {
     if (s.memory.len != 0) a.free(s.memory);
+    if (s.banks) |all| a.destroy(all);
     a.destroy(s);
 }
 pub fn process(s: *Self, m: *Module, in: *const Module.Inputs, ctx: *const sig.Context, from: usize, to: usize) void {
@@ -74,8 +86,7 @@ pub fn process(s: *Self, m: *Module, in: *const Module.Inputs, ctx: *const sig.C
         _ = m.follow(ctx.frames);
         if (in.rewired) s.reset();
     }
-    var p: lib.Params = @splat(0);
-    for (m.about.params[0..@min(p.len, m.about.params.len)], 0..) |spec, j| p[j] = if (spec.log) @exp2(m.smooth[j]) else m.smooth[j];
+    const p = @import("../../vintage.zig").panelValues(m);
     const fs: f32 = @floatCast(m.rate);
     if (s.kind == .b21_voc or s.kind == .b21_bank) {
         for (s.lanes[0..in.voices]) |*l| for (&l.bode.panel, 8..) |*v, i| {

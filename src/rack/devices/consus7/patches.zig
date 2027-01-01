@@ -30,6 +30,6 @@ pub const patch = Voice.About{
         .{ .ring, "A", .mix, "C" },          .{ .mix, "Out", .low, "In" },
         .{ .mix, "Out", .mouth, "In" },      .{ .low, "Out", .amp, "A" },
         .{ .mouth, "Out", .amp, "B" },       .{ .env, "A", .amp, "CV1" },
-        .{ .env, "B", .amp, "CV2" },
+        .{ .env, "B", .amp, "CV2" },         .{ .keys, "Press", .mouth, "Sweep" },
     }),
 };

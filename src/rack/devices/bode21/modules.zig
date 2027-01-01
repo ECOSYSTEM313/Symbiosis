@@ -335,3 +335,27 @@ pub const b21_quant = Module.Descriptor{
         v.range("Glide", 0, 500, 32),
     },
 };
+
+pub const b21_cells = Module.Descriptor{
+    .name = "BODE 21 Colony",
+    .what = "16 cells",
+    .words = "bode cellular automata chaos gates trigger cv",
+    .in = &.{ v.cv("Clock"), v.cv("Reset"), v.cv("Inject"), v.cv("Hold") },
+    .out = &.{ v.cv("A"), v.cv("B"), v.cv("CV"), v.cv("Density"), v.cv("Change") },
+    .params = &.{
+        v.choice("Rule", &.{ "90", "150", "Split" }, 2), v.range("Seed", 1, 65535, 93), v.choice("Edge", &.{ "Open", "Wrap" }, 0), v.range("Tap A", 1, 16, 1),
+        v.range("Tap B", 1, 16, 6),                      v.range("Span", 0, 36, 12),    v.range("Slew", 0, 500, 0),                v.range("Loop", 0, 64, 0),
+    },
+};
+const routes = &.{ "Off", "A", "B", "AB", "C", "AC", "BC", "ABC", "D", "AD", "BD", "ABD", "CD", "ACD", "BCD", "ABCD" };
+pub const b21_matrix = Module.Descriptor{
+    .name = "BODE 21 Crossbar",
+    .what = "4 x 4 switch",
+    .words = "bode matrix routing switch mixer",
+    .in = &.{ v.audio("A"), v.audio("B"), v.audio("C"), v.audio("D") },
+    .out = &.{ v.audio("1"), v.audio("2"), v.audio("3"), v.audio("4") },
+    .params = &.{
+        v.choice("Row 1", routes, 1), v.choice("Row 2", routes, 2), v.choice("Row 3", routes, 4), v.choice("Row 4", routes, 8),
+        v.knob("Gain 1", 100),        v.knob("Gain 2", 100),        v.knob("Gain 3", 100),        v.knob("Gain 4", 100),
+    },
+};

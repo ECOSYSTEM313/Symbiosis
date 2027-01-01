@@ -43,7 +43,7 @@ pub const kf_hornet = Voice.About{ .name = "King Fly Hornet", .what = "CMOS mono
 }) };
 pub const kf_house = Voice.About{ .name = "King Fly House Fly", .what = "CMOS mono rack", .words = "king fly edp wasp gnat kobol monosynth", .patch = Voice.build(.{
     .keys = Part{ .under = true, .kind = .voices, .set = &.{.{ "VOICES", 1 }} },
-    .house = Part{ .under = true, .kind = .kf_house },
+    .house = Part{ .under = true, .kind = .kf_house, .set = &.{.{ "Level", 75 }} },
 }, .{
     .{ .keys, "Pitch", .house, "Pitch" },
     .{ .keys, "Gate", .house, "Gate" },

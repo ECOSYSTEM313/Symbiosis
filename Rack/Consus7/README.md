@@ -2,13 +2,13 @@
 
 [Open the instrument](Open%20Consus7.command) · [Panel view](Preview/Consus7-Panels.png) · [Cabling](Preview/Consus7-Rack.png) · [A3 test](Preview/Consus7-A3.wav)
 
-Choose **Instruments → Consus7** on a MIDI track, open **Rack → 3U**, select the track and play a sustained chord. The starter has four voices and an empty clip. The top row shapes the sound over time. The lower row carries audio. Search for Consus7 to add individual units. Use the rack zoom controls to see both rows.
+Choose **Instruments → Modular → Consus7** on a MIDI track, open **Rack → 3U**, select the track and play a sustained chord. The starter has four voices and an empty clip. The top row shapes the sound over time. The lower row carries audio. Search for Consus7 to add individual units. Use the rack zoom controls to see both rows.
 
 ## A first patch
 
 Hold a note. Touch **500** on the second VCO to raise its register by two octaves from 125. The red light follows the selected range. Set **Core** to A-B for a bent ramp with a finite reset time, or D for a Curtis-style oscillator. Increase C on the mixer to bring up the ring product. Listen to the vowels on channel B of the VCA by turning channel A down.
 
-The Stage controls the formants and pulse width. Raise Rate from 2400 to 4800 mHz to double the speed. Set a stage to **Skip** to bypass it or **Stop** to hold its value with the gate low. Retrigger Run or pulse Reset to restart. An external Clock advances on rising edges. With all stages skipped the outputs are zero. The sequencer runs independently per voice.
+The Stage controls the formants and pulse width. Press harder to lift the formants above the sequence. The keyboard **Press** signal and the Stage **Value** both feed **Sweep**. Raise Rate from 2400 to 4800 mHz to double the speed. Set a stage to **Skip** to bypass it or **Stop** to hold its value with the gate low. Retrigger Run or pulse Reset to restart. An external Clock advances on rising edges. With all stages skipped the outputs are zero. The sequencer runs independently per voice.
 
 ## Modules and signal path
 
