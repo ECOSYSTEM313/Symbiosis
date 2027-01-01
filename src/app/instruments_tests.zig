@@ -179,7 +179,7 @@ test "broken instruments are refused with a reason" {
     const wild = try p.put("wild.sfz", "<region> sample=1.wav lokey=-1e30 hikey=99999999999999 tune=1e300 offset=1e20 end=-0.5 loop_start=9e9 loop_end=1 pan=nan volume=inf pitch_keycenter=H9 <region sample= = =\n<region> sample=1.wav volume=1e9 tune=99999 offset=3999999999 loop_start=3999999999 loop_end=4 pan=5000");
     if (Instruments.read(io, a, wild)) |found| found.map.destroy() else |e| try equal(error.EmptyInstrument, e);
     const path = try p.path("b.multisample");
-    for ([_][]const u8{ "<multisample/>", "<other/>", "<multisample><sample file=\"x.wav\"/></multisample>", "<multisample><sample file=\"x.wav\"><key root=\"x\"/></sample></multisample>" }, [_]anyerror{ error.EmptyInstrument, error.BadInstrument, error.SoundsMissing, error.BadInstrument }) |text, want| {
+    for ([_][]const u8{ "<multisample/>", "<other/>", "<multisample><sample file=\"x.wav\"/></multisample>", "<multisample><sample file=\"x.wav\"><key root=\"x\"/></sample></multisample>", "<multisample><sample></multisample>", "<multisample a=\"&nope;\"/>", "<multisample a", "<!DOCTYPE x><multisample/>", "<multisample><!-- <sample> --></multisample>" }, [_]anyerror{ error.EmptyInstrument, error.BadInstrument, error.SoundsMissing, error.BadInstrument, error.BadInstrument, error.BadInstrument, error.BadInstrument, error.BadInstrument, error.EmptyInstrument }) |text, want| {
         try Archive.write(io, a, path, &.{.{ .name = "multisample.xml", .data = text }});
         try testing.expectError(want, Instruments.read(io, a, path));
     }

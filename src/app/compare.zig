@@ -449,6 +449,7 @@ const Work = struct {
         if (p.rate != q.rate or p.samples != q.samples or p.zones.len != q.zones.len) return true;
         for (p.zones, q.zones) |*a, *b| {
             if (!std.mem.eql(u8, a.name, b.name) or a.low != b.low or a.high != b.high or a.soft != b.soft or a.loud != b.loud or a.root != b.root or a.rate != b.rate) return true;
+            if (a.from != b.from or a.to != b.to or a.gain != b.gain or a.pan != b.pan or a.fixed != b.fixed or a.layer != b.layer or a.same != b.same or !std.meta.eql(a.loop, b.loop)) return true;
             if (!std.mem.eql(u8, try Project.digest(x.a, a.pcm), try Project.digest(x.a, b.pcm)) or !std.mem.eql(u8, try Project.digest(x.a, a.right), try Project.digest(x.a, b.right))) return true;
         }
         return !std.mem.eql(u8, try Project.digest(x.a, p.data), try Project.digest(x.a, q.data)) or !std.mem.eql(u8, try Project.digest(x.a, p.right), try Project.digest(x.a, q.right));

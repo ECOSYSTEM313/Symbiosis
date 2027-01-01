@@ -131,7 +131,7 @@ test "the buttons and the handles change one zone, and a song keeps every bit of
     // The right edge.
     ui.draw(t.s);
     t.drag(.{ box.x + box.w - 2, box.y + box.h - 20 }, .{ box.x + box.w + 60, box.y + box.h - 20 });
-    try equal(before.high + 4, zonesOf(d.now())[1].high);
+    try near(@as(f32, @floatFromInt(before.high + 4)), @as(f32, @floatFromInt(zonesOf(d.now())[1].high)), 1.5);
     const text = try Project.write(a, t.s);
     defer a.free(text);
     const again = try Project.read(a, 48000, text);

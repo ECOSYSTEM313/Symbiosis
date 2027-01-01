@@ -86,7 +86,7 @@ fn units(p: *const Module.Param) i32 {
 pub fn stacks(kind: Module.Kind) bool {
     if (std.mem.findScalar(Module.Kind, &Module.Pocket.kinds, kind) != null) return false;
     switch (kind) {
-        .cl1_morph, .slice_x4, .ion_p8, .wave16, .mega_parsec, .drums, .zones, .courier, .wolf16, .pigeon => return false,
+        .cl1_morph, .slice_x4, .ion_p8, .wave16, .sample_keys, .mega_parsec, .drums, .zones, .courier, .wolf16, .pigeon => return false,
         else => {},
     }
     if (Stacks.has(kind)) return false;
@@ -106,6 +106,7 @@ fn wide(kind: Module.Kind, m: ?*const Module, lines: i32) i32 {
     if (kind == .cl1_morph) return Ui.Spectral.width;
     if (kind == .ion_p8) return Ui.IonP8.width;
     if (kind == .wave16) return Ui.Wave16.width;
+    if (kind == .sample_keys) return Ui.SampleKeys.width;
     if (kind == .mega_parsec) return Ui.Parsec.w;
     if (kind == .drums) return pads.w;
     if (kind == .zones) return Zones.width;
@@ -195,6 +196,7 @@ pub fn draw(ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32, lines:
     if (m.kind == .cl1_morph) return Ui.Spectral.compact(ui, s, m, x, y);
     if (m.kind == .ion_p8) return Ui.IonP8.compact(ui, s, m, x, y);
     if (m.kind == .wave16) return Ui.Wave16.compact(ui, s, m, x, y);
+    if (m.kind == .sample_keys) return Ui.SampleKeys.compact(ui, s, m, x, y);
     if (m.kind == .mega_parsec) return Ui.Parsec.draw(ui, s, m, x, y);
     if (m.kind == .drums) return drawPads(ui, s, m, x, y);
     if (m.kind == .courier) return Courier.draw(ui, s, m, x, y, lines);

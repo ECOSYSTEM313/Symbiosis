@@ -77,12 +77,21 @@ These were downloaded to try the readers, and are neither in the repository nor 
 | [AKWF](https://github.com/KristofferKarlAxelEkstrand/AKWF-FREE) | WAV with one cycle each | 842 MB, only four waves were fetched | see its page |
 | [Salamander grand piano](https://github.com/sfzinstruments/SalamanderGrandPiano) | SFZ | 713 MB, only its text was fetched | CC BY |
 
-RESULTS
+### What came of it
+
+- **FM piano, both basses and the flute:** all sounds lie where the file says. E1 heard the same pitch as the file for each of them, within 7 cents.
+- **Upright piano:** 66 sounds in two strengths, 34 of them with loops. E1 heard a pitch in 56 of them, and was wrong about one of the highest (F#7). The reader keeps what the file says, so that does no harm here.
+- **Toy Xylophone:** all nine sounds are there. Its bars ring about two octaves above the keys that the file gives them, and some are far out of tune, as toys are.
+- **AKWF:** the waves say nothing about their key. E1 tunes such a wave by its length and loops all of it.
+- **Salamander and the other VSCO instruments:** not tried, as their sounds were not fetched.
+
+Sixteen notes at once take 3 to 4 % of one core of an M3 Pro, and 5 to 7 % with **Same length**.
 
 ## Not built
 
 SF2 and its relatives, reading long sounds from the disk while they play, sounds for the end
 of a key, key switches, and a library of our own.
+E1 is not among the plug-ins for other programs, as it could not load a sound there.
 
 ## Sources
 

@@ -1684,6 +1684,18 @@ fn refresh(_: Obj, _: Obj, _: ?Obj) callconv(.c) void {
                     Ui.Wave16.load(ui, session, request, chosen) catch |e| complain("Choose a WAV with complete cycles of 2048 samples.", e);
                 }
             },
+            .instrument => |x| {
+                const panel = call(Obj, objc_getClass("NSSavePanel"), "savePanel", .{});
+                call(void, panel, "setNameFieldStringValue:", .{string(switch (x.kind) {
+                    inline else => |k| "Instrument." ++ @tagName(k),
+                })});
+                if (choose(panel, &.{switch (x.kind) {
+                    inline else => |k| @tagName(k),
+                }})) |to| {
+                    defer gpa.free(to);
+                    ui.say(Ui.SampleKeys.save(ui, session, x.id, to));
+                }
+            },
             .sample => |id| hearing(.{ .sampler = id }),
             .sound => |spot| hearing(.{ .cell = spot }),
             .lay => |to| hearing(.{ .lane = to }),
@@ -1757,10 +1769,14 @@ fn hearing(to: Ui.Target) void {
     // What macOS counts as sound, and the raw blocks of the console.
     const panel = call(Obj, objc_getClass("NSOpenPanel"), "openPanel", .{});
     // A sampler takes many at once, or a folder of them.
-    const many = to == .sampler and if (session.patch.find(to.sampler)) |m| Session.sampler(m) != null else false;
+    const keys = to == .sampler and if (session.patch.find(to.sampler)) |m| m.kind == .sample_keys else false;
+    const many = keys or to == .sampler and if (session.patch.find(to.sampler)) |m| Session.sampler(m) != null else false;
     call(void, panel, "setAllowsMultipleSelection:", .{many});
     call(void, panel, "setCanChooseDirectories:", .{many});
-    const from = choose(panel, &.{ "public.audio", "brr" }) orelse return;
+    const from = choose(panel, if (keys) &.{ "public.audio", "brr", "sfz", "multisample" } else &.{ "public.audio", "brr" }) orelse {
+        ui.sampler.adding = false;
+        return;
+    };
     defer gpa.free(from);
     ui.status = "";
     var room: [@import("drums").Wolf16.Pack.most][]const u8 = undefined;

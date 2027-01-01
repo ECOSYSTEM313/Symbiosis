@@ -518,7 +518,7 @@ fn multisample(io: std.Io, alloc: std.mem.Allocator, a: std.mem.Allocator, path:
     const text = for (entries) |e| {
         if (eq(e.name, "multisample.xml")) break e.data;
     } else return error.BadInstrument;
-    const root = Xml.parse(a, text) catch |e| return if (e == error.OutOfMemory) e else error.BadInstrument;
+    const root = try tree(a, text);
     if (!root.is("multisample")) return error.BadInstrument;
     var f = Found{ .map = undefined };
     var nodes: std.ArrayList(*const Xml.Node) = .empty;
@@ -590,6 +590,104 @@ fn multisample(io: std.Io, alloc: std.mem.Allocator, a: std.mem.Allocator, path:
     if (blend > 0) f.set("LOOP FADE", blend * 100);
     if (fade > 0) f.set("LAYER FADE", fade);
     return f;
+}
+/// The elements of a small XML text with their attributes. What is written between them has
+/// no meaning in this format. Our own plug-ins read it too, which have no library for it.
+fn tree(a: std.mem.Allocator, text: Text) !*const Xml.Node {
+    if (!std.unicode.utf8ValidateSlice(text)) return error.BadInstrument;
+    var document = Xml.Node{ .name = "" };
+    var open: [32]*Xml.Node = undefined;
+    open[0] = &document;
+    var depth: usize = 0;
+    var i: usize = 0;
+    while (std.mem.findScalarPos(u8, text, i, '<')) |at| {
+        const rest = text[at..];
+        if (std.mem.startsWith(u8, rest, "<!--")) {
+            i = (std.mem.findPos(u8, text, at + 4, "-->") orelse return error.BadInstrument) + 3;
+            continue;
+        }
+        if (std.mem.startsWith(u8, rest, "<?")) {
+            i = (std.mem.findPos(u8, text, at, "?>") orelse return error.BadInstrument) + 2;
+            continue;
+        }
+        if (std.mem.startsWith(u8, rest, "<![CDATA[")) {
+            i = (std.mem.findPos(u8, text, at, "]]>") orelse return error.BadInstrument) + 3;
+            continue;
+        }
+        // A document type could define words of its own.
+        if (std.mem.startsWith(u8, rest, "<!")) return error.BadInstrument;
+        i = at + 1;
+        const ends = i < text.len and text[i] == '/';
+        if (ends) i += 1;
+        const name = wordAt(text, &i);
+        if (name.len == 0) return error.BadInstrument;
+        if (ends) {
+            if (depth == 0 or !eq(open[depth].name, name)) return error.BadInstrument;
+            depth -= 1;
+            i = (std.mem.findScalarPos(u8, text, i, '>') orelse return error.BadInstrument) + 1;
+            continue;
+        }
+        const n = try a.create(Xml.Node);
+        n.* = .{ .name = name };
+        try open[depth].children.append(a, n);
+        while (true) {
+            while (i < text.len and std.ascii.isWhitespace(text[i])) i += 1;
+            if (i >= text.len) return error.BadInstrument;
+            if (text[i] == '>') {
+                i += 1;
+                if (depth + 1 == open.len) return error.BadInstrument;
+                depth += 1;
+                open[depth] = n;
+                break;
+            }
+            if (std.mem.startsWith(u8, text[i..], "/>")) {
+                i += 2;
+                break;
+            }
+            const key = wordAt(text, &i);
+            while (i < text.len and (std.ascii.isWhitespace(text[i]) or text[i] == '=')) i += 1;
+            if (key.len == 0 or i >= text.len or text[i] != '"' and text[i] != '\'') return error.BadInstrument;
+            const stop = std.mem.findScalarPos(u8, text, i + 1, text[i]) orelse return error.BadInstrument;
+            try n.attributes.append(a, .{ .name = key, .value = try spelled(a, text[i + 1 .. stop]) });
+            i = stop + 1;
+        }
+    }
+    if (depth != 0 or document.children.items.len != 1) return error.BadInstrument;
+    return document.children.items[0];
+}
+fn wordAt(text: Text, i: *usize) Text {
+    const from = i.*;
+    while (i.* < text.len and !std.ascii.isWhitespace(text[i.*]) and std.mem.findScalar(u8, "=<>/\"'", text[i.*]) == null) i.* += 1;
+    return text[from..i.*];
+}
+/// With the five letters that XML spells out, and those that it gives a number.
+fn spelled(a: std.mem.Allocator, raw: Text) !Text {
+    if (std.mem.findScalar(u8, raw, '&') == null) return raw;
+    var out: std.ArrayList(u8) = .empty;
+    var i: usize = 0;
+    while (i < raw.len) {
+        if (raw[i] != '&') {
+            try out.append(a, raw[i]);
+            i += 1;
+            continue;
+        }
+        const end = std.mem.findScalarPos(u8, raw, i, ';') orelse return error.BadInstrument;
+        const word = raw[i + 1 .. end];
+        for ([_]Text{ "amp", "lt", "gt", "quot", "apos" }, "&<>\"'") |w, ch| {
+            if (!eq(w, word)) continue;
+            try out.append(a, ch);
+            break;
+        } else {
+            if (word.len < 2 or word[0] != '#') return error.BadInstrument;
+            const hex = word[1] == 'x';
+            const code = std.fmt.parseInt(u21, word[if (hex) 2 else 1..], if (hex) 16 else 10) catch return error.BadInstrument;
+            var bytes: [4]u8 = undefined;
+            const n = std.unicode.utf8Encode(code, &bytes) catch return error.BadInstrument;
+            try out.appendSlice(a, bytes[0..n]);
+        }
+        i = end + 1;
+    }
+    return out.items;
 }
 fn told(x: *const Xml.Node, name: Text, fallback: f64) !f64 {
     return x.num(name, fallback) catch error.BadInstrument;

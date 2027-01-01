@@ -116,6 +116,7 @@ const Row = struct {
             .grain => &.{ "POSITION", "SPRAY", "SIZE", "DENSITY", "SCAN", "TUNE", "Freeze" },
             .sh101 => &.{ "CUTOFF", "RESO", "VCF ENV", "ATTACK", "DECAY", "SUSTAIN", "RELEASE", "VOLUME" },
             .ion_p8 => &.{ "A CUTOFF", "A RES", "B CUTOFF", "X-MOD", "DRIFT", "MACRO 1", "MACRO 2", "VOLUME" },
+            .sample_keys => &.{ "CUTOFF", "RESO", "ATTACK", "DECAY", "SUSTAIN", "RELEASE", "VIBRATO", "VOLUME" },
             .wave16 => &.{ "A FRAME", "B FRAME", "A AMOUNT", "CROSS DEPTH", "CUTOFF", "RESONANCE", "MACRO 1", "VOLUME" },
             .mega_parsec => &.{ "A/B MIX", "BUS TONE", "BUS DRIVE", "ATTACK", "DECAY", "SUSTAIN", "RELEASE", "VOLUME" },
             .filter, .z1_filter => &.{ "MODEL", "CUTOFF", "RESO", "DRIVE" },

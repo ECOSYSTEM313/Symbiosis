@@ -7,6 +7,8 @@ pub const SliceX4 = @import("ui/slicex4.zig");
 pub const Spectral = @import("ui/spectral.zig");
 pub const IonP8 = @import("ui/ion_p8.zig");
 pub const Wave16 = @import("ui/wave16.zig");
+pub const SampleKeys = @import("ui/sample_keys.zig");
+const Instruments = @import("instruments.zig");
 pub const Parsec = @import("ui/parsec.zig");
 pub const Theme = @import("ui/theme/root.zig");
 const Screen = @import("screen.zig");
@@ -228,6 +230,7 @@ pub const Action = union(enum) {
     spectral: Spectral.Action,
     ion_p8: IonP8.Action,
     wave16: Wave16.Action,
+    sample_keys: SampleKeys.Action,
     parsec: Parsec.Action,
     look: Dresser.Press,
     matrix_route: struct { id: u32, route: u2 },
@@ -434,6 +437,7 @@ pub const Drag = union(enum) {
     bars: bars.Grip,
     treads: treads.Grip,
     pack: Packs.Grip,
+    sample_keys: SampleKeys.Grip,
     carry: struct { what: Carried, x: i32, y: i32, moved: bool = false, open_panel: bool = false },
     /// One end is plugged in. The other follows the mouse.
     cable: rack.Lead,
@@ -489,6 +493,7 @@ pub const Mods = struct { shift: bool = false, option: bool = false, text: []con
 /// What only the window system can give.
 pub const Wish = union(enum) {
     wavetable: Wave16.Load,
+    instrument: SampleKeys.Save,
     xd: @import("minilogue.zig").Action,
     /// The next of the sizes in which everything is drawn.
     larger_text,
@@ -580,6 +585,7 @@ spectral_page: usize = 0,
 ion_p8: ?u32 = null,
 ion_p8_live: bool = false,
 wave16: ?u32 = null,
+sampler: SampleKeys.State = .{},
 wave16_live: bool = false,
 wave16_dials: Wave16.Dials = .{},
 focus: Focus = .clip,
@@ -1027,6 +1033,17 @@ pub fn say(ui: *Ui, result: anyerror!void) void {
             error.WhichSound => "Several sounds are missing. Open the clip and press FIND IT there, or choose a folder.",
             error.PluginMissing => "This plug-in is not installed any more.",
             error.PluginAsleep => "This plug-in is asleep. Click WAKE in its head first.",
+            error.NeedsKeys => "An instrument goes on a MIDI track, or on a Sample Keys E1.",
+            error.BadInstrument => "This instrument cannot be read. It is broken, or no SFZ or multisample.",
+            error.EmptyInstrument => "There is no sound in it that a key would play.",
+            error.SoundsMissing => "None of its sounds were found. They have to lie where the file says.",
+            error.InstrumentTooLarge => "This instrument is too large to be held in memory.",
+            error.TooManySounds => "An instrument can have up to 512 sounds.",
+            error.FolderThere => "There is a folder with such sounds already. Choose another name.",
+            error.StillRecording => "Press STOP first. The sampler is still recording.",
+            error.LastSound => "This is the only sound. LOAD puts another one in its place.",
+            error.NoPitch => "No clear pitch was heard in it. Set ROOT by hand.",
+            error.NoLoop => "This sound is too short for a loop.",
             error.NotASound => "This file has no sound that Symbiosis can read.",
             error.Plugin => "This plug-in did not start.",
             error.NeedsMidi => "This needs a MIDI track.",
@@ -1541,6 +1558,7 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
         .spectral => |a| Spectral.press(ui, s, a, h.at, x, y, twice),
         .ion_p8 => |a| IonP8.press(ui, s, a, h.at, x, y, twice),
         .wave16 => |a| Wave16.press(ui, s, a, h.at, x, y, twice),
+        .sample_keys => |a| SampleKeys.press(ui, s, a, h.at, x, y),
         .parsec => |a| Parsec.press(ui, s, a),
         .look => |p| Dresser.press(ui, s, p, x, y),
         .matrix_route => |r| if (s.patch.find(r.id)) |m| {
@@ -2097,6 +2115,7 @@ pub fn move(ui: *Ui, s: *Session, x: i32, y: i32) void {
         },
         .piano => notes.press(ui, s, y),
         .widget_preview => {},
+        .sample_keys => SampleKeys.move(ui, s, x, y),
         .pin => pins.move(ui, s, x),
         .slip => |d| clip.slip(s, d.from - @as(i64, @intFromFloat(@as(f64, @floatFromInt(x - d.x)) * clip.framesPer(ui, s) * @as(f64, if (s.sound() != null and s.sound().?.reverse) -1 else 1)))),
     }
@@ -2146,6 +2165,7 @@ pub fn up(ui: *Ui, s: *Session, x: i32, y: i32) void {
         .takes => |g| takes.drop(s, &g),
         .timeline => |g| Timeline.drop(ui, s, &g),
         .pack => |g| ui.say(Packs.leave(ui, s, g)),
+        .sample_keys => |g| SampleKeys.release(ui, s, g),
         .dj => |g| DJ.drop(ui, s, g, x, y),
         .lab => |g| Lab.drop(ui, s, &g, x, y),
         .piano, .widget_preview => notes.letGo(ui, s),
@@ -2289,7 +2309,7 @@ fn cargoOf(s: *const Session, what: Carried) Cargo {
         .cell, .block => return .clip,
         .track => return .track,
         .pick => |p| switch (p) {
-            .file => |f| return if (f.track != null) .guest else if (papers.isPaper(f.path)) .paper else .file,
+            .file => |f| return if (f.track != null) .guest else if (papers.isPaper(f.path)) .paper else if (Instruments.isInstrument(f.path)) .instrument else .file,
             .item => |i| i,
             .protein => |x| Lab.itemOf(x.sort, false),
             .kept => return .part,
@@ -2328,7 +2348,8 @@ pub fn aim(ui: *Ui, s: *const Session, what: Carried, x: i32, y: i32) ?Goal {
             return .{ .to = .{ .pad = .{ .id = rack_id, .index = h.action.canyon.cell.pad } }, .at = h.at };
         }
     }
-    if (cargo == .file) if (moduleOf(h.action)) |id| if (s.patch.find(id)) |m| if (Session.sampler(m) != null or Session.convolver(m) != null or Session.takesSound(m) or m.kind == .slice_x4) {
+    if (what == .pick and what.pick == .file and cargo == .instrument) if (moduleOf(h.action)) |id| if (s.patch.find(id)) |m| if (m.kind == .sample_keys) return .{ .to = .{ .sampler = id }, .at = h.at };
+    if (cargo == .file) if (moduleOf(h.action)) |id| if (s.patch.find(id)) |m| if (Session.sampler(m) != null or Session.convolver(m) != null or Session.takesSound(m) or m.kind == .slice_x4 or m.kind == .sample_keys) {
         return .{ .to = if (m.parent != 0) .{ .pad = .{ .id = m.parent, .index = m.pad } } else .{ .sampler = id }, .at = h.at };
     };
     if (cargo == .file or cargo == .synth or cargo == .instrument) if (what == .pick) if (Zones.under(ui, x, y)) |z| return .{ .to = .{ .layer = z.of }, .at = z.at, .fits = Zones.stripOf(s, z.of.id) != null };
@@ -2456,6 +2477,7 @@ fn moduleOf(action: Action) ?u32 {
         .bars => |k| k.id,
         .treads => |k| k.id,
         .pack => |k| k.id,
+        .sample_keys => |k| k.id,
         .jack => |j| j.id,
         else => null,
     };
@@ -2614,15 +2636,19 @@ fn spare(ui: *Ui, s: *const Session) u16 {
 pub fn receive(ui: *Ui, s: *Session, paths: []const []const u8, to: Target) !void {
     const io = ui.io orelse return;
     if (papers.isPaper(paths[0])) return papers.open(ui, s, paths, to);
+    if (Instruments.isInstrument(paths[0])) return SampleKeys.receive(ui, s, paths[0], to);
     // A folder stands for the sounds in it.
     if (std.fs.path.extension(paths[0]).len == 0 or !Sound.isSound(paths[0])) {
         var arena = std.heap.ArenaAllocator.init(s.engine.alloc);
         defer arena.deinit();
         const all = try soundsIn(io, arena.allocator(), paths[0]);
         if (all.len > 0) return ui.receive(s, all, to);
+        if (try SampleKeys.within(io, arena.allocator(), paths[0])) |x| return SampleKeys.receive(ui, s, x, to);
     }
     switch (to) {
-        .sampler => |id| if (paths.len > 1 and Session.sampler(s.patch.find(id) orelse return) != null) {
+        .sampler => |id| if ((s.patch.find(id) orelse return).kind == .sample_keys) {
+            _ = try SampleKeys.take(ui, s, id, paths, null);
+        } else if (paths.len > 1 and Session.sampler(s.patch.find(id) orelse return) != null) {
             const pack = try Packer.make(io, s.engine.alloc, paths);
             errdefer pack.destroy();
             const m = try s.renew(id);
@@ -2910,6 +2936,7 @@ pub fn tick(ui: *Ui, s: *Session) bool {
             } else ui.ion_p8 = null;
         } else ui.ion_p8 = null;
     }
+    if (SampleKeys.tick(ui, s)) changed = true;
     if (ui.wave16) |id| {
         if (s.patch.find(id)) |m| {
             if (m.kind == .wave16) {
@@ -2946,6 +2973,7 @@ pub fn drop(ui: *Ui, s: *Session, x: i32, y: i32, paths: []const []const u8) voi
         SliceX4.load(ui, s, id, paths[0]) catch |e| SliceX4.failed(ui, e);
         return;
     }
+    if (SampleKeys.current(ui, s)) |m| return SampleKeys.drop(ui, s, m, x, y, paths);
     if (ui.wave16) |id| {
         Wave16.load(ui, s, .{ .id = id, .lane = @intFromBool(x >= @divTrunc(ui.screen.w, 2)) }, paths[0]) catch |e| {
             ui.say(e);
@@ -3036,6 +3064,10 @@ pub fn saveNotes(ui: *Ui, s: *Session, form: papers.Form) void {
 fn listen(ui: *Ui, s: *Session, path: []const u8) void {
     if (papers.isPaper(path)) {
         ui.status = "Notes. Drag them onto a MIDI track, or beside the tracks for new ones.";
+        return;
+    }
+    if (Instruments.isInstrument(path)) {
+        ui.status = "An instrument with many sounds. Drag it onto a MIDI track, or beside the tracks.";
         return;
     }
     if (!ui.browser.hear) return;
@@ -3331,6 +3363,17 @@ pub fn key(ui: *Ui, s: *Session, ch: u16, mods: Mods) bool {
         }
         return ui.keys.on and ui.play(s, ch);
     }
+    if (ui.sampler.open != null and ui.preferences.current == null) {
+        if (ch == 27) {
+            SampleKeys.close(ui, s);
+            return true;
+        }
+        if (ch == ' ') {
+            ui.playOrStop(s);
+            return true;
+        }
+        return ui.keys.on and ui.play(s, ch);
+    }
     if (ui.wave16 != null and ui.preferences.current == null) {
         if (ch == 27) {
             Wave16.close(ui, s);
@@ -3610,6 +3653,10 @@ pub fn command(ui: *Ui, s: *Session, what: Command) void {
     if (ui.ion_p8 != null and ui.preferences.current == null) switch (what) {
         .undo, .redo, .keyboard => {},
         else => IonP8.close(ui, s),
+    };
+    if (ui.sampler.open != null and ui.preferences.current == null) switch (what) {
+        .undo, .redo, .keyboard => {},
+        else => SampleKeys.close(ui, s),
     };
     if (ui.wave16 != null and ui.preferences.current == null) switch (what) {
         .undo, .redo, .keyboard => {},
@@ -4069,6 +4116,7 @@ fn copyDevice(ui: *Ui, s: *Session, id: u32) !void {
     const new = try s.load(i, item, if (k + 1 < all.len) all[k + 1] else null);
     if (m.state == .protein) try new.state.protein.restore(m.state.protein.text);
     if (m.state == .slice_x4) if (m.state.slice_x4.source.load(.acquire)) |src| new.state.slice_x4.source.store(src.retain(), .release);
+    if (m.state == .sample_keys) if (SampleKeys.mapOf(m)) |map| new.state.sample_keys.give(map.retain());
     if (m.state == .wave16) new.state.wave16.user.restore(m.state.wave16.user.snapshot());
     if (m.kind == .plugin) {
         const state = try m.state.plugin.save(s.engine.alloc);
@@ -4106,6 +4154,7 @@ pub fn draw(ui: *Ui, s: *const Session) void {
         if (s.patch.find(id)) |m| if (m.kind == .ion_p8) return IonP8.draw(ui, s, m);
         ui.ion_p8 = null;
     }
+    if (SampleKeys.current(ui, s)) |m| return SampleKeys.draw(ui, s, m);
     if (ui.wave16) |id| {
         if (s.patch.find(id)) |m| if (m.kind == .wave16) return Wave16.draw(ui, s, m);
         ui.wave16 = null;

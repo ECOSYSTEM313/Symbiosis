@@ -131,13 +131,18 @@ pub const File = struct {
     };
     pub const jsonStringify = writeWiring;
 
+    /// What only a sampling keyboard has is not written for other samplers.
+    fn isLater(name: []const u8) bool {
+        for ([_][]const u8{ "from", "to", "gain", "pan", "fixed", "layer", "same" }) |x| if (std.mem.eql(u8, name, x)) return true;
+        return false;
+    }
     /// What has only one side is written as it always was.
     fn brief(comptime T: type) fn (T, *std.json.Stringify) std.json.Stringify.Error!void {
         return struct {
             fn write(x: T, w: *std.json.Stringify) std.json.Stringify.Error!void {
                 try w.beginObject();
                 inline for (comptime std.meta.fieldNames(T)) |name| {
-                    const there = if (comptime std.mem.startsWith(u8, name, "right")) @field(x, name).len > 0 else true;
+                    const there = if (comptime std.mem.startsWith(u8, name, "right")) @field(x, name).len > 0 else if (comptime T == Zone and isLater(name)) !std.meta.eql(@field(x, name), @field(T{ .name = "", .rate = 0, .pcm = "" }, name)) else true;
                     if (there) {
                         try w.objectField(name);
                         try w.write(@field(x, name));
@@ -312,6 +317,17 @@ pub const File = struct {
         root: f32 = 60,
         /// The other side of a sound that has two.
         right: []const u8 = "",
+        /// For a sampling keyboard: the part that is heard, in frames, how loud it is and
+        /// where it sounds, whether all keys play the same pitch, and with which others it
+        /// sounds together.
+        from: u32 = 0,
+        to: u32 = 0,
+        gain: f32 = 0,
+        pan: f32 = 0,
+        fixed: bool = false,
+        layer: u2 = 0,
+        /// The number of an earlier one that has the same sound.
+        same: ?u32 = null,
         pub const jsonStringify = brief(Zone);
     };
     /// A plug-in, the settings behind the knobs, and its state in base 64.
@@ -786,6 +802,18 @@ fn sampleOf(a: std.mem.Allocator, m: *const Module) !?File.Sample {
             const c = unit.source.load(.acquire) orelse return null;
             return .{ .name = c.name(), .rate = c.rate, .samples = @intCast(c.data.len), .data = try c.bytes(a) };
         },
+        .sample_keys => |k| {
+            const map = k.map.raw orelse return null;
+            const zones = try a.alloc(File.Zone, map.zones.len);
+            for (zones, map.zones, 0..) |*to, *z, i| {
+                const same: ?u32 = for (map.zones[0..i], 0..) |*o, n| {
+                    if (o.own == z.own) break @intCast(n);
+                } else null;
+                to.* = .{ .name = z.own.name(), .rate = @intFromFloat(z.own.sample.rate), .pcm = if (same == null) try pcmOf(a, z.own) else "", .right = if (z.own.right) |x| (if (same == null) try pcmOf(a, x) else "") else "", .loop = z.loop, .low = z.low, .high = z.high, .soft = z.soft, .loud = z.loud, .root = z.root, .from = z.from, .to = z.to, .gain = z.gain, .pan = z.pan, .fixed = z.fixed, .layer = z.layer, .same = same };
+            }
+            const own = map.zones[0].own;
+            return .{ .name = own.name(), .rate = @intFromFloat(own.sample.rate), .samples = @intCast(own.sample.clean.len), .data = "", .zones = zones };
+        },
         .wavetable => |b| {
             const t = b.mine.raw orelse return null;
             return .{ .name = t.name(), .rate = 48000, .samples = @intCast(t.bytes.len / 2), .data = t.bytes };
@@ -837,8 +865,38 @@ fn takePack(alloc: std.mem.Allocator, w: *Wolf, from: []const File.Zone) !void {
     }
     w.give(try .create(alloc, zones[0..n]));
 }
+/// What a sampling keyboard plays. Every sound is there once, however many zones have it.
+fn takeMap(alloc: std.mem.Allocator, k: *Module.SampleKeys, from: []const File.Zone) !void {
+    const Map = Module.SampleKeys.Map;
+    if (from.len == 0 or from.len > Map.most or k.map.raw != null) return error.NotAProject;
+    var zones: [Map.most]Map.Zone = undefined;
+    var n: usize = 0;
+    defer for (zones[0..n]) |z| z.own.destroy();
+    for (from) |*x| {
+        const own = if (x.same) |i| (if (i < n) zones[i].own.retain() else return error.NotAProject) else blk: {
+            const left = try floatsOf(alloc, x.pcm);
+            defer alloc.free(left);
+            const right = if (x.right.len > 0) try floatsOf(alloc, x.right) else left;
+            defer if (x.right.len > 0) alloc.free(right);
+            if (right.len != left.len) return error.NotAProject;
+            break :blk Own.light(alloc, x.name, x.rate, left, right) catch |e| return if (e == error.OutOfMemory) e else error.NotAProject;
+        };
+        zones[n] = .{ .own = own, .low = x.low, .high = x.high, .soft = x.soft, .loud = x.loud, .root = x.root, .from = x.from, .to = x.to, .loop = x.loop, .gain = x.gain, .pan = x.pan, .fixed = x.fixed, .layer = x.layer };
+        n += 1;
+    }
+    k.give(try .create(alloc, zones[0..n]));
+}
+fn floatsOf(alloc: std.mem.Allocator, pcm: []const u8) ![]f32 {
+    const bytes = try decode(alloc, pcm);
+    defer alloc.free(bytes);
+    if (bytes.len % 2 != 0) return error.NotAProject;
+    const out = try alloc.alloc(f32, bytes.len / 2);
+    for (out, 0..) |*y, i| y.* = @as(f32, @floatFromInt(std.mem.readInt(i16, bytes[2 * i ..][0..2], .little))) / 32768;
+    return out;
+}
 fn takeSample(alloc: std.mem.Allocator, m: *Module, sample: ?File.Sample) !void {
     const x = sample orelse return;
+    if (m.state == .sample_keys) return takeMap(alloc, m.state.sample_keys, x.zones);
     if (m.state == .slice_x4) {
         const size = SliceSource.byteSize(x.rate, x.samples) catch return error.NotAProject;
         if (x.data.len != std.base64.standard.Encoder.calcSize(size) or

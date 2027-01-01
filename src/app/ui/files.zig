@@ -109,7 +109,7 @@ pub fn read(f: *Files, alloc: std.mem.Allocator, io: std.Io, folder: *Folder) !v
             const x = try a.create(Folder);
             x.* = .{ .path = try std.fs.path.join(a, &.{ folder.path, e.name }), .name = try legible(a, std.fs.path.stem(e.name)), .section = f.section, .song = true };
             try folders.append(a, x);
-        } else if (Sound.isSound(e.name) or (f.section == .sounds and hasNotes(e.name))) {
+        } else if (Sound.isSound(e.name) or (f.section == .sounds and (hasNotes(e.name) or @import("../instruments.zig").isInstrument(e.name)))) {
             const x = try a.create(File);
             x.* = .{ .path = try std.fs.path.join(a, &.{ folder.path, e.name }), .name = try legible(a, e.name), .drum_sample = f.section == .samples };
             try files.append(a, x);
