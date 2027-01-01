@@ -239,3 +239,39 @@ test "A3 Motion Morph keeps legacy indices and each new control changes the held
         if (pass > 0) try T.expect(std.math.isFinite(diff) and diff > 0.001);
     }
 }
+
+test "S5 Studio member gestures survive routing and the full rack recalls all controls" {
+    const sig = @import("../rack/signal.zig");
+    const source = try Project.load(T.io, a, 48000, "CL1/CL1 Morph.symbiosis");
+    defer source.destroy();
+    const m = try find(source, .cl1_morph);
+    try T.expectEqual(140, m.params.len);
+    try T.expectEqual(63, m.settingIndex("TILT").?);
+    try T.expect(m.setNamed("A H02", -60) and m.setNamed("B H04", 6) and m.setNamed("M1 TARGET", 3) and m.setNamed("M1 DEPTH", -50));
+    try T.expect(m.setNamed("H7-10", -12) and m.setNamed("SUB", 33) and m.setNamed("B CENTS", -7));
+    const bytes = try Project.write(a, source);
+    defer a.free(bytes);
+    const saved = try Project.read(a, 44100, bytes);
+    defer saved.destroy();
+    const reloaded = try find(saved, .cl1_morph);
+    for (0..m.params.len) |i| try T.expectEqual(m.get(i), reloaded.get(i));
+    const input = try a.create(Module.Inputs);
+    defer a.destroy(input);
+    input.* = .{ .values = undefined, .count = @splat(0), .voices = 1, .notes = undefined, .note_count = 1, .rewired = false };
+    var notes = sig.Notes{};
+    input.notes[0] = &notes;
+    const ctx = sig.Context{ .rate = 48000, .tempo = 120, .playing = true, .jump = false, .position = 0, .increment = 0.04, .frames = sig.block };
+    for (1..3) |id| try T.expect(notes.push(.{ .frame = 3, .member = .{ .id = @intCast(id) }, .lane = 0, .drum = false, .on = true, .pitch = 57, .velocity = 105 }));
+    try T.expect(notes.turn(.{ .frame = 7, .member = .{ .id = 1 }, .lane = 0, .number = 128, .value = 0.8 }));
+    try T.expect(notes.turn(.{ .frame = 9, .member = .{ .id = 2, .range = 12 }, .lane = 0, .number = 129, .value = 0.5 }));
+    try T.expect(notes.turn(.{ .frame = 11, .member = .{ .id = 2 }, .lane = 0, .number = 74, .value = 0.9 }));
+    m.process(input, &ctx, 0, sig.block);
+    const slots = &m.state.cl1_morph.engine.rack.slots;
+    try T.expectEqual(@as(f32, 0), m.state.cl1_morph.engine.rack.master.eq[1]);
+    try T.expectEqual(@as(f32, -0.5), m.state.cl1_morph.engine.bank.patch.extra[0].depth);
+    try T.expectEqual(@as(f32, 0.8), slots[0].voice.pressure);
+    try T.expectEqual(@as(f32, 0), slots[0].voice.bend);
+    try T.expectEqual(@as(f32, 6), slots[1].voice.bend);
+    try T.expect(slots[1].expr.slide > 0.7 and slots[0].expr.slide == 0);
+    for (m.out[0].audio.data[0][0..3]) |v| try T.expectEqual(sig.both(0), v);
+}

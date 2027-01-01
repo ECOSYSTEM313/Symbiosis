@@ -1,0 +1,15 @@
+cmake_minimum_required(VERSION 3.25)
+
+# The caller supplies a checkout. Never download a runtime during configuration.
+set(MAX_SDK_BASE "" CACHE PATH "Path to Cycling '74 max-sdk-base")
+if(NOT EXISTS "${MAX_SDK_BASE}/cmake/Max/Project/After.cmake")
+    message(FATAL_ERROR "Pass -DMAX_SDK_BASE=/path/to/max-sdk-base (see README.md)")
+endif()
+set(MAX_SDK_PACKAGE_OUT_OF_TREE ON CACHE BOOL "Stage a local Max package")
+add_subdirectory("${MAX_SDK_BASE}" sdk)
+project(SymbiosisMax VERSION 1.0.0 LANGUAGES CXX)
+set(GIT_VERSION_TAG "${PROJECT_VERSION}")
+set(AUTHOR_DOMAIN "org.symbiosis")
+add_subdirectory(source)
+configure_file(SYMBIOSIS-LICENSE.txt "${C74_PACKAGE_OUTPUT_DIRECTORY}/SYMBIOSIS-LICENSE.txt" COPYONLY)
+configure_file("${MAX_SDK_BASE}/LICENSE.md" "${C74_PACKAGE_OUTPUT_DIRECTORY}/MAX-SDK-LICENSE.md" COPYONLY)

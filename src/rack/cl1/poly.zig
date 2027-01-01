@@ -7,6 +7,7 @@ const Channel = struct { bend: f32 = 0, pressure: f32 = 0, slide: f32 = 0 };
 const Slot = struct {
     voice: m.Voice,
     channel: u8 = 0,
+    member: u32 = 0,
     note: u8 = 0,
     held: bool = false,
     order: u64 = 0,
@@ -26,6 +27,7 @@ pub const Rack = struct {
     spread: f32 = 0.65,
     channels: [16]Channel = @splat(.{}),
     pedal: bool = false,
+    host_lanes: bool = false,
     serial: u64 = 0,
 
     pub fn init(model: *const m.Model, cache: ?*const m.Cache, rate: u32) !Rack {
@@ -105,8 +107,8 @@ pub const Rack = struct {
         if (!s.voice.gate) return;
         var p = r.master;
         const v = &s.voice;
-        const bend = s.expr.bend + if (s.channel > 0 and s.channel < 16) r.channels[0].bend else 0;
-        const pressure = @min(1, s.expr.pressure + if (s.channel > 0 and s.channel < 16) r.channels[0].pressure else 0);
+        const bend = s.expr.bend + if (!r.host_lanes and s.channel > 0 and s.channel < 16) r.channels[0].bend else 0;
+        const pressure = @min(1, s.expr.pressure + if (!r.host_lanes and s.channel > 0 and s.channel < 16) r.channels[0].pressure else 0);
         const slide = s.expr.slide;
         const offset = r.spread * ((v.pitch - 60) / 48 + (v.velocity - 0.5) * 0.35 + bend / 96 + pressure * 0.15 + slide * 0.3);
         if (r.moving) {
@@ -152,7 +154,14 @@ pub const Rack = struct {
     }
     // Channel 16 (zero-based) is reserved for local pointer/keyboard input.
     fn note(r: *Rack, ch: u8, k: u8, velocity: f32) void {
-        const old = r.find(ch, k);
+        r.hostNote(ch, 0, k, velocity);
+    }
+    /// Native note identifiers distinguish two voices playing the same key.
+    pub fn hostNote(r: *Rack, ch: u8, member: u32, k: u8, velocity: f32) void {
+        if (ch > 16 or k > 127 or !(velocity >= 0 and velocity <= 1)) return;
+        const old: ?*Slot = for (&r.slots) |*s| {
+            if (s.voice.gate and s.channel == ch and s.member == member and s.note == k) break s;
+        } else null;
         if (!(velocity > 0)) {
             if (old) |s| {
                 s.held = false;
@@ -165,6 +174,7 @@ pub const Rack = struct {
         s.order = r.serial;
         s.voice.drift = 1;
         s.channel = ch;
+        s.member = member;
         s.note = k;
         s.held = true;
         s.expr = if (ch == 16) .{} else r.channels[ch];
@@ -172,6 +182,24 @@ pub const Rack = struct {
         s.tr.seek(0);
         s.voice.apply(.{ .at = s.voice.clock, .kind = .{ .on = .{ .pitch = @floatFromInt(k), .velocity = velocity } } });
         r.update(s);
+    }
+    pub const Axis = enum { bend, pressure, slide };
+    pub fn express(r: *Rack, lane: u8, member: u32, pitch: ?u7, axis: Axis, value: f32) void {
+        if (lane >= 16 or !std.math.isFinite(value)) return;
+        if (member == 0 and pitch == null) setAxis(&r.channels[lane], axis, value);
+        for (&r.slots) |*s| {
+            if (!s.voice.gate or s.channel != lane or (member != 0 and s.member != member)) continue;
+            if (pitch) |key_number| if (key_number != s.note) continue;
+            setAxis(&s.expr, axis, value);
+            r.update(s);
+        }
+    }
+    fn setAxis(c: *Channel, axis: Axis, value: f32) void {
+        switch (axis) {
+            .bend => c.bend = std.math.clamp(value, -48, 48),
+            .pressure => c.pressure = std.math.clamp(value, 0, 1),
+            .slide => c.slide = std.math.clamp(value, -1, 1),
+        }
     }
     pub fn key(r: *Rack, k: u8, velocity: f32) void {
         if (k <= 127) r.note(16, k, velocity);

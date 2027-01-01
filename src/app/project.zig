@@ -10,6 +10,8 @@ const Session = @import("session.zig");
 const Module = @import("../rack/module.zig");
 const Patch = @import("../rack/patch.zig");
 const Label = @import("../rack/label.zig");
+const WaveUser = @import("../rack/wave16_user.zig");
+const SliceSource = @import("../rack/slicex4_source.zig");
 const Bundle = @import("bundle.zig");
 const Layout = @import("../performance/layout.zig");
 const Track = @import("../rack/track.zig");
@@ -188,6 +190,8 @@ pub const File = struct {
         pads: []const Pad = &.{},
         plugin: ?Unit = null,
         sample: ?Sample = null,
+        /// Raw mono float WAVs while gathered. Encoded, or hashed for sketches, by dressed().
+        wave16: ?[2]?Wave = null,
         protein: ?[]const u8 = null,
         device: []const u8 = "",
         courier: ?Controller = null,
@@ -204,6 +208,7 @@ pub const File = struct {
             inline for (comptime std.meta.fieldNames(Entry)) |name| {
                 if ((!std.mem.eql(u8, name, "courier") or x.courier != null) and
                     (!std.mem.eql(u8, name, "widget") or x.widget != null) and
+                    (!std.mem.eql(u8, name, "wave16") or x.wave16 != null) and
                     (!std.mem.eql(u8, name, "layer") or x.layer != 0) and
                     (!std.mem.eql(u8, name, "bundle") or x.bundle != null) and
                     (!std.mem.eql(u8, name, "skin") or x.skin.len > 0) and
@@ -215,6 +220,11 @@ pub const File = struct {
             }
             try w.endObject();
         }
+    };
+    pub const Wave = struct {
+        name: []const u8,
+        norm: @import("../rack/wave16_table.zig").Norm,
+        wav: []const u8,
     };
     /// Only the assignments travel with the song. The port and permission to send are local.
     pub const Controller = struct {
@@ -770,6 +780,12 @@ fn sampleOf(a: std.mem.Allocator, m: *const Module) !?File.Sample {
         return .{ .name = x.name(), .rate = x.rate, .samples = @intCast(x.frames), .data = x.pcm };
     }
     switch (m.state) {
+        .slice_x4 => |unit| {
+            // The slicer keeps both sides interleaved as float32, including
+            // headroom and phase, without depending on the original file.
+            const c = unit.source.load(.acquire) orelse return null;
+            return .{ .name = c.name(), .rate = c.rate, .samples = @intCast(c.data.len), .data = try c.bytes(a) };
+        },
         .wavetable => |b| {
             const t = b.mine.raw orelse return null;
             return .{ .name = t.name(), .rate = 48000, .samples = @intCast(t.bytes.len / 2), .data = t.bytes };
@@ -823,6 +839,16 @@ fn takePack(alloc: std.mem.Allocator, w: *Wolf, from: []const File.Zone) !void {
 }
 fn takeSample(alloc: std.mem.Allocator, m: *Module, sample: ?File.Sample) !void {
     const x = sample orelse return;
+    if (m.state == .slice_x4) {
+        const size = SliceSource.byteSize(x.rate, x.samples) catch return error.NotAProject;
+        if (x.data.len != std.base64.standard.Encoder.calcSize(size) or
+            x.zones.len != 0 or x.pcm.len != 0 or x.right.len != 0 or x.right_pcm.len != 0 or x.loop != null) return error.NotAProject;
+        const raw = try decode(alloc, x.data);
+        defer alloc.free(raw);
+        const source = SliceSource.restore(m.alloc, x.name, x.rate, x.samples, raw) catch |e| return if (e == error.OutOfMemory) e else error.NotAProject;
+        m.state.slice_x4.source.store(source, .release);
+        return;
+    }
     if (Session.convolver(m)) |c| {
         const bytes = try decode(alloc, x.data);
         defer alloc.free(bytes);
@@ -958,6 +984,28 @@ pub fn widgetConfig(e: *const File.Entry) !Module.Pigeon.Widget {
     for (saved.pads, 0..) |pad, i| w.pads[i] = try exactLabel(pad);
     return w;
 }
+fn waveTables(m: *const Module) ?[2]?File.Wave {
+    if (m.state != .wave16) return null;
+    const user = &m.state.wave16.user;
+    var pair: [2]?File.Wave = @splat(null);
+    for (&pair, 0..) |*slot, i| {
+        if (user.table(i) == null) continue;
+        slot.* = .{ .name = user.name(i), .norm = user.norm(i), .wav = user.bytes(i) };
+    }
+    return if (pair[0] != null or pair[1] != null) pair else null;
+}
+fn takeWaveTables(m: *Module, pair: [2]?File.Wave) !void {
+    if (m.state != .wave16 or (pair[0] == null and pair[1] == null)) return error.NotAProject;
+    for (pair, 0..) |slot, lane| if (slot) |wave| {
+        if (wave.name.len == 0 or wave.wav.len > std.base64.standard.Encoder.calcSize(WaveUser.max_bytes)) return error.NotAProject;
+        _ = try exactLabel(wave.name);
+        const bytes = try decode(m.alloc, wave.wav);
+        defer m.alloc.free(bytes);
+        if (bytes.len > WaveUser.max_bytes) return error.NotAProject;
+        m.state.wave16.user.load(m.alloc, lane, wave.name, bytes, wave.norm) catch |err|
+            return if (err == error.OutOfMemory) err else error.NotAProject;
+    };
+}
 pub fn entryOf(a: std.mem.Allocator, s: *const Session, p: Session.Place) !File.Entry {
     const m = s.patch.find(p.id).?;
     var pads: std.ArrayList(File.Pad) = .empty;
@@ -974,6 +1022,7 @@ pub fn entryOf(a: std.mem.Allocator, s: *const Session, p: Session.Place) !File.
         .pads = pads.items,
         .plugin = try unitOf(a, s, m),
         .sample = try sampleOf(a, m),
+        .wave16 = waveTables(m),
         .protein = if (m.state == .protein) try a.dupe(u8, m.state.protein.text.bytes) else null,
         .device = switch (m.state) {
             .pigeon => |pigeon| try a.dupe(u8, pigeon.name.text()),
@@ -1049,6 +1098,7 @@ pub fn build(alloc: std.mem.Allocator, s: *Session, e: *const File.Entry, number
     if (m.state == .courier) {
         m.state.courier.configure(try controllerConfig(e)) catch return error.NotAProject;
     } else if (e.courier != null) return error.NotAProject;
+    if (e.wave16) |pair| try takeWaveTables(m, pair);
     try takeSample(alloc, m, e.sample);
     // All keys of a sampler had one pitch and one voice before it had these.
     if (kind == .wolf16) for ([_][]const u8{ "PITCH", "VOICES" }) |name| std.debug.assert(m.setNamed(name, 1));
@@ -2008,6 +2058,9 @@ fn dressSample(a: std.mem.Allocator, y: *File.Sample, extent: Extent) !void {
 pub fn dressed(a: std.mem.Allocator, e: *const File.Entry, extent: Extent) !File.Entry {
     var x = e.*;
     if (x.sample) |*y| try dressSample(a, y, extent);
+    if (x.wave16) |*pair| for (pair) |*slot| {
+        if (slot.*) |*wave| wave.wav = try extent.data(a, wave.wav);
+    };
     if (x.plugin) |*y| {
         y.state = try extent.data(a, y.state);
         const shots = try a.dupe([]const u8, y.shots);

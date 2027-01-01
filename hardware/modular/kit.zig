@@ -6,6 +6,8 @@ pub fn build(b: *std.Build) void {
     for ([_][3][]const u8{
         .{ "modular", "tools/modular.py", "Check or export a Lab instrument for hardware. Use -- list or -- export --help" },
         .{ "test-modular", "tools/test_modular.py", "Test board exports, Zig instruments and panel mappings without hardware" },
+        .{ "test-genexpr", "tools/test_genexpr.py", "Compare GenExpr equations with portable Lab DSP without Max" },
+        .{ "test-max", "tools/test_max.py", "Check Max signal adapters and help patches, optionally build with --sdk" },
     }) |entry| {
         const cmd = b.addSystemCommand(&.{"python3"});
         cmd.addFileArg(b.path(entry[1]));

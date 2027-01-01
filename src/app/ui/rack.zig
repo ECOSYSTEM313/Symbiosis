@@ -451,15 +451,18 @@ pub fn draw(ui: *Ui, s: *const Session) void {
 pub fn voiceHeaderWidth(kind: Module.Kind) i32 {
     const index = Module.voiceIndex(kind) orelse return 0;
     const all: i32 = if (Module.describe(kind).params[index].min == 0) 36 else 0;
-    return 44 + 7 * 22 + all + 10;
+    return 44 + 7 * 22 + all + 10 + @as(i32, if (kind == .wave16) 8 * 22 else 0);
 }
 
 fn voiceButtons(ui: *Ui, m: *const Module, index: usize, start: i32, y: i32) void {
     const cards = m.nearest(index);
     const count = if (m.kind == .voices) @divTrunc(cards, @min(cards, m.nearest(4))) else cards;
     var x = start;
-    for ([_][]const u8{ "MONO", "2", "3", "4", "5", "6", "7", "8", "ALL" }, 0..) |label, i| {
-        const n = (i + 1) % 9;
+    const bank = [_][]const u8{ "MONO", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16" };
+    const limit: usize = if (m.kind == .wave16) 16 else 8;
+    for (0..limit + 1) |i| {
+        const n = (i + 1) % (limit + 1);
+        const label = if (n == 0) "ALL" else bank[i];
         if (n == 0 and m.about.params[index].min != 0) break;
         const w: i32 = if (n == 1) 44 else if (n == 0) 36 else 22;
         const active = n == count;

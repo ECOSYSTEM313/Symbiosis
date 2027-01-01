@@ -3,6 +3,9 @@
 //! window system, so tests and the picture command use it directly.
 const std = @import("std");
 const clip_engine = @import("clip");
+pub const SliceX4 = @import("ui/slicex4.zig");
+pub const Spectral = @import("ui/spectral.zig");
+pub const Wave16 = @import("ui/wave16.zig");
 pub const Parsec = @import("ui/parsec.zig");
 pub const Theme = @import("ui/theme/root.zig");
 const Screen = @import("screen.zig");
@@ -209,7 +212,7 @@ pub const Action = union(enum) {
     remove: u32,
     /// Switches an effect off and on.
     power: u32,
-    voice_count: struct { id: u32, notes: u4 },
+    voice_count: struct { id: u32, notes: u5 },
     edit: u32,
     /// Starts a plug-in that was left out.
     wake: u32,
@@ -220,6 +223,9 @@ pub const Action = union(enum) {
     bundle: Bundles.Press,
     /// What the macros lead.
     rein: Reins.Press,
+    slice_x4: SliceX4.Action,
+    spectral: Spectral.Action,
+    wave16: Wave16.Action,
     parsec: Parsec.Action,
     look: Dresser.Press,
     matrix_route: struct { id: u32, route: u2 },
@@ -419,6 +425,8 @@ pub const Drag = union(enum) {
     retrace: usize,
     /// The setting as a share of the way, before it snaps to a value.
     knob: struct { what: union(enum) { mix: Mix.Slide, tempo: usize, setting: Setting, fader: u32, clip: clip.Handle, offset: Ports.Port, bound: Bound, start, click, inside: struct { id: u32, index: u32 }, rein: struct { of: Setting, part: Reins.Part } }, value: f32, x: i32, y: i32, way: f32 = 180, held: bool = false, vertical: bool = false, spring: bool = false },
+    partials:Spectral.Grip,
+    sx_lock: SliceX4.Grip,
     stick: stick.Grip,
     bars: bars.Grip,
     treads: treads.Grip,
@@ -477,6 +485,7 @@ pub const Command = enum { studio_view, clip_view, session_view, dj_view, contro
 pub const Mods = struct { shift: bool = false, option: bool = false, text: []const u8 = "" };
 /// What only the window system can give.
 pub const Wish = union(enum) {
+    wavetable: Wave16.Load,
     xd: @import("minilogue.zig").Action,
     /// The next of the sizes in which everything is drawn.
     larger_text,
@@ -561,6 +570,13 @@ slicing: u32 = 0,
 /// The audio clip whose own effects are offered above it.
 effects: u32 = 0,
 /// What Delete, Duplicate and Rename are about.
+slice_x4: ?u32 = null,
+slice_x4_live: bool = false,
+spectral:?u32=null,
+spectral_page:usize=0,
+wave16: ?u32 = null,
+wave16_live: bool = false,
+wave16_dials: Wave16.Dials = .{},
 focus: Focus = .clip,
 /// A clip goes by its number, or by that of its block.
 typing: union(enum) { none, board: Board.Edit, search, dj_search, dj_tags, track: usize, clip: u32, bounce, draft, version, mark: usize, tempo: usize, synq_tempo, code, field, surface, chord, verse, sung, bay, preset, pro_sound, synth_sound, patch_name, patch_note: u2, skin: Dresser.Field, courier: CourierPanel.Edit, set_entry: Show.Edit, bundle: u32, pair: u64 } = .none,
@@ -1516,6 +1532,9 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
         .head => |r| if (s.patch.find(r.id)) |m| {
             if (Stacks.has(m.kind)) m.chosen = r.head;
         },
+        .slice_x4 => |a| SliceX4.press(ui, s, a, h.at, x, y, twice),
+        .spectral => |a| Spectral.press(ui,s,a,h.at,x,y,twice),
+        .wave16 => |a| Wave16.press(ui, s, a, h.at, x, y, twice),
         .parsec => |a| Parsec.press(ui, s, a),
         .look => |p| Dresser.press(ui, s, p, x, y),
         .matrix_route => |r| if (s.patch.find(r.id)) |m| {
@@ -1937,12 +1956,15 @@ fn unhand(ui: *Ui, s: *Session) void {
         Hands.leave(s, k);
     };
     if (ui.drag == .stick) stick.leave(s, &ui.drag.stick);
+    if(ui.drag==.partials)Spectral.leave(s,&ui.drag.partials);
     if (ui.drag == .bars) bars.leave(s, &ui.drag.bars);
 }
 /// Up and right both turn a knob clockwise.
 pub fn move(ui: *Ui, s: *Session, x: i32, y: i32) void {
     switch (ui.drag) {
         .none => {},
+        .partials => |*grip| Spectral.move(ui,s,grip,x,y),
+        .sx_lock => |grip| SliceX4.move(ui, s, grip, x, y),
         .analog => |grip| ui.preferences.synth.analog.move(grip, x, y, ui.fine),
         .bubble => |grip| Board.move(ui, s, grip, x, y),
         .canyon => |*grip| Canyon.move(ui, s, grip, x, y),
@@ -2291,7 +2313,7 @@ pub fn aim(ui: *Ui, s: *const Session, what: Carried, x: i32, y: i32) ?Goal {
             return .{ .to = .{ .pad = .{ .id = rack_id, .index = h.action.canyon.cell.pad } }, .at = h.at };
         }
     }
-    if (cargo == .file) if (moduleOf(h.action)) |id| if (s.patch.find(id)) |m| if (Session.sampler(m) != null or Session.convolver(m) != null or Session.takesSound(m)) {
+    if (cargo == .file) if (moduleOf(h.action)) |id| if (s.patch.find(id)) |m| if (Session.sampler(m) != null or Session.convolver(m) != null or Session.takesSound(m) or m.kind == .slice_x4) {
         return .{ .to = if (m.parent != 0) .{ .pad = .{ .id = m.parent, .index = m.pad } } else .{ .sampler = id }, .at = h.at };
     };
     if (cargo == .file or cargo == .synth or cargo == .instrument) if (what == .pick) if (Zones.under(ui, x, y)) |z| return .{ .to = .{ .layer = z.of }, .at = z.at, .fits = Zones.stripOf(s, z.of.id) != null };
@@ -2412,6 +2434,7 @@ fn moduleOf(action: Action) ?u32 {
         .sample, .hear, .title, .rack_open, .remove, .power, .capture_motion, .gauge => |id| id,
         .knob => |k| k.id,
         .choice => |c| c.setting.id,
+        .slice_x4 => |a| a.id,
         .voice_count => |p| p.id,
         .stick => |k| k.id,
         .bars => |k| k.id,
@@ -2716,6 +2739,7 @@ fn settle(ui: *Ui, m: *Module, x: Sound.Loaded) void {
 /// can come back.
 pub fn loadSample(ui: *Ui, s: *Session, id: u32, path: []const u8) !void {
     const m = s.patch.find(id) orelse return;
+    if (m.kind == .slice_x4) return SliceX4.load(ui, s, id, path);
     if (Session.convolver(m) != null) return ui.loadSpace(s, id, path);
     if (Session.takesSound(m)) return ui.loadWave(s, id, path);
     if (Session.sampler(m) == null) return;
@@ -2852,6 +2876,24 @@ pub fn tick(ui: *Ui, s: *Session) bool {
         ui.mark(s);
         ui.versions.hurry();
     }
+    if (ui.slice_x4) |id| {
+        if (s.patch.find(id)) |m| {
+            if (m.kind == .slice_x4) {
+                const playing = s.engine.playing.load(.monotonic) or m.state.slice_x4.display.playing.load(.acquire) < 64;
+                if (playing or ui.slice_x4_live) changed = true;
+                ui.slice_x4_live = playing;
+            } else ui.slice_x4 = null;
+        } else ui.slice_x4 = null;
+    }
+    if (ui.wave16) |id| {
+        if (s.patch.find(id)) |m| {
+            if (m.kind == .wave16) {
+                const playing = m.state.wave16.display.count.load(.monotonic) != 0;
+                if (playing or ui.wave16_live) changed = true;
+                ui.wave16_live = playing;
+            } else ui.wave16 = null;
+        } else ui.wave16 = null;
+    }
     if (s.recorder.trouble != null) {
         s.recorder.trouble = null;
         ui.status = "The disk took no more of the recording. It is only here until the project is closed.";
@@ -2873,6 +2915,17 @@ pub fn drop(ui: *Ui, s: *Session, x: i32, y: i32, paths: []const []const u8) voi
     if (Dresser.accepts(paths[0])) return Dresser.import(ui, s, paths[0]);
     if (ui.preferences.current) |page| {
         if (page.kind()) |k| Preferences.choose(ui, s, k, paths);
+        return;
+    }
+    if (ui.slice_x4) |id| {
+        SliceX4.load(ui, s, id, paths[0]) catch |e| SliceX4.failed(ui, e);
+        return;
+    }
+    if (ui.wave16) |id| {
+        Wave16.load(ui, s, .{ .id = id, .lane = @intFromBool(x >= @divTrunc(ui.screen.w, 2)) }, paths[0]) catch |e| {
+            ui.say(e);
+            ui.status = "Use a WAV with complete 2048-sample cycles";
+        };
         return;
     }
     if (ui.versus.open and ui.low and ui.tab == .mix and ui.areas().detail.has(x, y)) return Versus.take(ui, s, paths[0]);
@@ -3234,6 +3287,25 @@ fn letter(ui: *Ui, s: *Session, ch: u16, text: []const u8) void {
 pub fn key(ui: *Ui, s: *Session, ch: u16, mods: Mods) bool {
     ui.status = "";
     defer ui.mark(s);
+    if (ui.slice_x4 != null and ui.preferences.current == null) {
+        if (ch == 27) SliceX4.close(ui, s) else if (ch == ' ') ui.playOrStop(s) else return false;
+        return true;
+    }
+    if(ui.spectral!=null and ui.preferences.current==null){
+        if(ch==27) Spectral.close(ui,s) else if(ch==' ') ui.playOrStop(s) else return false;
+        return true;
+    }
+    if (ui.wave16 != null and ui.preferences.current == null) {
+        if (ch == 27) {
+            Wave16.close(ui, s);
+            return true;
+        }
+        if (ch == ' ') {
+            ui.playOrStop(s);
+            return true;
+        }
+        return ui.keys.on and ui.play(s, ch);
+    }
     if (ch == 27 and ui.typing == .none and Discovery.visible(ui)) {
         Discovery.press(ui, s, .close);
         return true;
@@ -3491,6 +3563,18 @@ pub fn step(ui: *Ui, s: *Session, right: i32, below: i32) void {
 }
 pub fn command(ui: *Ui, s: *Session, what: Command) void {
     ui.status = "";
+    if (ui.slice_x4 != null and ui.preferences.current == null) switch (what) {
+        .undo, .redo => {},
+        else => SliceX4.close(ui, s),
+    };
+    if(ui.spectral!=null and ui.preferences.current==null) switch(what){
+        .undo,.redo,.keyboard=>{},
+        else=>Spectral.close(ui,s),
+    };
+    if (ui.wave16 != null and ui.preferences.current == null) switch (what) {
+        .undo, .redo, .keyboard => {},
+        else => Wave16.close(ui, s),
+    };
     if (what == .preferences) return Preferences.show(ui, s, ui.preferences.last);
     if (ui.preferences.current != null) {
         if (ui.typing == .surface) _ = Maker.edits(ui, s, what);
@@ -3944,6 +4028,8 @@ fn copyDevice(ui: *Ui, s: *Session, id: u32) !void {
     const item: Session.Item = if (m.kind == .plugin) .{ .plugin = &(m.state.plugin.entry orelse return error.NoCopy) } else .{ .kind = m.kind };
     const new = try s.load(i, item, if (k + 1 < all.len) all[k + 1] else null);
     if (m.state == .protein) try new.state.protein.restore(m.state.protein.text);
+    if (m.state == .slice_x4) if (m.state.slice_x4.source.load(.acquire)) |src| new.state.slice_x4.source.store(src.retain(), .release);
+    if (m.state == .wave16) new.state.wave16.user.restore(m.state.wave16.user.snapshot());
     if (m.kind == .plugin) {
         const state = try m.state.plugin.save(s.engine.alloc);
         defer s.engine.alloc.free(state);
@@ -3967,7 +4053,19 @@ pub fn draw(ui: *Ui, s: *const Session) void {
     ui.count = 0;
     ui.window = null;
     ui.look.begin(g);
+    if(ui.spectral) |id| if(ui.preferences.current==null) {
+        if(s.patch.find(id)) |m| if(m.kind==.cl1_morph)return Spectral.draw(ui,s,m);
+        ui.spectral=null;
+    };
     if (ui.preferences.current != null) return Preferences.draw(ui, s);
+    if (ui.slice_x4) |id| {
+        if (s.patch.find(id)) |m| if (m.kind == .slice_x4) return SliceX4.draw(ui, s, m);
+        ui.slice_x4 = null;
+    }
+    if (ui.wave16) |id| {
+        if (s.patch.find(id)) |m| if (m.kind == .wave16) return Wave16.draw(ui, s, m);
+        ui.wave16 = null;
+    }
     // A stage is dark, whatever somebody wears.
     if (ui.stage.on) {
         g.ink = null;

@@ -169,6 +169,7 @@ const Work = struct {
             i += values.len;
             const k = entryOf(x.old, e.module) orelse continue;
             const o = &x.old.modules[k];
+            if (o.wave16 != null and e.wave16 != null and !std.meta.eql(o.wave16.?.*, e.wave16.?.*)) try x.say("Wavetables of {s}", .{try x.device(x.new, e.module)});
             if (o.off != e.off) try x.say("Switched {s} {s}", .{ if (e.off) "off" else "on", try x.device(x.new, e.module) });
             if (o.text != e.text or o.draft != e.draft and o.draft != null and e.draft != null and !(o.draft.?.linked and e.draft.?.linked)) try x.say("Changed what is in {s}", .{try x.device(x.new, e.module)});
             if (o.goal != null and e.goal != null and !std.mem.eql(u8, o.goal.?.text(), e.goal.?.text()) or o.courier != null and e.courier != null and !std.meta.eql(o.courier.?.*, e.courier.?.*)) try x.say("MIDI output of {s}", .{try x.device(x.new, e.module)});

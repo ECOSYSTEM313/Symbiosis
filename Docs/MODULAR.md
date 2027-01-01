@@ -45,6 +45,8 @@ Click a name for the corresponding build instructions. These results are compile
 | --- | --- | --- |
 | [`zig`](../hardware/modular/targets/zig/README.md) | Editable voice, stereo processor or CV device with C interface | All 27 projects compiled. Nine were compared with the Lab interpreter. A C++ DaisySP filter ran after a Zig voice. |
 | `web` | Portable HTML with an embedded Zig WebAssembly module | All 27 were exercised in Chrome, including start, stop, controls, reset and edited Protein files. |
+| [`max`](../hardware/modular/targets/max/README.md) | Desktop Max/MSP external with a wired help patch and signal inputs for each Lab jack and mapped control | 27 starters and four signal test programs compiled as Apple Silicon `.mxo` bundles. DSP checks, local signatures and entry points passed. In-host playback is pending. |
+| [`genexpr`](MAX_PUSH_MOVE.md) | Editable source for a `gen~` codebox with up to four controls | Glass Reed and Eel equations compared with portable DSP. Max compilation and checks on Push 3 and Move are pending. |
 | [`daisy`](../hardware/modular/targets/daisy/README.md) | Daisy Seed voice or stereo effect, CV/gate and DIN input for the Zig voice | Native Cortex-M7 DSP and libDaisy firmware. Glass Reed and Barnacle ELF and BIN verified. |
 | [`patch-init`](../hardware/modular/targets/patch-init/README.md) | Daisy patch.Init() voice, effect or control module | Glass Reed and Bloodhound firmware with panel checks and memory checks. |
 | [`esp32`](../hardware/modular/targets/esp32/README.md) | ESP32-S3 host instrument, nine oscillator starters | Glass Reed and Orbit plug-ins, host images and separate Scalar firmware linked with ESP-IDF. |
@@ -87,11 +89,13 @@ The portable profile supports 27 of 43 starters. Use `list --all` for the reason
 
 ```sh
 zig build test-modular
+zig build test-max
+zig build test-genexpr
 zig build modular -- gallery --out zig-out/Modular-Lab.html
 zig build modular -- kit --out zig-out/Symbiosis-Modular.zip
 ```
 
-The tests need no external SDK. They check the exports, knob ordering, isolation of saved files and DSP behavior. The kit contains the compiler sources, adapters, offline gallery and three editable Zig examples. It excludes external SDKs and firmware.
+The tests need no external SDK by default. The Max and GenExpr tests need a C++17 compiler. To build actual desktop Max externals as part of the tests, use `zig build test-max -- --sdk /path/to/max-sdk-base` with CMake 3.25 or newer. See the [Max, Push 3 and Move guide](MAX_PUSH_MOVE.md) for the separate hardware workflows. The kit contains the compiler sources, adapters, offline gallery and three editable Zig examples. It excludes external SDKs and firmware.
 
 With Python Playwright and Chrome installed, run `zig build test-modular -- --browser chrome` to check the offline gallery at phone width. It downloads edited files into a temporary directory, recompiles them with the Lab and checks the resulting defaults.
 

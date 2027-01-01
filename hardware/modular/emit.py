@@ -132,7 +132,7 @@ def lane(step, side):
     return f"sym_{fn}({', '.join(args)})"
 
 
-def header(p, chosen):
+def header(p, chosen, *, signal_inputs=False):
     missing = sorted({s["op"] for s in p["steps"]} - SUPPORTED)
     if missing:
         raise ValueError("Unsupported board blocks: " + ", ".join(missing))
@@ -153,10 +153,22 @@ def header(p, chosen):
         "static const float sym_control_defaults[4] = {" + ", ".join(defaults) + "};",
         Path(__file__).with_name("dsp.h").read_text(),
         Path(__file__).with_name("extra.h").read_text() if extended else "",
-        "static inline void sym_process(SymDevice *d, const float controls[4], float hz, int gate,",
-        "                               float l, float r, float *out_l, float *out_r) {",
-        "    (void)d; (void)controls; (void)hz; (void)gate; (void)l; (void)r;",
     ]
+    if signal_inputs:
+        # Signal hosts can supply each Lab jack directly, in declared order.
+        code += [
+            "static inline void sym_process_signals(SymDevice *d, const float controls[4],",
+            "                                       const SymPair *inputs, float *out_l, float *out_r) {",
+            "    (void)d; (void)controls; (void)inputs;",
+        ]
+        if p["sort"] == "osc":
+            code.append(f'    const int gate = inputs[{p["inputs"].index("gate")}].l > 0.5f;')
+    else:
+        code += [
+            "static inline void sym_process(SymDevice *d, const float controls[4], float hz, int gate,",
+            "                               float l, float r, float *out_l, float *out_r) {",
+            "    (void)d; (void)controls; (void)hz; (void)gate; (void)l; (void)r;",
+        ]
     # Only emit source registers that feed an instruction. The source language
     # permits unused lines, and the portable build enables unused-variable errors.
     used = {x for step in p["steps"] for x in step["in"]} | {p["out"]}
@@ -172,7 +184,7 @@ def header(p, chosen):
             expr = {"pitch": "sym_both(sym_log2(hz/261.625565f))",
                     "gate": "sym_both(gate ? 1.f : 0.f)",
                     "in": "sym_pair(sym_clean(l), sym_clean(r))"}.get(name, "sym_both(0)")
-            assign(reg, expr)
+            assign(reg, f"inputs[{reg}]" if signal_inputs else expr)
     for k in p["controls"]:
         if k["reg"] not in used:
             continue

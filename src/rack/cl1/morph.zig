@@ -34,6 +34,7 @@ pub const Patch = struct {
     fm_ratio: u8 = 2,
     fm_index: f32 = 2,
     fm_mix: f32 = 0,
+    eq: Spectrum = @splat(1),
 
     pub fn clean(p: Patch) Patch {
         var a = clip(p.analog, 0, 1);
@@ -41,7 +42,9 @@ pub const Patch = struct {
         const f = clip(p.fm, 0, 1);
         if (a + t + f < 1e-6) a = 1;
         const sum = a + t + f;
-        return .{ .analog = a / sum, .table = t / sum, .fm = f / sum, .color = clip(p.color, 0, 1), .interaction = clip(p.interaction, 0, 1), .brightness = clip(p.brightness, 0, 1), .resonance = clip(p.resonance, 0, 1), .fm_ratio = std.math.clamp(p.fm_ratio, 1, 8), .fm_index = clip(p.fm_index, 0, 5), .fm_mix = clip(p.fm_mix, 0, 1) };
+        var eq = p.eq;
+        for (&eq) |*v| v.* = clip(v.*, 0, 16);
+        return .{ .eq = eq, .analog = a / sum, .table = t / sum, .fm = f / sum, .color = clip(p.color, 0, 1), .interaction = clip(p.interaction, 0, 1), .brightness = clip(p.brightness, 0, 1), .resonance = clip(p.resonance, 0, 1), .fm_ratio = std.math.clamp(p.fm_ratio, 1, 8), .fm_index = clip(p.fm_index, 0, 5), .fm_mix = clip(p.fm_mix, 0, 1) };
     }
 
     // Quadratic triangular Bezier patch with a cubic interior contribution.
@@ -139,7 +142,7 @@ pub fn prepare(bank: *const Bank, p: Patch, hz: f32, rate: f32) Spectrum {
         const r = k / cutoff;
         const offset = (r - 1) * 6;
         const peak = 1 + 5 * p.resonance / (1 + offset * offset);
-        v.* *= guard * peak / (1 + r * r * r * r);
+        v.* *= p.eq[h - 1] * guard * peak / (1 + r * r * r * r);
         power += v.* * v.*;
         bound += @abs(v.*);
     }

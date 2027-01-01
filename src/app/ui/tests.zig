@@ -176,6 +176,9 @@ fn turnAll(part: usize) !void {
             if (p.hidden or m.hides(i)) continue;
             // A Protein has as many knobs as its text says.
             if (m.state == .protein and m.state.protein.knobName(i) == null) continue;
+            if (kind == .slice_x4) m.state.slice_x4.rack_page = Ui.SliceX4.bankOf(i) orelse return error.NotOnScreen;
+            if(kind==.cl1_morph)m.state.cl1_morph.rack_page=i/Ui.Spectral.per_page;
+            if (kind == .wave16) m.state.wave16.rack_page = i / Ui.Wave16.per_page;
             // A drum rack shows one pad at a time.
             if (kind == .drums) m.chosen = @intCast(Drum.padAt(i));
             // And two amplifiers show those of one head.

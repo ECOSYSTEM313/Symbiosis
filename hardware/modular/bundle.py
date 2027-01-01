@@ -28,8 +28,9 @@ Board SDKs are separate downloads. No firmware images are included.
 def package(path, html, examples):
     path = path.expanduser().absolute()
     # Select source files only. Exclude caches, SDKs and local build products.
-    files = [Path(s) for s in ("LICENSE", "Docs/MODULAR.md", "src/app/assets/modular-lab.png",
-                               "tools/modular.py", "tools/test_modular.py")]
+    files = [Path(s) for s in ("LICENSE", "Docs/MODULAR.md", "Docs/MAX_PUSH_MOVE.md",
+                               "src/app/assets/modular-lab.png", "tools/modular.py",
+                               "tools/test_modular.py", "tools/test_genexpr.py", "tools/test_max.py")]
     for tree in ("src/protein", "src/analog"):
         files.extend(sorted(p.relative_to(ROOT) for p in (ROOT/tree).glob("*.zig")))
     for p in sorted((ROOT/"hardware/modular").rglob("*")):

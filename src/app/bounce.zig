@@ -187,12 +187,20 @@ pub fn plan(s: *const Session, room: *[Session.scenes]Part, bars: ?u32) ![]const
             };
         },
     }
-    // A running sequencer can play an instrument without a single clip.
-    // Bound an automatic export to the same four bars as its capture window.
+    // Motion and a Slice X4 with an embedded source can play with no clips.
+    // Bound an automatic export to four bars, or respect the chosen length.
     if (n == 0 and o.what() == .playing) {
         var devices: [Session.longest]u32 = undefined;
         for (s.strips.items, 0..) |*strip, i| {
-            if (strip.sort() != .midi or strip.channel.get(2) + strip.channel.get(4) > 0 or s.drowned(i)) continue;
+            if (strip.channel.get(2) + strip.channel.get(4) > 0 or s.drowned(i)) continue;
+            for (s.chain(i, &devices)) |id| {
+                const m = s.patch.find(id) orelse continue;
+                if (m.state != .slice_x4 or m.off.load(.monotonic)) continue;
+                if (m.get(Module.SliceX4.P.ix(.source)) == 1 and m.state.slice_x4.source.load(.acquire) != null) {
+                    room[0] = .{ .ticks = if (asked > 0) asked else s.time.meters.span(0, 4) };
+                    return room[0..1];
+                }
+            }
             for (s.devices(i, &devices)) |id| {
                 const m = s.patch.find(id) orelse continue;
                 if (m.state == .motion and !m.off.load(.monotonic)) {

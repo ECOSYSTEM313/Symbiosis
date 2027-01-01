@@ -214,6 +214,11 @@ fn projected(s: *const Screen, x: i32, y: i32, w: i32, h: i32) ?Clip {
     const top = z.pixel(y, z.y);
     return s.clip(left, top, z.pixel(x + w, z.x) - left, z.pixel(y + h, z.y) - top);
 }
+/// Narrow the existing clip to a panel in points, preserving the rack zoom.
+pub fn intersect(s: *Screen, x: i32, y: i32, w: i32, h: i32) bool {
+    s.window = s.projected(x * scale, y * scale, w * scale, h * scale) orelse return false;
+    return true;
+}
 /// Device pixels, for thin marks and waveform columns.
 pub fn fine(s: *Screen, x: i32, y: i32, w: i32, h: i32, named: u32) void {
     const c = s.projected(x, y, w, h) orelse return;
@@ -266,6 +271,12 @@ pub fn frame(s: *Screen, x: i32, y: i32, w: i32, h: i32, color: u32) void {
     s.rect(x + w - 1, y + 1, 1, h - 2, color);
 }
 /// Masks with the same key are the same.
+/// Cache an instrument's square alpha mask with the same scaling as labels.
+/// Each detail ID names immutable pixels and a single size.
+pub fn detail(s: *Screen, x: i32, y: i32, side: usize, mask: []const u8, color: u32, id: u16) void {
+    std.debug.assert(side * side == mask.len);
+    s.stamp(x * scale, y * scale, .{ .w = side, .h = side }, mask, color, 6 << 32 | @as(u64, id));
+}
 fn stamp(s: *Screen, x: i32, y: i32, size: font.Cell, mask: []const u8, named: u32, key: u64) void {
     const z = s.zoom;
     if (z.percent == 100) return s.paintMask(x, y, size, mask, named, key);

@@ -387,6 +387,16 @@ const Work = struct {
             try x.settings(number, name, me, new.kind, try x.channelSettings(old), try x.channelSettings(new));
         } else try x.settings(number, name, me, new.kind, old.settings, new.settings);
         if (try x.sampled(old.sample, new.sample)) try x.within(number, name, me, "another sound");
+        if (old.wave16 != null or new.wave16 != null) {
+            const before = old.wave16 orelse [2]?File.Wave{ null, null };
+            const after = new.wave16 orelse [2]?File.Wave{ null, null };
+            for (before, after, 0..) |p, q, i| {
+                if (p == null and q == null) continue;
+                if (p != null and q != null and p.?.norm == q.?.norm and std.mem.eql(u8, p.?.name, q.?.name) and
+                    std.mem.eql(u8, try Project.digest(x.a, p.?.wav), try Project.digest(x.a, q.?.wav))) continue;
+                try x.within(number, name, me, if (i == 0) "wavetable A changed" else "wavetable B changed");
+            }
+        }
         for (new.pads) |*p| {
             var buf: [32]u8 = undefined;
             const pad = try x.a.dupe(u8, std.fmt.bufPrint(&buf, "Pad {d}", .{p.pad + 1}) catch "Pad");
@@ -661,7 +671,7 @@ const Work = struct {
         for (f.modules) |*e| if (e.track == t.module) {
             const kind = Module.kindNamed(e.kind) orelse continue;
             if (kind == .plugin) if (e.plugin) |*u| if (u.sort == .instrument) return u.name;
-            if (Module.oscillates(kind) or Module.synthOf(kind) != null or kind == .drums or kind == .grain or kind == .mega_parsec or kind == .cl1_morph or kind == .nimbus or kind == .sh101 or kind == .pigeon) return Module.describe(kind).name;
+            if (Module.oscillates(kind) or Module.synthOf(kind) != null or kind == .drums or kind == .grain or kind == .mega_parsec or kind == .wave16 or kind == .cl1_morph or kind == .nimbus or kind == .sh101 or kind == .pigeon) return Module.describe(kind).name;
         };
         return "MIDI";
     }

@@ -39,7 +39,7 @@ const usage = Fm1.help ++
     \\                                   file. Without bars or options these are 8 bars, 2
     \\                                   seconds more, and 16 bits. "saved" takes the
     \\                                   options that the project was exported with.
-    \\Symbiosis picture FILE.bmp [BEAT] [grid|timeline|rack|rack-3u|rack-core|rack-strips|rack-zoom=PERCENT|patch-bay|cables|lab|studio|clip-view|session|dj|controls|controls-mixer|controls-steps|set-list|preflight|reference=SONG|touch-grid|quick-mix|touch-size=0..4|clip-style=NAME|mixer-window|stage-display|fm1-panel|wing-setup|wing-remote|wing-patch|model24] [locked] [clip|notes|chord-pads|chrono|chrono-tracks|players|canyon|canyon-pads|groovebox|tracker|score|automation|chords|chord-sheet|tuning|tuning=NAME|lyrics|devices|mix|hardware-stack|midi|audio|cv|cv-in|cv-tune|settings-audio|settings-midi|settings-sh4d|settings-xd|settings-pro800|pro800-widget|pro8000-widget|pro8000-capture|pro800-library|pro800-morph|analog-setup|analog-kobol|analog-cat|analog-k2|analog-model-d|analog-widget|analog-library|analog-settings|wing-daw|deepmind-setup|deepmind-editor|deepmind-widget|opsix-editor|opsix-widget|opsix-motion|synth-sounds|pro800-motion|pro800-voices|mappings|xd-widget|settings-dj|settings-plugins|settings-drums|settings-look|skin=NAME|export|versions] [WIDTHxHEIGHT] [PROJECT.symbiosis]
+    \\Symbiosis picture FILE.bmp [BEAT] [grid|timeline|rack|rack-3u|rack-core|rack-strips|rack-zoom=PERCENT|patch-bay|cables|lab|studio|clip-view|session|dj|controls|controls-mixer|controls-steps|set-list|preflight|reference=SONG|touch-grid|quick-mix|touch-size=0..4|clip-style=NAME|mixer-window|stage-display|fm1-panel|slice-x4|slice-x4-rack|s5|s5-matrix|wave16|wave16-matrix|wave16-presets|wave16-rack|wing-setup|wing-remote|wing-patch|model24] [locked] [clip|notes|chord-pads|chrono|chrono-tracks|players|canyon|canyon-pads|groovebox|tracker|score|automation|chords|chord-sheet|tuning|tuning=NAME|lyrics|devices|mix|hardware-stack|midi|audio|cv|cv-in|cv-tune|settings-audio|settings-midi|settings-sh4d|settings-xd|settings-pro800|pro800-widget|pro8000-widget|pro8000-capture|pro800-library|pro800-morph|analog-setup|analog-kobol|analog-cat|analog-k2|analog-model-d|analog-widget|analog-library|analog-settings|wing-daw|deepmind-setup|deepmind-editor|deepmind-widget|opsix-editor|opsix-widget|opsix-motion|synth-sounds|pro800-motion|pro800-voices|mappings|xd-widget|settings-dj|settings-plugins|settings-drums|settings-look|skin=NAME|export|versions] [WIDTHxHEIGHT] [PROJECT.symbiosis]
     \\                                   draw the window without opening it
     \\Symbiosis save PROJECT.symbiosis   write the song that the window opens with
     \\Symbiosis modules                  list all modules with their jacks and settings
@@ -546,6 +546,41 @@ fn picture(init: std.process.Init, alloc: std.mem.Allocator, path: []const u8, h
             console.inputs.book.saved[0] = group;
             continue;
         }
+        if (std.mem.eql(u8, x, "slice-x4") or std.mem.eql(u8, x, "slice-x4-rack")) {
+            const m = for (s.patch.modules.items) |module| {
+                if (module.kind == .slice_x4) break module;
+            } else try s.load(0, .{ .kind = .slice_x4 }, null);
+            if (std.mem.eql(u8, x, "slice-x4-rack")) {
+                ui.view = .rack;
+                ui.side = false;
+                ui.low = false;
+                ui.show(s, m.id);
+            } else ui.slice_x4 = m.id;
+            continue;
+        }
+        if(std.mem.eql(u8,x,"s5") or std.mem.eql(u8,x,"s5-matrix")){
+            const synth=for(s.patch.modules.items) |module| {
+                if(module.kind==.cl1_morph) break module;
+            } else try s.load(0,.{.kind=.cl1_morph},null);
+            ui.spectral=synth.id;
+            ui.spectral_page=if(std.mem.eql(u8,x,"s5-matrix")) 4 else 0;
+            continue;
+        }
+        if (std.mem.eql(u8, x, "wave16") or std.mem.eql(u8, x, "wave16-matrix") or std.mem.eql(u8, x, "wave16-presets") or std.mem.eql(u8, x, "wave16-rack")) {
+            const m = for (s.patch.modules.items) |module| {
+                if (module.kind == .wave16) break module;
+            } else try s.load(0, .{ .kind = .wave16 }, null);
+            if (std.mem.eql(u8, x, "wave16-rack")) {
+                ui.view = .rack;
+                ui.side = false;
+                ui.low = false;
+                ui.show(s, m.id);
+            } else {
+                m.state.wave16.page = if (std.mem.eql(u8, x, "wave16-presets")) 2 else @intFromBool(std.mem.eql(u8, x, "wave16-matrix"));
+                ui.wave16 = m.id;
+            }
+            continue;
+        }
         if (std.mem.eql(u8, x, "wing-daw")) {
             companion = .consoles;
             console.profile = .wing;
@@ -912,7 +947,12 @@ fn picture(init: std.process.Init, alloc: std.mem.Allocator, path: []const u8, h
             if (touch_window) ui.screen.resizeTouch(width, height) else ui.screen.resize(width, height);
         } else beat = try std.fmt.parseFloat(f64, x);
     };
-    if (ui.view == .rack) Ui.rack.home(ui, s);
+    if (ui.view == .rack) {
+        Ui.rack.home(ui, s);
+        if (ui.focus == .device) if (s.patch.find(ui.focus.device)) |m| {
+            if (m.kind == .wave16 or m.kind == .slice_x4) Ui.rack.reveal(ui, s, m.id);
+        };
+    }
     const recalls = for (how) |x| {
         if (std.mem.eql(u8, x, "recall-audio")) break true;
     } else false;

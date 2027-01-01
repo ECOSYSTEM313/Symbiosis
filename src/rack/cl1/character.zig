@@ -9,6 +9,13 @@ pub const Patch = struct {
     values: [10]f32 = .{ 0.7, 0.2, 0.2, 0.3, 0.4, 0.4, 0.1, 0, 0.35, 0.2 },
     // two rates, decay and rise times, four performance macros
     controls: [8]f32 = .{ 0.1, 0.3, 0.3, 0.4, 0, 0, 0, 0 },
+    treble: f32 = 0,
+    sub: f32 = 0,
+    noise: f32 = 0,
+    noise_tone: f32 = 0.5,
+    keytrack: f32 = 0,
+    pressure: f32 = 0,
+    extra: [4]Route = @splat(.{}),
     routes: [8]Route = @splat(.{}),
 };
 fn clamp(x: f32) f32 {
@@ -37,6 +44,9 @@ const State = struct {
     lfo: [2]f32 = @splat(0),
     step: [2]f32 = @splat(0),
     val: [10]f32 = @splat(0),
+    sub_phase: f64 = 0,
+    air: f32 = 0,
+    air_coeff: f32 = 0,
     low: f32 = 0,
     band: f32 = 0,
     g: f32 = 0,
@@ -53,7 +63,12 @@ const State = struct {
             ph.* -= @floor(ph.*);
         }
         var y = p.values;
+        y[0] += p.keytrack * (v.pitch - 60) / 100.8 + p.pressure * v.pressure;
+        s.air_coeff = 1 - @exp(-tau * 120 * @exp2(7 * clamp(p.noise_tone)) / v.rate);
         for (p.routes) |r| y[@backingInt(r.target)] += src[@backingInt(r.source)] * std.math.clamp(r.depth, -1, 1);
+        for (p.extra) |r| if (r.depth != 0) {
+            y[@backingInt(r.target)] += src[@backingInt(r.source)] * std.math.clamp(r.depth, -1, 1);
+        };
         for (&s.val, y) |*a, b| a.* += (if (s.age == 0) @as(f32, 1) else 0.24) * (clamp(b) - a.*);
         const x = s.val;
         const drift = 6 * x[3] * @sin(sec * 2.17 + v.pitch * 1.79 + @as(f32, @floatFromInt(s.order % 17)));
@@ -73,8 +88,18 @@ const State = struct {
         if (s.age % 64 == 0) s.control(v, p);
         const x = s.val;
         const gain = 1 + 5 * x[2];
+        var input = dry;
+        if (p.treble > 0) input += 0.23 * v.env * v.velocity * clamp(p.treble) * @import("treble.zig").read(v.phase, v.hz * v.drift, v.rate);
+        s.sub_phase += @as(f64, v.hz) * v.drift / (2 * v.rate);
+        s.sub_phase -= @floor(s.sub_phase);
+        if (p.sub > 0) input += v.env * v.velocity * clamp(p.sub) * 0.42 * @as(f32, @floatCast(@sin(tau * s.sub_phase)));
+        if (p.noise > 0) {
+            const white = @as(f32, @floatFromInt(s.seed >> 8)) / 8388608 - 1;
+            s.air += s.air_coeff * (white - s.air);
+            input += v.env * v.velocity * clamp(p.noise) * 0.23 * s.air;
+        }
         // Saturating input and bounded integrator states in a TPT lowpass.
-        const band = (s.band + s.g * (soft(dry * gain) - s.low)) / (1 + s.g * (s.g + s.k));
+        const band = (s.band + s.g * (soft(input * gain) - s.low)) / (1 + s.g * (s.g + s.k));
         const low = s.low + s.g * band;
         s.band = std.math.clamp(2 * band - s.band, -2, 2);
         s.low = std.math.clamp(2 * low - s.low, -2, 2);

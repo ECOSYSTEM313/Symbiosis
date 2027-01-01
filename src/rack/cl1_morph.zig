@@ -1,12 +1,15 @@
-//! Offline CL1 S5 instrument. Only the preset controls belong to the host.
+//! S5 live spectral instrument. The model and buffers are prepared at creation.
 const std = @import("std");
+pub const work = @import("cl1/workstation.zig");
+const studio = @import("cl1/studio.zig");
+const midi = @import("midi");
 const s5 = @import("cl1/flagship.zig");
 const sig = @import("signal.zig");
 const Module = @import("module.zig");
 const Room = @import("../cl1/room_send.zig").Room;
 const Self = @This();
 const names = [_][]const u8{ "Amber", "Cedar", "Alloy" };
-pub const params = [_]Module.Param{
+const original = [_]Module.Param{
     .{ .name = "SCENE A", .max = 2, .initial = 0, .labels = &names },
     .{ .name = "SCENE B", .max = 2, .initial = 1, .labels = &names },
     .{ .name = "MORPH", .initial = 0 },
@@ -20,15 +23,24 @@ pub const params = [_]Module.Param{
     .{ .name = "WIDTH", .initial = 50 },
     .{ .name = "ROOM SEND", .initial = 0 },
 };
+pub const first = original.len + studio.specs.len;
+pub const params = original ++ blk: {
+    var extra: [studio.specs.len + work.specs.len]Module.Param = undefined;
+    for (&extra, studio.specs ++ work.specs) |*p, s| p.* = .{ .name = s.name, .initial = s.initial, .min = s.min, .max = s.max, .labels = s.labels };
+    break :blk extra;
+};
+rack_page: usize,
 room: Room,
 engine: s5.Engine,
-last: [9]f32 = @splat(-1),
+last: [9 + studio.specs.len + work.specs.len]f32 = @splat(-1),
 pub fn create(alloc: std.mem.Allocator, rate: f32) !*Self {
     const x = try alloc.create(Self);
     errdefer alloc.destroy(x);
+    x.rack_page = 0;
     x.room = Room.init(rate);
     x.last = @splat(-1);
     try x.engine.init(@embedFile("cl1/synth4.cl1m"), @intFromFloat(rate));
+    x.engine.rack.host_lanes = true;
     return x;
 }
 pub fn process(x: *Self, m: *Module, in: *const Module.Inputs, ctx: *const sig.Context, from: usize, to: usize) void {
@@ -41,23 +53,15 @@ pub fn process(x: *Self, m: *Module, in: *const Module.Inputs, ctx: *const sig.C
         }
         _ = m.follow(ctx.frames);
     }
-    const current = m.smooth[0..7].* ++ m.smooth[8..10].*;
+    const current = m.smooth[0..7].* ++ m.smooth[8..10].* ++ m.smooth[original.len..params.len].*;
     if (!std.mem.eql(f32, &current, &x.last)) {
         x.last = current;
         const a = s5.scenes[@intCast(std.math.clamp(m.nearest(0), 0, 2))];
         const b = s5.scenes[@intCast(std.math.clamp(m.nearest(1), 0, 2))];
-        var scene = a.blend(b, current[2] * 0.01);
-        const wave = current[7] * 0.01;
-        // Sweep the table layer and bring it forward without moving the scene knob.
-        scene.tone[5] += wave * (1 - scene.tone[5]);
-        scene.tone[6] += wave * (1 - scene.tone[6]);
-        e.apply(scene, .{ current[3] * 0.01, current[4] * 0.01, current[5] * 0.01, current[6] * 0.01 });
-        if (current[8] > 0) {
-            var patch = e.rack.master;
-            patch.fm_index = current[8] * 0.05;
-            patch.fm_mix = current[8] * 0.008;
-            e.rack.patch(patch);
-        }
+        const v = current[9..][0..studio.specs.len];
+        const scene = studio.blend(a, b, current[2] * 0.01, v);
+        studio.apply(e, scene, .{ current[3] * 0.01, current[4] * 0.01, current[5] * 0.01, current[6] * 0.01 }, current[7] * 0.01, current[8], v);
+        work.apply(e, current[9 + studio.specs.len ..]);
     }
     var l: [sig.block]f32 = undefined;
     var r: [sig.block]f32 = undefined;
@@ -68,7 +72,20 @@ pub fn process(x: *Self, m: *Module, in: *const Module.Inputs, ctx: *const sig.C
         for ([_]bool{ false, true }) |on| for (lists) |ns| for (ns.slice()) |n| {
             if (n.drum or n.on != on) continue;
             if (n.frame > at) end = @min(end, n.frame);
-            if (n.frame == at) e.rack.midi((if (on) @as(u8, 0x90) else 0x80) | n.lane, n.pitch, n.velocity);
+            if (n.frame == at) e.rack.hostNote(n.lane, n.member.id, n.pitch, if (on) @as(f32, @floatFromInt(n.velocity)) / 127 else 0);
+        };
+        for (lists) |ns| for (ns.moves()) |t| {
+            if (t.frame > at) end = @min(end, t.frame);
+            if (t.frame != at) continue;
+            switch (t.number) {
+                midi.bend => e.rack.express(t.lane, t.member.id, t.pitch, .bend, t.value * @as(f32, if (t.member.id == 0) 2 else @floatFromInt(t.member.range))),
+                midi.pressure => e.rack.express(t.lane, t.member.id, t.pitch, .pressure, t.value),
+                73, 74 => e.rack.express(t.lane, t.member.id, t.pitch, .slide, t.value * 2 - 1),
+                midi.pedal => if (t.member.id == 0) {
+                    e.rack.midi(0xb0, 64, if (t.value >= 0.5) 127 else 0);
+                },
+                else => {},
+            }
         };
         e.render(l[at..end], r[at..end], ctx.tempo);
         for (at..end) |i| {
@@ -100,4 +117,17 @@ test "CL1 S5 preserves note offset and produces stereo through the rack" {
         }
     }
     try std.testing.expect(width > 0.01);
+}
+
+/// The UI only reads atomic parameter targets and the immutable cache.
+pub fn source(m: *const Module) [2]@import("cl1/morph.zig").Spectrum {
+    var v: studio.Values = undefined;
+    for (&v, 0..) |*to, i| to.* = @floatFromInt(m.get(original.len + i));
+    var controls: work.Values = undefined;
+    for (&controls, 0..) |*to, i| to.* = @floatFromInt(m.get(first + i));
+    const a = s5.scenes[@intCast(m.get(0))];
+    const b = s5.scenes[@intCast(m.get(1))];
+    const base = studio.blend(a, b, @as(f32, @floatFromInt(m.get(2))) * 0.01, &v);
+    const scene = studio.resolve(base, @as(f32, @floatFromInt(m.get(8))) * 0.01, &v);
+    return work.spectra(&m.state.cl1_morph.engine.cache, scene, &v, @floatFromInt(m.get(9)), &controls);
 }

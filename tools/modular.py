@@ -20,6 +20,7 @@ ALL = AUDIO | {"control"}
 RV = {"esp32-c3", "esp32-c6", "esp32-p4"}
 TARGETS = {
     **{chip: ALL for chip in sorted(RV)},
+    "genexpr": {"osc", "effect"}, "max": ALL,
     "zig": ALL, "web": ALL, "rack": ALL, "esp32": {"osc"},
     "daisy": AUDIO, "patch-init": ALL, "owl": AUDIO, "bela": AUDIO, "ctag": AUDIO,
     "disting-nt": ALL, "europi": {"control"},
@@ -69,6 +70,9 @@ def resolve(compiler, source):
 def check_target(p, target):
     if p["sort"] not in TARGETS[target]:
         raise ValueError(f'{target} accepts {", ".join(sorted(TARGETS[target]))}. Got {p["sort"]} {p["title"]}.')
+    if target == "genexpr":
+        from targets.genexpr.export import check
+        return check(p)
     if target == "europi":
         from targets.europi.export import supports
         if not supports(p):
@@ -89,12 +93,15 @@ def copy_target(root, target):
 
 def export(root, target, p, text, chosen):
     check_target(p, target)
-    if target == "europi":
+    if target == "genexpr":
+        from targets.genexpr.export import export as genexpr
+        genexpr(root, p, chosen)
+    elif target == "europi":
         from targets.europi.export import export as micropython
         micropython(root, p, chosen)
     else:
         header = root / "sym_device.h"
-        header.write_text(emit.header(p, chosen))
+        header.write_text(emit.header(p, chosen, signal_inputs=target == "max"))
         if target in RV or target in ("zig", "esp32", "daisy", "patch-init"):
             copy_target(root, "zig")
             (root / "platform.txt").write_text(target + "\n")
@@ -108,6 +115,9 @@ def export(root, target, p, text, chosen):
             (root / "preview.html").write_text(page([compile_device(root, p, chosen, ZIG, text)]))
         elif target == "rack":
             from rack_panel import build
+            build(root, p, chosen)
+        elif target == "max":
+            from targets.max.export import build
             build(root, p, chosen)
         elif target in RV:
             copy_target(root, "riscv")
@@ -216,8 +226,11 @@ def main():
     chosen = emit.panel(p, args.knobs)
     if args.command == "check":
         check_target(p, args.target)
-        if args.target != "europi":
-            emit.header(p, chosen)
+        if args.target == "genexpr":
+            from targets.genexpr.export import generate
+            generate(p, chosen)
+        elif args.target != "europi":
+            emit.header(p, chosen, signal_inputs=args.target == "max")
         print(f'{p["title"]} · {p["sort"]} · {len(p["steps"])} steps · {p["cells"]} state cells')
         for k in p["controls"]:
             print(f'{str(chosen.index(k)+1) if k in chosen else "–"} {k["name"]}  {k["low"]:.6g}…{k["high"]:.6g}  {k["start"]:.6g}  {k["way"]}')

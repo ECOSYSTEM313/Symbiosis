@@ -59,3 +59,5 @@ The rack and browser use the same frozen controller and three S5 scenes. The rac
 **[Open A2 Motion](Open%20A2%20Motion.command)** to rank editable OPEN and MORPH curves from the selected MIDI phrase. [A2 listening guide](Guides/A2%20Motion.md).
 
 **[Open A3 Motion](Open%20A3%20Motion.command)** to audition a coordinated six-lane Morph gesture and keep it in one undo step. [A3 listening guide](Guides/A3%20Motion.md).
+
+**[Open S5 Studio](Open%20S5%20Studio.command)** for the 64-control Morph instrument and eight presets. [Listening guide](Guides/S5%20Studio.md) · [Analyze a note](Analyze%20S5%20Note.command) · [Draw harmonic gains](S5%20Spectrum.html).

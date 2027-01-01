@@ -189,6 +189,7 @@ Many instruments are patches of rack modules, so every cable can be changed. The
 | **Celestial, Cabinets** | Twelve analog patches, and six patchable instruments after ARP and Moog cabinets |
 | **Grain 24** | Granular instrument with freeze, tempo fit, ratchets, drums and your own sounds |
 | **Wolf 16** | 16-bit sampler with several models of old samplers, loops and velocity layers |
+| [**Wave 16**](Docs/Wave16/README.md) | 36 factory programs, two wavetable oscillators, spectral warping, MPE, 32 modulation routes and WAV import |
 | **MegaParsec, Nimbus** | A large eight-slot hybrid synth and a vector pad |
 | **Pulsar 8, Felucca** | Small synths shared with the FM-1 hardware |
 | **Homing Pigeon** | A hardware synth outside the computer, as the instrument of a track |
@@ -210,7 +211,7 @@ Drag an effect onto a track, a return, a group or the master. The sound passes f
 | Drive and amps | Glowworm X02 (preamp), Lodestone X03 (tape), Pedals X06, Tube Amp X07, Cabinet X08, Buttes X18 and Whales X19 (two amps at once) |
 | Modulation | Flock M01, Grass M08, Twin Jets M09, Jetstream M03, Mercury M04 (phaser), Vane M05, Maple M06 (turning speaker) |
 | Delay and reverb | Valley T01, Binary T02, Canyon T04, Temple R01, Basin R03, Glacier R05 (plate), Spring R06, Fossil R07 (convolution) |
-| Time and stutter | Freeze R09, Rattle T07, DICE T11, Scramble T08, Bender T09, [Ricochet T15 and Flecks T16](Docs/GUIDE.md#ricochet-flecks-and-grain) |
+| Time and stutter | [Slice X4](Docs/SliceX4/README.md), Freeze R09, Rattle T07, DICE T11, Scramble T08, Bender T09, [Ricochet T15 and Flecks T16](Docs/GUIDE.md#ricochet-flecks-and-grain) |
 | Pitch and resonance | Doppler P01, Wind Harp P02, North P07 (tuner), Starling P06 |
 | Voice | Larynx P05 and Magpie P09 (vocoders), Howler P10 (talk box), Philomel P11 (tuning), Chorale P12 (harmonies), Utterance P14 (talking toy), Narrator P15 (spoken lyrics) |
 
@@ -242,6 +243,8 @@ Drag from jack to jack, or drag an LFO’s CV output onto a knob to move it. The
 
 - **Proteins** (**⌘7**, the lab) are devices you build yourself, from blocks and cables or as text, while the song plays. Click **LAB+** on any of the [eleven supported rack devices](Docs/GUIDE.md#the-lab) to open an editable Protein with the shared knob settings. The original keeps its cables. A broken Protein only silences itself.
 - **Pure Data.** Drop a `.pd` file on a track and it is a device, with its sliders as knobs and a patch editor inside the app. Pd 0.57-1 is built in, and the song keeps the patch. Externals do not load. [Guide](Docs/PURE_DATA.md).
+- **Desktop Max.** [Build a Max SDK external](hardware/modular/targets/max/README.md) from a portable Lab Protein. The export includes C++ sources, a panel map and a wired help patch.
+- **GenExpr export.** Export Glass Reed or Eel from the Lab as editable DSP for a Max `gen~` codebox. The [Push 3 and Move guide](Docs/MAX_PUSH_MOVE.md) explains the separate Max for Live and RNBO steps, licenses and outstanding hardware checks.
 - **Plug-ins.** Audio Units, CLAP and VST3, with their own windows, side chains, and a patch bay that gives any setting a knob or a jack. Each bundle is scanned in a process of its own. Running them apart from the app during playback is experimental.
 
 Your own modules, presets (the arrow in a device's head) and whole device chains (**CHAIN**) can be saved and used in other songs.

@@ -483,7 +483,7 @@ fn configureColor(self: *Nimbus, choice_idx: usize, rate: f32) void {
 
 pub fn process(self: *Nimbus, m: *Module, in: *const Module.Inputs, ctx: *const sig.Context, from: usize, to: usize) void {
     if (from == 0) {
-        if (self.keys.retune(ctx.tuning)) for (&self.voices, &self.keys.list) |*v, *key| if (key.note) |note| {
+        if (self.keys.retune(ctx.tuning)) for (&self.voices, self.keys.list[0..self.voices.len]) |*v, *key| if (key.note) |note| {
             v.pitch = self.keys.pitchOf(note.pitch);
         };
         if (in.rewired) {

@@ -112,8 +112,10 @@ const Row = struct {
         // The most useful gesture varies by instrument. Leave room at the
         // right for the wet control, even when it is last on a long panel.
         const preferred: []const []const u8 = switch (m.kind) {
+            .cl1_morph => &.{ "MORPH", "CUTOFF", "RESO", "FM DEPTH", "SUB", "ATTACK", "RELEASE", "LEVEL" },
             .grain => &.{ "POSITION", "SPRAY", "SIZE", "DENSITY", "SCAN", "TUNE", "Freeze" },
             .sh101 => &.{ "CUTOFF", "RESO", "VCF ENV", "ATTACK", "DECAY", "SUSTAIN", "RELEASE", "VOLUME" },
+            .wave16 => &.{ "A FRAME", "B FRAME", "A AMOUNT", "CROSS DEPTH", "CUTOFF", "RESONANCE", "MACRO 1", "VOLUME" },
             .mega_parsec => &.{ "A/B MIX", "BUS TONE", "BUS DRIVE", "ATTACK", "DECAY", "SUSTAIN", "RELEASE", "VOLUME" },
             .filter, .z1_filter => &.{ "MODEL", "CUTOFF", "RESO", "DRIVE" },
             .eq8 => &.{ "FREQ 1", "GAIN 1", "FREQ 2", "GAIN 2", "FREQ 3", "GAIN 3", "FREQ 4", "GAIN 4" },
@@ -125,6 +127,7 @@ const Row = struct {
             .rev => &.{ "WALLS", "FLOOR", "CEILING", "RESONANCE", "DECAY", "MIX" },
             .cl1_memory => &.{ "MODE", "LOW GRID", "MID GRID", "HIGH GRID", "SENSE", "MIX" },
             .cl1_repeat => &.{ "MODE", "GRID", "BAND", "PLAY", "SENSE", "MIX" },
+            .slice_x4 => &.{ "RATE", "SWING", "PITCH", "CUTOFF", "SPECTRAL", "REVERB", "MIX", "VOLUME" },
             .beat_repeat => &.{ "INTERVAL", "OFFSET", "GATE", "GRID", "CHANCE", "PITCH" },
             .shift_r8 => &.{ "SYNC", "STEPS", "MODE", "REVERSE", "FEEDBACK", "GLIDE MS", "RATE HZ" },
             .fan_q7 => &.{ "SHIFT", "SPREAD", "ROTATE", "LIMIT" },

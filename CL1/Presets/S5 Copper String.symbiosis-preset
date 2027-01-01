@@ -1,0 +1,273 @@
+{
+  "symbiosis_preset": 1,
+  "device": {
+    "id": 0,
+    "kind": "cl1_morph",
+    "row": 0,
+    "track": 0,
+    "off": false,
+    "settings": [
+      {
+        "name": "SCENE A",
+        "value": 1
+      },
+      {
+        "name": "SCENE B",
+        "value": 0
+      },
+      {
+        "name": "MORPH",
+        "value": 12
+      },
+      {
+        "name": "OPEN",
+        "value": 0
+      },
+      {
+        "name": "DRIVE",
+        "value": 0
+      },
+      {
+        "name": "BODY",
+        "value": 26
+      },
+      {
+        "name": "STRING",
+        "value": 12
+      },
+      {
+        "name": "LEVEL",
+        "value": 87
+      },
+      {
+        "name": "WAVE",
+        "value": 0
+      },
+      {
+        "name": "FM DEPTH",
+        "value": 0
+      },
+      {
+        "name": "WIDTH",
+        "value": 58
+      },
+      {
+        "name": "ROOM SEND",
+        "value": 21
+      },
+      {
+        "name": "BLEND MODE",
+        "value": 0
+      },
+      {
+        "name": "ANALOG",
+        "value": 0
+      },
+      {
+        "name": "TABLE",
+        "value": 0
+      },
+      {
+        "name": "FM",
+        "value": 0
+      },
+      {
+        "name": "A COLOR",
+        "value": 0
+      },
+      {
+        "name": "BRIGHT",
+        "value": 0
+      },
+      {
+        "name": "B MIX",
+        "value": 0
+      },
+      {
+        "name": "B COLOR",
+        "value": 0
+      },
+      {
+        "name": "B TUNE",
+        "value": 1
+      },
+      {
+        "name": "B CENTS",
+        "value": 4
+      },
+      {
+        "name": "B ORBIT",
+        "value": 0
+      },
+      {
+        "name": "SYNC",
+        "value": 0
+      },
+      {
+        "name": "PULSE",
+        "value": 0
+      },
+      {
+        "name": "PULSE WIDTH",
+        "value": 50
+      },
+      {
+        "name": "PWM",
+        "value": 0
+      },
+      {
+        "name": "FM RATIO",
+        "value": 2
+      },
+      {
+        "name": "FOLD",
+        "value": 0
+      },
+      {
+        "name": "METAL",
+        "value": -56
+      },
+      {
+        "name": "SUB",
+        "value": 0
+      },
+      {
+        "name": "NOISE",
+        "value": 0
+      },
+      {
+        "name": "NOISE TONE",
+        "value": 50
+      },
+      {
+        "name": "CUTOFF",
+        "value": -18
+      },
+      {
+        "name": "RESO",
+        "value": -34
+      },
+      {
+        "name": "ENV AMT",
+        "value": 0
+      },
+      {
+        "name": "ENV TIME",
+        "value": 0
+      },
+      {
+        "name": "KEY TRACK",
+        "value": 0
+      },
+      {
+        "name": "ATTACK",
+        "value": 0
+      },
+      {
+        "name": "DECAY",
+        "value": 12
+      },
+      {
+        "name": "SUSTAIN",
+        "value": -70
+      },
+      {
+        "name": "RELEASE",
+        "value": 0
+      },
+      {
+        "name": "UNISON",
+        "value": -42
+      },
+      {
+        "name": "DETUNE",
+        "value": 0
+      },
+      {
+        "name": "DRIFT",
+        "value": 0
+      },
+      {
+        "name": "DAMPING",
+        "value": -44
+      },
+      {
+        "name": "GRAIN",
+        "value": -63
+      },
+      {
+        "name": "LFO RATE",
+        "value": 0
+      },
+      {
+        "name": "LFO FILTER",
+        "value": 0
+      },
+      {
+        "name": "LFO2 RATE",
+        "value": 0
+      },
+      {
+        "name": "LFO2 TUNE",
+        "value": 0
+      },
+      {
+        "name": "CHORUS",
+        "value": 0
+      },
+      {
+        "name": "ECHO",
+        "value": -51
+      },
+      {
+        "name": "PRESS CUT",
+        "value": 0
+      },
+      {
+        "name": "H1",
+        "value": 3
+      },
+      {
+        "name": "H2",
+        "value": 2
+      },
+      {
+        "name": "H3",
+        "value": 1
+      },
+      {
+        "name": "H4",
+        "value": 0
+      },
+      {
+        "name": "H5-6",
+        "value": 0
+      },
+      {
+        "name": "H7-10",
+        "value": 0
+      },
+      {
+        "name": "H11-16",
+        "value": -4
+      },
+      {
+        "name": "H17-32",
+        "value": 0
+      },
+      {
+        "name": "ODD EVEN",
+        "value": 0
+      },
+      {
+        "name": "TILT",
+        "value": 0
+      }
+    ],
+    "pads": [],
+    "plugin": null,
+    "sample": null,
+    "protein": null,
+    "device": ""
+  }
+}

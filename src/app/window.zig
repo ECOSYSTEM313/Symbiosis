@@ -1677,6 +1677,13 @@ fn refresh(_: Obj, _: Obj, _: ?Obj) callconv(.c) void {
             .lost => |n| findSounds(n),
             .wake => |id| wakePlugins(id),
             .menu => |i| carryOut(i),
+            .wavetable => |request| {
+                const panel = call(Obj, objc_getClass("NSOpenPanel"), "openPanel", .{});
+                if (choose(panel, &.{ "wav", "wave" })) |chosen| {
+                    defer gpa.free(chosen);
+                    Ui.Wave16.load(ui, session, request, chosen) catch |e| complain("Choose a WAV with complete cycles of 2048 samples.", e);
+                }
+            },
             .sample => |id| hearing(.{ .sampler = id }),
             .sound => |spot| hearing(.{ .cell = spot }),
             .lay => |to| hearing(.{ .lane = to }),

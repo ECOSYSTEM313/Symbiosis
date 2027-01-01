@@ -876,3 +876,62 @@ test "Phase Workshop keeps the swung codec and editable stereo modulation at a n
         try expect(@abs(lab.out[0].cv.data[0][0] - start) > 0.001);
     }
 }
+
+test "Wave 16 embeds both tables in projects, drafts, presets and undo history" {
+    const Wav = @import("../rack/wave16_wav.zig");
+    const Norm = @import("../rack/wave16_table.zig").Norm;
+    var arena = std.heap.ArenaAllocator.init(alloc);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const s = try Session.create(alloc, 48000);
+    defer s.destroy();
+    const m = try s.put(.wave16, 2, s.strip().module.id);
+    const id = m.id;
+    const u = &m.state.wave16.user;
+    var frames: [2 * Wav.cycle]f32 = @splat(0);
+    frames[0] = 0.12345678;
+    frames[Wav.cycle + 27] = -0.350001;
+    const short = try Wav.encode(a, frames[0..Wav.cycle]);
+    const long = try Wav.encode(a, &frames);
+    try u.load(alloc, 1, "Ribbon", short, .none);
+    const before = try Compare.read(a, try Project.sketch(a, s));
+    try s.history.mark(s);
+    try u.load(alloc, 0, "Glass", long, .rms);
+    const after = try Compare.read(a, try Project.sketch(a, s));
+    const changes = try Compare.compare(a, &before, &after);
+    try expect(changes.lines.len > 0);
+    const whole = try Project.write(a, s);
+    const preset = try Project.writePreset(a, s, id);
+    const compressed = try Project.sketch(a, s);
+    try expect(compressed.len + long.len < whole.len);
+    const full = try Compare.read(a, whole);
+    try equal(0, (try Compare.compare(a, &full, &after)).lines.len);
+    var draft = try Project.Draft.init(alloc, s);
+    defer draft.deinit();
+    try expect(try s.history.undo(s));
+    try expect(u.table(0) == null);
+    try text("Ribbon", u.name(1));
+    try expect(try s.history.redo(s));
+    try text("Glass", u.name(0));
+    u.clear(1);
+    u.clear(0);
+    const copy = try Project.read(alloc, 44100, try draft.text(a));
+    defer copy.destroy();
+    const copied = &copy.patch.find(id).?.state.wave16.user;
+    try equal(2, copied.table(0).?.count());
+    try equal(1, copied.table(1).?.count());
+    try equal(Norm.rms, copied.norm(0));
+    try equal(Norm.none, copied.norm(1));
+    try std.testing.expectEqualSlices(u8, long, copied.bytes(0));
+    try std.testing.expectEqualSlices(u8, short, copied.bytes(1));
+    const next = try Project.takePreset(alloc, s, id, preset);
+    const restored = &s.patch.find(next).?.state.wave16.user;
+    try std.testing.expectEqualSlices(u8, short, restored.bytes(1));
+    try std.testing.expectEqualSlices(u8, long, restored.bytes(0));
+    const corrupt = try a.dupe(u8, preset);
+    // Damage the second attachment after the first has been validated.
+    const k = std.mem.findLast(u8, corrupt, "UklGR") orelse return error.NoAttachment;
+    corrupt[k] = '!';
+    try std.testing.expectError(error.NoPreset, Project.takePreset(alloc, s, next, corrupt));
+    try std.testing.expectEqualSlices(u8, short, restored.bytes(1));
+}

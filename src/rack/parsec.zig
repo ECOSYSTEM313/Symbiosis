@@ -221,7 +221,7 @@ fn resetAudio(self: *Parsec) void {
 pub fn process(self: *Parsec, m: *Module, in: *const Module.Inputs, ctx: *const sig.Context, from: usize, to: usize) void {
     const arp_on = Mod.pick(m, P.main(.arp)) != 0;
     if (from == 0) {
-        if (self.keys.retune(ctx.tuning)) for (&self.voices, &self.keys.list) |*voice, *key| if (key.note) |note| {
+        if (self.keys.retune(ctx.tuning)) for (&self.voices, self.keys.list[0..self.voices.len]) |*voice, *key| if (key.note) |note| {
             voice.pitch = self.keys.pitchOf(note.pitch);
         };
         if (in.rewired) self.resetAudio();

@@ -68,6 +68,7 @@ Requires **Zig 0.17.1** (and Apple Command Line Tools on macOS). On the first ma
 - **Starling**, which hears the notes in a sound and writes them down, or plays an instrument with them while you sing
 - **Automation** of every knob, fader, send and wheel, drawn with the mouse or recorded while you turn it
 - **Over 100 audio effects**, return tracks, and 48 pads for 24 drum synths and Wolf 16 samplers
+- [**Wave 16**](Wave16/README.md) plays 16 voices with dual wavetable oscillators, four-way unison, spectral warping, two LFOs and an expandable editor.
 - **MegaParsec** eight-slot hybrid synthesizer with six oscillator engines, Karplus-Strong & Modal Brigade resonators, 30 LFOs, 62 modulation routes, arpeggiator, `Excite` audio input and 6-node feedback bus
 - **Plug-ins** as Audio Units, CLAP and VST3, with a patch bay that gives any of their settings, meters and extra sounds a jack in the rack, four snapshots to move between, and 241 Symbiosis instruments and effects available in other programs
 - [**Pure Data**](#pure-data) patches as instruments, effects and note makers, with an editor for them, their sliders as knobs, saved inside the song
@@ -1633,6 +1634,7 @@ In the rack, each zone is a jack with notes, so it can also lead to a MIDI effec
 | Caves R02 | Reverb | 14 rooms from [Caves R02](https://github.com/deastrobooking/Crystal-Caves), among them halls, plates, a spring and a neural one, with shimmer, freeze, gated and reversed tails, ducking, dynamics and EQ |
 | Wolf Echo R08 | Echo and reverb | The 16-bit memory echo and the reverb of [Wolf 16](https://github.com/deastrobooking/Wolf-16-Sampler) |
 | Rattle T07 | Stutter | Repeats slices in time with the song. A gate on **Hold** repeats for as long as it lasts |
+| [Slice X4](SliceX4/README.md) | Four-lane clip reslicer | Cut a clip at transients or capture live audio. Lock the slice, pitch, roll, filter, spectrum and effects on individual steps. |
 | DICE T11 | Modular stutter | [Throws repeats at places of the song or by cable](#dice), in drawn steps, with five dice that change them |
 | Scramble T08 | Memory scrambler | [Puts pieces of the sound in the wrong places](#cubes-bands-bits-and-memory), by chance but always the same way |
 | Bender T09 | Time bender | [Half speed, backwards, tape stop and scratch](#time-that-is-drawn-stopped-and-held), and back in time afterwards |
@@ -1813,6 +1815,12 @@ Twelve compressors are each built around one part or one idea, and two more can 
 - **X_08 Algol** has four kinds of tube under **TUBE**. **Remote** shuts little by little and stays clean, **Sharp** shuts soon and bends more. **TIMES** has six fixed pairs of an attack and a release.
 
 The panel shows the curve, what the attack and release are in milliseconds, and how much is held back now. They are built from equations and published figures, and nothing was measured from hardware. The [mathematics and all harnesses](compressors.md) are written down. Each takes less than 1 % of a processor core on an M3 Pro, and 15 frames plus what **LOOK MS** says.
+
+### Slice X4
+
+Choose **Audio effects → Delay and reverb → Slice X4** and click **EXPAND**. Select an audio clip and click **USE CLIP**, or open the [nineteen-hit example](SliceX4/Slice%20X4.symbiosis). Start playback. Choose **LOCK**, tap step 8 of row A, then tap slice 19 on the waveform. The last hit now plays backwards on step 8. Select row B at that step and change its filter to hear both locks together.
+
+The [Slice X4 panel guide](SliceX4/README.md) covers live capture, effect assignments, per-row lengths, roll patterns and CV.
 
 ### DICE
 
@@ -3617,6 +3625,7 @@ Device names are Symbiosis names. Aliases: Mockingbird is Mimic T06; Rattlesnake
 | Device | What it does | Key controls |
 | --- | --- | --- |
 | Rattle T07 (stutter) | Repeats a short slice of the sound on a grid while you hold, with pitch and decay. | INTERVAL, GATE, GRID, CHANCE |
+| [Slice X4](SliceX4/README.md) (clip reslicer) | Sequence cuts from a clip or the previous 16 live steps and lock effects per hit. | SLICER, SENS, RATE, SWING, MIX |
 | DICE T11 (modular stutter) | Rolls dice on each step to choose when to repeat, skip, jump or change pitch. | THROW, GRID, CHANCE, KEEP |
 | Scramble T08 (memory scrambler) | Records recent audio and replays it in scrambled ways such as shuffle, reverse or skip. | DOES, LENGTH, CHANCE, PARTS |
 | Bender T09 (time bender) | Speeds, reverses, stops or scratches the sound like a turntable or tape deck. | MODE, SPEED, LENGTH, RUN |
@@ -3701,6 +3710,7 @@ Every instrument that takes notes from the keyboard, a MIDI controller or a clip
 | Felucca Phase | Phase distortion. | The Felucca-Engines phase-distortion engine as a native FM-1 instrument, with eight knobs on two pages. |
 | Felucca Trio | Stacked pitches: one key sounds several pitches together. | The Felucca-Engines stacked-pitch engine as a native FM-1 instrument, with eight knobs on two pages. |
 | Felucca Wheel | Tonewheels, with the register set by one knob. | The Felucca-Engines tonewheel engine as a native FM-1 instrument, with eight knobs on two pages. |
+| [Wave 16](Wave16/README.md) | Morph two tables, import 2,048-sample cycles, and route MIDI expression or CV to the synth |
 | MegaParsec | A large, evolving hybrid of up to eight slots that layer oscillator engines (modal, BBD, FM, granular, wavetable, terrain and string) into one filtered, delayed feedback bus. Twelve factory programs, from Europa Ice to Lunar Receiver. | Six oscillator engines, Karplus-Strong and modal resonators, a 62-route modulation matrix with 30 LFOs and four step lanes, an arpeggiator, an external Excite input, voice feedback, two filters, two delays and a six-node feedback bus. |
 
 #### Pads and strings

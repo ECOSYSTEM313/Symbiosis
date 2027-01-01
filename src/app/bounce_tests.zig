@@ -21,6 +21,22 @@ const equal = std.testing.expectEqual;
 const never = std.math.maxInt(u64);
 const bar = 96000;
 
+test "Slice X4 on an empty audio track exports its embedded source only when enabled" {
+    const s = try Greeting.empty(alloc, 48000);
+    defer s.destroy();
+    const m = try s.load(2, .{ .kind = .slice_x4 }, null);
+    var parts: [Session.scenes]Bounce.Part = undefined;
+    try set(s, .{ .what = 0 });
+    const frames: [1024]Pair = @splat(.{ 0.2, -0.3 });
+    m.state.slice_x4.source.store(try Module.SliceX4.Source.init(alloc, "Snare", 48000, &frames), .release);
+    try std.testing.expectError(error.NothingToExport, Bounce.plan(s, &parts, 1));
+    m.set(Module.SliceX4.P.ix(.source), 1);
+    try equal(s.time.meters.span(0, 1), (try Bounce.plan(s, &parts, 1))[0].ticks);
+    try equal(s.time.meters.span(0, 4), (try Bounce.plan(s, &parts, 0))[0].ticks);
+    m.off.store(true, .monotonic);
+    try std.testing.expectError(error.NothingToExport, Bounce.plan(s, &parts, 1));
+}
+
 test "routing cable bounce takes only active audio feeds and no parameter CV" {
     const s = try Session.create(alloc, 48000);
     defer s.destroy();

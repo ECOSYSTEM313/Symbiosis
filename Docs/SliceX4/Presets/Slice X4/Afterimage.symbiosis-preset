@@ -1,0 +1,327 @@
+{
+  "symbiosis_preset": 1,
+  "device": {
+    "id": 0,
+    "kind": "slice_x4",
+    "row": 0,
+    "track": 0,
+    "settings": [
+      {
+        "name": "B LENGTH",
+        "value": 9
+      },
+      {
+        "name": "C LENGTH",
+        "value": 11
+      },
+      {
+        "name": "D LENGTH",
+        "value": 8
+      },
+      {
+        "name": "PLAY",
+        "value": 1
+      },
+      {
+        "name": "ATTACK",
+        "value": 9
+      },
+      {
+        "name": "LFO CLOCK",
+        "value": 6
+      },
+      {
+        "name": "LFO OCT",
+        "value": 17
+      },
+      {
+        "name": "VOLUME",
+        "value": 78
+      },
+      {
+        "name": "MIX",
+        "value": 83
+      },
+      {
+        "name": "A TARGET",
+        "value": 0
+      },
+      {
+        "name": "B TARGET",
+        "value": 2
+      },
+      {
+        "name": "B02 ON",
+        "value": 1
+      },
+      {
+        "name": "B05 ON",
+        "value": 1
+      },
+      {
+        "name": "B06 ON",
+        "value": 1
+      },
+      {
+        "name": "B08 ON",
+        "value": 1
+      },
+      {
+        "name": "B09 ON",
+        "value": 1
+      },
+      {
+        "name": "B11 ON",
+        "value": 0
+      },
+      {
+        "name": "B15 ON",
+        "value": 0
+      },
+      {
+        "name": "C TARGET",
+        "value": 1
+      },
+      {
+        "name": "C03 ON",
+        "value": 1
+      },
+      {
+        "name": "C07 ON",
+        "value": 1
+      },
+      {
+        "name": "C08 ON",
+        "value": 0
+      },
+      {
+        "name": "C10 ON",
+        "value": 1
+      },
+      {
+        "name": "C14 ON",
+        "value": 0
+      },
+      {
+        "name": "D TARGET",
+        "value": 3
+      },
+      {
+        "name": "D01 ON",
+        "value": 1
+      },
+      {
+        "name": "D03 ON",
+        "value": 1
+      },
+      {
+        "name": "D04 ON",
+        "value": 0
+      },
+      {
+        "name": "D05 ON",
+        "value": 1
+      },
+      {
+        "name": "D08 ON",
+        "value": 1
+      },
+      {
+        "name": "D12 ON",
+        "value": 0
+      },
+      {
+        "name": "D16 ON",
+        "value": 0
+      },
+      {
+        "name": "A14 LOCK 4",
+        "value": -101
+      },
+      {
+        "name": "A08 LOCK 5",
+        "value": 1
+      },
+      {
+        "name": "B07 LOCK 1",
+        "value": 0
+      },
+      {
+        "name": "B07 LOCK 2",
+        "value": 80
+      },
+      {
+        "name": "B11 LOCK 1",
+        "value": -101
+      },
+      {
+        "name": "B11 LOCK 2",
+        "value": -101
+      },
+      {
+        "name": "C14 LOCK 1",
+        "value": -101
+      },
+      {
+        "name": "D16 LOCK 1",
+        "value": -101
+      },
+      {
+        "name": "A03 LOCK 1",
+        "value": 3
+      },
+      {
+        "name": "A03 LOCK 2",
+        "value": -12
+      },
+      {
+        "name": "A05 LOCK 1",
+        "value": 8
+      },
+      {
+        "name": "A05 LOCK 2",
+        "value": -5
+      },
+      {
+        "name": "A08 LOCK 1",
+        "value": 6
+      },
+      {
+        "name": "A08 LOCK 2",
+        "value": -12
+      },
+      {
+        "name": "A08 LOCK 3",
+        "value": 72
+      },
+      {
+        "name": "A13 LOCK 1",
+        "value": 4
+      },
+      {
+        "name": "A13 LOCK 2",
+        "value": -12
+      },
+      {
+        "name": "A16 LOCK 1",
+        "value": 1
+      },
+      {
+        "name": "A16 LOCK 2",
+        "value": -5
+      },
+      {
+        "name": "A16 LOCK 3",
+        "value": 76
+      },
+      {
+        "name": "A16 LOCK 5",
+        "value": 1
+      },
+      {
+        "name": "B02 LOCK 1",
+        "value": 2
+      },
+      {
+        "name": "B02 LOCK 2",
+        "value": 52
+      },
+      {
+        "name": "B03 LOCK 1",
+        "value": 2
+      },
+      {
+        "name": "B03 LOCK 2",
+        "value": 40
+      },
+      {
+        "name": "B05 LOCK 1",
+        "value": 0
+      },
+      {
+        "name": "B05 LOCK 2",
+        "value": 66
+      },
+      {
+        "name": "B06 LOCK 1",
+        "value": 0
+      },
+      {
+        "name": "B06 LOCK 2",
+        "value": 74
+      },
+      {
+        "name": "B08 LOCK 1",
+        "value": 1
+      },
+      {
+        "name": "B08 LOCK 2",
+        "value": 51
+      },
+      {
+        "name": "B09 LOCK 1",
+        "value": 1
+      },
+      {
+        "name": "B09 LOCK 2",
+        "value": 38
+      },
+      {
+        "name": "C03 LOCK 1",
+        "value": 0
+      },
+      {
+        "name": "C03 LOCK 2",
+        "value": 1800
+      },
+      {
+        "name": "C07 LOCK 1",
+        "value": 2
+      },
+      {
+        "name": "C07 LOCK 2",
+        "value": 950
+      },
+      {
+        "name": "C10 LOCK 1",
+        "value": 1
+      },
+      {
+        "name": "C10 LOCK 2",
+        "value": 520
+      },
+      {
+        "name": "D01 LOCK 1",
+        "value": 42
+      },
+      {
+        "name": "D01 LOCK 2",
+        "value": 78
+      },
+      {
+        "name": "D03 LOCK 1",
+        "value": 26
+      },
+      {
+        "name": "D03 LOCK 2",
+        "value": 70
+      },
+      {
+        "name": "D05 LOCK 1",
+        "value": 64
+      },
+      {
+        "name": "D05 LOCK 2",
+        "value": 86
+      },
+      {
+        "name": "D08 LOCK 1",
+        "value": 31
+      },
+      {
+        "name": "D08 LOCK 2",
+        "value": 81
+      }
+    ]
+  }
+}

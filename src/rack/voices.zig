@@ -53,7 +53,9 @@ const Wheel = struct {
 const Id = struct { lane: u4, pitch: u7, member: midi.Mpe.Member = .{} };
 const Key = struct { id: Id, velocity: f32, axes: [4]f32 = @splat(0) };
 
-list: [sig.voices]Voice = @splat(.{}),
+// Integrated instruments can use more internal voices than a CV cable.
+pub const capacity = 16;
+list: [capacity]Voice = @splat(.{}),
 slots: usize = 0,
 unison: usize = 0,
 /// Keys that are down, oldest first, also those whose voice was taken.
@@ -171,7 +173,7 @@ fn on(v: *Voices, used: usize, legato: bool, k: Key) void {
 }
 /// The card without a note that the rule gives this one.
 fn free(v: *Voices, used: usize, id: Id) ?usize {
-    var open: [sig.voices]usize = undefined;
+    var open: [capacity]usize = undefined;
     var many: usize = 0;
     var rested: usize = 0;
     for (v.list[0..used], 0..) |x, i| if (x.note == null) {
@@ -316,7 +318,7 @@ pub fn receive(v: *Voices, inputs: []const *const sig.Notes, i: usize, used: usi
 /// Rebuild the active cards for a last-note-priority instrument when its
 /// voice count changes. Keep the held stack, expression and wheel positions.
 pub fn recallLast(v: *Voices, used: usize) void {
-    std.debug.assert(v.keep == .last and used > 0 and used <= sig.voices);
+    std.debug.assert(v.keep == .last and used > 0 and used <= capacity);
     for (&v.list) |*card| card.note = null;
     for (v.down[v.count -| used..v.count], 0..) |key, k| v.start(&v.list[k], key, false);
 }

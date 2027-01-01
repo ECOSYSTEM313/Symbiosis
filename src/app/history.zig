@@ -11,6 +11,7 @@ const Timeline = Session.Timeline;
 const Protein = Module.Protein;
 const Pd = Module.Plugin.Pd;
 const Label = @import("../rack/label.zig");
+const WaveUser = @import("../rack/wave16_user.zig");
 const Tempo = @import("../rack/tempo.zig");
 const Steps = @import("steps.zig");
 const History = @This();
@@ -31,6 +32,7 @@ pub const Entry = struct {
     goal: ?*const Label = null,
     widget: ?*const Module.Pigeon.Widget = null,
     courier: ?*const Module.Courier.Config = null,
+    wave16: ?*const WaveUser.Snapshot = null,
 };
 /// What somebody has built, if that is what a module is.
 pub fn textOf(m: *const Module) ?*Protein.Text {
@@ -98,6 +100,7 @@ fn forget(alloc: std.mem.Allocator, x: *State) void {
     for (x.modules) |m| {
         if (m.text) |t| t.release();
         if (m.draft) |d| d.release();
+        if (m.wave16) |snap| snap.release();
         m.module.release();
     }
     for (x.clips) |row| for (row) |entry| if (entry) |k| {
@@ -217,6 +220,11 @@ fn keep(h: *const History, s: *const Session) !*State {
                 cfg.* = c.config;
                 e.courier = cfg;
             },
+            .wave16 => |synth| {
+                const snap = try a.create(WaveUser.Snapshot);
+                snap.* = synth.user.snapshot();
+                e.wave16 = snap;
+            },
             else => {},
         }
         for (0..m.params.len) |i| try settings.append(a, m.get(i));
@@ -277,6 +285,7 @@ fn keep(h: *const History, s: *const Session) !*State {
         m.module.refs += 1;
         if (m.text) |t| _ = t.hold();
         if (m.draft) |d| _ = d.hold();
+        if (m.wave16) |snap| snap.hold();
     }
     for (x.clips) |row| for (row) |entry| if (entry) |k| {
         if (k.refs == 1 and k.slot.body == .sound) k.slot.body.sound.comp.hold();
@@ -338,6 +347,7 @@ fn same(x: *const State, s: *const Session) bool {
             } else if (!widget.empty()) return false;
         }
         if (e.courier) |cfg| if (!std.meta.eql(cfg.*, m.state.courier.config)) return false;
+        if (e.wave16) |snap| if (!std.meta.eql(snap.*, m.state.wave16.user.snapshot())) return false;
         for (0..m.params.len) |k| if (x.settings[i + k] != m.get(k)) return false;
         i += m.params.len;
     }
@@ -436,6 +446,7 @@ fn restore(h: *History, s: *Session, to: usize) !void {
     }
     for (x.modules) |*e| {
         e.module.refs += 1;
+        if (e.wave16) |snap| e.module.state.wave16.user.restore(snap.*);
         if (e.goal) |name| {
             e.module.state.pigeon.name = name.*;
             e.module.state.pigeon.setWidget(e.widget orelse &.{});
