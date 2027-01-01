@@ -1384,6 +1384,8 @@ To try them side by side, open [Celestial](Celestial.symbiosis). Each track has 
 
 ### Vulcan1
 
+Under **Instruments → Modular**, choose [Faraday 1X](../Rack/Faraday%201X/README.md) for a swept OTA ladder and resonator bank or [VIDAR E1](../Rack/VIDAR%20E1/README.md) for a cycling slope and three-stage wavefolder. Open **Rack → 3U**. [Make a module](../Rack/Workshop.md) shows how to select parts from either cabinet and save a custom front panel.
+
 Open **Instruments → Modular → [King Fly](../Rack/King%20Fly/README.md)** and select **Rack → 3U**. Hornet, House Fly, Bee and Ant share a keyboard. Turn down three Level knobs to isolate a voice, or load its separate starter. For a moving timbre, patch Hornet Env into Bee Shape and set Hornet Loop to Cycle.
 
 Open **Instruments → Modular → [Apollo1](../Rack/Apollo1/README.md)** for two pressure-sensitive layers per note. Adjust Meridian's sine returns to keep the low end steady through filter sweeps.

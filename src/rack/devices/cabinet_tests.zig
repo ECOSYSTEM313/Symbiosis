@@ -1076,3 +1076,159 @@ test "King Fly cabinet and four separate mono voices save and release" {
 
     try checkPanelControls(.king_fly, @import("king_fly/panel.zig"), @import("../module.zig").flyOf);
 }
+test "Faraday 1X and VIDAR E1 cabinets recall, modulate and release" {
+    try checkStarter(.faraday1x, "Faraday 1X", "WRITE_BENCH");
+    try checkStarter(.vidar_e1, "VIDAR E1", "WRITE_BENCH");
+    try checkPanelControls(.faraday1x, @import("workbench/panel.zig"), @import("../module.zig").workshopOf);
+    try checkPanelControls(.vidar_e1, @import("workbench/panel.zig"), @import("../module.zig").workshopOf);
+}
+
+test "Faraday and VIDAR user chains restore wiring and play on fresh tracks" {
+    for ([_]voice.Ready{ .faraday1x, .vidar_e1 }) |key| {
+        const s = try blank();
+        defer s.destroy();
+        const i = try s.addTrack(.midi);
+        const device = try s.load(i, .{ .ready = key }, null);
+        const bytes = try Project.writeChain(alloc, s, device.id);
+        defer alloc.free(bytes);
+        const copy = try blank();
+        defer copy.destroy();
+        const name = voice.about(key).name;
+        _ = try Project.takeChain(alloc, copy, bytes, name);
+        try check(copy, 0, key);
+        const frames = try alloc.alloc(Pair, 15000);
+        defer alloc.free(frames);
+        try play(copy, 104, false, frames);
+        const write = std.testing.environ.getAlloc(alloc, "WRITE_BENCH") catch |err| switch (err) {
+            error.EnvironmentVariableMissing => continue,
+            else => return err,
+        };
+        defer alloc.free(write);
+        if (std.mem.eql(u8, write, "1")) {
+            var buf: [160]u8 = undefined;
+            try Project.save(std.testing.io, alloc, try std.fmt.bufPrint(&buf, "Rack/{s}/{s}.symbiosis-chain", .{ name, name }), bytes);
+        }
+    }
+}
+
+test "VIDAR slope cycles clock the sampler, hold freezes it and triggered mode idles" {
+    const Vidar = @import("vidar_e1/dsp.zig");
+    var slopes = Vidar{};
+    var steps = Vidar{};
+    var pulses: usize = 0;
+    var held: f32 = 0;
+    for (0..4800) |i| {
+        const a = slopes.tick(.ve_slope, .{ 10, 10, 1, 0, 1, 1, 3, 0 }, @splat(0), 48000, .{ false, false });
+        try equal(@as(f32, 0), a[1]);
+        if (a[2] > 0) pulses += 1;
+        const u = steps.tick(.ve_step, .{ 10, 10, 0, 100, 0, 0, 0, 0 }, .{ if (i < 2400) 0.8 else -0.8, a[2], if (i < 2400) 0 else 1, 0, 0 }, 48000, .{ true, true });
+        held = u[1];
+    }
+    try expect(pulses >= 4 and pulses <= 5);
+    try std.testing.expectApproxEqAbs(@as(f32, 0.8), held, 0.000001);
+}
+
+test "Faraday and VIDAR extremes remain finite across sample rates" {
+    const kit = @import("workbench/dsp.zig");
+    const Faraday = @import("faraday1x/dsp.zig");
+    const Vidar = @import("vidar_e1/dsp.zig");
+    for (std.enums.values(kit.Kind)) |k| {
+        const spec = kit.describe(k);
+        for ([_]f32{ 32000, 44100, 96000 }) |fs| {
+            var east = Faraday{};
+            var west = Vidar{};
+            var params: [8]f32 = @splat(0);
+            for (spec.params, 0..) |p, j| params[j] = @floatFromInt(p.max);
+            for (0..2048) |i| {
+                const x: [5]f32 = @splat(if (i % 7 < 3) 1 else -1);
+                const y = if (kit.east(k)) east.tick(k, params, x, fs, .{ true, true }) else west.tick(k, params, x, fs, .{ true, true });
+                for (y[0..spec.out.len]) |v| try expect(std.math.isFinite(v) and @abs(v) < 32);
+            }
+        }
+    }
+}
+
+test "Faraday and VIDAR premade panels keep internal routes and exposed controls" {
+    const Module = @import("../module.zig");
+    const Bundle = Session.Bundle;
+    // Front-panel order follows the same parameter and socket indices as a loose module.
+    const Face = struct { kind: Module.Kind, controls: []const usize, inputs: []const usize };
+    const Example = struct { name: []const u8, folder: []const u8, parts: []const Face };
+    for ([_]Example{
+        .{ .folder = "Faraday 1X", .name = "Vowel Ladder", .parts = &.{
+            .{ .kind = .fx_poles, .controls = &.{ 0, 1, 3 }, .inputs = &.{ 0, 1, 2 } },
+            .{ .kind = .fx_modes, .controls = &.{ 1, 3, 7 }, .inputs = &.{1} },
+        } },
+        .{ .folder = "VIDAR E1", .name = "Folded Halo", .parts = &.{
+            .{ .kind = .ve_fold, .controls = &.{ 0, 1, 2 }, .inputs = &.{ 0, 2 } },
+            .{ .kind = .ve_q, .controls = &.{ 0, 1, 2 }, .inputs = &.{ 1, 3 } },
+            .{ .kind = .ve_phase, .controls = &.{ 0, 3 }, .inputs = &.{1} },
+        } },
+        .{ .folder = "VIDAR E1", .name = "Folded Ramp", .parts = &.{
+            .{ .kind = .fx_core, .controls = &.{ 0, 2, 5 }, .inputs = &.{ 0, 1, 2 } },
+            .{ .kind = .ve_fold, .controls = &.{ 0, 2 }, .inputs = &.{2} },
+            .{ .kind = .fx_poles, .controls = &.{ 0, 1, 3 }, .inputs = &.{1} },
+        } },
+    }) |example| {
+        const s = try blank();
+        defer s.destroy();
+        var ids: [3]u32 = undefined;
+        for (example.parts, 0..) |part, i| {
+            const m = try s.put(part.kind, 1, 0);
+            ids[i] = m.id;
+            if (i > 0) try s.patch.connect(s.patch.find(ids[i - 1]).?, 0, m, 0);
+        }
+        const number = try Bundle.gather(s, ids[0..example.parts.len], example.name);
+        for (example.parts, 0..) |part, i| {
+            const face = Bundle.of(s, ids[i]).?;
+            for (part.controls) |j| face.flip(j);
+            for (part.inputs) |j| face.flipJack(false, j);
+            if (i + 1 == example.parts.len) face.flipJack(true, 0);
+        }
+        const bytes = try Project.writePremade(alloc, s, number);
+        defer alloc.free(bytes);
+        const copy = try blank();
+        defer copy.destroy();
+        const first = try Project.takePremade(alloc, copy, bytes, example.name, 1, 0);
+        const restored = Bundle.of(copy, first.id).?.number;
+        var room: [Bundle.most]u32 = undefined;
+        const members = Bundle.members(copy, restored, &room);
+        try equal(example.parts.len, members.len);
+        try equal(members.len - 1, copy.patch.cables.items.len);
+        for (members, example.parts) |id, part| {
+            const face = Bundle.of(copy, id).?;
+            try expect(face.folded);
+            try equal(part.kind, copy.patch.find(id).?.kind);
+            for (part.controls) |j| try expect(face.has(j));
+            for (part.inputs) |j| try expect(face.hasJack(false, j));
+        }
+        try expect(Bundle.of(copy, members[members.len - 1]).?.hasJack(true, 0));
+        // Insert the saved panel in a playable cabinet. Folded Ramp takes pitch,
+        // while the other two panels are processors with audio on their first jack.
+        const track = try copy.addTrack(.midi);
+        const keys = try copy.load(track, .{ .ready = .faraday1x }, null);
+        var path: [Session.longest]u32 = undefined;
+        const chain = copy.instrument(track, &path);
+        const poles = copy.patch.find(chain[5]).?;
+        const vowels = copy.patch.find(chain[6]).?;
+        try equal(Module.Kind.fx_poles, poles.kind);
+        try equal(Module.Kind.fx_modes, vowels.kind);
+        copy.patch.disconnect(.{ .from = poles.id, .output = 0, .to = vowels.id, .input = 0 });
+        try copy.patch.connect(if (first.kind == .fx_core) keys else poles, 0, first, 0);
+        try copy.patch.connect(copy.patch.find(members[members.len - 1]).?, 0, vowels, 0);
+        try copy.engine.publish(&copy.patch);
+        const frames = try alloc.alloc(Pair, 12000);
+        defer alloc.free(frames);
+        try play(copy, 110, false, frames);
+
+        const write = std.testing.environ.getAlloc(alloc, "WRITE_BENCH") catch |err| switch (err) {
+            error.EnvironmentVariableMissing => continue,
+            else => return err,
+        };
+        defer alloc.free(write);
+        if (std.mem.eql(u8, write, "1")) {
+            var buf: [160]u8 = undefined;
+            try Project.save(std.testing.io, alloc, try std.fmt.bufPrint(&buf, "Rack/{s}/{s}.premade", .{ example.folder, example.name }), bytes);
+        }
+    }
+}

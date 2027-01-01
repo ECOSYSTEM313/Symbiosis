@@ -1,0 +1,30 @@
+const Voice = @import("../../../app/voice.zig");
+const Part = Voice.Part;
+pub const patch = Voice.About{ .name = "Faraday 1X", .what = "OTA resonator", .words = "elektor formant east coast ota bass modular", .patch = Voice.build(.{
+    .keys = Part{ .kind = .voices, .row_offset = 1, .set = &.{.{ "VOICES", 1 }} },
+    .air = Part{ .kind = .fx_air, .row_offset = 1 },
+    .env = Part{ .kind = .fx_env, .row_offset = 1 },
+    .core = Part{ .kind = .fx_core, .row_offset = 2 },
+    .ring = Part{ .kind = .fx_ring, .row_offset = 2 },
+    .poles = Part{ .kind = .fx_poles, .row_offset = 2 },
+    .modes = Part{ .kind = .fx_modes, .row_offset = 2 },
+    .gain = Part{ .kind = .fx_gain, .row_offset = 2 },
+}, .{
+    .{ .keys, "Gate", .air, "Reset" },
+    .{ .keys, "Gate", .env, "Gate" },
+    .{ .keys, "Pitch", .core, "Pitch" },
+    .{ .air, "Slow", .core, "PWM" },
+    .{ .core, "Mix", .ring, "A" },
+    .{ .core, "Sine", .ring, "B" },
+    .{ .air, "Pink", .ring, "C" },
+    .{ .ring, "Sum", .poles, "In" },
+    .{ .env, "Env", .poles, "Sweep" },
+    .{ .keys, "Pitch", .poles, "Key" },
+    .{ .keys, "Mod", .poles, "Mod" },
+    .{ .poles, "Out", .modes, "In" },
+    .{ .air, "Mid", .modes, "Shift" },
+    .{ .modes, "Out", .gain, "In" },
+    .{ .env, "Env", .gain, "Env" },
+    .{ .keys, "Press", .gain, "Touch" },
+    .{ .keys, "Velo", .gain, "Velo" },
+}) };

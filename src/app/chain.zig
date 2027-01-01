@@ -572,7 +572,8 @@ fn build(s: *Session, item: Item, row: u16, owner: u32) !struct { *Module, *Modu
     var made: [longest]*Module = undefined;
     const number = Session.Bundle.top(s) + 1;
     for (patch.parts, made[0..patch.parts.len]) |part, *m| {
-        m.* = try s.put(part.kind, if (part.under) @min(row + 1, Session.rows - 1) else row, owner);
+        const offset = part.row_offset orelse @as(u16, @intFromBool(part.under));
+        m.* = try s.put(part.kind, @min(row +| offset, Session.rows - 1), owner);
         for (part.set) |set| std.debug.assert(m.*.setNamed(set[0], set[1]));
     }
     for (patch.cables) |c| {

@@ -285,7 +285,7 @@ test "the browser lists every module once, and everything has a name" {
         try equal(Browser.shelfOf(kind) != null, seen.contains(kind));
         try equal(Module.oscillates(kind), voices.contains(kind));
     }
-    try equal(std.enums.values(voice.Ready).len, whole.count());
+    try equal(@typeInfo(voice.Ready).@"enum".field_values.len, whole.count());
     try equal(@typeInfo(@import("../premade.zig").Id).@"enum".field_values.len, joined.count());
     t.ui.browser.top = 0;
     // Folders close again. This one is below what fits on the screen.
