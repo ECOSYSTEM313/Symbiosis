@@ -14,7 +14,7 @@ pub fn supports(k: Module.Kind) bool {
 }
 pub fn rail(k: Module.Kind) i32 {
     return switch (k) {
-        .octavia, .ceres, .leto, .traveler => 0,
+        .artemis, .octavia, .ceres, .leto, .traveler => 0,
         else => if (supports(k)) 78 else 0,
     };
 }
@@ -111,6 +111,7 @@ pub fn paint(k: Module.Kind) Paint {
     return switch (k) {
         .leto => .{ .wood = 0x633425, .metal = 0x211c22, .face = 0x363038, .ink = 0xf1ddbf, .accent = 0xf19b58, .light = 0xffcd83, .cap = 0xd8c5ac },
         .ceres => .{ .wood = 0x172934, .metal = 0x0b141b, .face = 0x1d2e38, .ink = 0xc7dfe2, .accent = 0x69e2c6, .light = 0x9dffdb, .cap = 0x597581 },
+        .artemis => .{ .wood = 0x373546, .metal = 0x171726, .face = 0x292940, .ink = 0xe6e7ff, .accent = 0x9fbaff, .light = 0x86fbe9, .cap = 0x7979a3 },
         .octavia => .{ .wood = 0x59423c, .metal = 0x151821, .face = 0x323644, .ink = 0xf6ecdc, .accent = 0xff8068, .light = 0xffad80, .cap = 0xa29c90 },
         else => if (k != .traveler) blk: {
             const tint = if (catalog.get(k)) |c| c.accent else 0xf3bc74;
@@ -189,7 +190,7 @@ fn control(ui: *Ui, s: *const Session, m: *const Module, p: Paint, j: usize, x: 
         for (0..2) |i| ui.hit(x + int(i) * half(w), y, half(w), h, .{ .choice = .{ .setting = setting, .by = if (i == 0) -1 else 1 } });
     } else {
         const env = (j >= 29 and j <= 32) or (j >= 36 and j <= 39);
-        if ((m.kind == .octavia and (env or j >= 12 and j < 24)) or (m.kind == .traveler and (env or j >= 54)) or (m.kind == .ceres and j >= 12 and j <= 23)) slider(g, mid, cy, r, t, p) else dial(g, mid, cy, r, t, p, m.kind == .ceres);
+        if ((m.kind == .artemis and (env or j == 14 or j == 15 or (j >= 48 and j % 3 == 2))) or (m.kind == .octavia and (env or j >= 12 and j < 24)) or (m.kind == .traveler and (env or j >= 54)) or (m.kind == .ceres and j >= 12 and j <= 23)) slider(g, mid, cy, r, t, p) else dial(g, mid, cy, r, t, p, m.kind == .ceres);
         var buf: [16]u8 = undefined;
         g.center(.small, mid, y + h - 8, if (m.kind == .traveler) 0x843615 else p.light, panel.shown(param, m.nearest(j), &buf), 0);
         ui.hit(x, y, w, h, .{ .knob = setting });
@@ -274,6 +275,7 @@ pub fn draw(ui: *Ui, s: *const Session, m: *const Module) void {
     g.text(.stage, a + 7, y + 5, ivory, style.fit(title, 18));
     if (m.state != .poly_keys) return expanded(ui, s, m, p, a, y, area, h);
     const desc = switch (m.kind) {
+        .artemis => "PD  /  MATRIX",
         .octavia => "VCO  /  STATE",
         .leto => "TOUCH  /  ANALOG",
         .ceres => "DCO  +  VCO",
@@ -290,10 +292,10 @@ pub fn draw(ui: *Ui, s: *const Session, m: *const Module) void {
     const held = m.state.poly_keys.display.load(.monotonic);
     const lamps = a + 404;
     const upper = m.state.poly_keys.upper.load(.monotonic);
-    for (0..@as(usize, if (m.kind == .octavia) 16 else 8)) |i| {
+    for (0..@as(usize, if (m.about.params[0].max == 16) 16 else 8)) |i| {
         const b = lamps + int(i % 8) * 15;
         const on = ((if (i < 8) held else upper) >> @intCast(i % 8 * 8)) & 255 != 0;
-        const led_y = 2 * y + if (m.kind == .octavia) @as(i32, 32 + int(i / 8) * 28) else 45;
+        const led_y = 2 * y + if (m.about.params[0].max == 16) @as(i32, 32 + int(i / 8) * 28) else 45;
         g.disc(f(2 * b), f(led_y), 10, black, 1);
         g.disc(f(2 * b), f(led_y), 6, if (on) p.light else 0x51443d, 1);
         if (on) g.disc(f(2 * b), f(led_y), 14, p.light, 0.2);
@@ -323,7 +325,7 @@ pub fn draw(ui: *Ui, s: *const Session, m: *const Module) void {
     const rows = @divExact(int(m.about.params.len), 12);
     const key_h = std.math.clamp(@divTrunc(h, 8), 65, 120);
     const row_h = @divTrunc(h - key_h - 95, rows);
-    const titles = [_][]const u8{ "VOICE ASSIGNMENT", "TUNING  /  CHORD", "OSCILLATOR I", "OSCILLATOR II  /  MIX", "FILTER", "CONTOUR  /  TOUCH", "AMPLIFIER  /  LFO", "ENSEMBLE  /  ARP", if (m.kind == .octavia) "SYNC  /  CONTROL VOLTAGE" else "DUAL FILTER ROUTING", if (m.kind == .octavia) "FILTER NETWORK" else "ORCHESTRA" };
+    const titles = [_][]const u8{ "VOICE ASSIGNMENT", "TUNING  /  CHORD", if (m.kind == .artemis) "PHASE DISTORTION" else "OSCILLATOR I", if (m.kind == .artemis) "CLOCK  /  CONVERSION" else "OSCILLATOR II  /  MIX", "FILTER", "CONTOUR  /  TOUCH", "AMPLIFIER  /  LFO", "ENSEMBLE  /  ARP", if (m.kind == .artemis) "PAIR A  /  B" else if (m.kind == .octavia) "SYNC  /  CONTROL VOLTAGE" else "DUAL FILTER ROUTING", if (m.kind == .artemis) "PAIR C  /  D" else if (m.kind == .octavia) "FILTER NETWORK" else "ORCHESTRA" };
     for (0..@intCast(rows * 2)) |i| {
         const left = a + int(i % 2) * half(area);
         const top = y + 79 + int(i / 2) * row_h;
@@ -354,7 +356,7 @@ test "native poly expandable panels expose all controls and share changes at min
     t.ui.screen.resize(1000, 640);
     t.ui.low = false;
     t.ui.view = .rack;
-    for ([_]Module.Kind{ .octavia, .traveler, .leto, .ceres }) |kind| {
+    for ([_]Module.Kind{ .artemis, .octavia, .traveler, .leto, .ceres }) |kind| {
         const m = try t.s.load(0, .{ .kind = kind }, null);
         Ui.rack.reveal(t.ui, t.s, m.id);
         try t.click(act(m, .open, 0));

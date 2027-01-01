@@ -1300,6 +1300,7 @@ Browse [Poly, Mono and Modular](../Instruments/README.md) under Instruments. Pol
 
 | Instrument | What it is |
 | --- | --- |
+| [Artemis 16](../Instruments/Poly/Artemis/README.md) | Sixteen voices with four oscillator pairs per voice, phase distortion, ring modulation and a switchable 12-bit converter |
 | [Octavia 12](../Instruments/Poly/Octavia/README.md) | Sixteen cards, twin oscillators with hard sync, three filter architectures and a triple ensemble |
 | [Traveler 01](../Instruments/Poly/Traveler/README.md) | Stepped oscillators, a routable dual filter and a divide-down orchestra with violin, cello, piano and brass |
 | [LETO X Poly](../Instruments/Poly/LETO/README.md) | Two oscillators, three filter responses, pressure, chord memory intervals and a triple ensemble |
@@ -1382,6 +1383,8 @@ To try them side by side, open [Celestial](Celestial.symbiosis). Each track has 
 | Andromeda | A separate vector path for each key moves among SSM, Curtis, Juno and discrete oscillators | Let a chord evolve. Use the wheel to steer across the mix and [MPE timbre](#mpe-and-per-note-expression) to move up and down. |
 
 ### Vulcan1
+
+Open **Instruments → Modular → [King Fly](../Rack/King%20Fly/README.md)** and select **Rack → 3U**. Hornet, House Fly, Bee and Ant share a keyboard. Turn down three Level knobs to isolate a voice, or load its separate starter. For a moving timbre, patch Hornet Env into Bee Shape and set Hornet Loop to Cycle.
 
 Open **Instruments → Modular → [Apollo1](../Rack/Apollo1/README.md)** for two pressure-sensitive layers per note. Adjust Meridian's sine returns to keep the low end steady through filter sweeps.
 

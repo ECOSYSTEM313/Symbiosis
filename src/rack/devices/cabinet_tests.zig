@@ -927,10 +927,10 @@ fn checkStarter(comptime key: voice.Ready, comptime title: []const u8, comptime 
         else => return e,
     };
     defer alloc.free(write);
-    if (std.mem.eql(u8, write, "1")) try Project.save(std.testing.io, alloc, "Rack/" ++ title ++ "/" ++ title ++ ".symbiosis", text);
+    if (std.mem.eql(u8, write, "1")) try Project.save(std.testing.io, alloc, "Rack/" ++ (if (comptime std.mem.eql(u8, variable, "WRITE_FLY")) "King Fly" else title) ++ "/" ++ title ++ ".symbiosis", text);
 }
 
-fn checkEightControls(comptime recipe: voice.Ready, comptime plate: type, comptime of: anytype) !void {
+fn checkPanelControls(comptime recipe: voice.Ready, comptime plate: type, comptime of: anytype) !void {
     const t = try Test.init();
     defer t.deinit();
     t.ui.screen.resize(1280, 800);
@@ -944,7 +944,7 @@ fn checkEightControls(comptime recipe: voice.Ready, comptime plate: type, compti
         if (of(m.kind) == null) continue;
         t.ui.count = 0;
         plate.draw(t.ui, t.s, m, 0, 0, 360);
-        var counts: [8]usize = @splat(0);
+        var counts: [12]usize = @splat(0);
         const hits = t.ui.hits[0..t.ui.count];
         for (hits, 0..) |hit, j| {
             const key = Ui.rack.setting(hit.action).?;
@@ -978,7 +978,7 @@ test "Minerva1 opens fully patched, responds to the wheel and releases the voice
     try checkStarter(.minerva1, "Minerva1", "SYMBIOSIS_WRITE_MINERVA1");
 }
 test "Minerva1 panel controls have independent hit targets" {
-    try checkEightControls(.minerva1, @import("minerva1/panel.zig"), @import("../module.zig").minerva1Of);
+    try checkPanelControls(.minerva1, @import("minerva1/panel.zig"), @import("../module.zig").minerva1Of);
 }
 test "Minerva1 variations play four voices at three rates" {
     try checkVariations(.minerva1, "Minerva1", .{ "Oxide", "Glass Wire", "Slow Current" });
@@ -988,7 +988,7 @@ test "Romulus1 opens fully patched, responds to the wheel and releases the voice
     try checkStarter(.romulus1, "Romulus1", "SYMBIOSIS_WRITE_ROMULUS1");
 }
 test "Romulus1 panel controls have independent hit targets" {
-    try checkEightControls(.romulus1, @import("romulus1/panel.zig"), @import("../module.zig").romulus1Of);
+    try checkPanelControls(.romulus1, @import("romulus1/panel.zig"), @import("../module.zig").romulus1Of);
 }
 test "Romulus1 string variations play four voices at three rates" {
     try checkVariations(.romulus1_strings, "Romulus1", .{ "Fir", "Bell Metal", "Kiln" });
@@ -1010,14 +1010,14 @@ test "Primo1 opens fully patched, responds to the wheel and releases the voice l
     try checkStarter(.primo1, "Primo1", "SYMBIOSIS_WRITE_PRIMO1");
 }
 test "Primo1 panel controls have independent hit targets" {
-    try checkEightControls(.primo1, @import("primo1/panel.zig"), @import("../module.zig").primo1Of);
+    try checkPanelControls(.primo1, @import("primo1/panel.zig"), @import("../module.zig").primo1Of);
 }
 
 test "Apollo1 opens fully patched, responds to the wheel and releases the voice lanes" {
     try checkStarter(.apollo1, "Apollo1", "SYMBIOSIS_WRITE_APOLLO1");
 }
 test "Apollo1 panel controls have independent hit targets" {
-    try checkEightControls(.apollo1, @import("apollo1/panel.zig"), @import("../module.zig").apollo1Of);
+    try checkPanelControls(.apollo1, @import("apollo1/panel.zig"), @import("../module.zig").apollo1Of);
 }
 test "Primo1 variations play four voices at three rates" {
     try checkVariations(.primo1, "Primo1", .{ "Solder", "Copper Rain", "Moss" });
@@ -1065,4 +1065,14 @@ test "Apollo1 eighth voice responds to touch with seven keys held" {
         try expect(level > 0.001 and level < 1);
     }
     try expect(differs(a, b));
+}
+
+test "King Fly cabinet and four separate mono voices save and release" {
+    try checkStarter(.king_fly, "King Fly", "WRITE_FLY");
+    try checkStarter(.kf_hornet, "King Fly Hornet", "WRITE_FLY");
+    try checkStarter(.kf_house, "King Fly House Fly", "WRITE_FLY");
+    try checkStarter(.kf_bee, "King Fly Bee", "WRITE_FLY");
+    try checkStarter(.kf_ant, "King Fly Ant", "WRITE_FLY");
+
+    try checkPanelControls(.king_fly, @import("king_fly/panel.zig"), @import("../module.zig").flyOf);
 }

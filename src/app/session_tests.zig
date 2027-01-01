@@ -168,7 +168,7 @@ test "a track is called after its synthesizer for as long as all of it is there"
         const integrated = voice.programRole(x) != null or x == .cardea6 or x == .fons4;
         const osc = for (all) |id| {
             const part = s.patch.find(id).?;
-            if (part.state == .poly_keys or Module.oscillates(part.kind) or part.kind == .cardea6 or part.kind == .fons4) break part;
+            if (part.state == .fly or part.state == .poly_keys or Module.oscillates(part.kind) or part.kind == .cardea6 or part.kind == .fons4) break part;
         } else return error.NoOscillator;
         const target = if (osc.kind == .consus7_random) for (all) |id| {
             const part = s.patch.find(id).?;
@@ -186,7 +186,7 @@ test "a track is called after its synthesizer for as long as all of it is there"
         const again = try Project.read(alloc, 48000, text);
         defer again.destroy();
         try same_text(name, again.called(0, &buf));
-        if (integrated) {
+        if (integrated or osc.state == .fly) {
             try s.removeModule(osc.id);
             try expect(!std.mem.eql(u8, name, s.called(0, &buf)));
             try s.removeModule(more.id);
@@ -1295,13 +1295,13 @@ test "native poly sound bank restores one editable device and plays held notes" 
         }
         try expect(peak > 0.0001 and peak < 1);
         if (write) |v| if (std.mem.eql(u8, v, "1")) {
-            const path = try std.fmt.allocPrint(alloc, "Instruments/Poly/{s}/Sounds/{s}.symbiosis", .{ if (m.kind == .octavia) "Octavia" else if (m.kind == .traveler) "Traveler" else if (m.kind == .leto) "LETO" else "CERES", patch.name });
+            const path = try std.fmt.allocPrint(alloc, "Instruments/Poly/{s}/Sounds/{s}.symbiosis", .{ if (m.kind == .artemis) "Artemis" else if (m.kind == .octavia) "Octavia" else if (m.kind == .traveler) "Traveler" else if (m.kind == .leto) "LETO" else "CERES", patch.name });
             defer alloc.free(path);
             try Project.save(std.testing.io, alloc, path, text);
         };
         count += 1;
     }
-    try equal(32, count);
+    try equal(40, count);
 }
 
 test "native poly assignment preserves keys and arpeggiates by pitch across blocks" {

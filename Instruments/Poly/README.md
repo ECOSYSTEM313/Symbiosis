@@ -6,26 +6,28 @@ Choose **Instruments → Poly**. Hover briefly over a model to see its voice cap
 - [Ensembles](Ensembles/README.md) contains 36 earlier factory instruments as complete editable projects. For a multi-module design, click **Expand** on **Voices** and use the Part arrows to select each module.
 - [Design notes and classifications](../../src/instruments/poly/catalog.zig) feed the browser cards and panel colors. Each view edits the same device. Press **Esc** to close the large view.
 
-## Four vintage keyboards
+## Five vintage keyboards
 
-[Octavia 12](Octavia/README.md), [Traveler 01](Traveler/README.md), [LETO X Poly](LETO/README.md) and [CERES 01](CERES/README.md) each load as one stereo instrument. Choose a model under **Instruments → Poly** or open a sound folder there. To play an example from disk, build with `CL1/Tools/zig build install` at the Symbiosis root and use the launcher inside each model folder on macOS.
+[Artemis 16](Artemis/README.md), [Octavia 12](Octavia/README.md), [Traveler 01](Traveler/README.md), [LETO X Poly](LETO/README.md) and [CERES 01](CERES/README.md) each load as one stereo instrument. Choose a model under **Instruments → Poly** or open a sound folder there. To play an example from disk, build with `CL1/Tools/zig build install` at the Symbiosis root and use the launcher inside each model folder on macOS.
 
-| Sound | LETO X Poly | CERES 01 | Traveler 01 | Octavia 12 |
-| --- | --- | --- | --- | --- |
-| Lead | Scream, Brass | Wire, Volt | Spire, Torch | Flare, Orbit |
-| Pad | Silk, Swell, Orbit | Glass, Film | Transit, Lagoon, Ivory | Halo, Aurora, Silica |
-| Arp | Stab, Cascade | Relay, Lattice | Steps, Flight | Rush, Mirror |
-| Bass | Velvet | Carbon, Ember | Vapor | Floor |
+| Sound | LETO X Poly | CERES 01 | Traveler 01 | Octavia 12 | Artemis 16 |
+| --- | --- | --- | --- | --- | --- |
+| Lead | Scream, Brass | Wire, Volt | Spire, Torch | Flare, Orbit | Lance, Arc |
+| Pad | Silk, Swell, Orbit | Glass, Film | Transit, Lagoon, Ivory | Halo, Aurora, Silica | Opal, Haze, Pearl |
+| Arp | Stab, Cascade | Relay, Lattice | Steps, Flight | Rush, Mirror | Loom, Bit |
+| Bass | Velvet | Carbon, Ember | Vapor | Floor | Rubber |
 
 ## Expanded panels
 
-Choose **Devices** and click **Expand** on the instrument nameplate. The four models above show the whole instrument, eight factory programs, voice activity lamps and four octaves of playable keys. On wider screens the two contour displays follow the filter and amplifier settings. Drag dials or faders vertically. Click the left or right half of a selector to step through its choices. Press **Esc** or **Close** to return.
+Choose **Devices** and click **Expand** on the instrument nameplate. The five models above show the whole instrument, eight factory programs, voice activity lamps and four octaves of playable keys. On wider screens the two contour displays follow the filter and amplifier settings. Drag dials or faders vertically. Click the left or right half of a selector to step through its choices. Press **Esc** or **Close** to return.
 
 The preset row loads a complete set of base values into the current device. Undo recalls your previous edits. The compact and expanded panels share the same parameters and automation. A changed preset reads **Edited** until its settings match a factory sound again.
 
-[Octavia panel](Octavia/Expanded.png) · [Traveler panel](Traveler/Expanded.png) · [LETO panel](LETO/Expanded.png) · [CERES panel](CERES/Expanded.png)
+[Artemis panel](Artemis/Expanded.png) · [Octavia panel](Octavia/Expanded.png) · [Traveler panel](Traveler/Expanded.png) · [LETO panel](LETO/Expanded.png) · [CERES panel](CERES/Expanded.png)
 
 ## Playing the panel
+
+For phase distortion, pairing and clock controls see [Artemis 16](Artemis/README.md). The following controls describe the other four panels.
 
 - **Voice** sets the card budget, assignment, engine, glide, tuning, stereo spread and chord intervals. With eight cards, Poly plays eight notes, Quad plays four and Dual plays four pairs. Chord stacks the root and three editable intervals. Solo plays one card. Unison spreads all available cards over one note. A smaller voice budget reduces those counts. Dual uses complete pairs when possible.
 - **Osc** shapes the two oscillators. Fine is in cents and Semi is in semitones. Pulse widths respond to the PWM amount on Filter.

@@ -286,7 +286,7 @@ test "the browser lists every module once, and everything has a name" {
         try equal(Module.oscillates(kind), voices.contains(kind));
     }
     try equal(std.enums.values(voice.Ready).len, whole.count());
-    try equal(std.enums.values(@import("../premade.zig").Id).len, joined.count());
+    try equal(@typeInfo(@import("../premade.zig").Id).@"enum".field_values.len, joined.count());
     t.ui.browser.top = 0;
     // Folders close again. This one is below what fits on the screen.
     while (std.meta.isError(t.spot(.{ .fold = .{ .shelf = .modules } })) and t.ui.browser.top < 20_000) t.ui.browser.top += Browser.line;
@@ -384,14 +384,14 @@ test "our devices have names of their own, and are found by what they are" {
         // So much fits into the mixer.
         if (effect) try expect(name.len <= 13);
     }
-    // The Poly catalog uses full names for three pairs of numbered models.
+    // The Poly catalog uses full names for three groups of numbered models.
     // Other model codes still identify one device across the catalog.
     for (all, 0..) |kind, i| {
         const mine = code(Module.describe(kind).name) orelse continue;
         for (all[0..i]) |other| {
             const theirs = code(Module.describe(other).name) orelse continue;
             if (for (numbered) |pair| {
-                if ((kind == pair[0] and other == pair[1]) or (kind == pair[1] and other == pair[0])) break true;
+                if (std.mem.findScalar(Module.Kind, pair, kind) != null and std.mem.findScalar(Module.Kind, pair, other) != null) break true;
             } else false) continue;
             errdefer std.debug.print("{t} and {t}: {s}\n", .{ kind, other, mine });
             try expect(!std.mem.eql(u8, mine, theirs));
@@ -2315,18 +2315,18 @@ test "native poly browser searches by model and role and opens an editable prese
     }
 }
 
-const numbered = [_][2]Module.Kind{ .{ .traveler, .ceres }, .{ .octavia, .reef }, .{ .wolf16, .wave16 } };
+const numbered = [_][]const Module.Kind{ &.{ .traveler, .ceres }, &.{ .octavia, .reef }, &.{ .wolf16, .wave16, .artemis } };
 test "native poly model names and search distinguish devices sharing a number" {
     const t = try Test.init();
     defer t.deinit();
     t.ui.low = false;
     t.ui.screen.resize(1200, 900);
-    const names = [_][2][]const u8{ .{ "Traveler 01", "CERES 01" }, .{ "Octavia 12", "Coral Reef 12" }, .{ "Wolf 16", "Wave 16" } };
+    const names = [_][]const []const u8{ &.{ "Traveler 01", "CERES 01" }, &.{ "Octavia 12", "Coral Reef 12" }, &.{ "Wolf 16", "Wave 16", "Artemis 16" } };
     for (numbered, names) |pair, titles| for (pair, titles, 0..) |kind, name, j| {
         try std.testing.expectEqualStrings(name, Module.describe(kind).name);
         try equal(kind, Module.kindNamed(Module.word(kind)).?);
         _ = try t.spot(try t.pick(.{ .kind = kind }));
-        try t.gone(.{ .pick = .{ .item = .{ .kind = pair[1 - j] } } });
+        for (pair, 0..) |other, i| if (i != j) try t.gone(.{ .pick = .{ .item = .{ .kind = other } } });
     };
 }
 

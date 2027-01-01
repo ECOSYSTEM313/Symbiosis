@@ -2,6 +2,8 @@
 
 Follow the [macOS setup](../README.md) for Zig 0.17.1. Build from the Symbiosis repository root with `zig build install`. Open a family below and double-click its **Open** launcher, or open a `.symbiosis` file directly. Select **Rack → 3U** to use the panels.
 
+[Open King Fly](King%20Fly/Open%20King%20Fly.command) · [Four patchable monosynths](King%20Fly/README.md) · [Panel](King%20Fly/Preview/King%20Fly.png)
+
 [Open Apollo1](Apollo1/Open%20Apollo1.command) · [Two-layer pressure synth](Apollo1/README.md) · [Panel](Apollo1/Preview/Apollo1.png)
 
 [Open Primo1](Primo1/Open%20Primo1.command) · [Capacitor oscillators and stereo filter](Primo1/README.md) · [Panel](Primo1/Preview/Primo1.png)

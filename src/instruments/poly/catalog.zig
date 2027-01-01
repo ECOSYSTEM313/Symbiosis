@@ -7,6 +7,7 @@ fn synth(voices: Text, osc: Text, roles: Text, notes: Text, accent: u32) Card {
 }
 pub fn get(k: Module.Kind) ?Card {
     return switch (k) {
+        .artemis => synth("16", "8 digital oscillators / 4 pairs", "Keys / Pad / Lead / Arp / Bass", "Phase-warped cosine ROM, a tapped DAC and four-pole analog color.", 0xa9c4ff),
         .octavia => synth("16", "Twin VCO / hard sync", "Pad / Lead / Arp / Bass", "Stepped Curtis resonance, dual state filters and a limited ladder.", 0xff856f),
         .traveler => synth("8", "DCO pair + divide-down", "Strings / Pad / Lead / Bass / Arp", "Shared octave clocks feed the orchestra beside two routed filters.", 0xffb15e),
         .leto => synth("8", "Dual analog + ring", "Pad / Lead / Arp / Bass", "Pressure sweeps ladder, OTA or chip filtering before ensemble.", 0xffcd83),

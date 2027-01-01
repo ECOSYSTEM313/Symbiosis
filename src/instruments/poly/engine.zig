@@ -14,6 +14,7 @@ fn fl(x: anytype) f32 {
 }
 const Traveler = @import("traveler.zig");
 const Card = struct {
+    artemis: @import("artemis.zig").Voice = .{},
     octavia: @import("octavia.zig").Voice = .{},
     traveler: Traveler.Voice = .{},
     note: u7 = 60,
@@ -119,6 +120,7 @@ fn prepare(x: *Self, m: *Module, in: *const Module.Inputs, ctx: *const sig.Conte
         x.keys.next = x.keys.count % poly;
         for (&x.cards, 0..) |*v, k| {
             v.* = .{ .drift = fl(k) / 8, .seed = @as(u32, @intCast(k + 1)) *% 2654435761 };
+            v.artemis.seed = v.seed;
             v.octavia.seed = v.seed;
             v.octavia.b.phase = @mod(0.21 + 0.05 * fl(k), 1);
             v.osc[1].phase = 0.21 + 0.05 * fl(k);
@@ -207,7 +209,7 @@ pub fn process(x: *Self, m: *Module, in: *const Module.Inputs, ctx: *const sig.C
             v.cut += (v.sample - v.cut) * (if (dac < sr) 1 - @exp(-4200 / sr) else 1);
             const sweep = (pitch - 60) * p[27] / 1200 + p[28] * 0.06 * v.cut + v.pressure * p[33] * 0.04 + in.cvAt(2, 0, i) + if (ceres) 0 else lf * p[42] * 0.015;
             const fc = p[24] * @exp2(clamp(sweep, -12, 12));
-            const y = if (m.kind == .octavia) v.octavia.tick(p, sr, hz, fc, lf, start, engine) else if (m.kind == .traveler) v.traveler.tick(p, sr, hz, fc, lf, x.choir.phase(v.note), start, v.velocity, v.pressure) else v.tick(ceres, p, sr, engine, lf, hz, fc);
+            const y = if (m.kind == .artemis) v.artemis.tick(p, sr, hz, fc, lf, contour, v.pressure, start, engine) else if (m.kind == .octavia) v.octavia.tick(p, sr, hz, fc, lf, start, engine) else if (m.kind == .traveler) v.traveler.tick(p, sr, hz, fc, lf, x.choir.phase(v.note), start, v.velocity, v.pressure) else v.tick(ceres, p, sr, engine, lf, hz, fc);
             const gain = amp * (1 + (v.velocity - 1) * p[34] * 0.01) * (1 + v.pressure * @as(f32, if (m.kind == .traveler) 0.32 else 0.2));
             const pan = spread * p[6] * 0.009;
             sum += sig.Pair{ @sqrt(1 - pan), @sqrt(1 + pan) } * both(y * gain);
