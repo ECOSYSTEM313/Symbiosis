@@ -892,3 +892,104 @@ test "Vulcan1 variations play six simultaneous notes at three sample rates" {
         try expect(max > 0.001 and max < 1);
     }
 }
+
+fn checkStarter(comptime key: voice.Ready, comptime title: []const u8, comptime variable: []const u8) !void {
+    const s = try blank();
+    defer s.destroy();
+    const i = try s.addTrack(.midi);
+    _ = try s.load(i, .{ .ready = key }, null);
+    try s.newClip(.{ .strip = i, .scene = 0 });
+    s.opened().?.name = .from(title);
+    s.pick(i);
+    const text = try Project.write(alloc, s);
+    defer alloc.free(text);
+    const copy = try Project.read(alloc, 48000, text);
+    defer copy.destroy();
+    try check(copy, i, key);
+    const a = try alloc.alloc(Pair, 32000);
+    defer alloc.free(a);
+    const b = try alloc.alloc(Pair, a.len);
+    defer alloc.free(b);
+    try play(copy, 110, false, a);
+    const moved = try Project.read(alloc, 48000, text);
+    defer moved.destroy();
+    try play(moved, 110, true, b);
+    var delta: f32 = 0;
+    for (a, b) |x, y| {
+        delta += @reduce(.Max, @abs(x - y));
+    }
+    try expect(delta > 1);
+    try expect(copy.engine.inbox.push(.{ .time = 0, .on = false, .pitch = 57 }));
+    for (0..6) |_| copy.engine.render(a);
+    try expect(try peak(a) < 0.0001);
+    const write = std.testing.environ.getAlloc(alloc, variable) catch |e| switch (e) {
+        error.EnvironmentVariableMissing => return,
+        else => return e,
+    };
+    defer alloc.free(write);
+    if (std.mem.eql(u8, write, "1")) try Project.save(std.testing.io, alloc, "Rack/" ++ title ++ "/" ++ title ++ ".symbiosis", text);
+}
+
+fn checkEightControls(comptime recipe: voice.Ready, comptime plate: type, comptime of: anytype) !void {
+    const t = try Test.init();
+    defer t.deinit();
+    t.ui.screen.resize(1280, 800);
+    const i = try t.s.addTrack(.midi);
+    _ = try t.s.load(i, .{ .ready = recipe }, null);
+    var room: [Session.longest]u32 = undefined;
+    const ids = t.s.instrument(i, &room);
+    try equal(voice.about(recipe).patch.parts.len, ids.len);
+    for (ids[1..]) |id| {
+        const m = t.s.patch.find(id).?;
+        if (of(m.kind) == null) continue;
+        t.ui.count = 0;
+        plate.draw(t.ui, t.s, m, 0, 0, 360);
+        var counts: [8]usize = @splat(0);
+        const hits = t.ui.hits[0..t.ui.count];
+        for (hits, 0..) |hit, j| {
+            const key = Ui.rack.setting(hit.action).?;
+            try equal(id, key.id);
+            try expect(hit.at.x >= 0 and hit.at.x + hit.at.w <= 360 and hit.at.y >= 23 and hit.at.y + hit.at.h <= 260);
+            for (hits[0..j]) |other| try expect(other.at.cut(hit.at) == null);
+            counts[key.index] += 1;
+        }
+        for (m.about.params, 0..) |p, j| try equal(@as(usize, if (p.labels == null) 1 else 2), counts[j]);
+    }
+}
+
+fn checkVariations(key: voice.Ready, title: []const u8, names: [3][]const u8) !void {
+    const buf = try alloc.alloc(Pair, 16000);
+    defer alloc.free(buf);
+    for (names, [_]f64{ 44100, 48000, 96000 }) |name, sr| {
+        const path = try std.fmt.allocPrint(alloc, "Rack/{s}/Variations/{s} {s}.symbiosis", .{ title, title, name });
+        defer alloc.free(path);
+        const s = try Project.load(std.testing.io, alloc, sr, path);
+        defer s.destroy();
+        try equal(key, s.strips.items[0].made.?.ready);
+        for ([_]u7{ 45, 52, 57, 64 }) |pitch| try expect(s.engine.inbox.push(.{ .time = 0, .on = true, .pitch = pitch, .velocity = 97 }));
+        s.engine.render(buf);
+        const level = try peak(buf);
+        errdefer std.debug.print("{s} peak {d}\n", .{ name, level });
+        try expect(level > 0.001 and level < 1);
+    }
+}
+
+test "Minerva1 opens fully patched, responds to the wheel and releases the voice lanes" {
+    try checkStarter(.minerva1, "Minerva1", "SYMBIOSIS_WRITE_MINERVA1");
+}
+test "Minerva1 panel controls have independent hit targets" {
+    try checkEightControls(.minerva1, @import("minerva1/panel.zig"), @import("../module.zig").minerva1Of);
+}
+test "Minerva1 variations play four voices at three rates" {
+    try checkVariations(.minerva1, "Minerva1", .{ "Oxide", "Glass Wire", "Slow Current" });
+}
+
+test "Romulus1 opens fully patched, responds to the wheel and releases the voice lanes" {
+    try checkStarter(.romulus1, "Romulus1", "SYMBIOSIS_WRITE_ROMULUS1");
+}
+test "Romulus1 panel controls have independent hit targets" {
+    try checkEightControls(.romulus1, @import("romulus1/panel.zig"), @import("../module.zig").romulus1Of);
+}
+test "Romulus1 variations play four voices at three rates" {
+    try checkVariations(.romulus1, "Romulus1", .{ "Fir", "Bell Metal", "Kiln" });
+}

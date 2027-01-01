@@ -2,6 +2,10 @@
 
 Follow the [macOS setup](../README.md) for Zig 0.17.1. Build from the Symbiosis repository root with `zig build install`. Open a family below and double-click its **Open** launcher, or open a `.symbiosis` file directly. Select **Rack → 3U** to use the panels.
 
+[Open Minerva1](Minerva1/Open%20Minerva1.command) · [Triangle cores, relay, stepped voltage and multimode filter](Minerva1/README.md)
+
+[Open Romulus1](Romulus1/Open%20Romulus1.command) · [Paired strings, hammer, bridge and soundboard](Romulus1/README.md)
+
 [Open Vulcan1](Vulcan1/Open%20Vulcan1.command) · [Nine-module guide](Vulcan1/README.md) · [Rack](Vulcan1/Preview/Vulcan1.png) · [Listen to all five patches](Vulcan1/Preview/Vulcan1-A3.wav)
 
 [Open Consus7](Consus7/Open%20Consus7.command) · [Module guide](Consus7/README.md) · [Panels](Consus7/Preview/Consus7-Panels.png) · [Listen](Consus7/Preview/Consus7-A3.wav)
