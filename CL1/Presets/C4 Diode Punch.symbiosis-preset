@@ -1,0 +1,81 @@
+{
+  "symbiosis_preset": 1,
+  "device": {
+    "id": 0,
+    "kind": "c4_forge",
+    "row": 0,
+    "track": 0,
+    "off": false,
+    "settings": [
+      {
+        "name": "CIRCUIT",
+        "value": 2
+      },
+      {
+        "name": "DRIVE DB",
+        "value": 160
+      },
+      {
+        "name": "LOW DB",
+        "value": -18
+      },
+      {
+        "name": "MID DB",
+        "value": 25
+      },
+      {
+        "name": "HIGH DB",
+        "value": 13
+      },
+      {
+        "name": "LOW HZ",
+        "value": 145
+      },
+      {
+        "name": "HIGH HZ",
+        "value": 4800
+      },
+      {
+        "name": "BIAS",
+        "value": 0
+      },
+      {
+        "name": "MEMORY",
+        "value": 10
+      },
+      {
+        "name": "PROTECT",
+        "value": 76
+      },
+      {
+        "name": "CLEAN BASS",
+        "value": 35
+      },
+      {
+        "name": "STEREO",
+        "value": 0
+      },
+      {
+        "name": "SIDE DB",
+        "value": 0
+      },
+      {
+        "name": "MATCH",
+        "value": 1
+      },
+      {
+        "name": "OUT DB",
+        "value": -20
+      },
+      {
+        "name": "MIX",
+        "value": 57
+      }
+    ],
+    "pads": [],
+    "plugin": null,
+    "sample": null,
+    "protein": null,
+    "device": ""
+  }
+}

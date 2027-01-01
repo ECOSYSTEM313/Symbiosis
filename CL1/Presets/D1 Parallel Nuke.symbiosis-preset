@@ -1,0 +1,73 @@
+{
+  "symbiosis_preset": 1,
+  "device": {
+    "id": 0,
+    "kind": "d1_pressure",
+    "row": 0,
+    "track": 0,
+    "off": false,
+    "settings": [
+      {
+        "name": "INPUT DB",
+        "value": 180
+      },
+      {
+        "name": "RATIO",
+        "value": 7
+      },
+      {
+        "name": "ATTACK MS",
+        "value": 42
+      },
+      {
+        "name": "RELEASE MS",
+        "value": 145
+      },
+      {
+        "name": "DETECTOR",
+        "value": 1
+      },
+      {
+        "name": "KEY HP",
+        "value": 1
+      },
+      {
+        "name": "KEY BAND",
+        "value": 0
+      },
+      {
+        "name": "LINK",
+        "value": 1
+      },
+      {
+        "name": "HARMONICS",
+        "value": 2
+      },
+      {
+        "name": "COLOR",
+        "value": 70
+      },
+      {
+        "name": "AUDIO HP",
+        "value": 0
+      },
+      {
+        "name": "MATCH",
+        "value": 0
+      },
+      {
+        "name": "OUT DB",
+        "value": -45
+      },
+      {
+        "name": "MIX",
+        "value": 29
+      }
+    ],
+    "pads": [],
+    "plugin": null,
+    "sample": null,
+    "protein": null,
+    "device": ""
+  }
+}

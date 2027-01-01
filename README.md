@@ -213,7 +213,7 @@ Drag an effect onto a track, a return, a group or the master. The sound passes f
 | Modulation | Flock M01, Grass M08, Twin Jets M09, Jetstream M03, Mercury M04 (phaser), Vane M05, Maple M06 (turning speaker) |
 | Delay and reverb | Valley T01, Binary T02, Canyon T04, Temple R01, Basin R03, Glacier R05 (plate), Spring R06, Fossil R07 (convolution) |
 | Time and stutter | [Slice X4](Docs/SliceX4/README.md), Freeze R09, Rattle T07, DICE T11, Scramble T08, Bender T09, [Ricochet T15 and Flecks T16](Docs/GUIDE.md#ricochet-flecks-and-grain) |
-| Pitch and resonance | Doppler P01, Wind Harp P02, North P07 (tuner), Starling P06 |
+| Pitch and resonance | Doppler P01, Wind Harp P02, North P07 (tuner), Starling P06, Concord P16 (pitch mapping of whole chords) |
 | Voice | Larynx P05 and Magpie P09 (vocoders), Howler P10 (talk box), Philomel P11 (tuning), Chorale P12 (harmonies), Utterance P14 (talking toy), Narrator P15 (spoken lyrics) |
 
 The [device reference](Docs/DEVICE_REFERENCE.md) lists every device with its jacks and settings, and the [guide's catalog](Docs/GUIDE.md#device-catalog) says in one line what each does.

@@ -346,6 +346,8 @@ const places = [_]struct { Module.Kind, usize, u32 }{
     .{ .cl1_morph, 12, 0x1df58fe1 },
     .{ .cl1_repeat, 9, 0x69496f74 },
     .{ .cl1_memory, 15, 0xb310bcff },
+    .{ .c4_forge, 16, 0x1eca8143 },
+    .{ .d1_pressure, 14, 0x75f3b550 },
     .{ .c3_dynamics, 12, 0x4ab2cabb },
     .{ .c2_saturation, 9, 0x5370f82d },
     .{ .rev, 13, 0x508ba1db },

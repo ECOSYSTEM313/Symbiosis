@@ -1624,6 +1624,7 @@ In the rack, each zone is a jack with notes, so it can also lead to a MIDI effec
 | Mimic T06 | Pitch echo | [Answers in another voice](#three-more-echoes): climbing, in chords or backwards |
 | [North P07](#north-p07) | Chromatic tuner | Measures a single note, shows its frequency and cents from the target, and sends pitch, gate and error to the rack |
 | Starling P06 | Sound to notes | [Hears the notes in a sound](#notes-from-a-sound) and plays a MIDI track with them |
+| Concord P16 | Pitch mapping | [Moves the notes inside a chord, a loop or a mix](#pitch-mapping) to a scale, the song's chords or what another track plays |
 | Temple R01 | Reverb | Up to a minute long, and **FREEZE** holds it |
 | Basin R03 | Decay EQ hall | Bass, middle and treble each last as long as you say, up to a minute. The first echoes are those of a room of your size and walls |
 | Cistern R04 | Vintage tank | The tank of early digital reverbs, at the sample rate and word length of its time if you like |
@@ -2191,6 +2192,23 @@ Two oscillators and three effects for kinds of synthesis that people know from C
 - **Amethyst** makes one sound of two. Connect the second to **Other**. **Voice** lets the first speak with the voice of the second, **Morph** lies between them, **Common** keeps only what both have, **Keep** and **Carve** let through or take out what the second plays, and **Phases** gives the fine structure of the second the loudness of the first. Without a second sound, **SHIFT** moves the voice of the first up or down and leaves its notes where they are. It is 2048 frames late, 43 ms at 48 kHz, and tracks beside it wait for that.
 
 On one core of an M3 Pro, eight voices of Opal take 1.6 % and of Ruby 0.8 %, and each of the effects less than 0.5 %.
+
+### Pitch mapping
+
+![Concord P16](../src/app/assets/concord.png)
+
+**Concord P16** moves the notes inside a finished sound: a guitar loop, a piano, a pad or a mix. A loop in C minor can play in C major, or follow the chords of your song. It stands under **Pitch** in the browser. For a single voice, [Philomel P11](#voices) is better and answers sooner.
+
+- **FOLLOW** says which notes are allowed: a scale of its own with **KEY** and **SCALE**, the key or the chords of the song, or the **Notes** jack. Connect a synthesizer to that jack, and the chord you hold on it is the chord the loop plays. After you let go, the last notes hold.
+- **OTHERS** decides what happens to notes that are not allowed. They **Move** to the nearest allowed note, or fall to **Silence**. **AMOUNT** is how far.
+- **PARTIALS** at 0 moves each note together with its overtones, so an instrument keeps its colour. At 100 every overtone goes to an allowed note by itself, which sounds like glass or an organ.
+- **SHIFT** moves the sound first, and then it lands in the scale. With 4 and **MIX** at 50 a part gets a second one that fits. The **Shift** jack does the same, one volt for an octave.
+- **HUMAN** keeps the vibrato of held notes, and **GLIDE MS** lets a held note slide when the chord changes.
+- **FROM HZ** and **TO HZ** bound the notes that it touches. Raise the first to leave the bass alone. **NOISE** is how loud drums, breath and hiss stay. They are not moved.
+
+**WINDOW** at **Fine** tells notes apart down to the bass, and the sound comes out 8192 frames later, 171 ms at 48 kHz. **Quick** halves that and hears low chords less clearly. Symbiosis makes up for the delay when a song plays, but not when you play live.
+
+It was tested with made-up chords, and nobody has judged it by ear yet. Dense mixes, close low chords and notes that share overtones will be heard wrongly at times. A scale with few notes changes more than one with many.
 
 ### Voices
 
@@ -3672,6 +3690,7 @@ Device names are Symbiosis names. Aliases: Mockingbird is Mimic T06; Rattlesnake
 | Device | What it does | Key controls |
 | --- | --- | --- |
 | Starling P06 | Listens to an instrument or voice and writes its notes out as MIDI, pitch, gate and level CVs. | HEARS (Voice/Guitar/Bass/Whistle/Beats), FLOOR DB, STEADY, BENDS |
+| Concord P16 | Moves every note inside a whole sound to the allowed ones. | FOLLOW, KEY, SCALE, OTHERS, AMOUNT, PARTIALS, Notes (audio) jack |
 | North P07 | Chromatic tuner that shows the nearest note and cents error, with guitar, bass and other tunings. | TUNING, TARGET, A4 HZ, Error (cv) jack |
 
 ### Catalog: Instruments

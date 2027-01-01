@@ -1,5 +1,7 @@
 # Symbiosis integration
 
+[Play and rebuild the native S5, C4 Forge and D1 Pressure rack](Signal%20Chain.md).
+
 ## Local layout
 
 The DAW source tree contains everything CL1 Morph needs. The application embeds the frozen model at build time. It needs neither an external model path nor the browser at runtime.

@@ -1,5 +1,7 @@
 # CL1 for Symbiosis
 
+[Launch the S5 → C4 → D1 rack](Open%20CL1%20Signal%20Chain.command) · [Signal chain guide](Guides/Signal%20Chain.md)
+
 [Launch S5.5 Stack](Open%20S5%20Stack.command) · [Mono, unison, fine tuning and warmth](Guides/S5%20Stack.md)
 
 [Launch S5.4 Vector](Open%20S5%20Vector.command) · [Pad engines, motion and eight sounds](Guides/S5%20Vector.md)

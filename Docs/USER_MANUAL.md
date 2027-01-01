@@ -329,7 +329,7 @@ Drag an effect onto a track, a return, a group or the master. Order matters: the
 | Modulation | Flock M01 (chorus), Jetstream M03 (flanger), Twin Jets M09, Mercury M04 (phaser), Vane M05, Maple M06 (rotary speaker) |
 | Delay and reverb | Valley T01 (echo), Binary T02, Canyon T04, Temple R01, Basin R03, Glacier R05 (plate), Spring R06, Fossil R07 (convolution) |
 | Time and stutter | Rattle T07, DICE T11, Scramble T08, Bender T09, Freeze R09, Ricochet T15, Flecks T16 |
-| Pitch and resonance | Doppler P01, Wind Harp P02, Cobweb P03, Shell P04, North P07 (tuner), Starling P06 |
+| Pitch and resonance | Doppler P01, Wind Harp P02, Cobweb P03, Shell P04, North P07 (tuner), Starling P06, Concord P16 (pitch mapping of whole chords) |
 | Voice | Larynx P05 and Magpie P09 (vocoders), Howler P10 (talk box), Philomel P11 (tuning), Chorale P12 (harmonies), Kelpie P13, Still D17, Utterance P14 (talking toy), Narrator P15 (spoken lyrics) |
 
 ### Glitch effects

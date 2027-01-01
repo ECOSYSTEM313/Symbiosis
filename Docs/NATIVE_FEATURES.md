@@ -21,6 +21,7 @@ A review of Csound and of well-known C and C++ audio libraries ended with this d
 | Spectral crossing and formant shift | Csound (`pvscross`, `pvsmorph`, `pvstencil`) | [Amethyst](GUIDE.md#five-gemstones) |
 | Linear prediction of speech | Csound (`lpanal`, `lpreson`), [vocoder research](vocoder.md) | [Howler Monkey and Kelpie](GUIDE.md#voices) |
 | Pitch moved pulse by pulse, with the throat kept | [Vocoder research](vocoder.md) (PSOLA) | [Nightingale and Dawn Chorus](GUIDE.md#voices) |
+| Notes inside a chord or a mix moved to a scale or the chords of the song | [Plug-in comparison](PLUGIN_COMPARISON.md) | [Concord](GUIDE.md#pitch-mapping) |
 | Vintage vocoder with band patching and the chords of the song | [Vocoder research](vocoder.md) | [Magpie](GUIDE.md#voices) |
 | Spectra of several tracks and a spectrogram | Ardour, analyser plug-ins | [Emerald](GUIDE.md#emerald-the-sound-analyser) |
 | Clips as spectrograms, since 31 December 2026 | | [**SPEC** in the clip editor](GUIDE.md#seeing-pitch-and-clicks) |

@@ -279,3 +279,30 @@ test "S5 Studio member gestures survive routing and the full rack recalls all co
     try T.expect(slots[1].expr.slide > 0.7 and slots[0].expr.slide == 0);
     for (m.out[0].audio.data[0][0..3]) |v| try T.expectEqual(sig.both(0), v);
 }
+
+test "CL1 Signal Chain saves S5 C4 and D1 and loads the factory patches" {
+    const s = try Project.load(T.io, a, 48000, "CL1/CL1 Signal Chain.symbiosis");
+    defer s.destroy();
+    _ = try find(s, .cl1_morph);
+    const bytes = try Project.write(a, s);
+    defer a.free(bytes);
+    const other = try Project.read(a, 44100, bytes);
+    defer other.destroy();
+    for ([_]Module.Kind{ .c4_forge, .d1_pressure }) |kind| {
+        const m = try find(s, kind);
+        const restored = try find(other, kind);
+        for (0..m.params.len) |i| try T.expectEqual(m.get(i), restored.get(i));
+        var id = restored.id;
+        const c4 = [_][]const u8{ "Soft Iron", "Valve Bloom", "Side Light", "Diode Punch", "Broken Glass" };
+        const d1 = [_][]const u8{ "Soft Clamp", "Drum Snap", "Opto Hold", "Parallel Nuke", "Color Only", "Key Focus" };
+        const names: []const []const u8 = if (kind == .c4_forge) &c4 else &d1;
+        for (names) |name| {
+            var buf: [128]u8 = undefined;
+            const path = try std.fmt.bufPrint(&buf, "CL1/Presets/{s} {s}.symbiosis-preset", .{ if (kind == .c4_forge) "C4" else "D1", name });
+            const text = try Project.readText(T.io, a, path);
+            defer a.free(text);
+            id = try Project.takePreset(a, other, id, text);
+            try T.expectEqual(kind, other.patch.find(id).?.kind);
+        }
+    }
+}

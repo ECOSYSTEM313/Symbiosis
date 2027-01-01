@@ -1653,3 +1653,38 @@ test "C3 Dynamics matches C2 at zero and each history control changes the next h
         }
     }
 }
+
+test "C4 Forge delayed bypass and D1 Pressure key input survive frame splits" {
+    const n = 4096;
+    var x: [n]Pair = @splat(.{ 0.08, 0 });
+    var y: [n]Pair = undefined;
+    var ref: [n]Pair = undefined;
+    var env: [n]f32 = undefined;
+    const key: [n]Pair = @splat(.{ 0, 0.9 });
+    x[0] = .{ 0.8, -0.7 };
+    for ([_]fx.Kind{ .c4_forge, .d1_pressure }) |kind| {
+        var rig = try Rig.init(kind);
+        defer rig.deinit();
+        for (0..2) |pass| {
+            var r = try Rig.init(kind);
+            defer r.deinit();
+            r.run(&x, if (pass == 0) &ref else &y, .{ .block = if (pass == 0) 64 else 1 });
+        }
+        try std.testing.expectEqualSlices(Pair, &ref, &y);
+        rig.set("MIX", 0);
+        rig.run(&x, &y, .{});
+        const delay = if (kind == .c4_forge) @as(usize, d.Twice.delay) else 0;
+        try equal(delay, fx.behind(kind, rig.values[0..fx.params(kind).len], rate));
+        for (y, 0..) |p, i| try equal(if (i < delay) both(0) else x[i - delay], p);
+    }
+    for (0..2) |link| {
+        var r = try Rig.init(.d1_pressure);
+        defer r.deinit();
+        r.set("LINK", @intCast(link));
+        r.set("ATTACK MS", 5);
+        r.run(&x, &y, .{ .side = &key, .env = &env });
+        try expect(env[n - 1] > 0.35 and env[n - 1] <= 1);
+        try expect(y[n - 1][1] == 0);
+        if (link == 1) try expect(y[n - 1][0] < 0.04) else try near(@as(f32, 0.08), y[n - 1][0], 0.00001);
+    }
+}

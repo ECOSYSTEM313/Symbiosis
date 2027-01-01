@@ -7,6 +7,8 @@ for file in Presets/*.symbiosis-preset; do
     case "$kind" in
         cl1_morph) device="CL1 Morph" ;;
         ir3109) device="Lyra F46" ;;
+        c4_forge) device="C4 Forge" ;;
+        d1_pressure) device="D1 Pressure" ;;
         c3_dynamics) device="C3 Dynamics" ;;
         c2_saturation) device="C2 Saturation" ;;
         rev) device="Rev" ;;

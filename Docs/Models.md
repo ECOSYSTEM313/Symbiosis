@@ -326,6 +326,7 @@ They have numbers of their own, written with a line, and are not part of the X s
 | Shell P04 | Resonant body |
 | Larynx P05 | Vocoder |
 | Starling P06 | Sound to notes |
+| Concord P16 | Pitch mapping |
 | North P07 | Chromatic tuner |
 | Amethyst P08 | Spectral cross |
 | Magpie P09 | Vintage vocoder |

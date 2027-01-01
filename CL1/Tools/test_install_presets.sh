@@ -9,6 +9,8 @@ root="$HOME/Music/Symbiosis/Presets"
 ./Tools/install_presets.sh >/dev/null
 for file in Presets/*.symbiosis-preset; do
     case "${file##*/}" in
+        C4\ *) folder="C4 Forge" ;;
+        D1\ *) folder="D1 Pressure" ;;
         C3\ *.symbiosis-preset) folder="C3 Dynamics" ;;
         C2\ *.symbiosis-preset) folder="C2 Saturation" ;;
         C1.symbiosis-preset) folder="Lyra F46" ;;
