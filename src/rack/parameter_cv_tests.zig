@@ -523,6 +523,8 @@ const places = [_]struct { Module.Kind, usize, u32 }{
     .{ .jet_stream, 23, 0x8607d307 },
     .{ .tall_grass, 29, 0xc2d32e70 },
     .{ .nimbus, 37, 0x722ebb16 },
+    .{ .leto, 48, 0x7bd40aff },
+    .{ .ceres, 48, 0xec373fa8 },
     .{ .ion_p8, 128, 0x64abba9c },
     .{ .slice_x4, 128, 0xd80589c0 },
     .{ .wave16, 128, 0x3b4d89c9 },

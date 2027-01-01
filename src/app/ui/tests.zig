@@ -178,6 +178,7 @@ fn turnAll(part: usize) !void {
             if (m.state == .protein and m.state.protein.knobName(i) == null) continue;
             if (kind == .slice_x4) m.state.slice_x4.rack_page = Ui.SliceX4.bankOf(i) orelse return error.NotOnScreen;
             if (kind == .cl1_morph) m.state.cl1_morph.rack_page = i / Ui.Spectral.per_page;
+            if (m.state == .poly_keys) m.state.poly_keys.page = i / 12;
             if (kind == .ion_p8) m.state.ion_p8.rack_page = i / Ui.IonP8.per_page;
             if (kind == .sample_keys) m.state.sample_keys.rack_page = Ui.SampleKeys.pageOf(i);
             if (kind == .wave16) m.state.wave16.rack_page = i / Ui.Wave16.per_page;
@@ -375,7 +376,7 @@ test "our devices have names of their own, and are found by what they are" {
     for (all, 0..) |kind, i| {
         const shelf = Browser.shelfOf(kind) orelse continue;
         const effect = shelf == .midi or shelf.above() == .effects;
-        if (shelf != .instruments and shelf != .drums and !effect) continue;
+        if (shelf != .instruments and shelf != .poly and shelf != .mono and shelf != .drums and !effect) continue;
         const name = Module.describe(kind).name;
         errdefer std.debug.print("{s}\n", .{name});
         for (taken) |x| try expect(!std.ascii.eqlIgnoreCase(x, name));

@@ -165,10 +165,10 @@ test "a track is called after its synthesizer for as long as all of it is there"
         // Some cabinets integrate their oscillators and envelopes. The
         // first Consus7 source is noise and has no modulation inputs.
         errdefer std.debug.print("factory patch {t}\n", .{x});
-        const integrated = x == .cardea6 or x == .fons4;
+        const integrated = voice.programRole(x) != null or x == .cardea6 or x == .fons4;
         const osc = for (all) |id| {
             const part = s.patch.find(id).?;
-            if (Module.oscillates(part.kind) or part.kind == .cardea6 or part.kind == .fons4) break part;
+            if (part.state == .poly_keys or Module.oscillates(part.kind) or part.kind == .cardea6 or part.kind == .fons4) break part;
         } else return error.NoOscillator;
         const target = if (osc.kind == .consus7_random) for (all) |id| {
             const part = s.patch.find(id).?;

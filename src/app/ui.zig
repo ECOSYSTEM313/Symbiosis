@@ -228,6 +228,7 @@ pub const Action = union(enum) {
     rein: Reins.Press,
     slice_x4: SliceX4.Action,
     spectral: Spectral.Action,
+    poly_page: struct { id: u32, page: usize },
     ion_p8: IonP8.Action,
     wave16: Wave16.Action,
     sample_keys: SampleKeys.Action,
@@ -1556,6 +1557,11 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
         },
         .slice_x4 => |a| SliceX4.press(ui, s, a, h.at, x, y, twice),
         .spectral => |a| Spectral.press(ui, s, a, h.at, x, y, twice),
+        .poly_page => |a| {
+            if (s.patch.find(a.id)) |m| {
+                if (m.state == .poly_keys and a.page < 4) m.state.poly_keys.page = a.page;
+            }
+        },
         .ion_p8 => |a| IonP8.press(ui, s, a, h.at, x, y, twice),
         .wave16 => |a| Wave16.press(ui, s, a, h.at, x, y, twice),
         .sample_keys => |a| SampleKeys.press(ui, s, a, h.at, x, y),

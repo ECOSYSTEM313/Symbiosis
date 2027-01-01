@@ -98,7 +98,7 @@ pub const Sort = enum {
 fn sortOf(kind: Module.Kind) Sort {
     if (kind == .wolf16) return .sampler;
     return switch (Browser.shelfOf(kind).?) {
-        .instruments, .sources, .vintage => .synth,
+        .poly, .mono, .instruments, .sources, .vintage => .synth,
         .drums => .drum,
         .dynamics => .dynamics,
         .tone => .tone,
