@@ -2,6 +2,8 @@
 
 Follow the [macOS setup](../README.md) for Zig 0.17.1. Build from the Symbiosis repository root with `zig build install`. Open a family below and double-click its **Open** launcher, or open a `.symbiosis` file directly. Select **Rack → 3U** to use the panels.
 
+[Daphne EX](Daphne%20EX/README.md) · [Optical score and tape cabinet](Daphne%20EX/Preview/Daphne%20EX.png) · [Open Daphne EX](Daphne%20EX/Open%20Daphne%20EX.command)
+
 [Digitalis X](Digitalis%20X/README.md) · [Substation 01](Substation%2001/README.md) · [Scorpio 900](Scorpio%20900/README.md)
 
 [Faraday 1X](Faraday%201X/README.md) · [VIDAR E1](VIDAR%20E1/README.md) · [Build your own module](Workshop.md) · [Install editable examples](Install%20Workshop.command)

@@ -1076,7 +1076,12 @@ test "King Fly cabinet and four separate mono voices save and release" {
 
     try checkPanelControls(.king_fly, @import("king_fly/panel.zig"), @import("../module.zig").flyOf);
 }
+test "Daphne EX cabinet plays, modulates, releases and exposes each setting" {
+    try checkStarter(.daphne_ex, "Daphne EX", "WRITE_DAPHNE");
+    try checkPanelControls(.daphne_ex, @import("workbench/panel.zig"), @import("../module.zig").workshopOf);
+}
 fn writeVariable(name: []const u8) []const u8 {
+    if (std.mem.eql(u8, name, "Daphne EX")) return "WRITE_DAPHNE";
     return if (std.mem.eql(u8, name, "Faraday 1X") or std.mem.eql(u8, name, "VIDAR E1")) "WRITE_BENCH" else "WRITE_DIY";
 }
 
@@ -1095,8 +1100,8 @@ test "Faraday 1X and VIDAR E1 cabinets recall, modulate and release" {
     try checkPanelControls(.vidar_e1, @import("workbench/panel.zig"), @import("../module.zig").workshopOf);
 }
 
-test "DIY, Faraday and VIDAR user chains restore wiring and play on fresh tracks" {
-    for ([_]voice.Ready{ .faraday1x, .vidar_e1, .digitalis_x, .substation01, .scorpio900 }) |key| {
+test "Daphne, DIY, Faraday and VIDAR user chains restore wiring and play on fresh tracks" {
+    for ([_]voice.Ready{ .faraday1x, .vidar_e1, .digitalis_x, .substation01, .scorpio900, .daphne_ex }) |key| {
         const s = try blank();
         defer s.destroy();
         const i = try s.addTrack(.midi);
@@ -1140,7 +1145,7 @@ test "VIDAR slope cycles clock the sampler, hold freezes it and triggered mode i
     try std.testing.expectApproxEqAbs(@as(f32, 0.8), held, 0.000001);
 }
 
-test "DIY, Faraday and VIDAR extremes remain finite across sample rates" {
+test "Daphne, DIY, Faraday and VIDAR extremes remain finite across sample rates" {
     const kit = @import("workbench/dsp.zig");
 
     for (std.enums.values(kit.Kind)) |k| {
@@ -1158,13 +1163,17 @@ test "DIY, Faraday and VIDAR extremes remain finite across sample rates" {
     }
 }
 
-test "DIY, Faraday and VIDAR premade panels keep internal routes and exposed controls" {
+test "Daphne, DIY, Faraday and VIDAR premade panels keep internal routes and exposed controls" {
     const Module = @import("../module.zig");
     const Bundle = Session.Bundle;
     // Front-panel order follows the same parameter and socket indices as a loose module.
     const Face = struct { kind: Module.Kind, controls: []const usize, inputs: []const usize };
     const Example = struct { name: []const u8, folder: []const u8, parts: []const Face };
     for ([_]Example{
+        .{ .folder = "Daphne EX", .name = "Reel Room", .parts = &.{
+            .{ .kind = .de_spring, .controls = &.{ 0, 1, 3 }, .inputs = &.{ 0, 1 } },
+            .{ .kind = .de_tape, .controls = &.{ 0, 1, 2, 4, 6, 7 }, .inputs = &.{ 1, 2 } },
+        } },
         .{ .folder = "Digitalis X", .name = "Iris Stack", .parts = &.{
             .{ .kind = .dx_sum, .controls = &.{ 0, 1, 3 }, .inputs = &.{ 0, 1, 3 } },
             .{ .kind = .dx_vcf, .controls = &.{ 0, 1, 2, 3 }, .inputs = &.{ 1, 3 } },
@@ -1342,4 +1351,92 @@ test "DIY Digitalis multiplies its control paths and Scorpio sums its cells" {
     const both = lane.tick(.sc_vca, p, open, 48000, connected);
     try expect(second[0] > 0 and second[0] == both[2]);
     try equal(both[1] + both[2], both[0]);
+}
+
+test "Daphne optical reader keeps the eight points editable in a premade" {
+    const Bundle = Session.Bundle;
+    const s = try blank();
+    defer s.destroy();
+    const motor = try s.put(.de_motor, 1, 0);
+    const film = try s.put(.de_film, 1, 0);
+    try s.patch.connect(motor, 0, film, 0);
+    const number = try Bundle.gather(s, &.{ motor.id, film.id }, "Ink Reader");
+    const drive = Bundle.of(s, motor.id).?;
+    for ([_]usize{ 0, 1, 2, 5 }) |n| drive.flip(n);
+    for (0..3) |n| drive.flipJack(false, n);
+    drive.flipJack(true, 1);
+    const score = Bundle.of(s, film.id).?;
+    for (0..8) |n| score.flip(n);
+    for (1..3) |n| score.flipJack(false, n);
+    for (0..5) |n| score.flipJack(true, n);
+    const text = try Project.writePremade(alloc, s, number);
+    defer alloc.free(text);
+    const copy = try blank();
+    defer copy.destroy();
+    const first = try Project.takePremade(alloc, copy, text, "Ink Reader", 1, 0);
+    var room: [Bundle.most]u32 = undefined;
+    const ids = Bundle.members(copy, Bundle.of(copy, first.id).?.number, &room);
+    try equal(2, ids.len);
+    try equal(1, copy.patch.cables.items.len);
+    const panel = Bundle.of(copy, ids[1]).?;
+    for (0..8) |n| try expect(panel.has(n));
+    for (0..5) |n| try expect(panel.hasJack(true, n));
+    const write = std.testing.environ.getAlloc(alloc, "WRITE_DAPHNE") catch |e| switch (e) {
+        error.EnvironmentVariableMissing => return,
+        else => return e,
+    };
+    defer alloc.free(write);
+    if (std.mem.eql(u8, write, "1")) try Project.save(std.testing.io, alloc, "Rack/Daphne EX/Ink Reader.premade", text);
+}
+
+test "Daphne film follows every density point and the photocells recover slowly" {
+    const Daphne = @import("daphne_ex/dsp.zig");
+    for (0..8) |n| {
+        var reader = Daphne{};
+        var p: [8]f32 = @splat(0);
+        p[n] = 100;
+        const phase = @as(f32, @floatFromInt(n)) / 8;
+        var y: [5]f32 = undefined;
+        for (0..1000) |_| y = reader.tick(.de_film, p, .{ phase, 0, 0, 0, 0 }, 48000, .{ true, false });
+        try expect(y[0] > 0.8);
+        for (0..96) |_| y = reader.tick(.de_film, p, .{ phase + 0.125, 0, 0, 0, 0 }, 48000, .{ true, false });
+        try expect(y[0] > 0.6 and y[0] < 0.8);
+    }
+}
+
+test "Daphne tape heads time an impulse, coast, reverse and wrap at three rates" {
+    const Daphne = @import("daphne_ex/dsp.zig");
+    for ([_]usize{ 32000, 48000, 96000 }) |rate_hz| {
+        const fs: f32 = @floatFromInt(rate_hz);
+        const buf = try alloc.alloc(f32, Daphne.storage(.de_tape, fs));
+        defer alloc.free(buf);
+        @memset(buf, std.math.nan(f32));
+        var tape = Daphne{ .buffer = buf };
+        var p = [8]f32{ 100, 100, 0, 10, 0, 0, 0, 100 };
+        var first = [4]usize{ 0, 0, 0, 0 };
+        for (0..rate_hz / 4) |i| {
+            const y = tape.tick(.de_tape, p, .{ if (i == 0) 1 else 0, 0, 0, 0, 0 }, fs, .{ true, false });
+            for (y[1..], 0..) |v, j| {
+                try expect(std.math.isFinite(v));
+                if (first[j] == 0 and v > 0.01) first[j] = i;
+            }
+        }
+        for (first, [_]usize{ 50, 100, 125, 165 }) |i, ms| try equal(rate_hz * ms / 1000, i);
+        p[2] = 1;
+        _ = tape.tick(.de_tape, p, @splat(0), fs, .{ true, false });
+        try expect(tape.speed > 0.9 and tape.speed < 1);
+        for (0..rate_hz / 10) |_| _ = tape.tick(.de_tape, p, @splat(0), fs, .{ true, false });
+        const stopped = tape.write;
+        for (0..32) |_| _ = tape.tick(.de_tape, p, @splat(0), fs, .{ true, false });
+        try equal(stopped, tape.write);
+        p = .{ 600, 175, 0, 12, 2, 95, 100, 100 };
+        var peak_value: f32 = 0;
+        for (0..rate_hz) |i| {
+            const y = tape.tick(.de_tape, p, .{ if (i % 31 == 0) 1 else 0, 0, 0, 0, 0 }, fs, .{ true, false });
+            for (y) |v| try expect(std.math.isFinite(v) and @abs(v) <= 1);
+            peak_value = @max(peak_value, @abs(y[0]));
+        }
+        try equal(buf.len, tape.valid);
+        try expect(peak_value > 0.001);
+    }
 }

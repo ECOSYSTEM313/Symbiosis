@@ -1384,6 +1384,8 @@ To try them side by side, open [Celestial](Celestial.symbiosis). Each track has 
 
 ### Vulcan1
 
+Choose **Instruments → Modular → [Daphne EX](../Rack/Daphne%20EX/README.md)** for an early electronic studio. In **Rack → 3U**, hold a note, drag the eight Ink points and change Splice to Back for reverse echoes. Ink Reader and Reel Room are reusable panels.
+
 Open **Instruments → Modular** for three DIY cabinets. Choose [Digitalis X](../Rack/Digitalis%20X/README.md) for oscillator sync, [Substation 01](../Rack/Substation%2001/README.md) for divider bass or [Scorpio 900](../Rack/Scorpio%20900/README.md) for clocked ring-modulated textures. Their individual panels are under **Modules → Vintage circuits**.
 
 Under **Instruments → Modular**, choose [Faraday 1X](../Rack/Faraday%201X/README.md) for a swept OTA ladder and resonator bank or [VIDAR E1](../Rack/VIDAR%20E1/README.md) for a cycling slope and three-stage wavefolder. Open **Rack → 3U**. [Make a module](../Rack/Workshop.md) shows how to select parts from either cabinet and save a custom front panel.

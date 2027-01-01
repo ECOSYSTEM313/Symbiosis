@@ -5,6 +5,9 @@ cd "$(dirname "$0")"
 base="${HOME:?}/Music/Symbiosis"
 mkdir -p "$base/Premade" "$base/Presets/Chains"
 for src in \
+    "Daphne EX/Ink Reader.premade" \
+    "Daphne EX/Reel Room.premade" \
+    "Daphne EX/Daphne EX.symbiosis-chain" \
     "Digitalis X/Iris Stack.premade" \
     "Digitalis X/Digitalis X.symbiosis-chain" \
     "Substation 01/Copper Sub.premade" \

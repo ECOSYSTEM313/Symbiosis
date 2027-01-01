@@ -13,6 +13,16 @@ fn f(n: i32) f32 {
 }
 fn legend(k: kit.Kind) []const u8 {
     return switch (k) {
+        .de_motor => "SERVO   /   FILM   /   CLOCK",
+        .de_film => "INK   >   SLIT   >   PHOTOCELL",
+        .de_relay => "CLOCK   >   COIL   >   CONTACT",
+        .de_pad => "IMPACT   /   BEND   /   NOISE",
+        .de_bank => "FOUR TEST TONES   /   BUS",
+        .de_life => "A   >   B   >   C   >   D   >   A",
+        .de_bus => "A   B   /   CROSSFADE   +   C",
+        .de_key => "GATE   /   LIGHT   /   GAIN",
+        .de_spring => "THREE SPRINGS   /   RETURN",
+        .de_tape => "RECORD   >   A   B   C   D",
         .dx_osc => "SYNC  /  TRI   SAW   PWM   SINE",
         .dx_lfo => "0   /   90   /   TRI   /   PULSE",
         .dx_env => "GATE   >   RC   >   END",
@@ -55,6 +65,7 @@ fn finish(k: kit.Kind) Finish {
     return switch (kit.family(k)) {
         .faraday1x => .{ .body = night, .ink = 0xf5f0de, .accent = sea, .rule = 0x476778, .cell = 0x203747, .mark = 0xffbf65, .footer = "F A R A D A Y    /    1X" },
         .vidar_e1 => .{ .body = paper, .ink = 0x1c2531, .accent = brick, .rule = 0x9d9a90, .cell = paper, .mark = 0x205894, .footer = "V I D A R    /    E1" },
+        .daphne_ex => .{ .body = 0x352837, .ink = 0xffedc7, .accent = 0xffae80, .rule = 0x896377, .cell = 0x493548, .mark = 0x99e4cb, .footer = "D A P H N E    /    E X" },
         .digitalis_x => .{ .body = 0x202039, .ink = 0xf6f3ff, .accent = 0x93d7ff, .rule = 0x625e89, .cell = 0x303052, .mark = 0xff99bd, .footer = "D I G I T A L I S    /    X" },
         .substation01 => .{ .body = 0x39312a, .ink = 0xfff4d4, .accent = 0xffd355, .rule = 0x92785d, .cell = 0x493e34, .mark = 0xffa478, .footer = "S U B S T A T I O N    /    01" },
         .scorpio900 => .{ .body = 0x122923, .ink = 0xfff9de, .accent = 0xa6ee97, .rule = 0x557963, .cell = 0x1d3931, .mark = 0xffb670, .footer = "S C O R P I O    /    900" },
@@ -78,7 +89,28 @@ pub fn draw(ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32, w: i32
     const cols: i32 = @intCast((m.about.params.len + @as(usize, @intCast(rows)) - 1) / @as(usize, @intCast(rows)));
     const cw = @divTrunc(w - 16, cols);
     const h = @divTrunc(168, rows);
-    for (m.about.params, 0..) |*p, j| {
+    if (kind == .de_film) {
+        // Ink densities are real automatable settings. The adjoining segments
+        // show the linear interpolation used before the optical response.
+        const stride = @divTrunc(w - 16, 8);
+        g.rect(x + 8, y + 61, w - 16, 163, 0x191c27);
+        var prior: [2]i32 = undefined;
+        for (m.about.params, 0..) |spec, j| {
+            const left = x + 8 + stride * @as(i32, @intCast(j));
+            const mid = left + @divTrunc(stride, 2);
+            const py = y + 192 - @as(i32, @intFromFloat(104 * m.shareAt(j, m.heard(j))));
+            g.rect(left + 1, y + 83, 1, 114, rule);
+            g.rect(left + 4, py, stride - 7, y + 198 - py, 0x845169);
+            g.center(.body, mid, y + 73, ink, spec.name, 0);
+            panel.dot(ui, s, m, j, left + 5, y + 73);
+            if (j != 0) g.line(f(2 * prior[0]), f(2 * prior[1]), f(2 * mid), f(2 * py), 4, accent);
+            g.disc(f(2 * mid), f(2 * py), 10, skin.mark, 1);
+            prior = .{ mid, py };
+            var buf: [16]u8 = undefined;
+            g.center(.small, mid, y + 211, skin.mark, panel.shown(&spec, m.nearest(j), &buf), 0);
+            ui.hit(left, y + 61, stride, 163, .{ .knob = .{ .id = m.id, .index = j } });
+        }
+    } else for (m.about.params, 0..) |*p, j| {
         const idx: i32 = @intCast(j);
         const left = x + 8 + @mod(idx, cols) * cw;
         const top = y + 59 + @divTrunc(idx, cols) * h;
@@ -133,6 +165,13 @@ pub fn draw(ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32, w: i32
     g.text(.small, x + w - 58, y + 276, ink, "IN");
     g.text(.small, x + 18, y + 320, ink, "OUT");
     g.rect(x + 8, y + 353, w - 16, 2, accent);
+    if (kit.family(kind) == .daphne_ex) {
+        for (0..6) |i| {
+            const dx = 25 + @as(i32, @intCast(i)) * 12;
+            g.rect(x + dx, y + 362, 7, 8, rule);
+            g.rect(x + w - dx - 7, y + 362, 7, 8, rule);
+        }
+    }
     g.center(.small, x + @divTrunc(w, 2), y + 366, ink, skin.footer, 0);
     for ([_]i32{ x + 14, x + w - 14 }) |sx| {
         g.disc(f(sx * 2), f(2 * y + 366 * 2), 8, rule, 1);
