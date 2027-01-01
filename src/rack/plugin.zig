@@ -1286,8 +1286,11 @@ pub fn process(p: *Plugin, m: *Module, in: *const Module.Inputs, ctx: *const sig
     defer if (p.turn.load(.acquire) == .waits and !d.offline and !p.awake) p.yield();
     if (from == 0) {
         // Not every plug-in knows that there is a time before the song.
-        d.musical.set(p.worker_music orelse common.Musical.from(ctx));
-        d.beat.store(@max(0, ctx.place() / 960), .monotonic);
+        const music = p.worker_music orelse common.Musical.from(ctx);
+        d.musical.set(music);
+        // A bar counts as begun within a rounding error of its line. The beat must not lie
+        // before it then, for no plug-in expects to be in front of its own bar.
+        d.beat.store(@max(0, ctx.place() / 960, music.bar), .monotonic);
         d.tempo.store(ctx.tempo, .monotonic);
         d.second.store(@max(0, p.worker_second orelse ctx.secondsTo(ctx.position)), .monotonic);
         if (ctx.playing != d.playing.load(.monotonic) or ctx.jump or ctx.leap) d.changed.store(true, .monotonic);

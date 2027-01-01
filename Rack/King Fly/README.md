@@ -2,7 +2,7 @@
 
 [Open King Fly](Open%20King%20Fly.command) · [Assembled project](King%20Fly.symbiosis) · [Rack preview](Preview/King%20Fly.png) · [All cabinets](../README.md)
 
-In **Instruments → Modular**, double-click **King Fly**. Switch to **Rack → 3U** and look one row below the track. The four orange panels share a mono keyboard and a modulation wheel. Hold a low note, lift the wheel and listen for House Fly pulsing an octave up. Turn the four Level knobs down one at a time to isolate each layer. The through bus stays open when a layer is silent.
+In **Instruments → Modular**, double-click **King Fly**. Switch to **Rack → 3U** and look one row below the track. The four black and orange panels share a mono keyboard and a modulation wheel. Click the printed keys on a panel to play the track it belongs to. Hold a low note, lift the wheel and listen for House Fly pulsing an octave up. Turn the four Level knobs down one at a time to isolate each layer. The through bus stays open when a layer is silent.
 
 ![Four connected King Fly monosynths](Preview/King%20Fly.png)
 
@@ -26,6 +26,12 @@ Each file has a Voices module, a complete monosynth and a blank MIDI clip. For a
 - Patch Hornet Env to Bee Shape and change Hornet Loop to Cycle for a moving waveform. Attack and Release set the free-running period. 8th and 16th follow tempo and restart on the gate edge.
 - Patch Bee DCO to Ant In. Select Input on Ant to hear Bee through Ant's filter alone. In sums stereo to mono before the filter. Bus bypasses that filter.
 - Every panel also offers Fold and Ring. Fold bends a triangle through a sine transfer. Ring multiplies the pulse by a second triangle whose frequency follows Shape.
+
+## The panel
+
+The upper rail holds Glide, the oscillator and Level. The lower one holds the filter and the envelope. Orange caps are for playing. Black caps choose a setting or set a time. Click the left or right half of DCO, Mode or Loop to step through its choices. The insect tells the four panels apart.
+
+The printed keyboard covers the two octaves from C2 to C4. It plays everything on its track, so the assembled cabinet sounds with all four layers.
 
 ## Design notes
 

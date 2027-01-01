@@ -1232,3 +1232,38 @@ test "Faraday and VIDAR premade panels keep internal routes and exposed controls
         }
     }
 }
+
+test "the keys on King Fly's panel play the track that it belongs to" {
+    const Panel = @import("king_fly/panel.zig");
+    const t = try Test.init();
+    defer t.deinit();
+    const i = try t.s.addTrack(.midi);
+    _ = try t.s.load(i, .{ .ready = .kf_hornet }, null);
+    t.ui.select(t.s, 0);
+    t.ui.view = .rack;
+    t.ui.faceplates = true;
+    t.ui.screen.resize(1600, 1000);
+    var room: [Session.longest]u32 = undefined;
+    const id = t.s.instrument(i, &room)[1];
+    t.ui.count = 0;
+    Panel.keys(t.ui, t.s.patch.find(id).?, 0, 0, 540);
+    try equal(Panel.keys_count, t.ui.count);
+    // Every key has a place where nothing lies on it.
+    for (0..Panel.keys_count) |k| {
+        const pitch: u7 = @intCast(Panel.lowest + k);
+        const at = for (t.ui.hits[0..t.ui.count]) |h| {
+            if (h.action.fly_key.pitch == pitch) break h.at;
+        } else return error.NoKey;
+        try equal(pitch, t.ui.over(at.x + @divTrunc(at.w, 2), at.y + at.h - 2).?.action.fly_key.pitch);
+    }
+    try expect(t.s.open.strip == 0);
+    Panel.press(t.ui, t.s, .{ .id = id, .pitch = 48 });
+    try equal(i, t.s.open.strip);
+    try equal(48, t.ui.roll.held.?);
+    const buf = try alloc.alloc(Pair, 12000);
+    defer alloc.free(buf);
+    t.s.engine.render(buf);
+    try expect(try peak(buf) > 0.001);
+    t.ui.up(t.s, 0, 0);
+    try equal(null, t.ui.roll.held);
+}

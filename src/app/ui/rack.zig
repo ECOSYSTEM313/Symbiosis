@@ -661,6 +661,7 @@ fn drawModule(ui: *Ui, s: *const Session, b: *Box) void {
     const fusion = b.plate and Module.fusionOf(m.kind) != null;
     if (minerva1) Minerva1.draw(ui, s, m, b.x, b.y, b.w) else if (romulus1) Romulus1.draw(ui, s, m, b.x, b.y, b.w) else if (bench) Bench.draw(ui, s, m, b.x, b.y, b.w) else if (fly) Fly.draw(ui, s, m, b.x, b.y, b.w) else if (primo1) Primo1.draw(ui, s, m, b.x, b.y, b.w) else if (apollo1) Apollo1.draw(ui, s, m, b.x, b.y, b.w) else if (vulcan) Vulcan.draw(ui, s, m, b.x, b.y, b.w) else if (fusion) Fusion.draw(ui, s, m, b.x, b.y, b.w) else if (fons4) Putney.draw(ui, s, m, b.x, b.y, b.w) else if (twin) Meridian.draw(ui, s, m, b.x, b.y, b.w) else if (classic) |face| Classic.draw(ui, s, m, face, b.x, b.y, b.w) else if (coast) Coast.draw(ui, s, m, b.x, b.y, b.w) else panel.draw(ui, s, m, b.x + 4 + spare, b.y + 24, b.lines);
     b.end = ui.count;
+    if (fly) Fly.keys(ui, m, b.x, b.y, b.w);
     targets(ui, s, b);
     if (b.kind == .wolf16) panel.drawSample(ui, m, b.x + 4 + spare + 3 * unit + 8, b.y + 134);
     if (b.plate and !coast and !twin and !fons4 and !fusion and !minerva1 and !romulus1 and !bench and !fly and !primo1 and !apollo1 and !vulcan and classic == null) drawFoot(g, m, b, if (s.stripOf(b.id)) |i| style.tracks[s.strips.items[i].number] else style.teal);
