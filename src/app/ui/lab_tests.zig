@@ -560,3 +560,52 @@ test "a zoomed CORE strip has the same Lab shortcut for CV devices" {
     try has(t, "knob repeats 1 to 16 at 7 whole");
     try has(t, "knob beats 0 to 32 at 0\n");
 }
+
+test "Circuit bench drag, net reassignment, save, recall and build an effect" {
+    const t = try make();
+    defer t.deinit();
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const folder = try std.fmt.allocPrint(alloc, ".zig-cache/tmp/{s}/Own", .{tmp.sub_path});
+    defer alloc.free(folder);
+    t.ui.lab.shapes.folder = folder;
+    try t.click(.{ .view = .lab });
+    try lab(t, .{ .bench = .open });
+    const b = &t.ui.lab.bench;
+    try lab(t, .{ .bench = .library });
+    try equal(7, b.stock);
+    const m = t.ui.areas().main;
+    t.drag(try t.spot(.{ .lab = .{ .bench = .{ .part = 5 } } }), .{ m.x + @divTrunc(m.w, 2), m.y + 130 });
+    try equal(3, b.board.count);
+    try lab(t, .{ .bench = .{ .terminal = 4 } });
+    try lab(t, .{ .bench = .{ .net_id = 0 } });
+    try lab(t, .{ .bench = .{ .change = 1 } });
+    try equal(10001, b.board.items[2].amount);
+    try lab(t, .{ .bench = .library });
+    try equal(0, b.stock);
+    try equal(0, b.board.items[2].a);
+    try lab(t, .{ .bench = .save });
+    const tracks = t.s.strips.items.len;
+    try expect(t.ui.focus == .lab);
+    t.ui.command(t.s, .delete);
+    try equal(2, b.board.count);
+    try equal(tracks, t.s.strips.items.len);
+    t.ui.command(t.s, .undo);
+    try equal(3, b.board.count);
+    t.ui.command(t.s, .redo);
+    try equal(2, b.board.count);
+    try lab(t, .{ .bench = .load });
+    try equal(2, b.board.count);
+    try lab(t, .{ .bench = .load });
+    try equal(3, b.board.count);
+    try expect(b.board.items[2].own != null);
+    try lab(t, .{ .bench = .scope });
+    try expect(b.fault == null and b.probe >= 47);
+    try lab(t, .{ .bench = .build });
+    try expect(!b.visible);
+    try equal(Module.Kind.protein_effect, opened(t).kind);
+    try has(t, "Circuit RC");
+    try lab(t, .{ .bench = .open });
+    try lab(t, .{ .bench = .back });
+    try expect(!b.visible);
+}

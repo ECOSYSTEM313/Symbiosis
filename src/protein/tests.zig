@@ -385,3 +385,58 @@ fn wild(text: []const u8, x: std.Random, good: *usize) !void {
         r.listen(64);
     }
 }
+
+test "RC bench export matches both channels of the loaded network across block boundaries" {
+    const analog = @import("analog");
+    const net = analog.network;
+    const board = analog.Board.example();
+    var list: [net.max_parts]net.Part = undefined;
+    const bridge = [_]net.Part{
+        .{ .kind = .capacitor, .a = 1, .b = 9, .value = 100e-9 },
+        .{ .kind = .resistor, .a = 9, .b = 0, .value = 68000 },
+        .{ .kind = .resistor, .a = 9, .b = 3, .value = 4700 },
+        .{ .kind = .capacitor, .a = 3, .b = 0, .value = 33e-9 },
+        .{ .kind = .resistor, .a = 3, .b = 2, .value = 1000 },
+        .{ .kind = .resistor, .a = 2, .b = 0, .value = 10000 },
+        .{ .kind = .capacitor, .a = 2, .b = 9, .value = 18e-9 },
+    };
+    // A ladder with all eight internal nodes and all sixteen parts.
+    var ladder: [net.max_parts]net.Part = undefined;
+    for (0..8) |i| {
+        const node: u8 = @intCast(net.node_count - i - 1);
+        ladder[2 * i] = .{ .kind = .resistor, .a = if (i == 0) 1 else node + 1, .b = node, .value = 1000 };
+        ladder[2 * i + 1] = .{ .kind = .capacitor, .a = node, .b = 0, .value = 100e-9 };
+    }
+    for ([_][]const net.Part{ board.netlist(&list), &bridge, &ladder }) |parts| {
+        for ([_]f32{ 32000, 44100, 48000, 96000 }) |fs| {
+            var buf: [4096]u8 = undefined;
+            const text = try analog.transfer.protein(&buf, parts, fs);
+            var fault: Program.Fault = .{};
+            const program = try Program.compile(testing.allocator, text, &fault);
+            const r = try Run.create(testing.allocator, program, fs, 1);
+            defer r.destroy();
+            const circuit = try net.compile(parts, fs);
+            var refs = [_]net.Network{ circuit, circuit };
+            const knobs: [Program.most_knobs]f32 = @splat(0);
+            var at: usize = 0;
+            var expected: [Run.block][2]f64 = undefined;
+            for (0..200) |block| {
+                const n = 1 + (block * 17) % Run.block;
+                r.turn(&knobs, n);
+                for (program.sort.inputs(), 0..) |_, i| @memset(r.input(i), both(0));
+                for (r.input(0)[0..n], 0..) |*sample, i| {
+                    sample.* = .{
+                        if (at == 0) 1 else if (at < 100) 0 else if (at < 4000) 0.75 else -0.3,
+                        @sin(0.2 * @as(f32, @floatFromInt(at))),
+                    };
+                    inline for (0..2) |ch| expected[i][ch] = refs[ch].tick(sample.*[ch]);
+                    at += 1;
+                }
+                try testing.expect(r.go(0, &.{}, 0, n));
+                for (r.output()[0..n], expected[0..n]) |sample, want| {
+                    inline for (0..2) |ch| try testing.expectApproxEqAbs(want[ch], @as(f64, sample[ch]), 0.0002);
+                }
+            }
+        }
+    }
+}

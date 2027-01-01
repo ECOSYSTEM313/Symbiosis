@@ -14,6 +14,7 @@ const Shapes = @import("shapes.zig");
 const Entry = Module.Plugin.Entry;
 const style = @import("style.zig");
 const panel = @import("panel.zig");
+pub const Bench = @import("circuit_bench.zig");
 pub const Pond = @import("pond.zig");
 pub const Starters = @import("lab_starters.zig");
 const Area = style.Area;
@@ -62,6 +63,7 @@ pub const Press = union(enum) {
     code,
     accept: u8,
     /// A patch for Pure Data, which has a page of its own.
+    bench: Bench.Press,
     pond: Pond.Press,
 };
 pub const Grip = union(enum) {
@@ -73,6 +75,7 @@ pub const Grip = union(enum) {
     /// From the left.
     block: struct { what: What, x: i32, y: i32, moved: bool = false },
     code,
+    bench: Bench.Grip,
     pond: Pond.Grip,
 };
 const What = union(enum) { op: ?blocks.Op, knob };
@@ -94,6 +97,7 @@ const most_nodes = Program.most_boxes + Program.most_knobs + 4;
 /// A Protein or a patch for Pure Data.
 id: u32 = 0,
 pond: Pond = .{},
+bench: Bench = .{},
 mode: Mode = .both,
 /// Shows the page to begin on, although something is open.
 starts: bool = false,
@@ -169,6 +173,7 @@ pub fn reset(l: *Lab, alloc: Alloc) void {
     l.drafts.clearRetainingCapacity();
     l.leaveText(alloc);
     l.pond.reset(alloc);
+    l.bench.visible = false;
     l.id = 0;
     l.starts = false;
 }
@@ -195,7 +200,7 @@ fn module(ui: *const Ui, s: *const Session) ?*Module {
     return if (m.state == .protein) m else null;
 }
 pub fn inSight(ui: *const Ui, s: *const Session) bool {
-    return ui.view == .lab and !ui.lab.starts and (module(ui, s) != null or Pond.module(ui, s) != null);
+    return ui.view == .lab and (ui.lab.bench.visible or !ui.lab.starts and (module(ui, s) != null or Pond.module(ui, s) != null));
 }
 /// Whether a patch for Pure Data is open, and not a Protein.
 fn wet(ui: *const Ui, s: *const Session) bool {
@@ -230,6 +235,7 @@ pub fn open(ui: *Ui, s: *Session, id: u32) void {
     if (ui.view != .lab and ui.navigationBlocked()) return;
     _ = flush(ui, s);
     leave(ui, s);
+    ui.lab.bench.visible = false;
     ui.lab.id = id;
     ui.lab.starts = false;
     ui.focus = .{ .device = id };
@@ -569,6 +575,7 @@ pub fn press(ui: *Ui, s: *Session, what: Press, x: i32, y: i32, twice: bool) voi
     const l = &ui.lab;
     if (what != .save) l.twice = false;
     switch (what) {
+        .bench => |op| return ui.say(Bench.press(ui, s, op, x, y)),
         .open => |id| return open(ui, s, id),
         .derive => |id| if (!twice) return ui.say(derive(ui, s, id)),
         .mode => |mode| {
@@ -712,6 +719,10 @@ pub fn move(ui: *Ui, s: *Session, x: i32, y: i32) void {
             g.y = y;
         },
         .code => if (parts(ui).code) |a| l.script.drag(a, x, y),
+        .bench => |*b| {
+            b.x = x;
+            b.y = y;
+        },
         .pond => Pond.move(ui, s, x, y),
     }
 }
@@ -720,6 +731,7 @@ pub fn drop(ui: *Ui, s: *Session, grip: *const Grip, x: i32, y: i32) void {
     const alloc = s.engine.alloc;
     switch (grip.*) {
         .pan, .code => {},
+        .bench => |g| Bench.drop(ui, g, x, y),
         .pond => |*g| Pond.drop(ui, s, g, x, y),
         .node => |g| if (g.moved) {
             const i = l.find(g.name.text()) orelse return;
@@ -911,6 +923,7 @@ pub fn edits(ui: *Ui, s: *Session, what: Ui.Command) bool {
 pub fn command(ui: *Ui, s: *Session, what: Ui.Command) bool {
     const l = &ui.lab;
     if (!inSight(ui, s)) return false;
+    if (l.bench.visible) return Bench.command(ui, s, what);
     if (wet(ui, s)) return Pond.command(ui, s, what);
     const i = l.find(l.chosen.text());
     switch (what) {
@@ -950,7 +963,7 @@ pub fn command(ui: *Ui, s: *Session, what: Ui.Command) bool {
 }
 pub fn key(ui: *Ui, s: *Session, ch: u16, mods: Ui.Mods) bool {
     const l = &ui.lab;
-    if (!inSight(ui, s)) return false;
+    if (l.bench.visible or !inSight(ui, s)) return false;
     if (wet(ui, s)) return Pond.key(ui, s, ch, mods);
     switch (ch) {
         0xf700...0xf703 => {
@@ -970,7 +983,7 @@ pub fn key(ui: *Ui, s: *Session, ch: u16, mods: Ui.Mods) bool {
 /// Called again and again. True if there is something new to see.
 pub fn tick(ui: *Ui, s: *Session) bool {
     const l = &ui.lab;
-    if (!inSight(ui, s)) return false;
+    if (l.bench.visible or !inSight(ui, s)) return false;
     if (wet(ui, s)) return Pond.tick(ui, s);
     var news = l.held != module(ui, s).?.state.protein.text;
     sync(ui, s);
@@ -1040,7 +1053,7 @@ pub fn dress(ui: *Ui, s: *Session, shape: *const Shape, before: u32) !u32 {
 /// A new Protein that begins as this one, and opens here. An oscillator gets a track of
 /// its own if the open one has an instrument, an effect stands on the open track, and
 /// the others are parts for the rack.
-fn make(ui: *Ui, s: *Session, shape: *const Shape) !void {
+pub fn make(ui: *Ui, s: *Session, shape: *const Shape) !void {
     _ = flush(ui, s);
     // The text may belong to something that is gone in a moment.
     const alloc = s.engine.alloc;
@@ -1152,6 +1165,7 @@ fn limit(ui: *Ui) void {
 }
 pub fn wheel(ui: *Ui, s: *Session, x: i32, y: i32, dx: i32, dy: i32) void {
     const l = &ui.lab;
+    if (l.bench.visible) return;
     if (!inSight(ui, s)) {
         l.start_y += dy;
         return;
@@ -1165,6 +1179,7 @@ pub fn wheel(ui: *Ui, s: *Session, x: i32, y: i32, dx: i32, dy: i32) void {
 }
 
 pub fn draw(ui: *Ui, s: *const Session) void {
+    if (ui.lab.bench.visible) return Bench.draw(ui);
     const g = &ui.screen;
     const l = &ui.lab;
     const m = module(ui, s);
@@ -1208,6 +1223,7 @@ fn drawHead(ui: *Ui, m: *const Module, a: Area) void {
     var x = a.x + a.w - 6;
     const Button = struct { label: []const u8, w: i32, color: u32 = style.dim, lit: bool = false, what: Press };
     const list = [_]Button{
+        .{ .label = "BENCH", .w = 46, .color = style.cv, .what = .{ .bench = .open } },
         .{ .label = "NEW", .w = 34, .what = .start },
         .{ .label = if (l.twice) "REPLACE" else "SAVE", .w = if (l.twice) 54 else 38, .color = if (l.twice) style.red else style.dim, .what = .save },
         .{ .label = "COPY", .w = 38, .what = .double },
@@ -1586,7 +1602,7 @@ fn item(ui: *Ui, a: Area, y: i32, name: []const u8, what: []const u8, color: u32
 }
 /// Whether the blocks take the place of the browser.
 pub fn shelves(ui: *const Ui, s: *const Session) bool {
-    return inSight(ui, s) and (wet(ui, s) or ui.lab.held != null);
+    return !ui.lab.bench.visible and inSight(ui, s) and (wet(ui, s) or ui.lab.held != null);
 }
 /// A new one, a copy of another one, or one that is there already.
 fn drawStart(ui: *Ui, s: *const Session) void {
@@ -1600,6 +1616,7 @@ fn drawStart(ui: *Ui, s: *const Session) void {
     const wide = @divTrunc(a.w - 24, columns);
     var y = a.y + 14 - l.start_y;
     g.text(.value, a.x + 16, y, style.bright, "Build a device of your own");
+    ui.small(a.x + a.w - 194, y, 116, 18, "CIRCUIT BENCH", style.cv, false, .{ .lab = .{ .bench = .open } });
     if (module(ui, s) != null or wet(ui, s)) ui.small(a.x + a.w - 70, y, 56, 18, "← BACK", style.dim, false, .{ .lab = .start });
     y += 24;
     g.text(.small, a.x + 16, y, style.dim, style.fit("It is made of blocks and cables, or of text: both show the same. If it breaks, only it falls silent.", style.small(a.w - 32)));
@@ -1675,6 +1692,7 @@ fn entry(ui: *Ui, x: i32, y: i32, w: i32, name: []const u8, what: []const u8, co
     ui.hit(x, y, w, 18, .{ .lab = press_ });
 }
 pub fn hint(ui: *const Ui, s: *const Session) []const u8 {
+    if (ui.lab.bench.visible) return "Drag a part to the board. Select a pin, then assign a net below. Click the response plot to measure gain and phase.";
     if (!inSight(ui, s)) return "Choose what it should be, or copy one that comes close.";
     if (wet(ui, s)) return Pond.hint(ui);
     if (ui.typing == .code) return "Lines give names to what blocks do. Tab takes the word that is offered, Esc ends typing.";

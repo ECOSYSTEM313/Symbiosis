@@ -21,6 +21,9 @@ pub const prophet = @import("prophet.zig");
 pub const vesta1 = @import("vesta1/circuits.zig");
 pub const small = @import("small.zig");
 test {
+    _ = @import("transfer.zig");
+    _ = @import("board.zig");
+    _ = @import("network.zig");
     _ = @import("tests.zig");
     _ = @import("modular_tests.zig");
     _ = @import("cells_tests.zig");
@@ -29,3 +32,8 @@ test {
     _ = @import("vesta1/circuits_tests.zig");
     _ = @import("divider_tests.zig");
 }
+
+pub const parts = @import("parts.zig");
+pub const network = @import("network.zig");
+pub const Board = @import("board.zig");
+pub const transfer = @import("transfer.zig");
