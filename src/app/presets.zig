@@ -105,6 +105,10 @@ pub fn read(x: *Presets, alloc: Alloc, io: ?std.Io, m: *const Module) !void {
             if (!std.ascii.eqlIgnoreCase(earlier, folder))
                 try scan(a, i, &list, .own, try std.fs.path.join(a, &.{ x.folder, earlier }), "Legacy / ", ending, 0);
         }
+        if (!x.chain) if (@import("../rack/catalog.zig").previous(m.kind)) |title| {
+            var old: [Label.room + 16]u8 = undefined;
+            try scan(a, i, &list, .own, try std.fs.path.join(a, &.{ x.folder, folderNamed(m, title, &old) }), "Legacy / ", ending, 0);
+        };
         if (!x.chain and m.kind == .drums) {
             try scan(a, i, &list, .own, try std.fs.path.join(a, &.{ x.folder, "Menagerie" }), "Legacy / ", ending, 0);
         }

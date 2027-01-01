@@ -10,7 +10,7 @@ const clamp = std.math.clamp;
 const Self = @This();
 
 pub const about = Module.Descriptor{
-    .name = "Cardea6",
+    .name = "Meridian 25/26",
     .what = "Twin analog systems",
     .words = "arp 2500 2600 1004 1047 4012 4072 analog matrix modular",
     .in = &.{ cv("Pitch"), cv("Gate"), cv("Velo"), cv("Wheel"), cv("Press"), audio("Ext"), cv("B FM"), cv("PWM"), cv("Sweep"), cv("Q"), cv("Clock"), cv("Trigger") },

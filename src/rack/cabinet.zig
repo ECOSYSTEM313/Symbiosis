@@ -20,7 +20,7 @@ pub fn describe(kind: Kind) *const Module.Descriptor {
         .mesa960 = seq.sequencer,
         .relay962 = seq.router,
         .twin_lag = .{
-            .name = "Vesta1 Lag",
+            .name = "Twin Lag",
             .what = "Dual gate delay",
             .words = "cabinet moog modular 911A trigger delay gate cascade parallel",
             .in = &.{ cv("Gate"), cv("Time"), cv("Reset") },
@@ -28,7 +28,7 @@ pub fn describe(kind: Kind) *const Module.Descriptor {
             .params = &.{ range("A MS", 0, 4000, 95), range("B MS", 0, 4000, 480), vintage.choice("MODE", &.{ "Parallel", "Series" }, 0), range("TIME CV", -100, 100, 50) },
         },
         .prism_cv = .{
-            .name = "Vesta1 Prism",
+            .name = "Prism CV",
             .what = "Filter CV mixer",
             .words = "cabinet moog modular 992 routing attenuverter inversion offset",
             .in = &.{ cv("A"), cv("B"), cv("C"), cv("D") },
@@ -36,7 +36,7 @@ pub fn describe(kind: Kind) *const Module.Descriptor {
             .params = &.{ range("A", -100, 100, 100), range("B", -100, 100, 50), range("C", -100, 100, 25), range("D", -100, 100, 25), range("BIAS", -100, 100, 0) },
         },
         .trident = .{
-            .name = "Vesta1 Triad",
+            .name = "Trident",
             .what = "Three pitches + PWM",
             .words = "cabinet oscillator controller 921A detune interval spread pulse width",
             .in = &.{ cv("Pitch"), cv("Bend"), cv("Spread"), cv("PWM") },
@@ -44,7 +44,7 @@ pub fn describe(kind: Kind) *const Module.Descriptor {
             .params = &.{ range("B TUNE", -24, 24, 0), range("C TUNE", -24, 24, 0), range("DETUNE", 0, 50, 6), range("BEND", -24, 24, 2), range("PWM AMT", -100, 100, 100), range("WIDTH", -100, 100, 0) },
         },
         .geyser = .{
-            .name = "Vesta1 Cycle",
+            .name = "Geyser",
             .what = "Cycling AR envelope",
             .words = "cabinet attack release one shot loop contour trigger function generator end of cycle",
             .in = &.{ cv("Gate"), cv("Trig"), cv("Velo"), cv("Time") },
@@ -52,7 +52,7 @@ pub fn describe(kind: Kind) *const Module.Descriptor {
             .params = &.{ curved("ATTACK", 1, 10000, 12), curved("RELEASE", 1, 10000, 380), vintage.choice("MODE", &.{ "Gate", "One shot", "Cycle" }, 0), range("CURVE", -100, 100, 35), knob("VELO", 0) },
         },
         .spillway = .{
-            .name = "Vesta1 Mix",
+            .name = "Spillway",
             .what = "Four into saturation",
             .words = "cabinet stereo mixer CP3 bias asymmetric drive inverter clean",
             .in = &.{ audio("A"), audio("B"), audio("C"), audio("D"), cv("Drive") },
@@ -60,7 +60,7 @@ pub fn describe(kind: Kind) *const Module.Descriptor {
             .params = &.{ knob("A", 50), knob("B", 50), knob("C", 50), knob("D", 50), range("DRIVE DB", 0, 24, 3), range("BIAS", -100, 100, 0), knob("LEVEL", 70) },
         },
         .headwaters = .{
-            .name = "Vesta1 VCA",
+            .name = "Headwaters",
             .what = "Linear + exponential VCA",
             .words = "cabinet stereo dual voltage controlled amplifier velocity pan balance",
             .in = &.{ audio("A"), audio("B"), cv("Lin"), cv("Exp"), cv("Velo"), cv("Pan") },

@@ -10,7 +10,7 @@ const clamp = std.math.clamp;
 const Self = @This();
 
 pub const about = Module.Descriptor{
-    .name = "Fons4",
+    .name = "Putney",
     .what = "Pin matrix synth",
     .words = "ems vcs3 vcs 3 vc3 synthi pinboard joystick",
     .in = &.{ cv("Pitch"), cv("Gate"), cv("Velo"), audio("In 1"), audio("In 2"), cv("Strike") },

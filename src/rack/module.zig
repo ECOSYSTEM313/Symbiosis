@@ -570,7 +570,7 @@ const table = std.enums.EnumArray(Kind, Descriptor).initDefault(blk: {
     .wave16 = .{ .name = "Wave 16", .what = "Spectral wavetable synth", .words = "w16 wave 16 poly polyphonic stereo unison morph spectral wavetable warping through zero fm tzfm phase modulation mpe", .in = &.{ notes("Notes"), cv("Pitch"), cv("Cutoff"), cv("X"), cv("Y") }, .out = &.{ audio("Out"), cv("Env"), cv("LFO") }, .params = &Wave16.P.params },
     .sample_keys = .{ .name = "Sample Keys E1", .what = "Plays your own sounds", .words = "sampler sampling keyboard simpler quick sampler multisample key map zone velocity layer round robin loop pitch tune own sample wav aiff record poly formant stretch", .in = &.{ notes("Notes"), cv("Pitch"), cv("Cutoff"), audio("Sample in") }, .out = &.{ audio("Out"), cv("Env") }, .params = &SampleKeys.params },
     .nimbus = .{ .name = "Nimbus", .what = "Giant vector pad synth", .words = "pad poly polysynth ambient vector wavestate iridium hydrasynth prophet juno lyra chorus formant ladder lush drone mpe", .in = &.{ notes("Notes"), cv("Pitch"), cv("Cutoff"), cv("X"), cv("Y"), cv("Vowel") }, .out = &.{ audio("Out"), cv("Env") }, .params = &Nimbus.params },
-    .sh101 = .{ .name = "Pluto1 Mono", .what = "One-voice synth", .words = "analog mono bass roland", .in = &.{ notes("Notes"), cv("Pitch"), cv("Cutoff") }, .out = &.{ audio("Out"), cv("Env") }, .params = &Sh101.params },
+    .sh101 = .{ .name = "SH-101", .what = "One-voice synth", .words = "analog mono bass roland", .in = &.{ notes("Notes"), cv("Pitch"), cv("Cutoff") }, .out = &.{ audio("Out"), cv("Env") }, .params = &Sh101.params },
     // The mixer of the grid turns these knobs. CUT follows from the others' SOLO.
     .channel = .{ .name = "Channel", .in = &.{audio("In")}, .out = &channel_out, .params = &Strip.params },
     .out = .{ .name = "Output", .in = &.{audio("In")}, .out = &.{audio("Out")}, .params = &Strip.master },
@@ -694,6 +694,7 @@ const catalog = blk: {
         var d = originalDescription(kind).*;
         if (@import("catalog.zig").model(kind, d.name)) |model| {
             d.words = d.name ++ " " ++ d.words;
+            if (@import("catalog.zig").previous(kind)) |older| d.words = d.words ++ " " ++ older;
             d.name = model.name;
             if (model.what) |what| d.what = what;
         }

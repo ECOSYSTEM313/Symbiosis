@@ -68,7 +68,7 @@ pub const Coupler = struct {
     /// A full sound at the ladder, behind 8.2k and 1k and its two resistors.
     const full = 0.4;
     pub const about = Module.Descriptor{
-        .name = "Vesta1 VCF",
+        .name = "904 VCF",
         .what = "Ladder network",
         .words = "904a 904b 904c lowpass highpass bandpass notch coupler ladder filter",
         .in = &.{ audio("In"), cv("Cutoff"), cv("Pitch"), cv("Reso"), cv("Width") },
@@ -157,7 +157,7 @@ pub const Contour = struct {
     own: [3]V,
     const Loop = enum { off, held, always };
     pub const about = Module.Descriptor{
-        .name = "Vesta1 Env",
+        .name = "911 envelope",
         .what = "With delay and loop",
         .words = "moog modular contour generator 911a trigger hold adsr dahdsr lfo",
         .in = &.{ cv("Gate"), cv("Trigger"), cv("Velo"), cv("Time"), cv("Pitch") },

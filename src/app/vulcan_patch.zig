@@ -15,7 +15,7 @@ pub const patch = Voice.About{
         .fold = Part{ .kind = .vu_fold, .under = true },
         .filter = Part{ .kind = .vu_twin, .under = true },
         .amp = Part{ .kind = .vu_gate, .under = true },
-        .fx = Part{ .kind = .vu_cloud, .under = true },
+        .fx = Part{ .kind = .vu_cloud, .under = true, .set = &.{.{ "Level", 36 }} },
     }, .{
         .{ .keys, "Gate", .motion, "Gate" },   .{ .keys, "Pitch", .core, "Pitch" },   .{ .keys, "Pitch", .fm, "Pitch" },    .{ .keys, "Pitch", .wave, "Pitch" },
         .{ .motion, "Orbit", .core, "PWM" },   .{ .motion, "Chance", .fm, "Index" },  .{ .motion, "Step", .wave, "Step" },  .{ .keys, "Mod", .wave, "Scan" },

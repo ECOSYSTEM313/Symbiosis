@@ -260,7 +260,7 @@ test "Atlas 55 starter opens as a fully patched instrument" {
     const i = try s.addTrack(.midi);
     _ = try s.load(i, .{ .ready = .atlas55 }, null);
     try s.newClip(.{ .strip = i, .scene = 0 });
-    s.opened().?.name = .from("Atlas 55");
+    s.opened().?.name = .from("Vesta1 Brass");
     s.pick(i);
     const text = try Project.write(alloc, s);
     defer alloc.free(text);
@@ -272,7 +272,7 @@ test "Atlas 55 starter opens as a fully patched instrument" {
         else => return e,
     };
     defer alloc.free(write);
-    if (std.mem.eql(u8, write, "1")) try Project.save(std.testing.io, alloc, "CL1/Atlas 55.symbiosis", text);
+    if (std.mem.eql(u8, write, "1")) try Project.save(std.testing.io, alloc, "CL1/Vesta1 Brass.symbiosis", text);
 }
 
 test "Atlas Six starter opens as a fully patched instrument" {
@@ -281,7 +281,7 @@ test "Atlas Six starter opens as a fully patched instrument" {
     const i = try s.addTrack(.midi);
     _ = try s.load(i, .{ .ready = .atlas_six }, null);
     try s.newClip(.{ .strip = i, .scene = 0 });
-    s.opened().?.name = .from("Atlas Six");
+    s.opened().?.name = .from("Vesta1 Orbit");
     s.pick(i);
     const text = try Project.write(alloc, s);
     defer alloc.free(text);
@@ -293,7 +293,7 @@ test "Atlas Six starter opens as a fully patched instrument" {
         else => return e,
     };
     defer alloc.free(write);
-    if (std.mem.eql(u8, write, "1")) try Project.save(std.testing.io, alloc, "CL1/Atlas Six.symbiosis", text);
+    if (std.mem.eql(u8, write, "1")) try Project.save(std.testing.io, alloc, "CL1/Vesta1 Orbit.symbiosis", text);
 }
 
 test "R Series six mono racks reopen with their exact circuits and cables" {
@@ -317,7 +317,7 @@ test "R Series six mono racks reopen with their exact circuits and cables" {
         else => return e,
     };
     defer alloc.free(write);
-    if (std.mem.eql(u8, write, "1")) try Project.save(std.testing.io, alloc, "CL1/R Series.symbiosis", text);
+    if (std.mem.eql(u8, write, "1")) try Project.save(std.testing.io, alloc, "CL1/Pluto1.symbiosis", text);
 }
 
 test "R Series sounds differ and recall, then the VCA closes" {
@@ -354,7 +354,7 @@ test "Pacific 200 starter opens as a fully patched instrument" {
     const i = try s.addTrack(.midi);
     _ = try s.load(i, .{ .ready = .pacific200 }, null);
     try s.newClip(.{ .strip = i, .scene = 0 });
-    s.opened().?.name = .from("Pacific 200");
+    s.opened().?.name = .from("Pales3");
     s.pick(i);
     const text = try Project.write(alloc, s);
     defer alloc.free(text);
@@ -374,7 +374,7 @@ test "Pacific 200 starter opens as a fully patched instrument" {
         else => return e,
     };
     defer alloc.free(write);
-    if (std.mem.eql(u8, write, "1")) try Project.save(std.testing.io, alloc, "CL1/Pacific 200.symbiosis", text);
+    if (std.mem.eql(u8, write, "1")) try Project.save(std.testing.io, alloc, "CL1/Pales3.symbiosis", text);
 }
 
 test "Pacific 200 custom plates provide separate targets for every parameter" {
@@ -451,7 +451,7 @@ test "Pacific 200 device presets round trip all nine panels" {
         for (values, 0..) |v, j| try equal(v, loaded.nearest(j));
         count += 1;
         if (std.mem.eql(u8, write, "1")) {
-            const file = try std.fmt.allocPrint(alloc, "CL1/Presets/Pacific {s}.symbiosis-preset", .{loaded.title()});
+            const file = try std.fmt.allocPrint(alloc, "CL1/Presets/{s}.symbiosis-preset", .{loaded.title()});
             defer alloc.free(file);
             try std.Io.Dir.cwd().writeFile(std.testing.io, .{ .sub_path = file, .data = preset });
         }
@@ -535,7 +535,7 @@ test "Meridian recalls both systems with all routings and releases the voice" {
     const i = try s.addTrack(.midi);
     _ = try s.load(i, .{ .ready = .meridian }, null);
     try s.newClip(.{ .strip = i, .scene = 0 });
-    s.opened().?.name = .from("Meridian");
+    s.opened().?.name = .from("Cardea6");
     s.pick(i);
     var room: [Session.longest]u32 = undefined;
     const id = s.instrument(i, &room)[1];
@@ -550,7 +550,7 @@ test "Meridian recalls both systems with all routings and releases the voice" {
     defer alloc.free(a);
     const b = try alloc.alloc(Pair, 12288);
     defer alloc.free(b);
-    for ([_][]const u8{ "CL1/Meridian 2500.symbiosis", "CL1/Meridian 2600.symbiosis" }, 0..) |path, k| {
+    for ([_][]const u8{ "CL1/Cardea6 Matrix.symbiosis", "CL1/Cardea6 Wire.symbiosis" }, 0..) |path, k| {
         core.set(0, @intCast(k));
         const text = try Project.write(alloc, s);
         defer alloc.free(text);
@@ -609,10 +609,10 @@ test "Meridian panel presets recall without changing the spring and keyboard cab
     var room: [Session.longest]u32 = undefined;
     var id = s.instrument(i, &room)[1];
     const original = s.patch.cables.items.len;
-    const titles = [_][]const u8{ "2500 Origin", "2500 Copper Bell", "2500 Hollow Choir", "2500 Switching Yard", "2600 Origin", "2600 Black Lead", "2600 Amber Bass", "2600 Radio Glass" };
+    const titles = [_][]const u8{ "Matrix Origin", "Matrix Copper Bell", "Matrix Hollow Choir", "Matrix Switching Yard", "Wire Origin", "Wire Black Lead", "Wire Amber Bass", "Wire Radio Glass" };
     for (titles, 0..) |title, k| {
         errdefer std.debug.print("preset {s}\n", .{title});
-        const path = try std.fmt.allocPrint(alloc, "CL1/Presets/Meridian {s}.symbiosis-preset", .{title});
+        const path = try std.fmt.allocPrint(alloc, "CL1/Presets/Cardea6 {s}.symbiosis-preset", .{title});
         defer alloc.free(path);
         const text = try Project.readText(std.testing.io, alloc, path);
         defer alloc.free(text);
@@ -632,7 +632,7 @@ test "Putney recalls every pin and releases the voice" {
     const i = try s.addTrack(.midi);
     _ = try s.load(i, .{ .ready = .putney }, null);
     try s.newClip(.{ .strip = i, .scene = 0 });
-    s.opened().?.name = .from("Putney");
+    s.opened().?.name = .from("Fons4");
     s.pick(i);
     var room: [Session.longest]u32 = undefined;
     const id = s.instrument(i, &room)[1];
@@ -661,7 +661,7 @@ test "Putney recalls every pin and releases the voice" {
         read.engine.render(tail);
         if (try peak(tail) < 0.0001) break;
     } else return error.StuckGate;
-    if (std.mem.eql(u8, write, "1")) try Project.save(std.testing.io, alloc, "CL1/Putney.symbiosis", text);
+    if (std.mem.eql(u8, write, "1")) try Project.save(std.testing.io, alloc, "CL1/Fons4.symbiosis", text);
 }
 
 test "Putney pinboard covers 256 independent addresses and pin clicks undo" {
@@ -736,7 +736,7 @@ test "Putney panel presets recall without changing the keyboard cables" {
     const titles = [_][]const u8{ "Origin", "Shortwave", "Glass Tide", "Relay" };
     for (titles) |title| {
         errdefer std.debug.print("preset {s}\n", .{title});
-        const path = try std.fmt.allocPrint(alloc, "CL1/Presets/Putney {s}.symbiosis-preset", .{title});
+        const path = try std.fmt.allocPrint(alloc, "CL1/Presets/Fons4 {s}.symbiosis-preset", .{title});
         defer alloc.free(path);
         const text = try Project.readText(std.testing.io, alloc, path);
         defer alloc.free(text);
@@ -754,7 +754,7 @@ test "Polyfusion 2000 recalls the entire modular patch and releases the voice" {
     const i = try s.addTrack(.midi);
     _ = try s.load(i, .{ .ready = .polyfusion }, null);
     try s.newClip(.{ .strip = i, .scene = 0 });
-    s.opened().?.name = .from("Polyfusion 2000");
+    s.opened().?.name = .from("Consus7");
     s.pick(i);
     var room: [Session.longest]u32 = undefined;
     const id = s.instrument(i, &room)[1];
@@ -783,7 +783,7 @@ test "Polyfusion 2000 recalls the entire modular patch and releases the voice" {
         read.engine.render(tail);
         if (try peak(tail) < 0.0001) break;
     } else return error.StuckGate;
-    if (std.mem.eql(u8, write, "1")) try Project.save(std.testing.io, alloc, "CL1/Polyfusion 2000.symbiosis", text);
+    if (std.mem.eql(u8, write, "1")) try Project.save(std.testing.io, alloc, "CL1/Consus7.symbiosis", text);
 }
 
 test "Polyfusion panel targets cover every control and direct selector" {
@@ -848,4 +848,47 @@ test "Vulcan1 opens fully patched, responds to the wheel and releases six voice 
     };
     defer alloc.free(write);
     if (std.mem.eql(u8, write, "1")) try Project.save(std.testing.io, alloc, "CL1/Vulcan1.symbiosis", text);
+}
+
+test "Vulcan1 plates have independent controls and both halves of each switch" {
+    const plate = @import("../app/ui/vulcan.zig");
+    const t = try Test.init();
+    defer t.deinit();
+    t.ui.screen.resize(1280, 800);
+    const i = try t.s.addTrack(.midi);
+    _ = try t.s.load(i, .{ .ready = .vulcan1 }, null);
+    var room: [Session.longest]u32 = undefined;
+    const ids = t.s.instrument(i, &room);
+    try equal(10, ids.len);
+    for (ids[1..]) |id| {
+        const m = t.s.patch.find(id).?;
+        t.ui.count = 0;
+        plate.draw(t.ui, t.s, m, 0, 0, 360);
+        var counts: [8]usize = @splat(0);
+        const hits = t.ui.hits[0..t.ui.count];
+        for (hits, 0..) |hit, j| {
+            const key = Ui.rack.setting(hit.action).?;
+            try equal(id, key.id);
+            try expect(hit.at.x >= 0 and hit.at.x + hit.at.w <= 360 and hit.at.y >= 23 and hit.at.y + hit.at.h <= 260);
+            for (hits[0..j]) |other| try expect(other.at.cut(hit.at) == null);
+            counts[key.index] += 1;
+        }
+        for (m.about.params, 0..) |p, j| try equal(@as(usize, if (p.labels == null) 1 else 2), counts[j]);
+    }
+}
+test "Vulcan1 variations play six simultaneous notes at three sample rates" {
+    const buf = try alloc.alloc(Pair, 32000);
+    defer alloc.free(buf);
+    for ([_][]const u8{ "Cinder", "Sea Glass", "Wire Bell", "Fault Line" }, 0..) |title, k| {
+        const path = try std.fmt.allocPrint(alloc, "CL1/Guides/Vulcan1 {s}.symbiosis", .{title});
+        defer alloc.free(path);
+        const s = try Project.load(std.testing.io, alloc, ([_]f64{ 44100, 48000, 96000, 48000 })[k], path);
+        defer s.destroy();
+        try equal(voice.Ready.vulcan1, s.strips.items[0].made.?.ready);
+        for ([_]u7{ 45, 52, 57, 62, 64, 71 }) |note| try expect(s.engine.inbox.push(.{ .time = 0, .on = true, .pitch = note, .velocity = 92 }));
+        s.engine.render(buf);
+        const max = try peak(buf);
+        errdefer std.debug.print("{s} peak {d}\n", .{ title, max });
+        try expect(max > 0.001 and max < 1);
+    }
 }

@@ -1375,51 +1375,53 @@ To try them side by side, open [Celestial](Celestial.symbiosis). Each track has 
 | Helix | Three 921s tuned as organ stops, with a short percussion envelope | Hold a chord and raise the wheel to speed up the movement across the speakers. |
 | Andromeda | A separate vector path for each key moves among SSM, Curtis, Juno and discrete oscillators | Let a chord evolve. Use the wheel to steer across the mix and [MPE timbre](#mpe-and-per-note-expression) to move up and down. |
 
-### R Series
+### Vulcan1
 
-[Open six R Series monos](../CL1/R%20Series.symbiosis) and play the selected System 100 track. In **Modules → Vintage circuits**, the R Series VCO and VCF each offer independent SYSTEM-1, System 100, SH-1, SH-2, SH-5 and SH-101 settings. See the [patch guide](../CL1/Guides/R%20Series.md) for CV routing and model limits.
+Search Instruments for **[Vulcan1](../CL1/Guides/Vulcan1.md)**. It cables three sound sources, probability lanes, a four-corner mixer, folding, a dual filter, an optical gate and a stereo ensemble into one six-voice patch. Open Rack → 3U to edit the individual panels.
+
+### Pluto1
+
+[Open six Pluto1 monos](../CL1/Pluto1.symbiosis) and play the selected Wire track. In **Modules → Vintage circuits**, the Pluto1 VCO and VCF each offer independent Glass, Wire, Reed, Weight, Ember and Flick settings. See the [patch guide](../CL1/Guides/Pluto1.md) for CV routing and model limits.
 
 ### Cabinets
 
-Open [Cabinets.symbiosis](Cabinets.symbiosis), select a track and play. Each has an empty clip for your own performance. To use a patch in another project, open **Instruments → Cabinets** on a MIDI track and double-click its name. **⌘F** also finds them by `cabinets`, `arp 2600` or `moog modular`.
+Open [Cabinets.symbiosis](Cabinets.symbiosis), select a track and play. To use a patch in another project, open **Instruments → Cabinets** on a MIDI track. Search by family name with **⌘F**.
 
-![The Cabinets folder and six playable tracks, with the voices and oscillators of Enceladus in Devices](../src/app/assets/cabinets.png)
-
-The first three take their cues from the [ARP 2600](https://www.korg.com/caen/products/synthesizers/arp2600_fs/specifications.php), especially its separate AR and ADSR envelopes, two ways to control gain, ring modulator and sample-and-hold. The other five use a shared pitch controller and a bank of 921 oscillators inspired by [Moog modular systems](https://api.moogmusic.com/sites/default/files/2018-11/Model_15_Tutorial_Reference.pdf). These are original Symbiosis patches. **Rack → CABLES** lets you trace, mute and replace the connections.
+The first three instruments pair separate envelopes with two gain paths. The other five use a shared pitch controller with a bank of Vesta1 oscillators. **Rack → Cables** lets you trace, mute and replace the connections. See the [Vesta1 and Pluto1 panel guide](../CL1/Guides/Classic%20Panels.md) for the new layouts.
 
 | Instrument | How it works | Play it |
 | --- | --- | --- |
-| **Enceladus** | A saw, a pulse, a low triangle and pink noise meet in a driven mixer. One envelope holds the body of the note and another adds a brass attack. | Overlap notes for a glide. Raise the wheel to narrow the pulse and push the mixer harder. Pressure opens the filter. |
-| **Miranda** | An octave pair feeds a ring modulator. A dry triangle starts the note just before the reed swells. | Strike harder to bring out the attack. Raise the wheel to move the upper triangle toward a saw, then press to brighten the reed. |
-| **Nereid** | Each key runs a separate filter sweep. At the end of each cycle a new held voltage moves the pan and pulse width. | Stagger the notes of a chord so the sweeps fall out of step. Move the wheel to speed them up. Pressure lifts the cutoff. |
-| **Pleiades** | Two 921s at concert pitch and one an octave below feed a 904 ladder. Two 911 envelopes shape the filter and loudness. | Slide between notes. The wheel moves the two pulse widths in opposite directions. Press for vibrato and a brighter tone. |
-| **Rigel** | Two oscillators modulate a third through its linear FM jack. One is an octave above it, the other a twelfth. | Play softly for round tines. Strike harder for a sharp hammer, press to sustain the octave modulation and lift the wheel to introduce the twelfth. |
-| **Hyperion** | Two reeds pass through a moving notch. A high flute takes a separate path around the filter. | Hold a chord for the flute to come in. Raise the wheel to narrow the notch and speed up the pulse movement. Pressure moves the notch higher. |
-| **[Atlas 55](../CL1/Guides/Atlas%2055.md)** | Three oscillators through a driven mixer and ladder. Twin Lag staggers three envelopes. Prism CV combines them with pressure. | Play short notes, then hold a chord to hear the delayed filter sweep. |
-| **[Atlas Six](../CL1/Guides/Atlas%20Six.md)** | Six oscillators, three rows of sequenced modulation, fixed filters and a parallel spring return. | Hold a note for three cycles. Change Relay Depth to hear how much movement comes from the sequencer. |
+| **Cardea6 Brass** | A saw, a pulse, a low triangle and pink noise meet in a driven mixer. One envelope holds the body of the note and another adds a brass attack. | Overlap notes for a glide. Raise the wheel to narrow the pulse and push the mixer harder. Pressure opens the filter. |
+| **Cardea6 Reed** | An octave pair feeds a ring modulator. A dry triangle starts the note just before the reed swells. | Strike harder to bring out the attack. Raise the wheel to move the upper triangle toward a saw, then press to brighten the reed. |
+| **Cardea6 Tide** | Each key runs a separate filter sweep. At the end of each cycle a new held voltage moves the pan and pulse width. | Stagger the notes of a chord so the sweeps fall out of step. Move the wheel to speed them up. Pressure lifts the cutoff. |
+| **Vesta1 Flare** | Two Vesta1 oscillators at concert pitch and one an octave below feed a Vesta1 VCF ladder. Two Vesta1 Env envelopes shape the filter and loudness. | Slide between notes. The wheel moves the two pulse widths in opposite directions. Press for vibrato and a brighter tone. |
+| **Vesta1 Tine** | Two oscillators modulate a third through its linear FM jack. One is an octave above it, the other a twelfth. | Play softly for round tines. Strike harder for a sharp hammer, press to sustain the octave modulation and lift the wheel to introduce the twelfth. |
+| **Vesta1 Choir** | Two reeds pass through a moving notch. A high flute takes a separate path around the filter. | Hold a chord for the flute to come in. Raise the wheel to narrow the notch and speed up the pulse movement. Pressure moves the notch higher. |
+| **[Vesta1 Brass](../CL1/Guides/Vesta1%20Brass.md)** | Three oscillators through a driven mixer and ladder. Vesta1 Lag staggers three envelopes. Vesta1 Prism combines them with pressure. | Play short notes, then hold a chord to hear the delayed filter sweep. |
+| **[Vesta1 Orbit](../CL1/Guides/Vesta1%20Orbit.md)** | Six oscillators, three rows of sequenced modulation, fixed filters and a parallel spring return. | Hold a note for three cycles. Change Relay Depth to hear how much movement comes from the sequencer. |
 
-Choose **[Polyfusion 2000](../CL1/Guides/Polyfusion.md)** in Instruments for a four-voice modular patch. Hold a chord and change the 2040 stages to move the parallel formant filter.
+Choose **[Consus7](../CL1/Guides/Consus7.md)** in Instruments for a four-voice modular patch. Hold a chord and change the Stage controls to move the parallel formant filter.
 
-Search **Instruments** for **[Putney](../CL1/Guides/Putney.md)** to play the VCS3-style pin matrix. Open **Rack → 3U**, hold a note and drag the joystick. Add a green pin at N6 for a slow filter sweep.
+Search **Instruments** for **[Fons4](../CL1/Guides/Fons4.md)** to play the pin matrix. Open **Rack → 3U**, hold a note and drag the joystick. Add a green pin at N6 for a slow filter sweep.
 
-For live switching between two ARP-inspired circuits, search **Instruments** for **[Meridian](../CL1/Guides/Meridian.md)**. In **Rack → 3U**, hold a note and click **2500** or **2600** on the panel. The switch preserves the note and the modulation assignments.
+For live switching between two analog circuits, search **Instruments** for **[Cardea6](../CL1/Guides/Cardea6.md)**. In **Rack → 3U**, hold a note and click **Matrix** or **Wire** on the panel. The switch preserves the note and the modulation assignments.
 
-For a West Coast cabinet, search **Instruments** for **[Pacific 200](../CL1/Guides/Pacific%20200.md)**. Its separate project puts four low-pass gates, five stages of timbre modulation and a 16-band spectral processor under keyboard control. Hold a key and move the wheel. Switch to **Rack → 3U** for the silver panels.
+For a West Coast cabinet, search **Instruments** for **[Pales3](../CL1/Guides/Pales3.md)**. Its separate project puts four low-pass gates, five stages of timbre modulation and a 16-band spectral processor under keyboard control. Hold a key and move the wheel. Switch to **Rack → 3U** for the silver panels.
 
 #### Eight modules to reuse
 
-Find **Mesa 960**, **Relay 962**, **Geyser**, **Twin Lag** and **Prism CV** in **Modules → Envelopes and LFOs** and the other three in **Modules → Vintage circuits**. Each works on up to eight voices. The small graphs show how the knobs shape the signal. They leave out the changing voltages at the native jacks.
+Find **Vesta1 Steps**, **Vesta1 Relay**, **Vesta1 Cycle**, **Vesta1 Lag** and **Vesta1 Prism** in **Modules → Envelopes and LFOs** and the other three in **Modules → Vintage circuits**. Each works on up to eight voices. The small graphs show how the knobs shape the signal. They leave out the changing voltages at the native jacks.
 
-- **Mesa 960** clocks three rows of eight signed CV settings together. Its Cycle pulse advances another module when the pattern wraps.
-- **Relay 962** selects one of three CV inputs. It also routes Send to the corresponding output.
-- **Twin Lag** opens two gates after independently chosen delays. Series mode adds the first interval to the second. Reset cancels pending gates.
-- **Prism CV** adds four signed CV signals and a bias. Use Sum and Inverse to sweep two destinations in opposite directions.
-- **Trident** takes **Pitch** in octaves. **Bend** moves all three outputs by the number of semitones set on the panel per unit of CV. **B TUNE** and **C TUNE** set intervals. **DETUNE** shifts B down and C up in cents, and **Spread** adds 50 cents at +1. Patch **Width** to several PWM inputs for one shared sweep.
-- **Geyser** rises on a gate or trigger. **Gate** holds at the peak until release, **One shot** completes both stages, and **Cycle** repeats while held. A trigger alone plays a complete shot. **Time** at +1 runs 16 times faster, −1 runs 16 times slower. **Inverse** is the negative envelope. **End** sends a one-sample pulse each time the release finishes.
-- **Spillway** mixes four stereo inputs. **Clean** takes the sum before saturation and output level. **Drive** adds up to 12 dB at +1, **BIAS** changes which side rounds off first and **Inverse** flips the polarity of **Out**.
-- **Headwaters** pairs a linear amplifier with an exponential one. Both pass A until you plug a second sound into B. Raise **B** to hear the second path. **Lin** and **Exp** default to full gain and close at zero. **Linear** and **Curve** let you take either signal before the pan control.
+- **Vesta1 Steps** clocks three rows of eight signed CV settings together. Its Cycle pulse advances another module when the pattern wraps.
+- **Vesta1 Relay** selects one of three CV inputs. It also routes Send to the corresponding output.
+- **Vesta1 Lag** opens two gates after independently chosen delays. Series mode adds the first interval to the second. Reset cancels pending gates.
+- **Vesta1 Prism** adds four signed CV signals and a bias. Use Sum and Inverse to sweep two destinations in opposite directions.
+- **Vesta1 Triad** takes **Pitch** in octaves. **Bend** moves all three outputs by the number of semitones set on the panel per unit of CV. **B TUNE** and **C TUNE** set intervals. **DETUNE** shifts B down and C up in cents, and **Spread** adds 50 cents at +1. Patch **Width** to several PWM inputs for one shared sweep.
+- **Vesta1 Cycle** rises on a gate or trigger. **Gate** holds at the peak until release, **One shot** completes both stages, and **Cycle** repeats while held. A trigger alone plays a complete shot. **Time** at +1 runs 16 times faster, −1 runs 16 times slower. **Inverse** is the negative envelope. **End** sends a one-sample pulse each time the release finishes.
+- **Vesta1 Mix** mixes four stereo inputs. **Clean** takes the sum before saturation and output level. **Drive** adds up to 12 dB at +1, **BIAS** changes which side rounds off first and **Inverse** flips the polarity of **Out**.
+- **Vesta1 VCA** pairs a linear amplifier with an exponential one. Both pass A until you plug a second sound into B. Raise **B** to hear the second path. **Lin** and **Exp** default to full gain and close at zero. **Linear** and **Curve** let you take either signal before the pan control.
 
-Try a change on **Nereid**. Mute the cable from Geyser’s **End** to the noise module’s **Clock**. Pan and pulse width now follow the noise module’s own clock. Unmute it to bring each change back to the bottom of the filter sweep.
+Try a change on **Cardea6 Tide**. Mute the cable from Vesta1 Cycle’s **End** to the noise module’s **Clock**. Pan and pulse width now follow the noise module’s own clock. Unmute it to bring each change back to the bottom of the filter sweep.
 
 #### Building another factory patch
 

@@ -60,7 +60,7 @@ pub fn draw(ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32, w: i32
             g.disc(a, b, 35, 0x191e26, 1);
             const angle = (f - 0.5) * 4.9;
             g.line(a + 14 * @sin(angle), b - 14 * @cos(angle), a + 36 * @sin(angle), b - 36 * @cos(angle), 5, paper);
-            var buf: [20]u8 = undefined;
+            var buf: [16]u8 = undefined;
             g.center(.small, cx, top + 84, accent, panel.shown(p, m.nearest(i), &buf), 0);
             ui.hit(left, top, cw, 97, .{ .knob = k });
         }

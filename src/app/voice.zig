@@ -362,7 +362,27 @@ pub const cabinets = &[_]Ready{ .enceladus, .miranda, .nereid, .pleiades, .rigel
 pub const celestial = std.enums.values(Ready)[@backingInt(Ready.io) .. @backingInt(Ready.andromeda) + 1];
 pub const About = struct { name: []const u8, what: []const u8, words: []const u8, patch: Patch };
 pub fn legacyReadyName(x: Ready) []const u8 {
-    return ready.getPtrConst(x).name;
+    return switch (x) {
+        .atlas55 => "Atlas 55",
+        .atlas_six => "Atlas Six",
+        .pacific200 => "Pacific 200",
+        .meridian => "Meridian",
+        .putney => "Putney",
+        .polyfusion => "Polyfusion 2000",
+        .r_system1 => "R System 1 Glass",
+        .r_system100 => "R System 100 Wire",
+        .r_sh1 => "R SH-1 Reed",
+        .r_sh2 => "R SH-2 Weight",
+        .r_sh5 => "R SH-5 Ember",
+        .r_sh101 => "R SH-101 Flick",
+        .enceladus => "Enceladus",
+        .miranda => "Miranda",
+        .nereid => "Nereid",
+        .pleiades => "Pleiades",
+        .rigel => "Rigel",
+        .hyperion => "Hyperion",
+        else => ready.getPtrConst(x).name,
+    };
 }
 const catalog = blk: {
     @setEvalBranchQuota(100_000);
@@ -408,12 +428,7 @@ const catalog = blk: {
             .oberon => "70",
             .helix => "71",
             .andromeda => "72",
-            .enceladus => "81",
-            .miranda => "82",
-            .nereid => "83",
-            .pleiades => "84",
-            .rigel => "85",
-            .hyperion => "86",
+            .enceladus, .miranda, .nereid, .pleiades, .rigel, .hyperion => continue,
             .vostok => "87",
             .mimas => "88",
             .umbriel => "89",

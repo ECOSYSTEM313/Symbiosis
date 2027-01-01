@@ -308,9 +308,9 @@ test "CL1 Signal Chain saves S5 C4 and D1 and loads the factory patches" {
 }
 
 test "R Series loads all sixteen native module presets into the rack" {
-    const s = try Project.load(T.io, a, 48000, "CL1/R Series.symbiosis");
+    const s = try Project.load(T.io, a, 48000, "CL1/Pluto1.symbiosis");
     defer s.destroy();
-    const names = [_][]const u8{ "SYSTEM-1", "System 100", "SH-1", "SH-2", "SH-5", "SH-101" };
+    const names = [_][]const u8{ "Glass", "Wire", "Reed", "Weight", "Ember", "Flick" };
     var count: usize = 0;
     for ([_]Module.Kind{ .r_vco, .r_vcf }) |kind| {
         var id = (try find(s, kind)).id;
@@ -318,7 +318,7 @@ test "R Series loads all sixteen native module presets into the rack" {
             const dual = kind == .r_vco and index != 2 and index != 5;
             for (0..if (dual) @as(usize, 2) else 1) |part| {
                 var buf: [128]u8 = undefined;
-                const path = try std.fmt.bufPrint(&buf, "CL1/Presets/R {s} {s}{s}.symbiosis-preset", .{ if (kind == .r_vco) "VCO" else "VCF", name, if (part == 0) "" else " B" });
+                const path = try std.fmt.bufPrint(&buf, "CL1/Presets/Pluto1 {s} {s}{s}.symbiosis-preset", .{ if (kind == .r_vco) "VCO" else "VCF", name, if (part == 0) "" else " B" });
                 const text = try Project.readText(T.io, a, path);
                 defer a.free(text);
                 id = try Project.takePreset(a, s, id, text);

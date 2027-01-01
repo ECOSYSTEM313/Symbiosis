@@ -20,7 +20,7 @@ pub const Model = enum { system1, system100, sh1, sh2, sh5, sh101 };
 const models = choice("MODEL", &.{ "Glass", "Wire", "Reed", "Weight", "Ember", "Flick" }, 1);
 const words = "roland system-1 system 100 sh-1 sh-2 sh-5 sh-101 sh1 sh2 sh5 sh101 modular ";
 pub const oscillator = Module.Descriptor{
-    .name = "Pluto1 VCO",
+    .name = "R Series VCO",
     .what = "Six oscillator cores",
     .words = words ++ "oscillator supersaw divider pulse width sync",
     .in = &.{ cv("Pitch"), audio("Sync"), cv("FM"), cv("PWM"), audio("Cross") },
@@ -32,7 +32,7 @@ pub const oscillator = Module.Descriptor{
     }),
 };
 pub const filter = Module.Descriptor{
-    .name = "Pluto1 VCF",
+    .name = "R Series VCF",
     .what = "Diode and OTA",
     .words = words ++ "filter ir3109 ba662 ca3080 ladder bandpass",
     .in = &.{ audio("In"), cv("Cutoff"), cv("Pitch"), cv("Reso"), cv("Band") },

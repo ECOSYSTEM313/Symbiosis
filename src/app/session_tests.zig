@@ -162,10 +162,19 @@ test "a track is called after its synthesizer for as long as all of it is there"
         _ = try s.load(0, .{ .kind = .chorus }, null);
         const more = try s.load(0, .{ .kind = .lfo }, null);
         const all = s.instrument(0, &room);
+        // Some cabinets integrate their oscillators and envelopes. The
+        // first Consus7 source is noise and has no modulation inputs.
+        errdefer std.debug.print("factory patch {t}\n", .{x});
+        const integrated = x == .meridian or x == .putney;
         const osc = for (all) |id| {
-            if (Module.oscillates(s.patch.find(id).?.kind)) break s.patch.find(id).?;
+            const part = s.patch.find(id).?;
+            if (Module.oscillates(part.kind) or part.kind == .meridian or part.kind == .putney) break part;
         } else return error.NoOscillator;
-        try s.connect(.{ .from = more.id, .output = 0, .to = osc.id, .input = 2 });
+        const target = if (osc.kind == .pf2002) for (all) |id| {
+            const part = s.patch.find(id).?;
+            if (part.kind == .pf2004) break part;
+        } else return error.NoPitchInput else osc;
+        try s.connect(.{ .from = more.id, .output = 0, .to = target.id, .input = 2 });
         try equal(all.len + 1, s.instrument(0, &room).len);
         try same_text(name, s.called(0, &buf));
         // Copies and projects know it as well.
@@ -177,9 +186,15 @@ test "a track is called after its synthesizer for as long as all of it is there"
         const again = try Project.read(alloc, 48000, text);
         defer again.destroy();
         try same_text(name, again.called(0, &buf));
+        if (integrated) {
+            try s.removeModule(osc.id);
+            try expect(!std.mem.eql(u8, name, s.called(0, &buf)));
+            try s.removeModule(more.id);
+            continue;
+        }
         for (s.instrument(0, &room)) |id| {
             const kind = s.patch.find(id).?.kind;
-            if (kind != .cem3310 and kind != .moog911 and kind != .adsr and kind != .rc_envelope and kind != .geyser and kind != .switchback) continue;
+            if (kind != .cem3310 and kind != .moog911 and kind != .adsr and kind != .rc_envelope and kind != .geyser and kind != .switchback and kind != .pf2046 and kind != .vu_motion) continue;
             try s.removeModule(id);
             break;
         } else return error.NoEnvelope;
@@ -188,7 +203,7 @@ test "a track is called after its synthesizer for as long as all of it is there"
     }
     // One module alone, and the parts around an oscillator, are called as before.
     _ = try s.load(0, .{ .voice = .juno_dco }, null);
-    try same_text("Lyra 46 DCO", s.called(0, &buf));
+    try same_text("Pluto1 DCO", s.called(0, &buf));
     try equal(.juno_dco, s.strips.items[0].made.?.voice);
     _ = try s.load(0, .{ .kind = .sh101 }, null);
     try same_text("Vela 08", s.called(0, &buf));
