@@ -118,7 +118,7 @@ const Job = struct {
             if (!curve[0].wheel.knob) continue;
             const knob = lanes.knobOf(curve[0].wheel);
             for (s.strips.items) |*x| {
-                if (x.under == 0 and x.channel.id == knob.id and knob.index <= 2) break;
+                if (x.under == 0 and x.channel.id == knob.id and Automation.supported(s, x, knob.index)) break;
             } else try j.r.warn("Automation for device {d}, parameter {d} stays in Symbiosis.", .{ knob.id, knob.index + 1 });
         }
         if (s.time.loop.on or s.time.punch) try j.r.warn("The timeline loop and punch settings are local to this song.", .{});
@@ -188,18 +188,19 @@ const Job = struct {
         var sends = false;
         if (x.sort() != .back) for (j.s.strips.items, 0..) |*other, k| {
             if (other.sort() != .back or other.under != 0) continue;
-            const level = m.get(Module.first_send + other.send);
-            if (level == 0) continue;
+            const level = m.get(Module.Strip.sendIndex(other.send));
+            const pre = m.get(Module.Strip.tapIndex(other.send)) != 0;
+            if (level == 0 and !pre and j.s.time.lanes.lookup(.{ .id = m.id, .index = @intCast(Module.Strip.sendIndex(other.send)) }) == null) continue;
             if (!sends) {
                 try w.raw("<Sends>");
                 sends = true;
             }
-            try w.print("<Send destination=\"ch{d}\" type=\"{s}\"><Volume unit=\"linear\" value=\"{d}\"/></Send>", .{ k, if (m.get(Module.Strip.pre + other.send) != 0) "pre" else "post", ratio(level) / 100 });
+            try w.print("<Send destination=\"ch{d}\" type=\"{s}\"><Volume id=\"send{d}_{d}\" unit=\"linear\" value=\"{d}\"/></Send>", .{ k, if (pre) "pre" else "post", i, other.send, ratio(level) / 100 });
         };
         if (sends) try w.raw("</Sends>");
         try w.print("<Volume id=\"vol{d}\" unit=\"linear\" min=\"0\" max=\"1.25\" value=\"{d}\"/></Channel></Track>\n", .{ i, ratio(m.get(0)) / 100 });
         for (Module.Strip.params[9..], 9..) |param, n| {
-            if (n >= Module.Strip.pre and n < Module.Strip.pre + 4) continue;
+            if (Module.Strip.sendSlot(n) != null or Module.Strip.tapSlot(n) != null) continue;
             if (m.get(n) != param.initial) try j.r.warn("{s} · {s} is omitted.", .{ name, param.name });
         }
     }

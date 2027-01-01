@@ -9,9 +9,11 @@ const Outlets = @import("../outlets.zig");
 const Recorder = @import("../recorder.zig");
 const Label = @import("../../rack/label.zig");
 const Module = @import("../../rack/module.zig");
+const Mix = Ui.Mix;
 const Screen = @import("../screen.zig");
 const style = @import("style.zig");
 const Theme = @import("theme/root.zig");
+const Keycap = @import("keycap.zig");
 const panel = @import("panel.zig");
 const Map = @import("map.zig");
 const Groups = Session.Groups;
@@ -21,7 +23,12 @@ const fit = style.fit;
 pub const step = 112;
 const wide = step - 4;
 const master_w = 96;
-pub const row = 23;
+pub const row = 24;
+const key_h = row - 2;
+const launch_w = 22;
+const mixer_foot = 25;
+const mixer_gap = 4;
+const dial_top = 2;
 pub const slot = 19;
 /// Effects in sight below each track.
 pub const seen = 4;
@@ -43,12 +50,14 @@ pub const Shape = struct {
 pub fn shape(ui: *const Ui) Shape {
     const m = ui.areas().main;
     const head = 34;
-    const least = 150;
+    // Three rows for pan and a bank of four sends leave eight full scenes
+    // above the mixer with the default clip editor open.
+    const least = dial_top + 3 * 38 + mixer_foot + mixer_gap;
     const with: i32 = if (m.h >= 430) seen * slot + 6 else 0;
     const rows = std.math.clamp(@divTrunc(m.h - head - 27 - with - least, row), 1, Session.scenes);
     const stops = m.y + head + rows * row;
     const levels = stops + 27 + with;
-    return .{ .area = .{ .x = m.x, .y = m.y, .w = m.w - master_w, .h = m.h }, .rows = rows, .cells = m.y + head, .stops = stops, .slots = if (with > 0) stops + 27 else null, .levels = levels, .tall = @min(220, m.y + m.h - levels - 4) };
+    return .{ .area = .{ .x = m.x, .y = m.y, .w = m.w - master_w, .h = m.h }, .rows = rows, .cells = m.y + head, .stops = stops, .slots = if (with > 0) stops + 27 else null, .levels = levels, .tall = @min(220, m.y + m.h - levels - mixer_gap) };
 }
 /// How many tracks show before this one.
 fn seenBefore(s: *const Session, i: usize) i32 {
@@ -76,7 +85,7 @@ pub fn free(ui: *const Ui, s: *const Session) Area {
 }
 pub fn cellAt(ui: *const Ui, s: *const Session, spot: Session.Spot) Area {
     const p = shape(ui);
-    return .{ .x = left(ui, s, spot.strip), .y = p.cells + (@as(i32, @intCast(spot.scene)) - ui.scene) * row, .w = wide, .h = row - 2 };
+    return .{ .x = left(ui, s, spot.strip), .y = p.cells + (@as(i32, @intCast(spot.scene)) - ui.scene) * row, .w = wide, .h = key_h };
 }
 pub fn colorAt(s: *const Session, i: usize) u32 {
     return if (i < s.strips.items.len) style.tracks[s.strips.items[i].number] else style.bright;
@@ -163,6 +172,14 @@ pub fn draw(ui: *Ui, s: *const Session) void {
     ui.within(p.area);
     const f = free(ui, s);
     drawFree(ui, f);
+    const returns = Mix.returnSlots(s);
+    const first = ui.mix.firstSend();
+    var slots: [Mix.send_rows]usize = undefined;
+    var count: usize = 0;
+    for (returns[first..][0..Mix.send_rows], first..) |active, k| if (active) {
+        slots[count] = k;
+        count += 1;
+    };
     var columns = Columns.init(ui, p.area, f);
     for (s.strips.items, 0..) |*strip, i| {
         if (Groups.hidden(s, i)) continue;
@@ -170,11 +187,11 @@ pub fn draw(ui: *Ui, s: *const Session) void {
         if (x > p.area.x + p.area.w) break;
         if (Groups.holds(s, i)) drawBand(ui, s, i, x, &p);
         if (x + wide < p.area.x) continue;
-        drawTrack(ui, s, strip, i, x, &p);
+        drawTrack(ui, s, strip, i, x, &p, slots[0..count]);
     }
     ui.whole();
     Ui.Surfaces.draw(ui, s);
-    drawMaster(ui, s, &p);
+    drawMaster(ui, s, &p, &returns);
     if (total(s) > p.area.w) {
         const long = @divTrunc(p.area.w * p.area.w, total(s));
         g.rect(p.area.x + @divTrunc((p.area.w - long) * ui.grid_x, total(s) - p.area.w), m.y + m.h - 3, long, 3, style.edge);
@@ -187,9 +204,25 @@ fn drawFree(ui: *Ui, f: Area) void {
     for ([_][]const u8{ "+ MIDI", "+ AUDIO", "+ GROUP", "+ RETURN" }, [_]u32{ style.teal, style.audio, style.bright, style.dim }, [_]Session.Kind{ .midi, .audio, .group, .back }, 0..) |label, color, kind, k| {
         ui.button(mid - 52, f.y + @as(i32, @intCast(k)) * 31, 104, label, color, false, .{ .add_track = kind });
     }
-    g.center(.small, mid, f.y + 143, style.dim, "Drop devices and", 0);
-    g.center(.small, mid, f.y + 157, style.dim, "sounds here for", 0);
-    g.center(.small, mid, f.y + 171, style.dim, "a new track", 0);
+    if (f.h >= 236) {
+        g.center(.small, mid, f.y + 143, style.dim, "Drop devices and", 0);
+        g.center(.small, mid, f.y + 157, style.dim, "sounds here for", 0);
+        g.center(.small, mid, f.y + 171, style.dim, "a new track", 0);
+    }
+    if (f.h < 166) return;
+    const y = f.y + @as(i32, if (f.h >= 236) 212 else 142);
+    g.center(.small, mid, y - 13, style.dim, "CLIP STYLE", 1);
+    for ([_]Theme.faces.Face{ .outline, .solid }) |face| {
+        const outline = face == .outline;
+        const a = Area{ .x = if (outline) mid - 58 else mid + 6, .y = y, .w = if (outline) 60 else 52, .h = 22 };
+        const active = ui.look.skin().parts.face == face;
+        const edge: u32 = if (active) style.teal else style.edge;
+        const fill: u32 = if (outline) style.deep else if (active) style.teal else style.raised;
+        const text: u32 = if (!active) style.dim else if (outline) style.teal else style.back;
+        Keycap.box(g, a, 4, fill, edge);
+        g.center(.small, a.x + @divTrunc(a.w, 2), y + 11, text, Theme.faces.Face.names[@backingInt(face)], 0);
+        ui.hit(a.x, a.y, a.w, a.h, .{ .look = .{ .clip_face = face } });
+    }
 }
 /// A line above the tracks of a group, and its color between them.
 fn drawBand(ui: *Ui, s: *const Session, i: usize, x: i32, p: *const Shape) void {
@@ -203,16 +236,16 @@ fn drawBand(ui: *Ui, s: *const Session, i: usize, x: i32, p: *const Shape) void 
     g.rect(x - 2, p.area.y, w + 4, p.levels + p.tall + 2 - p.area.y, Screen.mix(style.deep, color, 1, 7));
     g.rect(x, p.area.y, w, 3, color);
 }
-fn drawTrack(ui: *Ui, s: *const Session, strip: *const Session.Strip, i: usize, x: i32, p: *const Shape) void {
+fn drawTrack(ui: *Ui, s: *const Session, strip: *const Session.Strip, i: usize, x: i32, p: *const Shape, sends: []const usize) void {
     const g = &ui.screen;
     const color = colorAt(s, i);
     const chosen = ui.picked(s) & Session.bit(i) != 0;
     const y = p.area.y + 4;
     const back = strip.sort() == .back;
     const holds = Groups.holds(s, i);
-    g.rim(x, y, wide, 26, color);
-    g.rect(x, y, wide, 26, if (chosen) color else Screen.mix(style.panel, color, 1, 6));
-    g.rect(x, y, wide, 2, color);
+    g.rim(x + 2, y, wide - 4, 26, color);
+    Keycap.round(g, .{ .x = x, .y = y, .w = wide, .h = 26 }, 4, if (chosen) color else Screen.mix(style.panel, color, 1, 6));
+    g.rect(x + 3, y, wide - 6, 2, color);
     var buf: [Label.room + 8]u8 = undefined;
     const naming = ui.typing == .track and ui.typing.track == i;
     const name = if (naming) style.print(&buf, "{s}_", .{ui.text.text()}) else s.title(i, &buf);
@@ -232,7 +265,7 @@ fn drawTrack(ui: *Ui, s: *const Session, strip: *const Session.Strip, i: usize, 
         ui.hit(x + wide - 20, y, 20, 26, .{ .remove_track = i });
     }
     if (back) {
-        for (0..@intCast(p.rows)) |k| g.rect(x, p.cells + @as(i32, @intCast(k)) * row, wide, row - 2, 0x141720);
+        for (0..@intCast(p.rows)) |k| Keycap.round(g, .{ .x = x, .y = p.cells + @as(i32, @intCast(k)) * row, .w = wide, .h = key_h }, 4, 0x141720);
         ui.hit(x, p.cells, wide, p.rows * row, .{ .header = i });
     } else {
         for (0..@intCast(p.rows)) |k| drawCell(ui, s, .{ .strip = i, .scene = k + @as(usize, @intCast(ui.scene)) }, x, p.cells + @as(i32, @intCast(k)) * row, color);
@@ -245,18 +278,18 @@ fn drawTrack(ui: *Ui, s: *const Session, strip: *const Session.Strip, i: usize, 
             lined = lined or s.follows(k);
             runs = runs or s.follows(k) and one.current()[0] != 0;
         }
-        g.frame(x, p.stops, wide, row, style.edge);
+        Keycap.box(g, .{ .x = x, .y = p.stops, .w = wide, .h = row }, 4, style.deep, style.edge);
         // Without a clip of the grid, the timeline may have something for it.
         if (lined and !plays) g.center(.small, x + wide / 2, p.stops + 11, if (runs and s.engine.playing.load(.monotonic)) color else style.dim, "TIMELINE", 0) else g.center(.small, x + wide / 2, p.stops + 11, if (plays) style.bright else style.edge, "■", 0);
         ui.hit(x, p.stops, wide, row, .{ .stop = i });
         if (Groups.astray(s, i)) ui.small(x + wide - 25, p.stops + 3, 22, 17, "←", style.cv, true, .{ .timeline = .{ .back = i } });
         if (strip.launched != null) if (s.progress(.{ .strip = i, .scene = strip.launched.? })) |t| {
             const long: f64 = @floatFromInt(strip.clips[strip.launched.?].?.length());
-            g.rect(x + 1, p.stops + row - 3, @intFromFloat(@mod(t, long) / long * (wide - 2)), 2, color);
+            g.rect(x + 4, p.stops + row - 4, @intFromFloat(@mod(t, long) / long * (wide - 8)), 2, color);
         };
     }
     if (p.slots) |top| drawSlots(ui, s, i, x, top, wide);
-    drawLevels(ui, s, strip, i, x, p);
+    drawLevels(ui, s, strip, i, x, p, if (back) &.{} else sends);
 }
 pub const clipName = Session.clipName;
 pub const styleName = Session.styleName;
@@ -284,124 +317,189 @@ fn drawMarks(ui: *Ui, s: *const Session, spot: Session.Spot, a: Area) void {
     const own: usize = @intFromBool(s.strips.items[spot.strip].group or s.at(spot) != null);
     const first = spot.strip + own;
     if (first == last) return;
-    const by = std.math.clamp(@divTrunc(a.w, @as(i32, @intCast(last - first))), 2, 14);
+    // Many tracks can hide behind one pad. Divide the available pixels,
+    // letting marks coincide before they spill into the next column.
+    const count: i32 = @intCast(last - first);
+    const pixels = @min(a.w, count * 14) * Screen.scale;
     for (first..last, 0..) |i, n| {
         const c = s.at(.{ .strip = i, .scene = spot.scene }) orelse continue;
         const state = alone(s, .{ .strip = i, .scene = spot.scene });
         const color = if (c.recording()) style.red else colorAt(s, i);
         const lit = state == .plays or state == .waits and @mod(ui.beats, 1) < 0.5;
-        ui.screen.rect(a.x + @as(i32, @intCast(n)) * by, a.y, @max(2, by - 2), a.h, if (lit) color else Screen.mix(style.panel, color, 4, 8));
+        const k: i32 = @intCast(n);
+        const from = @divTrunc(k * pixels, count);
+        const by = @divTrunc((k + 1) * pixels, count) - from;
+        ui.screen.fine(a.x * Screen.scale + from, a.y * Screen.scale, @max(1, by - @min(4, @divTrunc(by, 2))), a.h * Screen.scale, if (lit) color else Screen.mix(style.panel, color, 4, 8));
     }
 }
-/// The place of a group, or of a track with others in it that has no clip here.
-fn drawSet(ui: *Ui, s: *const Session, spot: Session.Spot, x: i32, y: i32, color: u32) void {
-    const g = &ui.screen;
-    const h = row - 2;
-    const state = look(s, spot);
-    g.rect(x, y, wide, h, style.panel);
-    if (state == .empty) {
-        const armed = s.strips.items[spot.strip].armed;
-        return g.center(.small, x + 11, y + 10, if (armed) Screen.mix(style.panel, style.red, 5, 8) else style.edge, if (armed) "●" else "■", 0);
+
+/// One key, with the launch lamp on the left and the skin's clip face
+/// behind the name. The outline remains visible around either part.
+const Key = struct {
+    state: Look,
+    selected: ?u32,
+    face: Theme.faces.Face = .tinted,
+    quiet: bool = false,
+    record: bool = false,
+    blink: bool = false,
+
+    fn label(k: Key, g: *Screen, x: i32, y: i32, on: u32, str: []const u8) void {
+        if (k.face == .outline) g.litText(.small, x, y, on, str) else g.text(.small, x, y, on, str);
     }
-    const plays = state == .plays;
-    g.rim(x, y, wide, h, color);
-    g.rect(x, y, wide, h, Screen.mix(style.panel, color, if (plays) 2 else 1, 8));
-    g.rect(x, y, 22, h, Screen.mix(style.panel, color, if (plays) 3 else 1, 8));
-    const blink = state == .waits and @mod(ui.beats, 1) < 0.5;
-    g.center(.body, x + 11, y + 10, if (blink or plays) style.bright else if (state == .waits) style.cv else color, "▶", 0);
-    drawMarks(ui, s, spot, .{ .x = x + 26, .y = y + 5, .w = wide - 28, .h = h - 10 });
-}
-fn drawCell(ui: *Ui, s: *const Session, spot: Session.Spot, x: i32, y: i32, color: u32) void {
+
+    // Clip colors can be user-chosen. Retain their hue where possible and
+    // use the skin's own text color before falling back to black or white.
+    fn lettering(hue: u32, bed: u32, text: u32, lit: bool) u32 {
+        const lit_hue = Screen.mix(hue, text, if (lit) 3 else 1, 8);
+        if (Screen.Ink.contrast(lit_hue, bed) >= 4.5) return lit_hue;
+        const stronger = Screen.mix(hue, text, 5, 8);
+        return if (Screen.Ink.contrast(stronger, bed) >= 4.5) stronger else Theme.faces.on(bed);
+    }
+
+    /// Return the final text color, already matched to the dyed face.
+    fn paint(k: Key, g: *Screen, x: i32, y: i32, color: u32) u32 {
+        const a = Area{ .x = x, .y = y, .w = wide, .h = key_h };
+        const plays = k.state == .plays;
+        const waits = k.state == .waits;
+        const hue = g.dyed(if (k.quiet) style.dim else color);
+        const lamp = if (k.record) g.dyed(style.red) else if (waits) g.dyed(style.cv) else hue;
+        const panel_color = g.dyed(if (k.face == .outline) style.deep else style.panel);
+        const text = g.dyed(style.bright);
+        const edge = if (k.selected) |c| g.dyed(c) else lamp;
+        const ink = g.bare();
+        defer g.ink = ink;
+
+        // Confine the outline to the two points between rows. The lamp
+        // adds a second pool of light inside the launch button.
+        const edging = g.edging;
+        g.edging.deep = @min(edging.deep, row - key_h);
+        g.rim(x + 1, y, wide - 2, key_h, edge);
+        g.edging = edging;
+        const lit = plays or (waits and k.blink);
+        const cx = x + launch_w / 2;
+        const cy = y + key_h / 2;
+        if (k.face == .outline) {
+            const on = lettering(hue, panel_color, text, lit);
+            const mark = if (lamp == hue) on else lettering(lamp, panel_color, text, lit);
+            const stroke = if (Screen.Ink.contrast(edge, panel_color) >= 3) edge else mark;
+            const border = if (lit or k.selected != null) stroke else Screen.mix(panel_color, stroke, 7, 8);
+            Keycap.box(g, a, 4, panel_color, border);
+            // Light just the inner edge. The center stays the color of the
+            // session well even for playing and selected clips.
+            if (edging.light > 0) {
+                const inner = Screen.mix(panel_color, stroke, if (lit) 2 else 1, 8);
+                g.rect(x + 4, y + 1, wide - 8, 1, inner);
+                g.rect(x + 4, y + key_h - 2, wide - 8, 1, inner);
+            }
+            g.rect(x + launch_w - 1, y + 4, 1, key_h - 8, Screen.mix(panel_color, lamp, if (lit) 6 else 3, 8));
+            if (lit) Keycap.box(g, .{ .x = cx - 8, .y = cy - 8, .w = 16, .h = 16 }, 3, panel_color, mark);
+            if (edging.light != 0) {
+                const power = @min(0.46, @as(f32, @floatFromInt(edging.light)) / (if (lit) @as(f32, 160) else 330));
+                g.glow(@floatFromInt(cx * Screen.scale), @floatFromInt(cy * Screen.scale), 10 * Screen.scale, lamp, power);
+            }
+            g.litCenter(.body, cx + @as(i32, @intFromBool(!k.record)), cy, mark, if (k.record) "●" else "▶");
+            return on;
+        }
+        const border = if (k.selected != null or lit) edge else Screen.mix(panel_color, edge, 5, 8);
+        const bed = Screen.mix(panel_color, hue, if (k.quiet) 1 else if (plays) 5 else 2, 16);
+        Keycap.box(g, a, 4, bed, border);
+        const cap = Area{ .x = x + launch_w, .y = y + 2, .w = wide - launch_w - 2, .h = key_h - 4 };
+        const lift: u32 = if (k.quiet) 3 else if (plays) 5 else 2;
+        const on = switch (k.face) {
+            .solid, .block => blk: {
+                const fill = Screen.mix(hue, 0xffffff, if (k.face == .solid) lift else lift / 2, 8);
+                Keycap.round(g, cap, 2, fill);
+                g.fine((cap.x + 2) * Screen.scale, cap.y * Screen.scale, (cap.w - 4) * Screen.scale, 1, Screen.mix(fill, 0xffffff, 3, 8));
+                break :blk Theme.faces.on(fill);
+            },
+            .tinted => blk: {
+                g.rect(cap.x - 1, cap.y + 2, 1, cap.h - 4, Screen.mix(bed, hue, 3, 8));
+                break :blk if (Screen.Ink.contrast(text, bed) >= 4.5) text else Theme.faces.on(bed);
+            },
+            else => Theme.faces.paint(g, k.face, cap.x, cap.y, cap.w, cap.h, hue, lift, panel_color, text),
+        };
+
+        if (lit) Keycap.round(g, .{ .x = cx - 8, .y = cy - 8, .w = 16, .h = 16 }, 3, lamp) else if (edging.light != 0) {
+            const power = @min(0.55, @as(f32, @floatFromInt(edging.light)) / 256);
+            g.glow(@floatFromInt(cx * Screen.scale), @floatFromInt(cy * Screen.scale), 10 * Screen.scale, lamp, power);
+        }
+        const mark = if (lit) Theme.faces.on(lamp) else if (Screen.Ink.contrast(lamp, bed) >= 3) lamp else text;
+        g.center(.body, cx + @as(i32, @intFromBool(!k.record)), cy, mark, if (k.record) "●" else "▶", 0);
+        return on;
+    }
+};
+
+/// Show exactly what the clip picker changes in the Look preview.
+pub fn preview(ui: *Ui, x: i32, y: i32, color: u32, playing: bool) void {
     const g = &ui.screen;
-    const h = row - 2;
-    const chosen = std.meta.eql(spot, s.open) and !ui.master and !s.time.front;
-    defer if (chosen) g.frame(x, y, wide, h, if (ui.focus == .clip) style.bright else style.dim);
-    ui.hit(x, y, wide, h, .{ .cell = spot });
-    ui.hit(x, y, 22, h, .{ .launch = spot });
-    const more = several(s, spot.strip);
-    if (more and s.at(spot) == null) return drawSet(ui, s, spot, x, y, color);
-    defer if (more) {
-        // Marks in the colors of tracks need something dark below them.
-        if (ui.look.face() != .tinted and s.at(spot) != null) g.rect(x + 24, y + h - 5, wide - 26, 5, style.panel);
-        drawMarks(ui, s, spot, .{ .x = x + 26, .y = y + h - 4, .w = wide - 28, .h = 3 });
-    };
-    const entry = s.at(spot) orelse {
-        g.rect(x, y, wide, h, style.panel);
-        const armed = s.strips.items[spot.strip].armed;
-        g.center(.small, x + 11, y + 10, if (armed) Screen.mix(style.panel, style.red, 5, 8) else style.edge, if (armed) "●" else "■", 0);
-        return;
-    };
-    if (entry.recording()) return drawTake(ui, s, spot, &entry.body.sound.comp.first().?.live, x, y, null);
-    // The number of the take that is coming in.
-    if (Recorder.runOf(s, entry.id())) |k| return drawTake(ui, s, spot, &k.sound.live, x, y, @as(u32, entry.body.sound.comp.last) + 1 + k.sound.live.rounds.load(.acquire));
-    const state = look(s, spot);
-    const plays = state == .plays;
-    // All of its takes are muted.
-    const quiet = entry.body == .sound and Session.Takes.quiet(&entry.body.sound);
-    g.rim(x, y, wide, h, color);
-    if (ui.look.face() != .tinted and Ui.Streams.shareOf(ui, entry.id()) == null)
-        return drawSolid(ui, s, entry, x, y, color, state, quiet, chosen);
-    g.rect(x, y, wide, h, Screen.mix(style.panel, color, if (quiet) 1 else if (plays) 5 else 2, 8));
-    const hot = plays and chosen and s.recording();
-    g.rect(x, y, 22, h, Screen.mix(style.panel, color, if (plays) 3 else 1, 8));
-    const blink = state == .waits and @mod(ui.beats, 1) < 0.5;
-    g.center(.body, x + 11, y + 10, if (hot) style.red else if (blink) style.bright else if (state == .waits) style.cv else if (plays) style.bright else color, if (hot) "●" else "▶", 0);
-    var buf: [40]u8 = undefined;
-    var little: [32]u8 = undefined;
-    const naming = ui.typing == .clip and ui.typing.clip == entry.id();
-    const name = if (naming) style.print(&buf, "{s}_", .{ui.text.text()}) else clipName(entry, &little);
-    const share = Ui.Streams.shareOf(ui, entry.id());
-    if (share) |n| Ui.Streams.drawCell(ui, .{ .x = x + 22, .y = y, .w = wide - 22, .h = h }, n);
-    // Something comes after it by itself.
-    const then = entry.then.on() and share == null;
-    if (then) g.text(.small, x + wide - 11, y + 4, if (plays) 0xffffff else style.dim, "→");
-    // Others stay the same as this one.
-    const linked = share == null and @import("../linked.zig").count(s, entry.link) > 1;
-    if (linked) g.text(.small, x + wide - @as(i32, if (then) 21 else 11), y + 4, if (plays) 0xffffff else style.teal, "=");
-    g.text(.small, x + 26, y + 4, if (quiet) style.dim else if (plays) 0xffffff else style.bright, fit(name, style.small(wide - if (share != null) @as(i32, 46) else @as(i32, 30) + @as(i32, if (then) 10 else 0) + @as(i32, if (linked) 10 else 0))));
-}
-/// A clip with a face of its own. One that plays stands out more, and its arrow stands
-/// in a square of the color of what is written there.
-fn drawSolid(ui: *Ui, s: *const Session, entry: anytype, x: i32, y: i32, color: u32, state: Look, quiet: bool, chosen: bool) void {
-    const g = &ui.screen;
-    const h = row - 2;
-    const plays = state == .plays;
-    const waits = state == .waits;
-    const hot = plays and chosen and s.recording();
-    const kind = ui.look.face();
-    const fill = g.dyed(if (quiet) style.dim else color);
-    const under = g.dyed(style.panel);
-    const text = g.dyed(style.bright);
-    const red = g.dyed(style.red);
-    const cv = g.dyed(style.cv);
-    var buf: [40]u8 = undefined;
-    var little: [32]u8 = undefined;
-    const naming = ui.typing == .clip and ui.typing.clip == entry.id();
-    const name = if (naming) style.print(&buf, "{s}_", .{ui.text.text()}) else clipName(entry, &little);
-    const then = entry.then.on();
-    const linked = @import("../linked.zig").count(s, entry.link) > 1;
+    const key = Key{ .state = if (playing) .plays else .idle, .selected = null, .face = ui.look.face() };
+    const on = key.paint(g, x, y, color);
     const ink = g.bare();
     defer g.ink = ink;
-    const on = Theme.faces.paint(g, kind, x, y, wide, h, fill, if (quiet) 3 else if (plays) 5 else 2, under, text);
-    const inverted = plays or waits and @mod(ui.beats, 1) < 0.5;
-    if (inverted) g.rect(x + 4, y + 2, 16, h - 4, on);
-    g.center(.body, x + 12, y + 10, if (hot) red else if (!inverted) on else if (waits) cv else Theme.faces.on(on), if (hot) "●" else "▶", 0);
-    if (then) g.text(.small, x + wide - 11, y + 4, on, "→");
-    if (linked) g.text(.small, x + wide - @as(i32, if (then) 21 else 11), y + 4, on, "=");
-    g.text(.small, x + 26, y + 4, on, fit(name, style.small(wide - 30 - @as(i32, if (then) 10 else 0) - @as(i32, if (linked) 10 else 0))));
+    key.label(g, x + 26, y + 5, on, if (playing) "Playing" else "Clip");
+}
+
+fn drawCell(ui: *Ui, s: *const Session, spot: Session.Spot, x: i32, y: i32, color: u32) void {
+    const g = &ui.screen;
+    const chosen = std.meta.eql(spot, s.open) and !ui.master and !s.time.front;
+    const selected: ?u32 = if (chosen) (if (ui.focus == .clip) style.bright else Screen.mix(style.bright, style.dim, 1, 3)) else null;
+    ui.hit(x, y, wide, key_h, .{ .cell = spot });
+    ui.hit(x, y, launch_w, key_h, .{ .launch = spot });
+    const state = look(s, spot);
+    if (state == .empty) {
+        const armed = s.strips.items[spot.strip].armed;
+        const edge = selected orelse if (armed) Screen.mix(style.panel, style.red, 2, 8) else Screen.mix(style.panel, style.edge, 5, 8);
+        Keycap.box(g, .{ .x = x, .y = y, .w = wide, .h = key_h }, 4, if (chosen) style.raised else style.panel, edge);
+        g.center(.small, x + launch_w / 2, y + key_h / 2, if (armed) style.red else if (chosen) style.dim else style.off, if (armed) "●" else "■", 0);
+        return;
+    }
+    const face = ui.look.face();
+    var key = Key{ .state = state, .selected = selected, .blink = state == .waits and @mod(ui.beats, 1) < 0.5, .face = if (face == .outline) face else .tinted };
+    const entry = s.at(spot) orelse {
+        // A group can launch its tracks even without a clip of its own.
+        _ = key.paint(g, x, y, color);
+        return drawMarks(ui, s, spot, .{ .x = x + 26, .y = y + 5, .w = wide - 30, .h = key_h - 10 });
+    };
+    defer if (several(s, spot.strip)) {
+        // Marks in the colors of tracks need something dark below them.
+        if (key.face != .tinted and key.face != .outline) g.rect(x + 24, y + key_h - 5, wide - 28, 4, style.panel);
+        drawMarks(ui, s, spot, .{ .x = x + 26, .y = y + key_h - 4, .w = wide - 30, .h = 3 });
+    };
+    if (entry.recording()) return drawTake(ui, s, spot, &entry.body.sound.comp.first().?.live, x, y, null, selected);
+    if (Recorder.runOf(s, entry.id())) |k| return drawTake(ui, s, spot, &k.sound.live, x, y, @as(u32, entry.body.sound.comp.last) + 1 + k.sound.live.rounds.load(.acquire), selected);
+
+    const share = Ui.Streams.shareOf(ui, entry.id());
+    if (share == null) key.face = face;
+    key.quiet = entry.body == .sound and Session.Takes.quiet(&entry.body.sound);
+    key.record = state == .plays and chosen and s.recording();
+    const on = key.paint(g, x, y, color);
+    if (share) |n| Ui.Streams.drawCell(ui, .{ .x = x + launch_w, .y = y + 2, .w = wide - launch_w - 2, .h = key_h - 4 }, n);
+    var buf: [40]u8 = undefined;
+    var little: [32]u8 = undefined;
+    const naming = ui.typing == .clip and ui.typing.clip == entry.id();
+    const name = if (naming) style.print(&buf, "{s}_", .{ui.text.text()}) else clipName(entry, &little);
+    const then = entry.then.on() and share == null;
+    const linked = share == null and @import("../linked.zig").count(s, entry.link) > 1;
+    const ink = g.bare();
+    defer g.ink = ink;
+    if (then) key.label(g, x + wide - 11, y + 5, on, "→");
+    if (linked) key.label(g, x + wide - @as(i32, if (then) 21 else 11), y + 5, on, "=");
+    const reserve: i32 = if (share != null) 20 else @as(i32, if (then) 10 else 0) + @as(i32, if (linked) 10 else 0);
+    key.label(g, x + 26, y + 5, on, fit(name, style.small(wide - 30 - reserve)));
 }
 /// A sound that is coming in: how long it is by now, or which take it is.
-fn drawTake(ui: *Ui, s: *const Session, spot: Session.Spot, live: *const Module.Tape.Sound.Live, x: i32, y: i32, number: ?u32) void {
+fn drawTake(ui: *Ui, s: *const Session, spot: Session.Spot, live: *const Module.Tape.Sound.Live, x: i32, y: i32, number: ?u32, selected: ?u32) void {
     const g = &ui.screen;
     const begun = live.heard.load(.acquire) > 0;
     const ends = live.enough.load(.monotonic) or s.strips.items[spot.strip].launched != spot.scene;
-    g.rect(x, y, wide, row - 2, Screen.mix(style.panel, style.red, if (begun) 4 else 2, 8));
-    const blink = (!begun or ends) and @mod(ui.beats, 1) < 0.5;
-    g.center(.body, x + 11, y + 10, if (blink) style.dim else if (begun) 0xffffff else style.red, if (ends) "▶" else "●", 0);
+    const key = Key{ .state = if (begun and !ends) .plays else .waits, .selected = selected, .record = !ends, .blink = @mod(ui.beats, 1) < 0.5, .face = if (ui.look.face() == .outline) .outline else .tinted };
+    const on = key.paint(g, x, y, style.red);
+    const ink = g.bare();
+    defer g.ink = ink;
     var buf: [24]u8 = undefined;
-    if (number) |n| return g.text(.small, x + 26, y + 4, if (begun) 0xffffff else style.bright, style.print(&buf, "{s}Take {d}", .{ if (begun) "" else "Next: ", n }));
+    if (number) |n| return key.label(g, x + 26, y + 5, on, fit(style.print(&buf, "{s}Take {d}", .{ if (begun) "" else "Next: ", n }), style.small(wide - 30)));
     const beats: u32 = @intFromFloat((s.progress(spot) orelse 0) / 960);
-    g.text(.small, x + 26, y + 4, if (begun) 0xffffff else style.bright, if (begun) style.print(&buf, "{d}.{d}", .{ beats / 4 + 1, beats % 4 + 1 }) else "Next bar");
+    key.label(g, x + 26, y + 5, on, if (begun) style.print(&buf, "{d}.{d}", .{ beats / 4 + 1, beats % 4 + 1 }) else "Next bar");
 }
 /// The effects of a track, first to last.
 fn drawSlots(ui: *Ui, s: *const Session, i: usize, x: i32, top: i32, w: i32) void {
@@ -465,42 +563,36 @@ fn drawFader(ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32, color
     var buf: [16]u8 = undefined;
     g.center(.small, x + 15, y + long + 30, style.dim, style.decibels(m.nearest(0), &buf), 0);
 }
-fn drawLevels(ui: *Ui, s: *const Session, strip: *const Session.Strip, i: usize, x: i32, p: *const Shape) void {
+fn drawLevels(ui: *Ui, s: *const Session, strip: *const Session.Strip, i: usize, x: i32, p: *const Shape, sends: []const usize) void {
     const g = &ui.screen;
     const m = strip.channel;
     const y = p.levels;
     const params = Module.describe(.channel).params;
     g.rect(x, y, wide, p.tall, style.panel);
     ui.hit(x, y, wide, p.tall, .{ .strip = i });
-    const foot = y + p.tall - 25;
+    const foot = y + p.tall - mixer_foot;
     // The pan, and what goes to the returns. Three lines of them are closer
     // together in a low window.
-    var backs: i32 = 0;
-    for (s.strips.items) |*r| backs += @intFromBool(r.sort() == .back);
     // In one that is lower still there is only room for two lines, or for one. What
     // does not fit is left out here, and is in the mixer: two things in one place
     // could neither be read nor turned.
-    const lines: i32 = std.math.clamp(@divTrunc(foot - y - 2, 34), 1, 3);
-    const line: i32 = if (lines < 3 or strip.sort() != .back and backs > 3) @min(40, @divTrunc(foot - y - 4, lines)) else 40;
+    const room = foot - y - dial_top;
+    const lines: i32 = std.math.clamp(@divTrunc(room, 34), 1, 3);
+    const line: i32 = if (lines < 3 or sends.len > 3) @min(40, @divTrunc(room, lines)) else 40;
     const last = y + 12 + (lines - 1) * line;
     const buttons = if (lines == 3) @min(y + 93, foot - 20) else @min(last, foot - 20);
     var n: i32 = 0;
-    for (0..1 + Module.sends) |k| {
-        const index = if (k == 0) 1 else Module.first_send + k - 1;
-        if (k > 0) {
-            if (strip.sort() == .back) break;
-            for (s.strips.items) |*r| {
-                if (r.sort() == .back and r.send == k - 1) break;
-            } else continue;
-        }
+    for (0..1 + sends.len) |k| {
         if (n >= 2 * lines) break;
+        const index = if (k == 0) 1 else Module.Strip.sendIndex(sends[k - 1]);
+        const name: []const u8 = if (k == 0) "PAN" else Mix.send_letters[sends[k - 1]..][0..1];
         const spec = &params[index];
         const cx = x + 20 + @mod(n, 2) * 36;
-        const cy = y + 2 + @divTrunc(n, 2) * line;
+        const cy = y + dial_top + @divTrunc(n, 2) * line;
         const what = Ui.Setting{ .id = m.id, .index = index };
         var buf: [16]u8 = undefined;
         const turning = ui.turns(what);
-        g.center(.small, cx, cy + 6, if (turning) style.bright else style.dim, if (turning) panel.shown(spec, m.nearest(index), &buf) else if (k == 0) "PAN" else "ABCD"[k - 1 .. k], 0);
+        g.center(.small, cx, cy + 6, if (turning) style.bright else style.dim, if (turning) panel.shown(spec, m.nearest(index), &buf) else name, 0);
         g.knob(cx, cy + 25, true, if (spec.min < 0) style.share(spec, 0) else 0, m.shareAt(index, m.heard(index)), style.edge, if (k == 0) style.bright else style.audio);
         panel.dot(ui, s, m, index, cx, cy + 34);
         ui.hit(cx - 18, cy, 36, line, .{ .knob = what });
@@ -530,7 +622,7 @@ fn drawLevels(ui: *Ui, s: *const Session, strip: *const Session.Strip, i: usize,
     // The keys play the open track, and those that have a device of their own.
     if (strip.sort() == .midi) ui.small(x + 53, foot, 21, 21, "●", style.red, i == s.open.strip or strip.source.from != .open, .{ .header = i });
 }
-fn drawMaster(ui: *Ui, s: *const Session, p: *const Shape) void {
+fn drawMaster(ui: *Ui, s: *const Session, p: *const Shape, returns: *const [Module.sends]bool) void {
     const g = &ui.screen;
     const i = s.strips.items.len;
     const x = p.area.x + p.area.w + 4;
@@ -538,23 +630,26 @@ fn drawMaster(ui: *Ui, s: *const Session, p: *const Shape) void {
     const y = p.area.y + 4;
     var buf: [32]u8 = undefined;
     g.rect(x - 4, p.area.y, 1, p.area.h, style.edge);
-    g.rect(x, y, w, 26, if (ui.master) style.bright else style.raised);
+    Keycap.round(g, .{ .x = x, .y = y, .w = w, .h = 26 }, 4, if (ui.master) style.bright else style.raised);
     g.text(.body, x + 7, y + 7, if (ui.master) style.back else style.bright, "Master");
     ui.hit(x, y, w, 26, .{ .header = i });
     for (0..@intCast(p.rows)) |k| {
         const scene = k + @as(usize, @intCast(ui.scene));
         const top = p.cells + @as(i32, @intCast(k)) * row;
         const chosen = scene == s.open.scene;
-        g.rect(x, top, w, row - 2, if (chosen) style.raised else style.panel);
-        g.center(.body, x + 11, top + 10, if (chosen) style.bright else style.dim, "▶", 0);
-        g.text(.small, x + 18, top + 4, if (chosen) style.bright else style.dim, style.print(&buf, "{d}", .{scene + 1}));
-        ui.hit(x, top, w - 40, row - 2, .{ .scene = scene });
+        Keycap.box(g, .{ .x = x, .y = top, .w = w - 40, .h = key_h }, 4, if (chosen) style.raised else style.panel, if (chosen) style.dim else style.edge);
+        g.center(.body, x + 10, top + key_h / 2, if (chosen) style.bright else style.dim, "▶", 0);
+        g.text(.small, x + 16, top + 5, if (chosen) style.bright else style.dim, style.print(&buf, "{d}", .{scene + 1}));
+        ui.hit(x, top, w - 40, key_h, .{ .scene = scene });
         const settings = s.scene_settings[scene];
         const label = if (settings.tempo) |b| style.print(&buf, "{d:.0}", .{b}) else "ROW";
-        if (settings.key) |key| g.text(.small, x + 34, top + 4, style.lanes[0], chrono.music.roots[key.tonic]);
-        ui.small(x + w - 38, top, 38, row - 2, label, style.teal, settings.key != null or settings.tempo != null or settings.follow_chords, .{ .row = .{ .open = scene } });
+        if (settings.key) |key| g.text(.small, x + 33, top + 5, style.lanes[0], chrono.music.roots[key.tonic]);
+        const set = settings.key != null or settings.tempo != null or settings.follow_chords;
+        Keycap.box(g, .{ .x = x + w - 38, .y = top, .w = 38, .h = key_h }, 4, if (set) style.teal else style.panel, if (set) style.teal else Screen.mix(style.panel, style.teal, 4, 8));
+        g.center(.small, x + w - 19, top + key_h / 2, if (set) style.back else style.teal, label, 0);
+        ui.hit(x + w - 38, top, 38, key_h, .{ .row = .{ .open = scene } });
     }
-    g.frame(x, p.stops, w, row, style.edge);
+    Keycap.box(g, .{ .x = x, .y = p.stops, .w = w, .h = row }, 4, style.deep, style.edge);
     g.center(.small, x + w / 2, p.stops + 11, style.bright, "■ ALL", 0);
     ui.hit(x, p.stops, w, row, .stop_all);
     if (p.slots) |top| drawSlots(ui, s, i, x, top, w);
@@ -562,6 +657,19 @@ fn drawMaster(ui: *Ui, s: *const Session, p: *const Shape) void {
     ui.hit(x, p.levels, w, p.tall, .{ .strip = i });
     drawFader(ui, s, s.out, x + 50, p.levels, style.bright);
     g.text(.small, x + 6, p.levels + 6, style.dim, "OUT");
+    if (ui.mix.send_bank == 0 and std.mem.findScalar(bool, returns[Mix.send_rows..], true) == null) return;
+    g.text(.small, x + 6, p.levels + 23, style.dim, "SENDS");
+    const pitch = @min(24, @divTrunc(p.tall - 40, @as(i32, Mix.send_ranges.len)));
+    if (pitch < 18) {
+        const bank = ui.mix.send_bank;
+        ui.small(x + 4, p.levels + 40, 42, 21, style.print(&buf, "{s} →", .{Mix.send_ranges[bank]}), style.audio, false, .{ .mix = .{ .send_bank = (bank + 1) % Mix.send_ranges.len } });
+        return;
+    }
+    for (Mix.send_ranges, 0..) |name, bank| {
+        const slots = returns[bank * Mix.send_rows ..][0..Mix.send_rows];
+        const live = std.mem.findScalar(bool, slots, true) != null;
+        ui.small(x + 4, p.levels + 40 + pitch * @as(i32, @intCast(bank)), 42, pitch - 2, name, if (live or bank == ui.mix.send_bank) style.audio else style.off, bank == ui.mix.send_bank, .{ .mix = .{ .send_bank = bank } });
+    }
 }
 
 test "faders keep every level, and zero decibels are near the top" {
@@ -569,4 +677,71 @@ test "faders keep every level, and zero decibels are near the top" {
     var v = spec.min;
     while (v <= spec.max) : (v += 1) try std.testing.expectEqual(v, @as(i32, @intFromFloat(@round(Module.fadeAt(spec, Module.fadeOf(spec, @floatFromInt(v)))))));
     try std.testing.expect(Module.fadeOf(spec, 100) > 0.85 and Module.fadeOf(spec, 100) < 0.95);
+}
+
+test "desktop grid keeps launch, selection and scene hits aligned after scrolling" {
+    const t = try @import("tests.zig").Test.init();
+    defer t.deinit();
+    const ui = t.ui;
+    ui.view = .grid;
+    ui.low = false;
+    ui.screen.resize(1024, 640);
+    ui.draw(t.s);
+    try std.testing.expect(shape(ui).rows < Session.scenes);
+    const a = cellAt(ui, t.s, .{ .strip = 0, .scene = 0 });
+    const next = Session.Spot{ .strip = 0, .scene = 1 };
+    const b = cellAt(ui, t.s, next);
+    try std.testing.expectEqual(24, b.y - a.y);
+    try std.testing.expectEqual(22, b.h);
+    wheel(ui, t.s, a.x, a.y, 0, row);
+    ui.draw(t.s);
+    try std.testing.expectEqual(a, cellAt(ui, t.s, next));
+    try std.testing.expectEqual(next, ui.over(a.x + launch_w - 1, a.y + a.h - 1).?.action.launch);
+    try std.testing.expectEqual(next, ui.over(a.x + launch_w, a.y).?.action.cell);
+    const p = shape(ui);
+    try std.testing.expectEqual(next.scene, ui.over(p.area.x + p.area.w + 12, a.y + 10).?.action.scene);
+}
+
+test "desktop clip faces keep their text legible and their glow between rows" {
+    var g = Screen{ .w = wide + 8, .h = row + 8 };
+    defer g.deinit();
+    try std.testing.expect(g.ensure());
+    g.edging = Theme.kits.Edge.bloom.rim();
+    const x = 4;
+    const y = 5;
+    for (std.enums.values(Theme.faces.Face)) |face| {
+        @memset(g.pixels, style.deep);
+        const key = Key{ .state = .idle, .selected = null, .face = face };
+        const text = key.paint(&g, x, y, style.teal);
+        const center = g.pixels[(y + key_h / 2) * Screen.scale * g.columns + (x + wide / 2) * Screen.scale];
+        try std.testing.expect(Screen.Ink.contrast(text, center) >= 4);
+        if (face == .outline) try std.testing.expectEqual(style.deep, center);
+        if (face == .solid) try std.testing.expectEqual(Screen.mix(style.teal, 0xffffff, 2, 8), center);
+        key.label(&g, x + 26, y + 5, text, "Legato");
+        try std.testing.expectEqual(Theme.kits.Edge.bloom.rim(), g.edging);
+        const from = (y - (row - key_h)) * Screen.scale * g.columns;
+        const to = (y + row) * Screen.scale * g.columns;
+        for (g.pixels[0..from]) |pixel| try std.testing.expectEqual(style.deep, pixel);
+        for (g.pixels[to..]) |pixel| try std.testing.expectEqual(style.deep, pixel);
+    }
+}
+
+test "desktop outline keeps the center clear while the launch lamp changes" {
+    var g = Screen{ .w = wide, .h = row };
+    defer g.deinit();
+    try std.testing.expect(g.ensure());
+    g.edging = Theme.kits.Edge.faint.rim();
+    var last: u32 = 0;
+    for ([_]Look{ .idle, .plays, .waits }, 0..) |state, i| {
+        @memset(g.pixels, style.deep);
+        const key = Key{ .state = state, .selected = null, .face = .outline, .blink = true };
+        const text = key.paint(&g, 0, 0, style.audio);
+        const middle = key_h / 2 * Screen.scale * g.columns;
+        const lamp = g.pixels[middle + (launch_w / 2 - 8) * Screen.scale];
+        const center = g.pixels[middle + wide / 2 * Screen.scale];
+        try std.testing.expectEqual(style.deep, center);
+        try std.testing.expect(Screen.Ink.contrast(text, center) >= 4.5);
+        if (i > 0) try std.testing.expect(last != lamp);
+        last = lamp;
+    }
 }

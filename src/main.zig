@@ -39,7 +39,7 @@ const usage = Fm1.help ++
     \\                                   file. Without bars or options these are 8 bars, 2
     \\                                   seconds more, and 16 bits. "saved" takes the
     \\                                   options that the project was exported with.
-    \\Symbiosis picture FILE.bmp [BEAT] [grid|timeline|rack|rack-3u|rack-core|rack-strips|rack-zoom=PERCENT|patch-bay|cables|lab|studio|clip-view|session|dj|controls|controls-mixer|controls-steps|set-list|preflight|reference=SONG|mixer-window|stage-display|fm1-panel|wing-setup|wing-remote|wing-patch|model24] [locked] [clip|notes|chord-pads|chrono|chrono-tracks|players|canyon|canyon-pads|groovebox|tracker|score|automation|chords|chord-sheet|tuning|tuning=NAME|lyrics|devices|mix|hardware-stack|midi|audio|cv|cv-in|cv-tune|settings-audio|settings-midi|settings-dj|settings-plugins|settings-drums|settings-look|skin=NAME|export|versions] [WIDTHxHEIGHT] [PROJECT.symbiosis]
+    \\Symbiosis picture FILE.bmp [BEAT] [grid|timeline|rack|rack-3u|rack-core|rack-strips|rack-zoom=PERCENT|patch-bay|cables|lab|studio|clip-view|session|dj|controls|controls-mixer|controls-steps|set-list|preflight|reference=SONG|touch-grid|quick-mix|touch-size=0..4|clip-style=NAME|mixer-window|stage-display|fm1-panel|wing-setup|wing-remote|wing-patch|model24] [locked] [clip|notes|chord-pads|chrono|chrono-tracks|players|canyon|canyon-pads|groovebox|tracker|score|automation|chords|chord-sheet|tuning|tuning=NAME|lyrics|devices|mix|hardware-stack|midi|audio|cv|cv-in|cv-tune|settings-audio|settings-midi|settings-dj|settings-plugins|settings-drums|settings-look|skin=NAME|export|versions] [WIDTHxHEIGHT] [PROJECT.symbiosis]
     \\                                   draw the window without opening it
     \\Symbiosis save PROJECT.symbiosis   write the song that the window opens with
     \\Symbiosis modules                  list all modules with their jacks and settings
@@ -447,7 +447,7 @@ fn picture(init: std.process.Init, alloc: std.mem.Allocator, path: []const u8, h
     defer if (audio) |a| a.destroy(alloc);
     var beat: f64 = 0;
     const Console = @import("app/ui/console.zig");
-    var companion: enum { none, mixer, stage, fm1, consoles, emerald } = .none;
+    var companion: enum { none, mixer, stage, fm1, consoles, emerald, touch_grid, quick_mix } = .none;
     var emerald: Ui.EmeraldWindow = .{};
     defer emerald.close(s);
     var console: Console = .{};
@@ -456,6 +456,9 @@ fn picture(init: std.process.Init, alloc: std.mem.Allocator, path: []const u8, h
         mic.running = false;
         mic.destroy(alloc);
     };
+    const touch_window = for (how) |arg| {
+        if (std.mem.eql(u8, arg, "touch-grid") or std.mem.eql(u8, arg, "quick-mix")) break true;
+    } else false;
     for (how) |x| if (!isProject(x)) {
         if (std.mem.eql(u8, x, "rack-3u") or std.mem.eql(u8, x, "rack-core") or std.mem.eql(u8, x, "rack-strips")) {
             ui.visit(s, .rack);
@@ -536,6 +539,19 @@ fn picture(init: std.process.Init, alloc: std.mem.Allocator, path: []const u8, h
             companion = .fm1;
             continue;
         }
+        // Apply the same face as the desktop Clip Style switch, without
+        // writing a picture command's choices into the user's preferences.
+        if (std.mem.startsWith(u8, x, "clip-style=")) {
+            const name = x["clip-style=".len..];
+            var skin = ui.look.skin().*;
+            for (Ui.Theme.faces.Face.names, 0..) |label, k| {
+                if (!std.ascii.eqlIgnoreCase(name, label)) continue;
+                skin.parts.face = @fromBackingInt(@intCast(k));
+                ui.look.wear(&skin);
+                break;
+            } else return error.UnknownOption;
+            continue;
+        }
         // A skin by its name, and one for the open track or its first effect.
         if (std.mem.startsWith(u8, x, "skin=") or std.mem.startsWith(u8, x, "track-skin=") or std.mem.startsWith(u8, x, "device-skin=")) {
             const eq = std.mem.findScalar(u8, x, '=').?;
@@ -559,6 +575,14 @@ fn picture(init: std.process.Init, alloc: std.mem.Allocator, path: []const u8, h
             Ui.Versus.press(ui, s, .compare, 0);
             try referenceReady(init.io, ui);
             ui.status = "";
+            continue;
+        }
+        if (std.mem.eql(u8, x, "touch-grid") or std.mem.eql(u8, x, "quick-mix")) {
+            companion = if (std.mem.eql(u8, x, "touch-grid")) .touch_grid else .quick_mix;
+            continue;
+        }
+        if (std.mem.startsWith(u8, x, "touch-size=")) {
+            ui.touch.size = @min(4, try std.fmt.parseInt(u8, x["touch-size=".len..], 10));
             continue;
         }
         if (std.mem.eql(u8, x, "mixer-window")) {
@@ -735,7 +759,9 @@ fn picture(init: std.process.Init, alloc: std.mem.Allocator, path: []const u8, h
             ui.command(s, .finder);
             for (x["find-".len..]) |c| _ = ui.key(s, if (c == '-') ' ' else c, .{ .text = if (c == '-') " " else &.{c} });
         } else if (std.mem.eql(u8, x, "recall-audio")) {} else if (std.mem.eql(u8, x, "locked")) ui.view_locked = true else if (std.meta.stringToEnum(Ui.View, x)) |v| ui.visit(s, v) else if (std.meta.stringToEnum(Ui.Tab, x)) |t| ui.tab = t else if (std.mem.findScalar(u8, x, 'x')) |k| {
-            ui.screen.resize(try std.fmt.parseInt(i32, x[0..k], 10), try std.fmt.parseInt(i32, x[k + 1 ..], 10));
+            const width = try std.fmt.parseInt(i32, x[0..k], 10);
+            const height = try std.fmt.parseInt(i32, x[k + 1 ..], 10);
+            if (touch_window) ui.screen.resizeTouch(width, height) else ui.screen.resize(width, height);
         } else beat = try std.fmt.parseFloat(f64, x);
     };
     if (ui.view == .rack) Ui.rack.home(ui, s);
@@ -780,6 +806,8 @@ fn picture(init: std.process.Init, alloc: std.mem.Allocator, path: []const u8, h
     switch (companion) {
         .none => ui.draw(s),
         .mixer => Ui.MixerWindow.draw(ui, s),
+        .touch_grid => Ui.Touch.draw(ui, s, ui, .touch_grid),
+        .quick_mix => Ui.Touch.draw(ui, s, ui, .quick_mix),
         .emerald => {
             if (!ui.screen.ensure()) return error.OutOfMemory;
             ui.look.begin(&ui.screen);

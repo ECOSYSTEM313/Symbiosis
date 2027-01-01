@@ -20,6 +20,7 @@ const Recorder = @import("../recorder.zig");
 const Label = @import("../../rack/label.zig");
 const Module = @import("../../rack/module.zig");
 const Track = @import("../../rack/track.zig");
+const PushDrums = @import("push_drums.zig");
 const Drum = @import("../../rack/drum.zig");
 const Screen = @import("../screen.zig");
 const Model = @import("../surface/model.zig");
@@ -44,7 +45,7 @@ pub const Page = enum { session, keys, steps, mixer };
 /// What the mixer page is about.
 pub const Board = enum(u3) { level, pan, send_a, send_b, stop, mute, solo, arm };
 /// What the knobs above the columns turn.
-pub const Dials = enum(u2) { pan, send_a, send_b, device };
+pub const Dials = enum(u3) { pan, send_a, send_b, device, level };
 
 /// A color and what it means, for lamps that have few colors.
 const Role = enum { dark, dim, idle, on, plays, waits, records };
@@ -60,6 +61,10 @@ pub const Live = struct {
     page: Page = .session,
     board: Board = .level,
     dials: Dials = .pan,
+    swing: u8 = 0,
+    accent: bool = false,
+    drum_id: u32 = 0,
+
     /// The first track and the first scene in sight.
     x: i32 = 0,
     y: i32 = 0,
@@ -79,6 +84,7 @@ pub const Live = struct {
     keys: [Model.most]Midi.Pad = @splat(.{}),
     shown: [Model.most]?Lamp = @splat(null),
     said: [2][128]u8 = @splat(@splat(0)),
+    lcd: @import("push_lcd.zig") = .{},
     /// Before this it is still busy with its greeting.
     ready: u64 = 0,
     /// When it was told last that somebody is there, and when a fader was moved.
@@ -108,6 +114,9 @@ pub const Live = struct {
         live.forget();
         live.ready = after(seconds);
     }
+    pub fn push1(live: *const Live) bool {
+        return !live.entry.own and std.mem.eql(u8, live.model().name.text(), "Push");
+    }
     fn model(live: *const Live) *const Model {
         return &live.entry.model;
     }
@@ -123,6 +132,7 @@ pub const Live = struct {
     fn forget(live: *Live) void {
         live.shown = @splat(null);
         live.said = @splat(@splat(0));
+        live.lcd = .{};
     }
     fn say(live: *Live, comptime format: []const u8, args: anytype) void {
         live.word_count = style.print(&live.words, format, args).len;
@@ -155,6 +165,7 @@ pub fn reset(x: *Surfaces) void {
         l.x = 0;
         l.y = 0;
         l.bank = 0;
+        l.drum_id = 0;
         l.at = 0;
         l.hold = null;
         for (l.links[0..l.model().count]) |*k| k.* = .{ .from = .{}, .to = .yield };
@@ -204,6 +215,7 @@ fn settle(ui: *Ui, s: *Session, m: *Midi) !void {
         const live = x.live[port] orelse blk: {
             const new = try alloc.create(Live);
             new.* = .{ .entry = entry };
+            if (new.push1()) new.dials = .level;
             for (&new.links) |*l| l.* = .{ .from = .{}, .to = .yield };
             x.live[port] = new;
             break :blk new;
@@ -273,16 +285,21 @@ fn goodbye(m: *Midi, live: *Live) void {
     for (model.all(), 0..) |*c, i| if (live.shown[i]) |old| {
         if (old.role != .dark or old.level != 0) _ = light(m, out, model, c, .{}, true);
     };
-    for ([_][]const u8{ model.lines.names.text(), model.lines.values.text() }) |text| if (text.len > 0) {
-        var empty: [128]u8 = @splat(' ');
-        _ = line(m, out, model, text, &empty, true);
-    };
+    if (live.push1()) {
+        @import("push_lcd.zig").clear(m, out);
+    } else {
+        for ([_][]const u8{ model.lines.names.text(), model.lines.values.text() }) |text| if (text.len > 0) {
+            var empty: [128]u8 = @splat(' ');
+            _ = line(m, out, model, text, &empty, true);
+        };
+    }
     _ = tell(m, out, model.farewell.text(), &.{}, true);
     live.forget();
 }
 fn release(m: *Midi, port: usize, live: *Live) void {
     goodbye(m, live);
     live.out = null;
+    m.pad_modifiers[port].store(0, .monotonic);
     for (live.model().all(), live.keys[0..live.model().count]) |*c, *k| if (k.on) {
         k.* = .{};
         m.pads[port][c.at.channel][c.at.number].store(0, .monotonic);
@@ -383,6 +400,9 @@ fn knobsOf(m: *const Module, out: ?*[Drum.rack_params.len]u16) usize {
     return n;
 }
 fn knobAt(ui: *const Ui, s: *Session, live: *const Live, k: u8) ?Hands.Knob {
+    if (live.push1() and live.page == .keys) {
+        if (drumKit(s)) |kit| return PushDrums.knob(s, kit, live.pad, live.bank, k);
+    }
     const m = device(ui, s) orelse return null;
     var all: [Drum.rack_params.len]u16 = undefined;
     const n = knobsOf(m, &all);
@@ -394,9 +414,9 @@ fn targetOf(ui: *const Ui, s: *Session, live: *const Live, job: Job) ?Target {
     const channel = struct {
         fn f(x: *const Session, l: *const Live, column: u8, index: usize) ?Target {
             const strip = &x.strips.items[stripAt(x, l, column) orelse return null];
-            if (index >= Module.first_send) {
+            if (Module.Strip.sendSlot(index)) |slot| {
                 const there = for (x.strips.items) |*r| {
-                    if (r.sort() == .back and r.send == index - Module.first_send) break true;
+                    if (r.sort() == .back and r.send == slot) break true;
                 } else false;
                 if (!there) return null;
             }
@@ -407,14 +427,18 @@ fn targetOf(ui: *const Ui, s: *Session, live: *const Live, job: Job) ?Target {
         .dj_dial => |data| .{ .dj = Decks.Target.dial(ui.dj.pair, data) orelse return null },
         .level => |c| channel(s, live, c, 0),
         .pan => |c| channel(s, live, c, 1),
-        .send => |x| channel(s, live, x[0], Module.first_send + @as(usize, x[1])),
+        .send => |x| if (x[1] < Module.sends) channel(s, live, x[0], Module.Strip.sendIndex(x[1])) else null,
         .dial => |c| switch (live.dials) {
+            .level => channel(s, live, c, 0),
             .pan => channel(s, live, c, 1),
             .send_a => channel(s, live, c, Module.first_send),
             .send_b => channel(s, live, c, Module.first_send + 1),
             .device => if (c < 8) targetOf(ui, s, live, .{ .knob = c }) else null,
         },
-        .knob => |k| .{ .setting = .{ .id = (knobAt(ui, s, live, k) orelse return null).id, .index = @intCast(knobAt(ui, s, live, k).?.index) } },
+        .knob => |k| blk: {
+            const knob = knobAt(ui, s, live, k) orelse return null;
+            break :blk .{ .setting = .{ .id = knob.id, .index = @intCast(knob.index) } };
+        },
         .master => .{ .setting = .{ .id = s.out.id, .index = 0 } },
         .tempo => .tempo,
         else => null,
@@ -502,7 +526,10 @@ fn sight(ui: *const Ui, live: *const Live) u32 {
 }
 /// Other steps come into sight, a page at a time.
 fn turnPage(ui: *const Ui, s: *const Session, live: *Live, by: i32) void {
-    const n = s.slot() orelse return;
+    const n = s.slot() orelse {
+        live.at = 0;
+        return;
+    };
     const long: u32 = @intCast(n.clip.length());
     const page = sight(ui, live);
     const last = (long -| 1) / page;
@@ -544,7 +571,13 @@ fn pressStep(ui: *Ui, s: *Session, kit: ?*const Module, live: *Live, pad: [2]u8,
     ui.roll.whole = false;
     const there = noteIn(&n.clip, kit, s.lane(), pitch, when, step);
     const old = there != null and there.?[1];
-    if (!old) _ = notes.add(ui, s, pitch, hard) orelse return;
+    if (!old) {
+        // Keep the original grid cell as the edit/erase target even when
+        // swing delays the hit. The next downbeat stays in place.
+        const delay = if ((when / step) % 2 == 1) step * live.swing / 100 else 0;
+        ui.roll.at = @min(when + delay, @as(u32, @intCast(n.clip.length())) - 1);
+        _ = notes.addLength(ui, s, pitch, hard, step - delay) orelse return;
+    }
     live.hold = .{ .pad = pad, .clip = n.clip.id, .tick = when, .pitch = pitch, .old = old };
     Tracker.hear(ui, s, pitch, if (old) n.clip.played[there.?[0]].velocity else hard);
 }
@@ -631,6 +664,20 @@ fn turn(ui: *Ui, s: *Session, m: *Midi, live: *Live, i: usize, c: *const Remote.
         .sign => .sign,
         .offset => .offset,
     };
+    if (x.job == .swing) {
+        l.code = code;
+        l.sure = true;
+        live.swing = @intCast(std.math.clamp(@as(i32, live.swing) + l.steps(c.value), 0, 50));
+        live.say("Step swing {d}%", .{live.swing});
+        return;
+    }
+    if (x.job == .drum_strip) {
+        if (live.page != .keys or !live.touches(11)) return;
+        const kit = drumKit(s) orelse return;
+        const bank = @as(usize, c.value) * (Drum.pads / Drum.bank) / 16384;
+        if (live.pad / Drum.bank != bank) choosePad(ui, s, live, kit, @intCast(bank * Drum.bank + live.pad % Drum.bank));
+        return;
+    }
     if (x.job == .walk_across or x.job == .walk_down) {
         l.from = from;
         l.code = code;
@@ -670,6 +717,48 @@ fn turn(ui: *Ui, s: *Session, m: *Midi, live: *Live, i: usize, c: *const Remote.
         else => {},
     }
 }
+// Push labels the right-hand buttons in descending order, with 1/4 at the bottom.
+const divisions = [_]u32{ 80, 120, 160, 240, 320, 480, 640, 960 };
+fn choosePad(ui: *Ui, s: *Session, live: *Live, kit: *const Module, pad: u6) void {
+    if (pad >= Drum.pads) return;
+    if (live.pad != pad or live.drum_id != kit.id) live.bank = 0;
+    live.pad = pad;
+    live.kit = (pad / Drum.bank) * Drum.bank;
+    live.drum_id = kit.id;
+    PushDrums.choose(ui, s, s.patch.find(kit.id) orelse return, pad);
+}
+fn followPad(s: *Session, live: *Live) void {
+    if (!live.push1()) return;
+    const kit = if (live.page == .keys) drumKit(s) else null;
+    if (kit) |rack| {
+        const pad: u6 = @intCast(@min(Drum.pads - 1, rack.chosen));
+        if (rack.id != live.drum_id or live.pad != pad) {
+            live.drum_id = rack.id;
+            live.pad = pad;
+            live.kit = (pad / Drum.bank) * Drum.bank;
+            live.bank = 0;
+        }
+        live.bank = @min(live.bank, PushDrums.banks(s, rack, pad) -| 1);
+    } else if (live.drum_id != 0) {
+        live.drum_id = 0;
+        live.bank = 0;
+    }
+}
+fn bankKnobs(ui: *Ui, s: *Session, live: *Live, next: bool) void {
+    const kit = if (live.push1() and live.page == .keys) drumKit(s) else null;
+    const last = if (kit) |rack| PushDrums.banks(s, rack, live.pad) -| 1 else if (device(ui, s)) |m| (knobsOf(m, null) -| 1) / 8 else 0;
+    live.bank = if (next) @min(last, live.bank + 1) else @min(last, live.bank) -| 1;
+}
+fn trackGesture(s: *Session, live: *const Live, i: usize) bool {
+    if (live.holds(.stop_held)) {
+        Groups.stop(s, i);
+    } else if (live.holds(.mute_held)) {
+        flip(s, i, 2);
+    } else if (live.holds(.solo_held)) {
+        flip(s, i, 3);
+    } else return false;
+    return true;
+}
 fn press(ui: *Ui, s: *Session, live: *Live, c: *const Model.Control, hard: u7, time: u64) void {
     ui.status = "";
     const model = live.model();
@@ -677,22 +766,37 @@ fn press(ui: *Ui, s: *Session, live: *Live, c: *const Model.Control, hard: u7, t
     const kit = if (c.job == .pad and (live.page == .keys or live.page == .steps)) drumKit(s) else null;
     ui.map.moved = Midi.now();
     switch (c.job) {
-        .dj_dial, .dj, .none, .shift, .delete, .double, .touch, .level, .pan, .send, .master, .tempo, .knob, .dial, .walk_across, .walk_down => {},
+        .dj_dial, .dj, .none, .select_only, .mute_held, .solo_held, .swing, .drum_strip, .shift, .delete, .double, .touch, .level, .pan, .send, .master, .tempo, .knob, .dial, .walk_across, .walk_down => {},
+        .accent => live.accent = !live.accent,
+        .stop_held => if (shift) s.stopAll(),
+        .launch_timing => ui.nextLaunchTiming(s),
         .pad => |p| switch (live.page) {
             .session => pressClip(ui, s, live, p),
             .keys => switch (keyAt(s, kit, live, p[0], p[1])) {
                 .none, .hard => {},
                 .alias => ui.status = Tracker.alias_warning,
                 .note => |k| if (k.drum) |d| {
-                    live.pad = d;
+                    if (live.holds(.mute_held) or live.holds(.solo_held)) {
+                        PushDrums.toggle(s, s.patch.find(kit.?.id) orelse return, d, live.holds(.solo_held));
+                    } else if (live.push1()) choosePad(ui, s, live, kit.?, d) else live.pad = d;
                 },
-                .step => |k| pressStep(ui, s, kit, live, p, @intCast(Drum.first_key + @as(usize, live.pad)), live.at + k * notes.stepOf(ui), 100),
+                .step => |k| pressStep(ui, s, kit, live, p, @intCast(Drum.first_key + @as(usize, live.pad)), live.at + k * notes.stepOf(ui), if (live.accent) 127 else 100),
             },
-            .steps => if (rowPitch(s, kit, live, p[1])) |pitch| pressStep(ui, s, kit, live, p, pitch, live.at + p[0] * notes.stepOf(ui), if (model.flat) 100 else hard),
+            .steps => if (rowPitch(s, kit, live, p[1])) |pitch| pressStep(ui, s, kit, live, p, pitch, live.at + p[0] * notes.stepOf(ui), if (live.accent) 127 else if (model.flat) 100 else hard),
             .mixer => pressBoard(ui, s, live, p),
         },
         .scene => |r| switch (live.page) {
-            .session, .keys => if (live.y + r < Session.scenes) ui.fire(s, @intCast(live.y + r)),
+            .session, .keys => {
+                if (live.push1() and live.page == .keys and drumKit(s) != null and r < divisions.len) {
+                    if (live.hold != null) Tracker.letGo(ui, s);
+                    live.hold = null;
+                    notes.setGrid(ui, divisions[r]);
+                    turnPage(ui, s, live, 0);
+                } else if (live.y + r < Session.scenes) {
+                    const scene: usize = @intCast(live.y + r);
+                    if (live.holds(.select_only)) s.show(.{ .strip = s.open.strip, .scene = scene }) else ui.fire(s, scene);
+                }
+            },
             .steps => {
                 live.at = 0;
                 turnPage(ui, s, live, r);
@@ -703,29 +807,46 @@ fn press(ui: *Ui, s: *Session, live: *Live, c: *const Model.Control, hard: u7, t
         },
         .stop => |x| if (stripAt(s, live, x)) |i| Groups.stop(s, i),
         .select => |x| if (stripAt(s, live, x)) |i| {
+            if (trackGesture(s, live, i)) return;
             if (i == s.open.strip and !ui.master and s.strips.items[i].group) ui.foldTrack(s, i) else ui.select(s, i);
         },
-        .mute, .solo => |x| if (stripAt(s, live, x)) |i| flip(s, i, if (c.job == .mute) 2 else 3),
+        .mute, .solo => |x| if (stripAt(s, live, x)) |i| {
+            if (!trackGesture(s, live, i)) flip(s, i, if (c.job == .solo or (live.push1() and shift)) 3 else 2);
+        },
         .arm => |x| if (stripAt(s, live, x)) |i| armOrOpen(ui, s, i),
-        .dials => |d| if (d < 4) {
-            live.dials = @fromBackingInt(@intCast(d));
+        .dials => |d| if (d <= 4) {
+            if (live.push1() and shift and d == 3) {
+                const selected = if (live.page == .keys and drumKit(s) != null) drumKit(s) else device(ui, s);
+                if (selected) |m| if (Ui.Lab.Starters.onPanel(s, m)) |id| {
+                    Ui.Lab.press(ui, s, .{ .derive = id }, 0, 0, false);
+                    return;
+                };
+                ui.status = "Select a device or drum pad with LAB+ to open its Protein.";
+                return;
+            }
+            live.dials = if (live.push1() and d == 0 and shift) .send_b else @fromBackingInt(@intCast(d));
             live.moved = null;
         },
-        .next_knobs, .last_knobs => {
-            const n = if (device(ui, s)) |m| knobsOf(m, null) else 0;
-            const last = (n -| 1) / 8;
-            live.bank = if (c.job == .next_knobs) @min(last, live.bank + 1) else @min(last, live.bank) -| 1;
-        },
+        .next_knobs, .last_knobs => bankKnobs(ui, s, live, c.job == .next_knobs),
         .next_device, .last_device => nextDevice(ui, s, live, if (c.job == .next_device) 1 else -1),
         .left, .right => move(ui, s, live, if (c.job == .left) -1 else 1, 0, shift),
         .up, .down => move(ui, s, live, 0, if (c.job == .up) -1 else 1, shift),
-        .bank_left, .bank_right => move(ui, s, live, if (c.job == .bank_left) -1 else 1, 0, true),
+        .bank_left, .bank_right => if (live.push1() and live.dials == .device)
+            bankKnobs(ui, s, live, c.job == .bank_right)
+        else
+            move(ui, s, live, if (c.job == .bank_left) -1 else 1, 0, true),
         .go_left => ui.step(s, -1, 0),
         .go_right => ui.step(s, 1, 0),
         .go_up => ui.step(s, 0, -1),
         .go_down => ui.step(s, 0, 1),
-        .session => live.page = if (live.page == .session and !model.has(.mixer)) .mixer else .session,
-        .keys => live.page = .keys,
+        .session => {
+            live.page = if (live.page == .session and !model.has(.mixer)) .mixer else .session;
+            if (live.push1()) live.dials = .level;
+        },
+        .keys => {
+            live.page = .keys;
+            if (live.push1() and drumKit(s) != null) live.dials = .device;
+        },
         .steps => live.page = .steps,
         .mixer => live.page = .mixer,
         .next_page => live.page = @fromBackingInt(@backingInt(live.page) +% 1),
@@ -754,6 +875,7 @@ fn press(ui: *Ui, s: *Session, live: *Live, c: *const Model.Control, hard: u7, t
         .seed => s.newSeed(),
         .next_lane => s.nextLane(),
     }
+    followPad(s, live);
     // Another page has nothing in hand.
     if (live.page != .steps and live.page != .keys and live.hold != null) {
         live.hold = null;
@@ -768,8 +890,13 @@ fn move(ui: *Ui, s: *Session, live: *Live, across: i32, below: i32, far: bool) v
             if (drumKit(s) != null) {
                 if (live.page == .keys) {
                     const bank = std.math.clamp(@as(i32, live.pad / Drum.bank) - below, 0, Drum.pads / Drum.bank - 1);
-                    live.pad = @intCast(bank * Drum.bank + live.pad % Drum.bank);
-                    live.kit = bank * Drum.bank;
+                    const pad: u6 = @intCast(bank * Drum.bank + live.pad % Drum.bank);
+                    if (live.push1()) {
+                        choosePad(ui, s, live, drumKit(s).?, pad);
+                    } else {
+                        live.pad = pad;
+                        live.kit = bank * Drum.bank;
+                    }
                 } else live.kit = std.math.clamp(live.kit - 4 * below, 0, @max(0, Drum.pads - @as(i32, model.grid()[1])));
             } else live.octave = std.math.clamp(live.octave - below, -1, 8);
             return;
@@ -815,6 +942,7 @@ fn pressClip(ui: *Ui, s: *Session, live: *Live, p: [2]u8) void {
     const spot = spotAt(s, live, p[0], p[1]) orelse return;
     const strip = &s.strips.items[spot.strip];
     if (strip.sort() == .back) return ui.select(s, spot.strip);
+    if (trackGesture(s, live, spot.strip)) return;
     if (live.holds(.delete)) {
         if (s.at(spot)) |c| if (!c.recording() and Recorder.runOf(s, c.id()) == null) s.remove(spot);
         return;
@@ -828,13 +956,16 @@ fn pressClip(ui: *Ui, s: *Session, live: *Live, p: [2]u8) void {
         return ui.say(error.TooManyClips);
     }
     // The other pages are about what was touched last.
-    if (ui.view == .grid) {
+    const select_only = live.holds(.shift) or live.holds(.select_only);
+    if (ui.view == .grid or (live.push1() and (select_only or !s.time.front))) {
         ui.master = false;
         s.show(spot);
-        if (ui.focus != .clip and ui.focus != .track and ui.focus != .device) ui.focus = .clip;
-        grid.reveal(ui, s);
+        if (ui.view == .grid) {
+            if (ui.focus != .clip and ui.focus != .track and ui.focus != .device) ui.focus = .clip;
+            grid.reveal(ui, s);
+        }
     } else if (spot.strip != s.open.strip) ui.select(s, spot.strip);
-    if (!live.holds(.shift)) ui.say(s.press(spot));
+    if (!select_only) ui.say(s.press(spot));
 }
 fn pressBoard(ui: *Ui, s: *Session, live: *Live, p: [2]u8) void {
     const i = stripAt(s, live, p[0]) orelse return;
@@ -951,6 +1082,13 @@ fn padLamp(ui: *const Ui, s: *Session, kit: ?*const Module, live: *const Live, s
             .step => |k| return steps.lamp(0, k, live.at + k * steps.step, color),
             .note => |k| {
                 if (pressed) return .{ .color = green, .role = .plays };
+                if (k.drum) |d| if (live.push1()) {
+                    const state = PushDrums.status(s, kit.?, d);
+                    if (state.solo and !state.mute) return .{ .color = 0x2070ff, .role = .on };
+                    if (state.mute) return .{ .color = red, .role = .on };
+                    if (state.chosen) return .{ .color = white, .role = .on };
+                    if (!state.present) return .{};
+                };
                 if (k.drum) |d| return if (d == live.pad) .{ .color = white, .role = .on } else .{ .color = darker(color, 2), .role = .idle };
                 return if (k.root) .{ .color = color, .role = .on } else .{ .color = 0x303030, .role = .dim };
             },
@@ -1002,6 +1140,8 @@ fn buttonLamp(ui: *const Ui, s: *Session, live: *const Live, job: Job) Lamp {
         },
         .dj_dial, .none, .pad => return .{},
         .scene => |r| {
+            if (live.page == .keys and live.push1() and drumKit(s) != null and r < divisions.len)
+                return lampOf(amber, notes.gridOf(ui) == divisions[r]);
             if (live.page == .mixer) return if (r < 8) lampOf(amber, @backingInt(live.board) == r) else .{};
             if (live.page == .steps) {
                 const n = s.slot() orelse return .{};
@@ -1025,7 +1165,11 @@ fn buttonLamp(ui: *const Ui, s: *Session, live: *const Live, job: Job) Lamp {
             const i = stripAt(s, live, c) orelse return .{};
             return if (i == s.open.strip and !ui.master) .{ .color = white, .role = .on } else .{ .color = darker(vivid(grid.colorAt(s, i)), 3), .role = .dim };
         },
-        .mute => |c| return lampOf(amber, switched(s, stripAt(s, live, c) orelse return .{}, 2)),
+        .mute => |c| {
+            if (live.holds(.stop_held)) return buttonLamp(ui, s, live, .{ .stop = c });
+            if (live.holds(.solo_held) or (live.push1() and live.holds(.shift))) return buttonLamp(ui, s, live, .{ .solo = c });
+            return lampOf(amber, switched(s, stripAt(s, live, c) orelse return .{}, 2));
+        },
         .solo => |c| return lampOf(0x2060ff, switched(s, stripAt(s, live, c) orelse return .{}, 3)),
         .arm => |c| {
             const i = stripAt(s, live, c) orelse return .{};
@@ -1042,8 +1186,14 @@ fn buttonLamp(ui: *const Ui, s: *Session, live: *const Live, job: Job) Lamp {
         .knob => return lampOf(white, targetOf(ui, s, live, job) != null),
         .master, .tempo, .touch, .walk_across, .walk_down => return .{},
         .dials => |d| return lampOf(white, @backingInt(live.dials) == d),
-        .left, .bank_left => return lampOf(white, if (live.page == .session or live.page == .mixer) live.x > 0 else live.at > 0),
-        .right, .bank_right => return lampOf(white, if (live.page == .session or live.page == .mixer) live.x + width(live.model()) < tracksIn(s) else if (s.slot()) |n| live.at + sight(ui, live) < n.clip.length() else false),
+        .bank_left, .bank_right => if (live.push1() and live.dials == .device) {
+            const many = if (live.page == .keys and drumKit(s) != null)
+                PushDrums.banks(s, drumKit(s).?, live.pad)
+            else if (device(ui, s)) |m| (knobsOf(m, null) + 7) / 8 else 0;
+            return lampOf(white, if (job == .bank_left) live.bank > 0 else live.bank + 1 < many);
+        } else return buttonLamp(ui, s, live, if (job == .bank_left) .left else .right),
+        .left => return lampOf(white, if (live.page == .session or live.page == .mixer) live.x > 0 else live.at > 0),
+        .right => return lampOf(white, if (live.page == .session or live.page == .mixer) live.x + width(live.model()) < tracksIn(s) else if (s.slot()) |n| live.at + sight(ui, live) < n.clip.length() else false),
         .up => return lampOf(white, (live.page != .session and live.page != .mixer) or live.y > 0),
         .down => return lampOf(white, (live.page != .session and live.page != .mixer) or live.y + height(live.model()) < Session.scenes),
         .session => return lampOf(green, live.page == .session or live.page == .mixer and !live.model().has(.mixer)),
@@ -1051,7 +1201,9 @@ fn buttonLamp(ui: *const Ui, s: *Session, live: *const Live, job: Job) Lamp {
         .steps => return lampOf(0xc030ff, live.page == .steps),
         .mixer => return lampOf(amber, live.page == .mixer),
         .board => |b| return lampOf(amber, live.page == .mixer and @backingInt(live.board) == b),
-        .shift, .delete, .double => return lampOf(if (job == .delete) red else white, live.holds(job)),
+        .launch_timing => return lampOf(amber, s.quantize != .bar),
+        .accent => return lampOf(amber, live.accent),
+        .select_only, .stop_held, .mute_held, .solo_held, .shift, .delete, .double => return lampOf(if (job == .delete) red else white, live.holds(job)),
         .play => return if (plays) .{ .color = green, .role = .plays } else .{ .color = darker(green, 8), .role = .dim },
         .halt => return lampOf(white, !plays),
         .record => return if (s.recording()) .{ .color = red, .role = .records, .beat = .pulse } else .{ .color = darker(red, 8), .role = .dim },
@@ -1129,8 +1281,10 @@ pub fn tick(ui: *Ui, s: *Session, m: *Midi, taken: *[Midi.most][16][Remote.words
     line_up(ui, s);
     for (x.live, 0..) |live, port| if (live) |l| {
         others(s, m, l, port);
-        claim(l, port, taken);
+        followPad(s, l);
         const kit = if (l.page == .keys or l.page == .steps) drumKit(s) else null;
+        if (l.push1() and (l.page == .steps or kit != null)) turnPage(ui, s, l, 0);
+        claim(l, kit, port, taken);
         play(s, kit, m, l, port);
         shine(ui, s, kit, m, l);
     };
@@ -1159,13 +1313,27 @@ fn others(s: *const Session, m: *Midi, live: *Live, port: usize) void {
     var it = was.differenceWith(live.others).iterator(.{});
     while (it.next()) |i| live.shown[i] = null;
 }
-fn claim(live: *const Live, port: usize, taken: *[Midi.most][16][Remote.words]u64) void {
+fn claim(live: *const Live, kit: ?*const Module, port: usize, taken: *[Midi.most][16][Remote.words]u64) void {
     const model = live.model();
     if (model.whole) {
+        // The first Push owns the entire input, including pressure from
+        // non-playing pads. Midi.tap forwards per-key pressure for held
+        // notes. Preserve any manual mappings of the two expression axes.
+        const mapped = taken[port][0];
         taken[port] = @splat(@splat(~@as(u64, 0)));
+        if (live.push1() and live.page == .keys) {
+            var buf: [6]usize = undefined;
+            for ([_]Remote.Kind{ .pressure, .bend }) |kind| {
+                if (kind == .bend and kit != null) continue;
+                const k = Remote.claims(&.{ .kind = kind, .channel = 0, .number = 0 }, &buf)[0];
+                const mask = @as(u64, 1) << @intCast(k % 64);
+                if (mapped[k / 64] & mask == 0) taken[port][0][k / 64] &= ~mask;
+            }
+        }
         return;
     }
     for (model.all()) |*c| {
+        if (c.job == .drum_strip and live.page == .keys and kit == null) continue;
         const from = Remote.Source{ .channel = c.at.channel, .kind = switch (c.at.kind) {
             .note => .note,
             .control => .control,
@@ -1181,12 +1349,21 @@ fn claim(live: *const Live, port: usize, taken: *[Midi.most][16][Remote.words]u6
 /// Tells the MIDI thread which pads are keys, so that they sound at once.
 fn play(s: *const Session, kit: ?*const Module, m: *Midi, live: *Live, port: usize) void {
     const model = live.model();
+    var modifiers: u32 = 0;
+    if (live.page == .keys and kit != null) {
+        for (model.all(), 0..) |*c, i| {
+            if (c.at.kind != .control or live.others.isSet(i)) continue;
+            if (c.job == .select_only or c.job == .mute_held or c.job == .solo_held)
+                modifiers = (modifiers << 8) | (@as(u32, c.at.number) + 1);
+        }
+    }
+    m.pad_modifiers[port].store(modifiers, .monotonic);
     for (model.all(), 0..) |*c, i| {
         if (c.job != .pad) continue;
         var pad = Midi.Pad{};
         if (live.page == .keys and !live.others.isSet(i)) switch (keyAt(s, kit, live, c.job.pad[0], c.job.pad[1])) {
             .none, .alias, .step => {},
-            .note => |k| pad = .{ .on = true, .pitch = k.pitch, .velocity = if (model.flat) 100 else 0 },
+            .note => |k| pad = .{ .on = true, .pitch = k.pitch, .velocity = if (live.accent) 127 else if (model.flat) 100 else 0, .editable = k.drum != null and modifiers != 0 },
             .hard => |k| pad = .{ .on = true, .pitch = k.pitch, .velocity = k.velocity },
         };
         if (std.meta.eql(pad, live.keys[i])) continue;
@@ -1243,6 +1420,27 @@ fn shine(ui: *Ui, s: *Session, kit: ?*const Module, m: *Midi, live: *Live) void 
 }
 /// The letters on a device.
 fn write(ui: *Ui, s: *Session, m: *Midi, live: *Live, out: u8) void {
+    if (live.push1()) {
+        if (!live.lcd.due()) return;
+        var page = @import("push_lcd.zig").Page{};
+        page.tracks = tracksIn(s);
+        page.kit = drumKit(s);
+        for (&page.columns, 0..) |*column, i| {
+            const k: u8 = @intCast(i);
+            column.strip = stripAt(s, live, k);
+            if (live.dials == .device) {
+                column.knob = knobAt(ui, s, live, k);
+            } else if (targetOf(ui, s, live, .{ .dial = k })) |to| {
+                column.knob = .{ .id = to.setting.id, .index = to.setting.index };
+            }
+        }
+        for (0..11) |i| if (live.touches(@intCast(i))) {
+            page.touch = i;
+            break;
+        };
+        live.lcd.write(m, out, page.render(ui, s, live));
+        return;
+    }
     const model = live.model();
     for ([_][]const u8{ model.lines.names.text(), model.lines.values.text() }, &live.said, 0..) |text, *old, which| {
         if (text.len == 0) continue;
@@ -1325,4 +1523,5 @@ pub fn about(live: *const Live, buf: []u8) []const u8 {
 test {
     _ = @import("../surface/shelf.zig");
     _ = @import("surfaces_tests.zig");
+    _ = @import("push_tests.zig");
 }

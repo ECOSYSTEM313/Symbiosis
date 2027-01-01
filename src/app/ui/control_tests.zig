@@ -347,9 +347,11 @@ test "the piano roll grid cycles through long note values and keeps the original
         .{ 0, "1/16", 240 },
         .{ 1, "1/32", 120 },
         .{ 7, "OFF", 1 },
+        .{ 13, "1/32 T", 80 },
         .{ 6, "1/16 T", 160 },
         .{ 5, "1/8 T", 320 },
         .{ 4, "1/8", 480 },
+        .{ 12, "1/4 T", 640 },
         .{ 3, "1/4", 960 },
         .{ 8, "1/2", 1920 },
         .{ 2, "1/1", 3840 },
@@ -450,7 +452,7 @@ test "the cursor of a controller stays on the clip, in sight and on the grid" {
     try equal(4, h.at()[0]);
     // A clip that ends in the middle of a step of the grid.
     s.setLength(30);
-    h.tap("l3", 6);
+    h.tap("l3", 8);
     try std.testing.expectEqualStrings("1/4", Ui.notes.stepName(ui));
     h.tap("left", 2);
     try equal(28, h.at()[0]);

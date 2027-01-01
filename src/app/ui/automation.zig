@@ -118,11 +118,12 @@ pub fn sheet(ui: *const Ui, s: *const Session) ?editor.Sheet {
 /// return, or the knob of a plug-in that turns nothing.
 fn offers(s: *const Session, m: *const Module, i: usize) bool {
     if (!m.moves(i)) return false;
-    if (m.kind == .channel and (i >= Module.first_send and i < Module.first_send + Module.sends or i >= Module.Strip.pre and i < Module.Strip.pre + Module.sends)) {
+    if (m.kind == .channel) {
+        const slot = Module.Strip.sendSlot(i) orelse Module.Strip.tapSlot(i) orelse return true;
         const home = s.homeOf(m) orelse return false;
         if (s.strips.items[home].sort() == .back) return false;
         return for (s.strips.items) |*x| {
-            if (x.sort() == .back and x.send == i - (if (i >= Module.Strip.pre) @as(usize, Module.Strip.pre) else Module.first_send)) break true;
+            if (x.sort() == .back and x.send == slot) break true;
         } else false;
     }
     if (m.kind == .plugin) if (Module.Plugin.knobAt(i)) |k| return m.state.plugin.knobName(k) != null;

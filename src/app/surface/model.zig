@@ -157,6 +157,15 @@ pub const Job = union(enum) {
     /// Left or right in the active pair, followed by the DJ operation.
     dj: [2]u8,
     dj_dial: [2]u8,
+    /// Modifiers act on a pad or track while held.
+    select_only,
+    stop_held,
+    mute_held,
+    solo_held,
+    accent,
+    swing,
+    launch_timing,
+    drum_strip,
 
     pub const Tag = std.meta.Tag(Job);
     /// How many numbers it has.
@@ -186,7 +195,7 @@ pub const Job = union(enum) {
     /// Turning it makes sense.
     pub fn turns(tag: Tag) bool {
         return switch (tag) {
-            .dj_dial, .level, .pan, .send, .master, .tempo, .knob, .dial, .walk_across, .walk_down => true,
+            .dj_dial, .level, .pan, .send, .master, .tempo, .knob, .dial, .walk_across, .walk_down, .swing, .drum_strip => true,
             else => false,
         };
     }

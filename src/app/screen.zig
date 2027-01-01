@@ -11,6 +11,7 @@ const Screen = @This();
 pub const scale = 2;
 /// In points. The layout needs at least this much, and a display is not wider.
 pub const least = .{ .w = 1000, .h = 640 };
+pub const touch_least = .{ .w = 640, .h = 400 };
 pub const most = .{ .w = 3840, .h = 2160 };
 w: i32 = 1360,
 h: i32 = 820,
@@ -95,6 +96,12 @@ fn Dial(comptime max: usize) type {
 pub fn resize(s: *Screen, w: i32, h: i32) void {
     s.w = std.math.clamp(w, least.w, most.w);
     s.h = std.math.clamp(h, least.h, most.h);
+}
+/// The touch windows show fewer controls on a small display, keeping
+/// each pad and fader large enough to use at the native point size.
+pub fn resizeTouch(s: *Screen, w: i32, h: i32) void {
+    s.w = std.math.clamp(w, touch_least.w, most.w);
+    s.h = std.math.clamp(h, touch_least.h, most.h);
 }
 pub fn ensure(s: *Screen) bool {
     const columns: usize = @intCast(s.w * scale);
@@ -340,6 +347,48 @@ pub fn text(s: *Screen, face: Face, x: i32, y: i32, color: u32, str: []const u8)
 /// Centered on the point in both directions.
 pub fn center(s: *Screen, face: Face, x: i32, y: i32, color: u32, str: []const u8, spacing: i32) void {
     s.spaced(face, x - @divTrunc(measure(face, str, spacing), 2), y - @as(i32, @intCast(font.cell(face).h / 4)), color, str, spacing);
+}
+pub fn litText(s: *Screen, face: Face, x: i32, y: i32, color: u32, str: []const u8) void {
+    if (face != .stage) {
+        const size = font.cell(face);
+        const reach = font.reach;
+        const expanded = font.Cell{ .w = size.w + 2 * reach, .h = size.h + 2 * reach };
+        var left = x * scale - reach;
+        var t = font.Text{ .str = str };
+        while (t.next()) |ch| {
+            if (ch != ' ') s.stamp(left, y * scale - reach, expanded, font.halo(face, ch), color, 6 << 32 | @as(u64, @backingInt(face)) << 24 | ch);
+            left += @intCast(size.w);
+        }
+    }
+    s.text(face, x, y, color, str);
+}
+pub fn litCenter(s: *Screen, face: Face, x: i32, y: i32, color: u32, str: []const u8) void {
+    s.litText(face, x - @divTrunc(measure(face, str, 0), 2), y - @as(i32, @intCast(font.cell(face).h / 4)), color, str);
+}
+
+/// Fine, stationary surface texture for molded pads. Reuse a single alpha
+/// tile across all caps, even while the bank moves under the player's hand.
+pub fn stipple(s: *Screen, x: i32, y: i32, w: i32, h: i32, color: u32) void {
+    const side = 128;
+    const texture = comptime blk: {
+        @setEvalBranchQuota(side * side + 50);
+        var tile: [side * side]u8 = undefined;
+        var seed: u32 = 1129;
+        for (&tile) |*v| {
+            seed = 1664525 *% seed +% 1013904223;
+            v.* = @intCast(seed >> 28);
+        }
+        break :blk tile;
+    };
+    const old = s.window;
+    s.window = s.clip(x * scale, y * scale, w * scale, h * scale) orelse return;
+    defer s.window = old;
+    var top = y * scale;
+    while (top < (y + h) * scale) : (top += side) {
+        var left = x * scale;
+        while (left < (x + w) * scale) : (left += side)
+            s.paintMask(left, top, .{ .w = side, .h = side }, &texture, color, 7 << 32);
+    }
 }
 pub fn logo(s: *Screen, x: i32, y: i32) void {
     for ([_]i32{ 3, -3, 0 }, [_]u32{ 0x7d1f3a, 0x2c5c55, 0xffffff }) |shift, color| for (0..5) |i| {

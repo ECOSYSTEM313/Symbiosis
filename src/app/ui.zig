@@ -70,6 +70,7 @@ pub const Verse = @import("ui/verse.zig");
 pub const Stage = @import("ui/stage.zig");
 pub const StageWindow = @import("ui/stage_window.zig");
 pub const EmeraldWindow = @import("ui/emerald.zig");
+pub const Touch = @import("ui/touch.zig");
 pub const MixerWindow = @import("ui/mixer_window.zig");
 pub const Show = @import("ui/show.zig");
 const Trial = @import("ui/trial.zig");
@@ -140,6 +141,8 @@ pub const Action = union(enum) {
     midi,
     view: View,
     workspace: Workspace.Mode,
+    touch_window: Touch.View,
+    touch_key: Touch.Key,
     board: Board.Press,
     view_lock,
     clip_step: Workspace.Step,
@@ -518,6 +521,7 @@ fine: bool = false,
 twin: bool = false,
 view: View = .grid,
 workspace: Workspace = .{},
+touch: Touch = .{},
 controls_page: Board = .{},
 view_locked: bool = false,
 /// Detached views use this to discard cached IDs when the session is replaced.
@@ -990,7 +994,7 @@ pub fn say(ui: *Ui, result: anyerror!void) void {
             error.TooManyClips => "The track is full.",
             error.TooManyTracks => "All 256 track slots are in use, including groups and returns.",
             error.AudioBusy => busy_message,
-            error.TooManyReturns => "Four returns are all there is room for.",
+            error.TooManyReturns => "All 16 returns (A–P) are in use.",
             error.TooManyCables => "No more notes cables fit into this jack.",
             error.WhichSound => "Several sounds are missing. Open the clip and press FIND IT there, or choose a folder.",
             error.PluginMissing => "This plug-in is not installed any more.",
@@ -1262,6 +1266,12 @@ fn carry(ui: *Ui, what: Carried, x: i32, y: i32) void {
     ui.drag = .{ .carry = .{ .what = what, .x = x, .y = y } };
 }
 
+pub fn nextLaunchTiming(ui: *Ui, s: *Session) void {
+    // Over all but `song`, which only a clip can say.
+    const n = std.enums.values(Timing).len;
+    s.quantize = @fromBackingInt(@intCast((@as(usize, @backingInt(s.quantize)) % (n - 1) + 1)));
+    ui.status = "When a launched clip takes over. A clip can say otherwise in the clip view.";
+}
 pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
     ui.status = "";
     Control.yield(ui, s);
@@ -1298,6 +1308,8 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
         else => {},
     };
     switch (h.action) {
+        .touch_window => |mode| if (!ui.navigationBlocked()) Touch.open(ui, mode),
+        .touch_key => {}, // Used only by the companion windows.
         .play => ui.playOrStop(s),
         .record => ui.say(s.record()),
         .song_lanes => ui.songLanes(s),
@@ -1618,12 +1630,7 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
         .new_clip, .open_sound => ui.begin(s),
         .copy => ui.say(s.copyClip()),
         .delete => s.removeClip(),
-        .quantize => {
-            // Over all but `song`, which only a clip can say.
-            const n = std.enums.values(Timing).len;
-            s.quantize = @fromBackingInt(@intCast((@as(usize, @backingInt(s.quantize)) % (n - 1) + 1)));
-            ui.status = "When a launched clip takes over. A clip can say otherwise in the clip view.";
-        },
+        .quantize => ui.nextLaunchTiming(s),
         .others => notes.showOthers(ui, s),
         .in_key => {
             ui.roll.keyed = !ui.roll.keyed;
@@ -4009,6 +4016,12 @@ fn drawTop(ui: *Ui, s: *const Session) void {
         const w = @min(54, g.w - x - @as(i32, if (narrow) Workspace.narrow_width + 4 else Workspace.wide_width + 4));
         ui.button(x, 9, w, if (w < 54) "←" else "← BACK", style.cv, astray, .{ .timeline = .back_all });
     }
+    // The two touch windows remain in the Window menu when automation
+    // or a timeline return needs the space on a small display.
+    if (ui.view == .grid and !ui.map.on) {
+        const from: i32 = if (astray) (if (narrow) @as(i32, 797) else 816) else if (Hands.stubborn(s)) (if (narrow) @as(i32, 739) else 760) else 695;
+        Touch.shortcuts(ui, from, g.w - @as(i32, if (narrow) Workspace.narrow_width else Workspace.wide_width) - 8);
+    }
     Workspace.header(ui);
     g.rect(0, top_h - 1, g.w, 1, style.edge);
 }
@@ -4237,6 +4250,7 @@ test {
     _ = StageWindow;
     _ = EmeraldWindow;
     _ = MixerWindow;
+    _ = Touch;
     _ = @import("ui/tests.zig");
     _ = @import("ui/preferences_tests.zig");
     _ = @import("ui/reference_tests.zig");

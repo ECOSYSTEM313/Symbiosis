@@ -27,6 +27,7 @@ pub const Press = union(enum) {
     step: struct { id: u32, by: i32 },
     inspect: u32,
     scroll: i32,
+    send_bank: usize,
     store: usize,
     recall: usize,
     preview,
@@ -65,8 +66,27 @@ end: f32 = 1,
 /// without moving the editor's selection.
 selected: u32 = 0,
 scroll: i32 = 0,
+send_bank: usize = 0,
 editing: bool = false,
 talking: bool = false,
+
+// The grid and the Mix tab share a page. A detached mixer has its own Ui.
+pub const send_rows = 4;
+pub const send_letters = "ABCDEFGHIJKLMNOP";
+pub const send_ranges = [Module.sends / send_rows][]const u8{ "A–D", "E–H", "I–L", "M–P" };
+
+pub fn firstSend(desk: *const @This()) usize {
+    return desk.send_bank * send_rows;
+}
+
+pub fn sendSelector(ui: *Ui, x: i32, y: i32, w: i32) void {
+    const bank = ui.mix.send_bank;
+    const prev = (bank + send_ranges.len - 1) % send_ranges.len;
+    const next = (bank + 1) % send_ranges.len;
+    var buf: [16]u8 = undefined;
+    ui.small(x, y, 20, 21, "←", style.audio, false, .{ .mix = .{ .send_bank = prev } });
+    ui.small(x + 22, y, w - 22, 21, print(&buf, "SENDS {s} →", .{send_ranges[bank]}), style.audio, false, .{ .mix = .{ .send_bank = next } });
+}
 
 pub fn tick(ui: *Ui, s: *Session) bool {
     const a = s.out.state.out.analysis;
@@ -149,6 +169,7 @@ pub fn press(ui: *Ui, s: *Session, p: Press, x: i32, y: i32, twice: bool) void {
             desk.page = .tone;
         },
         .scroll => |at| desk.scroll = at,
+        .send_bank => |bank| desk.send_bank = bank % send_ranges.len,
         .store => |slot| {
             ui.say(Mix.capture(s, slot));
             if (ui.status.len == 0) ui.status = "Stored the channel, master and native effect controls as heard.";
@@ -292,9 +313,9 @@ pub const Column = struct {
         c.ui.small(c.x + dx, c.y + dy, w, 21, label, ink, m.nearest(i) != 0, .{ .choice = .{ .setting = .{ .id = m.id, .index = i }, .by = 1 } });
     }
     pub fn send(c: Column, m: *Module, i: usize, dy: i32, w: i32) void {
-        const pre = m.nearest(Strip.pre + i) > 0;
-        c.param(m, Module.first_send + i, 0, dy, w - 40, "ABCD"[i..][0..1], style.audio);
-        c.toggle(m, Strip.pre + i, w - 36, dy, 36, if (pre) "PRE" else "POST", style.audio);
+        const tap = Strip.tapIndex(i);
+        c.param(m, Strip.sendIndex(i), 0, dy, w - 40, send_letters[i..][0..1], style.audio);
+        c.toggle(m, tap, w - 36, dy, 36, if (m.nearest(tap) != 0) "PRE" else "POST", style.audio);
     }
 };
 pub fn channel(c: Column, s: *const Session, i: usize, desk: bool) void {
@@ -339,24 +360,29 @@ pub fn routed(s: *const Session, m: *const Module) [Module.sends]bool {
     };
     return connected;
 }
-fn sends(c: Column, s: *const Session) void {
-    const m = s.strip().channel;
-    const half = @divTrunc(c.w - 6, 2);
-    c.text(0, 3, "SENDS", style.bright);
-    c.text(half + 6, 3, "VCA MASTERS", style.teal);
-    var buf: [20]u8 = undefined;
-    const connected = routed(s, m);
+pub fn returnSlots(s: *const Session) [Module.sends]bool {
     var returns: [Module.sends]bool = @splat(false);
     for (s.strips.items) |*strip| if (strip.sort() == .back) {
         returns[strip.send] = true;
     };
+    return returns;
+}
+fn sends(c: Column, s: *const Session) void {
+    const m = s.strip().channel;
+    const half = @divTrunc(c.w - 6, 2);
+    sendSelector(c.ui, c.x, c.y, half);
+    c.text(half + 6, 3, "VCA MASTERS", style.teal);
+    var buf: [20]u8 = undefined;
+    const connected = routed(s, m);
+    const returns = returnSlots(s);
     const next = std.mem.findScalar(bool, &returns, false);
-    for (0..4) |i| {
+    for (0..send_rows) |i| {
         const y = 27 + @as(i32, @intCast(i)) * 27;
-        const letter = "ABCD"[i..][0..1];
-        if (connected[i]) {
-            c.send(m, i, y, half);
-        } else if (next == i and s.strip().sort() != .back) {
+        const slot = c.ui.mix.firstSend() + i;
+        const letter = send_letters[slot..][0..1];
+        if (connected[slot]) {
+            c.send(m, slot, y, half);
+        } else if (next == slot and s.strip().sort() != .back) {
             c.ui.small(c.x, c.y + y, half, 21, print(&buf, "+ RETURN {s}", .{letter}), style.dim, false, .{ .add_track = .back });
         } else c.text(5, y + 5, print(&buf, "{s}   —", .{letter}), style.off);
         c.param(s.out, i + 1, half + 6, y, half, print(&buf, "{d} dB", .{i + 1}), style.teal);

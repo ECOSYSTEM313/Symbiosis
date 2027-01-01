@@ -32,6 +32,7 @@ pub const Press = union(enum) {
     fader: i32,
     meter: i32,
     face: i32,
+    clip_face: Theme.faces.Face,
     edge: i32,
     copy,
     remove,
@@ -85,6 +86,15 @@ fn check(ui: *Ui, s: *const Session) void {
 }
 
 pub fn press(ui: *Ui, s: *Session, what: Press, x: i32, y: i32) void {
+    // The grid switch changes only the window preference. Keep the saved
+    // skin, any track overrides and the editor's current target intact.
+    if (what == .clip_face) {
+        var skin = ui.look.skin().*;
+        if (skin.parts.face == what.clip_face) return;
+        settle(ui);
+        skin.parts.face = what.clip_face;
+        return dress(ui, &skin);
+    }
     const d = &ui.dresser;
     check(ui, s);
     ui.say(act(ui, s, what));
@@ -127,6 +137,7 @@ fn act(ui: *Ui, s: *Session, what: Press) !void {
         .fader => |by| try parts(ui, s, d.target, .{ .fader = by }),
         .meter => |by| try parts(ui, s, d.target, .{ .meter = by }),
         .face => |by| try parts(ui, s, d.target, .{ .face = by }),
+        .clip_face => unreachable, // handled before opening the wardrobe
         .edge => |by| try parts(ui, s, d.target, .{ .edge = by }),
         .copy => {
             const from = skinNow(ui, s).*;
@@ -519,7 +530,7 @@ pub fn draw(ui: *Ui, s: *const Session) void {
     }
     g.text(.small, r.x, 164, style.dim, style.fit(if (std.meta.eql(skin.parts, skin.kit.parts())) Kit.about[@backingInt(skin.kit)] else "Parts from more than one time", style.small(r.w)));
     at = r.x - 4;
-    inline for (.{ "knob", "fader", "meter", "face", "edge" }, .{ "KNOBS", "FADERS", "METERS", "SESSION", "OUTLINE" }) |f, label| {
+    inline for (.{ "knob", "fader", "meter", "face", "edge" }, .{ "KNOBS", "FADERS", "METERS", "CLIPS", "EDGES" }) |f, label| {
         // Five of them go into the smallest window too.
         const w: i32 = @min(150, @divTrunc(r.w - 4 * 6, 5));
         const part = @field(skin.parts, f);
@@ -571,13 +582,12 @@ fn sample(ui: *Ui, a: Area) void {
         const x = inner.x + 32 + @as(i32, @intCast(i)) * 50;
         if (x + 24 > inner.x + inner.w) break;
         ui.look.drawKnob(g, x, y + 62, true, 0, 0.2 + 0.09 * @as(f32, @floatFromInt(i)), c);
-        if (inner.h > 130) {
-            // The clips of eight tracks.
-            g.rect(x - 22, y + 92, 45, 16, Screen.mix(style.panel, c, 5, 16));
-            g.rect(x - 22, y + 92, 3, 16, c);
-            g.text(.small, x - 14, y + 94, style.bright, "Clip");
-        }
     }
+    if (inner.h >= 112) for (colors, 0..) |c, i| {
+        const x = inner.x + 10 + @as(i32, @intCast(i)) * Ui.grid.step;
+        if (x + Ui.grid.step > inner.x + inner.w) break;
+        Ui.grid.preview(ui, x, y + 88, c, i == 1);
+    };
     if (inner.h > 160) for ([_][]const u8{ "PLAY", "REC", "SOLO" }, [_]u32{ style.teal, style.red, style.cv }, 0..) |label, c, i| for ([_]bool{ true, false }, 0..) |lit, k| {
         const x = inner.x + 10 + @as(i32, @intCast(2 * i + k)) * 58;
         g.rect(x, y + 118, 54, 22, if (lit) c else style.panel);

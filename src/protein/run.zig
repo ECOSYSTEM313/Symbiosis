@@ -498,6 +498,38 @@ fn step(r: *Run, s: *const Program.Step, voice: usize, song: *const Song, from: 
             y.* = cell[1];
         },
 
+        .grain => {
+            const reverse = regs[s.in[3]][from..to];
+            const line = &r.lines[@as(usize, s.line) * r.voices + voice];
+            const long = line.data.len;
+            const allocated: f32 = @floatFromInt(long);
+            // Of the four guard frames, one covers rounding to the nearest sample.
+            const capacity: f32 = @floatFromInt((long - 3) / 2);
+            // A live edit can replace a line while retaining its cell.
+            if (cell[2][1] != allocated) cell[1] = both(0);
+            for (out, a, b, c, reverse) |*y, x, gate, ms, back| {
+                // Finish the current fade before accepting a new rising edge.
+                if (rises(cell, gate) and cell[1][1] == 0) {
+                    cell[1] = .{ 0, @min(capacity, @max(3, framesFor(ms[0], r.rate))) };
+                    cell[2] = .{ finite(back[0]), allocated };
+                }
+                y.* = both(0);
+                const age = cell[1][0];
+                const size = cell[1][1];
+                if (size > 0) {
+                    // Start one frame before the trigger when reading backwards.
+                    // The two endpoints of the Hann window are exactly silent.
+                    if (age > 0 and age < size - 1) {
+                        const distance: usize = @intFromFloat(if (cell[2][0] >= 0.5) 1 + 2 * age else size);
+                        const weight = @sin(std.math.pi * age / (size - 1));
+                        y.* = line.data[(line.at + long - distance) % long] * both(weight * weight);
+                    }
+                    cell[1] = if (age + 1 == size) both(0) else .{ age + 1, size };
+                }
+                line.data[line.at] = .{ finite(x[0]), finite(x[1]) };
+                line.at = if (line.at + 1 == long) 0 else line.at + 1;
+            }
+        },
         .gatedelay => {
             const line = &r.lines[@as(usize, s.line) * r.voices + voice];
             const long = line.data.len;
@@ -608,6 +640,55 @@ fn step(r: *Run, s: *const Program.Step, voice: usize, song: *const Song, from: 
                 cell[1] = both(if (v < 1e-6) 0 else v);
                 y.* = cell[1];
             }
+        },
+        .burst => {
+            const widths = regs[s.in[3]][from..to];
+            for (out, a, b, c, widths) |*y, gate, count, gap, width| {
+                if (rises(cell, gate)) {
+                    // Latch the timing per burst. Leave a low frame between pulses.
+                    const period = @max(2, framesFor(gap[0], r.rate));
+                    cell[1] = .{ @round(std.math.clamp(finite(count[0]), 1, 32)), 0 };
+                    cell[2] = .{ period, std.math.clamp(framesFor(width[0], r.rate), 1, period - 1) };
+                }
+                y.* = both(if (cell[1][0] > 0 and cell[1][1] < cell[2][1]) 1 else 0);
+                if (cell[1][0] > 0) {
+                    cell[1][1] += 1;
+                    if (cell[1][1] >= cell[2][0]) cell[1] = .{ cell[1][0] - 1, 0 };
+                }
+            }
+        },
+        .drop => {
+            const curves = regs[s.in[3]][from..to];
+            for (out, a, b, c, curves) |*y, gate, ms, hold, curve| {
+                if (rises(cell, gate)) {
+                    const duration = @max(1, framesFor(ms[0], r.rate));
+                    cell[1] = .{ framesFor(hold[0], r.rate), duration };
+                    cell[2] = .{ duration, std.math.clamp(finite(curve[0]), 0.125, 8) };
+                }
+                if (cell[1][0] > 0) {
+                    y.* = both(1);
+                    cell[1][0] -= 1;
+                } else if (cell[1][1] > 0) {
+                    const left = cell[1][1] / cell[2][0];
+                    const power = cell[2][1];
+                    y.* = both(if (power == 2) left * left else if (power == 1) left else std.math.pow(f32, left, power));
+                    cell[1][1] -= 1;
+                } else y.* = both(0);
+            }
+        },
+        .onset => for (out, a, b, c) |*y, x, threshold, rearm| {
+            // Either channel can fire. A sustained tone crossing zero should
+            // not keep triggering, so count consecutive frames below half.
+            const peak = @max(@abs(finite(x[0])), @abs(finite(x[1])));
+            const level = @max(1e-6, finite(threshold[0]));
+            const hit = cell[0][0] == 0 and peak >= level;
+            if (hit) {
+                cell[0] = .{ @max(1, framesFor(rearm[0], r.rate)), 0 };
+            } else if (cell[0][0] > 0) {
+                cell[0][1] = if (peak < level * 0.5) cell[0][1] + 1 else 0;
+                if (cell[0][1] >= cell[0][0]) cell[0] = both(0);
+            }
+            y.* = both(if (hit) 1 else 0);
         },
         .decay => {
             const down = fall(a_first(b), r.rate);
@@ -803,6 +884,10 @@ fn tap(line: *const Line, comptime side: usize, far: f32) f32 {
 const quarter = [12]f32{ 0.3609, 2.7412, 11.1573, 44.7581, 179.6242, 798.4578, 1.2524, 5.5671, 22.3423, 89.6271, 364.7914, 2770.1114 };
 fn finite(v: f32) f32 {
     return if (std.math.isFinite(v)) v else 0;
+}
+/// Whole-frame counters held in a cell. Bound event times like delay times.
+fn framesFor(ms: f32, rate: f32) f32 {
+    return @round(std.math.clamp(finite(ms), 0, Program.longest_ms) * (rate / 1000));
 }
 /// Whether a gate has just opened. The first pair of a cell keeps how it was.
 fn rises(cell: *Cell, gate: Pair) bool {

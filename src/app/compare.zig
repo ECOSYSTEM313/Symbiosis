@@ -416,13 +416,12 @@ const Work = struct {
         if (!alike(p.taps, q.taps) or !alike(p.ins, q.ins) or !alike(p.outs, q.outs)) try x.within(number, name, me, "other jacks");
         if (!std.mem.eql(u8, p.state, q.state) and !std.mem.eql(u8, try Project.digest(x.a, p.state), try Project.digest(x.a, q.state))) try x.within(number, name, me, "changed inside");
     }
-    /// A flat strip omits its desk controls from the file. Restore their
-    /// defaults to show the first EQ change and the return to flat.
+    /// Channel files omit default desk, vintage EQ and extended send settings.
+    /// Restore each missing tail before comparing versions.
     fn channelSettings(x: *Work, entry: *const Entry) ![]const File.Setting {
-        // Those of the old equalizers can be left out by themselves.
         const len = entry.settings.len;
-        if (len > Module.Strip.vintage_start) return entry.settings;
-        const known: usize = if (len == Module.Strip.vintage_start) len else Module.Strip.desk_start;
+        if (len >= Module.Strip.params.len) return entry.settings;
+        const known = @max(len, Module.Strip.desk_start);
         const extra = Module.Strip.params[known..];
         const expanded = try x.a.alloc(File.Setting, entry.settings.len + extra.len);
         @memcpy(expanded[0..entry.settings.len], entry.settings);

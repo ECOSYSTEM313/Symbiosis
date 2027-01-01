@@ -63,6 +63,11 @@ fn parse(a: Allocator, text: []const u8) !File {
     const f = std.json.parseFromSliceLeaky(File, a, text, .{ .ignore_unknown_fields = true }) catch |e| return if (e == error.OutOfMemory) e else error.NotAProject;
     if (f.symbiosis > Project.version) return error.NewerVersion;
     try f.validateCables();
+    var used: [Module.sends]bool = @splat(false);
+    for (f.tracks) |*t| if (isReturn(t)) {
+        if (t.send >= Module.sends or used[t.send]) return error.NotAProject;
+        used[t.send] = true;
+    };
     return f;
 }
 /// The tracks that somebody would see, without the returns. All of it belongs to the
@@ -123,6 +128,7 @@ pub fn take(alloc: Allocator, s: *Session, text: []const u8, folders: []const []
     // Those that are frozen stay behind all others.
     for (f.tracks) |*t| if (t.under != 0) for (some.items[0..seen]) |x| if (x.module == t.under) try some.append(a, t);
     if (seen == 0) return error.NoCopy;
+    var sends = SendMap.match(s, &f);
     const had = s.strips.items.len;
     const first = Groups.tracks(s);
     if (had + some.items.len > Session.max_strips) return error.TooManyTracks;
@@ -151,7 +157,7 @@ pub fn take(alloc: Allocator, s: *Session, text: []const u8, folders: []const []
         if (sort == .audio) s.patch.disconnect(.{ .from = x.module.id, .output = 0, .to = x.channel.id, .input = 0 });
     }
     const above = Session.Bundle.top(s);
-    for (some.items, first..) |t, i| try furnish(alloc, a, s, &f, t, i, above, &ids, &out);
+    for (some.items, first..) |t, i| try furnish(alloc, a, s, &f, t, i, above, &ids, &sends);
     // The skins of the other song, unless this one has them. Only what is worn gets saved.
     for (f.skins) |*x| if (Skin.heard(x)) |skin| {
         if (s.skinBy(skin.name.text()) == null) try s.keepSkin(&skin);
@@ -165,16 +171,28 @@ pub fn take(alloc: Allocator, s: *Session, text: []const u8, folders: []const []
             if (c.muted and from.kind == .channel and c.input == 0) {
                 if (c.output == 0 and kindOf(&f, c.to) != .tape) {
                     muteOutput(s, &ids, from.id, 0);
-                } else if (c.output > 0) for (f.tracks) |*t| {
-                    if (!isReturn(t) or t.send != c.output - 1) continue;
-                    if (returnLike(s, &f, t)) |send| muteOutput(s, &ids, from.id, @intCast(1 + send));
-                    break;
-                };
+                } else if (c.output > 0 and c.output <= Module.sends) {
+                    if (sends.to[c.output - 1]) |send| muteOutput(s, &ids, from.id, @intCast(1 + send));
+                }
             }
             continue;
         };
         c.from = from.id;
         c.to = to.id;
+        if (to.kind == .channel and c.input >= Module.cv_base) {
+            const index = sends.setting(c.input - Module.cv_base) orelse {
+                try sends.missing(a, to.id, c.input - Module.cv_base);
+                continue;
+            };
+            c.input = @intCast(Module.cv_base + index);
+        }
+        if (from.kind == .channel and c.output > 0 and c.output <= Module.sends) {
+            const send = sends.to[c.output - 1] orelse {
+                try sends.missing(a, from.id, Module.Strip.sendIndex(c.output - 1));
+                continue;
+            };
+            c.output = @intCast(send + 1);
+        }
         if (from.kind == .channel and c.output == 0) {
             const all = try a.dupe(@import("../rack/patch.zig").Cable, s.patch.cables.items);
             for (all) |x| if (x.from == from.id and x.output == 0 and x.to != to.id and !isIn(&ids, x.to)) s.patch.disconnect(x);
@@ -185,7 +203,7 @@ pub fn take(alloc: Allocator, s: *Session, text: []const u8, folders: []const []
             else => return error.NotAProject,
         };
     }
-    try Project.takeReins(s, &ids, f.macros);
+    try Project.takeReins(s, &ids, try sends.targets(a, &ids, File.Rein, f.macros));
     var shelf = Project.Shelf{ .alloc = alloc, .source = .{ .near = s, .folders = folders } };
     defer shelf.deinit();
     const source = shelf.source;
@@ -194,13 +212,16 @@ pub fn take(alloc: Allocator, s: *Session, text: []const u8, folders: []const []
         const x = try Project.stripFrom(t, s.strips.items[i].module, s.strips.items[i].channel, &ids, f.keys);
         const y = &s.strips.items[i];
         inline for (.{ "name", "made", "keys", "source", "mode", "folded", "stem", "role", "roles", "leader" }) |field| @field(y, field) = @field(x, field);
-        for (t.clips) |*c| {
+        for (try sends.clips(a, &ids, t.clips)) |*c| {
             if (c.scene >= Session.scenes or y.clips[c.scene] != null) return error.NotAProject;
             y.clips[c.scene] = try Project.clipFrom(s, i, c, &ids, &shelf, null);
         }
-        if (t.line) |*l| try Project.takeLine(s, i, l, &ids, &shelf, &source, &left);
+        if (t.line) |l| {
+            const line = File.Laid{ .clips = try sends.clips(a, &ids, l.clips), .blocks = l.blocks };
+            try Project.takeLine(s, i, &line, &ids, &shelf, &source, &left);
+        }
     }
-    if (f.timeline) |*t| if (!Project.takeLanes(s, &ids, &s.time.lanes, t.automation)) return error.TooManyCurves;
+    if (f.timeline) |*t| if (!Project.takeLanes(s, &ids, &s.time.lanes, try sends.targets(a, &ids, File.Lane, t.automation))) return error.TooManyCurves;
     try s.engine.publish(&s.patch);
     // Nothing can fail from here on.
     for (some.items, first..) |t, i| if (ids.get(t.under)) |m| {
@@ -219,6 +240,7 @@ pub fn take(alloc: Allocator, s: *Session, text: []const u8, folders: []const []
     s.pick(first);
     s.attend();
     s.balance();
+    out.sends = sends.lost.count();
     return out;
 }
 fn muteOutput(s: *Session, ids: *const Project.Copies, channel: u32, output: u8) void {
@@ -240,7 +262,7 @@ fn lost(c: *const Session.Slot) bool {
     } else false;
 }
 /// The devices of a track, and where its knobs stand.
-fn furnish(alloc: Allocator, a: Allocator, s: *Session, f: *const File, t: *const File.Column, i: usize, above: u32, ids: *Project.Copies, out: *Taken) !void {
+fn furnish(alloc: Allocator, a: Allocator, s: *Session, f: *const File, t: *const File.Column, i: usize, above: u32, ids: *Project.Copies, sends: *SendMap) !void {
     const x = s.strips.items[i];
     const rowOf = struct {
         fn at(y: *const Session, id: u32) u16 {
@@ -256,7 +278,16 @@ fn furnish(alloc: Allocator, a: Allocator, s: *Session, f: *const File, t: *cons
     for (f.modules) |*entry| {
         if (entry.id == t.module or entry.id == t.channel) {
             const m = ids.get(entry.id).?;
-            for (entry.settings) |v| _ = m.setNamed(v.name, v.value);
+            for (entry.settings) |v| {
+                const index = m.settingIndex(v.name) orelse continue;
+                if (m.kind != .channel) {
+                    m.set(index, v.value);
+                } else if (sends.setting(index)) |dest| {
+                    m.set(dest, v.value);
+                } else if (t.under == 0 and v.value > 0 and Module.Strip.sendSlot(index) != null) {
+                    try sends.missing(a, m.id, index);
+                }
+            }
             m.off.store(entry.off and m.switches(), .monotonic);
             m.skin = .from(entry.skin);
             continue;
@@ -274,50 +305,88 @@ fn furnish(alloc: Allocator, a: Allocator, s: *Session, f: *const File, t: *cons
         try @import("hardware_stack.zig").bind(s, m, x.module, x.channel);
         if (try ids.fetchPut(a, e.id, m) != null) return error.NotAProject;
     }
-    // Send A of that song may be send C of this one.
-    var levels: [Module.sends]i32 = undefined;
-    const Send = Module.first_send;
-    for (&levels, 0..) |*v, n| {
-        v.* = x.channel.get(Send + n);
-        x.channel.set(Send + n, 0);
-    }
-    const taps = Module.Strip.pre;
-    var pre: [Module.sends]i32 = undefined;
-    for (&pre, 0..) |*v, n| {
-        v.* = x.channel.get(taps + n);
-        x.channel.set(taps + n, 0);
-    }
-    for (f.tracks) |*r| if (isReturn(r) and r.send < Module.sends and levels[r.send] > 0) {
-        const to = returnLike(s, f, r) orelse {
-            if (t.under == 0) out.sends += 1;
-            continue;
-        };
-        if (x.channel.get(Send + to) >= levels[r.send]) continue;
-        x.channel.set(Send + to, levels[r.send]);
-        x.channel.set(taps + to, pre[r.send]);
-    };
 }
-/// The send that leads to the same return in this song: to the one with this name, or
-/// without a name to one with the same effects.
-fn returnLike(s: *const Session, f: *const File, r: *const File.Column) ?usize {
-    for (s.strips.items) |*x| if (x.sort() == .back) {
-        if (r.name.len > 0 or x.name.len > 0) {
-            if (std.ascii.eqlIgnoreCase(r.name, x.name.text())) return x.send;
-            continue;
-        }
+
+/// A return can change letters between songs. Use one mapping for levels, taps,
+/// automation, cables and macros. Reserve exact matches first so that several
+/// unnamed returns with the same effects never collapse onto a single bus.
+const SendMap = struct {
+    to: [Module.sends]?usize = @splat(null),
+    lost: std.AutoHashMapUnmanaged(u64, void) = .empty,
+
+    fn match(s: *const Session, f: *const File) SendMap {
+        var map = SendMap{};
+        // A channel can wire a send straight to another track without a
+        // return. Keep that output if neither song claims it for a return.
+        for (&map.to, 0..) |*dest, slot| dest.* = slot;
+        for (f.tracks) |*r| if (isReturn(r)) {
+            map.to[r.send] = null;
+        };
+        for (s.strips.items) |*x| if (x.sort() == .back) {
+            map.to[x.send] = null;
+        };
+        var used: [Module.sends]bool = @splat(false);
+        for ([_]bool{ true, false }) |exact| for (f.tracks) |*r| {
+            if (!isReturn(r) or map.to[r.send] != null) continue;
+            for (s.strips.items) |*x| {
+                if (x.sort() != .back or used[x.send] or (r.send == x.send) != exact) continue;
+                if (!alike(s, f, r, x)) continue;
+                map.to[r.send] = x.send;
+                used[x.send] = true;
+                break;
+            }
+        };
+        return map;
+    }
+    fn alike(s: *const Session, f: *const File, r: *const File.Column, x: *const Session.Strip) bool {
+        if (r.name.len > 0 or x.name.len > 0) return std.ascii.eqlIgnoreCase(r.name, x.name.text());
         var k: usize = 0;
-        const same = for (f.modules) |*e| {
+        for (f.modules) |*e| {
             if (e.track != r.module or e.id == r.module) continue;
             while (k < s.places.items.len and (s.places.items[k].owner != x.module.id or s.places.items[k].id == x.module.id)) k += 1;
-            if (k == s.places.items.len or Module.kindNamed(e.kind) != s.patch.find(s.places.items[k].id).?.kind) break false;
+            if (k == s.places.items.len or Module.kindNamed(e.kind) != s.patch.find(s.places.items[k].id).?.kind) return false;
             k += 1;
-        } else for (s.places.items[k..]) |p| {
-            if (p.owner == x.module.id and p.id != x.module.id) break false;
-        } else true;
-        if (same) return x.send;
-    };
-    return null;
-}
+        }
+        for (s.places.items[k..]) |p| if (p.owner == x.module.id and p.id != x.module.id) return false;
+        return true;
+    }
+    fn setting(map: *const SendMap, index: usize) ?usize {
+        const Strip = Module.Strip;
+        if (Strip.sendSlot(index)) |k| return Strip.sendIndex(map.to[k] orelse return null);
+        if (Strip.tapSlot(index)) |k| return Strip.tapIndex(map.to[k] orelse return null);
+        return index;
+    }
+    // A level, tap, cable and any number of lanes may all use the same bus.
+    fn missing(map: *SendMap, a: Allocator, channel: u32, index: usize) !void {
+        const slot = Module.Strip.sendSlot(index) orelse Module.Strip.tapSlot(index).?;
+        try map.lost.put(a, (@as(u64, channel) << 8) | slot, {});
+    }
+    fn targets(map: *SendMap, a: Allocator, ids: *const Project.Copies, comptime T: type, all: []const T) ![]const T {
+        var copy: ?[]T = null;
+        for (all, 0..) |t, i| {
+            const m = ids.get(t.module) orelse continue;
+            if (m.kind != .channel) continue;
+            const index = m.settingIndex(t.setting) orelse continue;
+            const to = map.setting(index);
+            if (to == index) continue;
+            if (to == null) try map.missing(a, m.id, index);
+            if (copy == null) copy = try a.dupe(T, all);
+            // Unknown targets are skipped by the project reader.
+            copy.?[i].setting = if (to) |n| m.about.params[n].name else "";
+        }
+        return copy orelse all;
+    }
+    fn clips(map: *SendMap, a: Allocator, ids: *const Project.Copies, all: []const File.Clip) ![]const File.Clip {
+        var copy: ?[]File.Clip = null;
+        for (all, 0..) |*clip, i| {
+            const lanes = try map.targets(a, ids, File.Lane, clip.knobs);
+            if (lanes.ptr == clip.knobs.ptr) continue;
+            if (copy == null) copy = try a.dupe(File.Clip, all);
+            copy.?[i].knobs = lanes;
+        }
+        return copy orelse all;
+    }
+};
 
 /// A single device, with all that is in it.
 const Device = struct { symbiosis_preset: u32, off: bool = false, device: File.Entry };

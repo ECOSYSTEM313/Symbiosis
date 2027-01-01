@@ -59,7 +59,7 @@ Added on 30 December: [**THEN** on clips](GUIDE.md#what-comes-after-a-clip), [ei
 | Time | Mixed meter, stepped tempo changes and ramps |
 | [Set lists and stage view](STAGE.md) | Sections, cues, keys, count-ins, endings, lyric display, lock, MIDI pedal assignments and a backup mix |
 | Automation | Clip lanes and song lanes, with Read, Touch, Latch and Write |
-| Mixer | Groups, four sends, VCAs, mix scenes, cue mixes, control room, a [reference song](GUIDE.md#reference-track) to hear and compare |
+| Mixer | Groups, 16 sends, VCAs, mix scenes, cue mixes, control room, a [reference song](GUIDE.md#reference-track) to hear and compare |
 | Expression | Bend, modulation, pedal, channel and polyphonic aftertouch: recorded, drawn, played, mapped and exchanged as MIDI files |
 | Recall | Keeps notes after they were played, with timing that can be adjusted, and the last minute of sound of armed audio tracks and the master |
 | Rack | Instruments, effects, circuits, macros, zones, presets, chains, Motion, Proteins |

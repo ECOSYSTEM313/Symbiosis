@@ -2501,6 +2501,31 @@ test "mix desk combines VCA offsets once, keeps pre sends independent, and pans 
     }
 }
 
+test "mix desk routes send P through the graph independently of post-fader send E" {
+    var r = Rig.init(48000);
+    defer r.deinit();
+    const master = try r.patch.add(.out);
+    const strip = try r.patch.add(.channel);
+    const source = try r.patch.add(.delay);
+    try r.patch.connect(source, 0, strip, 0);
+    try r.patch.connect(strip, 16, master, 0);
+    source.set(0, 1);
+    master.set(0, 100);
+    strip.set(0, 50);
+    strip.set(Module.Strip.sendIndex(4), 100);
+    strip.set(Module.Strip.sendIndex(15), 100);
+    strip.set(Module.Strip.tapIndex(15), 1);
+    try r.engine.publish(&r.patch);
+    const line = source.state.delay.line;
+    const sample = Pair{ 0.5, -0.25 };
+    line[line.len - 48] = sample;
+    var buf: [1]Pair = undefined;
+    r.engine.render(&buf);
+    try equal(sample, buf[0]);
+    try equal(sample * sig.both(0.5), strip.out[5].audio.data[0][0]);
+    try equal(sig.both(0), strip.out[15].audio.data[0][0]);
+}
+
 test "mix desk talkback stays on the requested pair and monitor controls leave other outputs untouched" {
     var room = @import("room.zig"){};
     const sides = try alloc.create(sig.Sides);

@@ -164,11 +164,21 @@ pub fn legible(x: *const Skin, color: u32, least: f32) u32 {
 }
 
 /// How Symbiosis looks by itself. All of the interface is written in these colors.
-pub const plain = Skin{ .group = .studio, .name = .from("Symbiosis"), .colors = .{
-    0x05060a, 0x0f1117, 0x191c26, 0x222634, 0x2d3242, 0x4f566a, 0x8a91a6, 0xe9ecf5,
-    0x45dcc0, 0x4ea6ff, 0xffd23f, 0xff5d73, 0xff9a3c, 0xa77cff, 0xff8fd8, 0x8fdc5a,
-    from_kit, from_kit, from_kit,
-} };
+pub const plain = Skin{
+    .group = .studio,
+    .name = .from("Symbiosis"),
+    .parts = blk: {
+        // Keep the kit defaults for existing skins that omit the face field.
+        var parts = Kit.modern.parts();
+        parts.face = .outline;
+        break :blk parts;
+    },
+    .colors = .{
+        0x05060a, 0x0f1117, 0x191c26, 0x222634, 0x2d3242, 0x4f566a, 0x8a91a6, 0xe9ecf5,
+        0x45dcc0, 0x4ea6ff, 0xffd23f, 0xff5d73, 0xff9a3c, 0xa77cff, 0xff8fd8, 0x8fdc5a,
+        from_kit, from_kit, from_kit,
+    },
+};
 const recipes = [_]Recipe{
     // The four times of the studio.
     .{ .name = "Walnut", .group = .studio, .kit = .sixties, .back = 0x1b130d, .panel = 0x2b1e14, .raised = 0x3a2a1c, .text = 0xf6e9d3, .hues = .{ 0x7fcfae, 0x7fb0dc, 0xf0c05a, 0xe8604c, 0xe9964a, 0xb89ae0, 0xe49ab4, 0xa9c468 } },

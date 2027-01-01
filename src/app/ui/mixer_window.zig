@@ -242,6 +242,36 @@ test "detached mixer exposes only routed sends, preview controls and momentary t
     s.engine.room.talk.store(false, .release);
 }
 
+test "detached mixer pages sends through P without moving faders or changing earlier taps" {
+    const t = try Test.init();
+    defer t.deinit();
+    const ui = t.ui;
+    const s = t.s;
+    ui.screen.resize(1000, 640);
+    const m = s.strip().channel;
+    for (0..Module.sends) |_| _ = try s.addTrack(.back);
+    const fader = try target(ui, s, .{ .fader = m.id });
+    const send = Ui.Action{ .knob = .{ .id = m.id, .index = Strip.sendIndex(15) } };
+    try std.testing.expectError(error.MissingControl, target(ui, s, send));
+    for (1..Mix.send_ranges.len) |bank| try click(ui, s, .{ .mix = .{ .send_bank = bank } });
+    try equal(fader, try target(ui, s, .{ .fader = m.id }));
+    const x, const y = try target(ui, s, send);
+    down(ui, s, x, y, 1);
+    move(ui, s, x, y - 90);
+    up(ui, s, x, y);
+    try click(ui, s, .{ .choice = .{ .setting = .{ .id = m.id, .index = Strip.tapIndex(15) }, .by = 1 } });
+    try equal(50, m.get(Strip.sendIndex(15)));
+    try equal(1, m.get(Strip.tapIndex(15)));
+    try equal(0, m.get(Module.first_send));
+    try equal(0, m.get(Strip.pre));
+    for (s.patch.cables.items) |*c| if (c.from == m.id and c.output == 16) {
+        c.muted = true;
+    };
+    try std.testing.expectError(error.MissingControl, target(ui, s, send));
+    try click(ui, s, .{ .mix = .{ .send_bank = 0 } });
+    _ = try target(ui, s, .{ .knob = .{ .id = m.id, .index = Module.first_send } });
+}
+
 test "detached mixer fader preamp dropdown selects physical models and updates sidebar inspector" {
     const t = try Test.init();
     defer t.deinit();

@@ -92,8 +92,17 @@ pub const Descriptor = struct { name: []const u8, what: []const u8 = "", words: 
 pub const Strip = @import("strip.zig");
 pub const Analysis = @import("analysis.zig");
 pub const Tap = @import("tap.zig");
-pub const sends = 4;
+pub const sends = 16;
+/// A–D retain their original contiguous addresses. Use Strip.sendIndex
+/// for an arbitrary slot since the desk controls precede E–P.
 pub const first_send = 5;
+const channel_out = blk: {
+    @setEvalBranchQuota(10000);
+    var ports: [1 + sends]Port = undefined;
+    ports[0] = audio("Out");
+    for (ports[1..], 0..) |*port, slot| port.* = audio(std.fmt.comptimePrint("Send {c}", .{'A' + slot}));
+    break :blk ports;
+};
 pub const max_in = Plugin.ins.len;
 /// Native ports have small indices. The upper half of a cable's input byte
 /// names a knob without changing any existing jack address.
@@ -554,7 +563,7 @@ const table = std.enums.EnumArray(Kind, Descriptor).initDefault(blk: {
     .nimbus = .{ .name = "Nimbus", .what = "Giant vector pad synth", .words = "pad poly polysynth ambient vector wavestate iridium hydrasynth prophet juno lyra chorus formant ladder lush drone mpe", .in = &.{ notes("Notes"), cv("Pitch"), cv("Cutoff"), cv("X"), cv("Y"), cv("Vowel") }, .out = &.{ audio("Out"), cv("Env") }, .params = &Nimbus.params },
     .sh101 = .{ .name = "SH-101", .what = "One-voice synth", .words = "analog mono bass roland", .in = &.{ notes("Notes"), cv("Pitch"), cv("Cutoff") }, .out = &.{ audio("Out"), cv("Env") }, .params = &Sh101.params },
     // The mixer of the grid turns these knobs. CUT follows from the others' SOLO.
-    .channel = .{ .name = "Channel", .in = &.{audio("In")}, .out = &.{ audio("Out"), audio("Send A"), audio("Send B"), audio("Send C"), audio("Send D") }, .params = &Strip.params },
+    .channel = .{ .name = "Channel", .in = &.{audio("In")}, .out = &channel_out, .params = &Strip.params },
     .out = .{ .name = "Output", .in = &.{audio("In")}, .out = &.{audio("Out")}, .params = &Strip.master },
     .lfo = .{ .name = "LFO", .in = &.{ cv("Reset"), cv("Rate") }, .out = &.{cv("Out")}, .params = &.{
         choice("SHAPE", &synth.lfo.names, 0),                                                    choice("SYNC", &([_][]const u8{"Off"} ++ synth.lfo.division_names), 0),

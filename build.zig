@@ -67,6 +67,19 @@ pub fn build(b: *std.Build) !void {
     const stage_kit = b.addRunArtifact(b.addExecutable(.{ .name = "fm1-source", .root_module = kit }));
     stage_kit.addPassthruArgs();
     b.step("fm1-kit", "Write seven FM-1 projects into a new directory. Use -- DIRECTORY").dependOn(&stage_kit.step);
+    const lab_board = b.addExecutable(.{ .name = "lab-board", .root_module = module(b, "src/protein/board.zig", b.graph.host, .debug) });
+    for ([_][3][]const u8{
+        .{ "modular", "tools/modular.py", "Check or export a Lab instrument for hardware. Use -- list or -- export --help" },
+        .{ "test-modular", "tools/test_modular.py", "Test board exports, Zig instruments and panel mappings without hardware" },
+    }) |entry| {
+        const cmd = b.addSystemCommand(&.{"python3"});
+        cmd.addFileArg(b.path(entry[1]));
+        cmd.addArg("--compiler");
+        cmd.addArtifactArg(lab_board);
+        cmd.setEnvironmentVariable("ZIG", b.graph.zig_exe);
+        cmd.addPassthruArgs();
+        b.step(entry[0], entry[2]).dependOn(&cmd.step);
+    }
     app.addAnonymousImport("techno", .{ .root_source_file = b.path("tests/techno-8222.txt") });
 
     const exe = b.addExecutable(.{ .name = "Symbiosis", .root_module = app });

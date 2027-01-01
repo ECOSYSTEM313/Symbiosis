@@ -46,6 +46,41 @@ pub const eq_amp = 46;
 pub const eq_drive = 47;
 /// At its lower end the model finds the place itself.
 pub const dip_hz = 48;
+/// Additional send levels and tap switches follow the entire original desk.
+/// A stored parameter index also addresses clips, CV and hardware mappings.
+pub const extra_start = dip_hz + 1;
+const original = 4;
+const more = Module.sends - original;
+const extra_taps = extra_start + more;
+
+pub fn sendIndex(slot: usize) usize {
+    std.debug.assert(slot < Module.sends);
+    return if (slot < original) Module.first_send + slot else extra_start + slot - original;
+}
+pub fn tapIndex(slot: usize) usize {
+    std.debug.assert(slot < Module.sends);
+    return if (slot < original) pre + slot else extra_taps + slot - original;
+}
+pub fn sendSlot(index: usize) ?usize {
+    if (index >= Module.first_send and index < Module.first_send + original) return index - Module.first_send;
+    if (index >= extra_start and index < extra_taps) return original + index - extra_start;
+    return null;
+}
+pub fn tapSlot(index: usize) ?usize {
+    if (index >= pre and index < pre + original) return index - pre;
+    if (index >= extra_taps and index < extra_taps + more) return original + index - extra_taps;
+    return null;
+}
+
+const additional = blk: {
+    @setEvalBranchQuota(20000);
+    var knobs: [2 * more]d.Param = undefined;
+    for (original..Module.sends) |k| {
+        knobs[sendIndex(k) - extra_start] = d.knob(std.fmt.comptimePrint("SEND {c}", .{'A' + k}), 0);
+        knobs[tapIndex(k) - extra_start] = tap(std.fmt.comptimePrint("TAP {c}", .{'A' + k}));
+    }
+    break :blk knobs;
+};
 const models = [_][]const u8{"Clean"} ++ studio.Circuit.names;
 const shapes = [_][]const u8{ "Shelf", "Bell" };
 pub const params = [_]d.Param{
@@ -87,7 +122,7 @@ pub const params = [_]d.Param{
     d.toggle("EQ AMP", true),
     d.tenths("EQ DRIVE DB", 0, 240, 0),
     d.curved("DIP HZ", 20, 7000, 20),
-};
+} ++ additional;
 pub const output_trim = 5;
 pub const master = [_]d.Param{
     d.knob("LEVEL", 80),
@@ -110,7 +145,10 @@ input: Module.Glide = .{},
 invert: Module.Glide = .{},
 spread: Module.Glide = .{},
 gate: Module.Glide = .{},
-sends: [4][2]Module.Glide = @splat(@splat(.{})),
+sends: [Module.sends][2]Module.Glide = @splat(@splat(.{})),
+/// Output buffers start silent and are reused. A feedback loop may request
+/// only one frame, so never clear a different part of the current block.
+written: [Module.sends]Frames = @splat(.empty),
 phones: [2]Module.Glide = @splat(.{}),
 desk: Desk,
 /// What comes out of it, for a window that looks at the sound.
@@ -131,12 +169,12 @@ inline fn preFader(x: Pair, spread: f32, input: f32, balance: Pair) Pair {
     return stereo * both(input) * balance;
 }
 
-fn sendsSettled(s: *const Strip, levels: [4][2]f32) bool {
-    for (s.sends, levels) |send, target| {
-        if (send[0].value != target[0] or send[1].value != target[1]) return false;
-    }
-    return true;
-}
+const Frames = std.StaticBitSet(sig.block);
+const Send = struct {
+    glide: *[2]Module.Glide,
+    target: [2]f32,
+    out: *[sig.block]Pair,
+};
 
 pub fn process(s: *Strip, m: *Module, in: *const Module.Inputs, ctx: *const sig.Context, from: usize, to: usize) void {
     const rate = m.rate;
@@ -156,10 +194,28 @@ pub fn process(s: *Strip, m: *Module, in: *const Module.Inputs, ctx: *const sig.
     const active = s.desk.begin(m);
     const flip = m.heard(polarity);
     const wide = if (mono) 0 else m.heard(width) * 0.01;
-    var levels: [4][2]f32 = undefined;
-    for (&levels, 0..) |*send, k| {
-        const value = m.heard(Module.first_send + k) * 0.01;
-        send.* = if (m.nearest(pre + k) != 0) .{ 0, value } else .{ value, 0 };
+    // Only audible and fading sends need per-frame processing. On the first
+    // silent span prime the glides at zero so opening a send still fades in.
+    var span: Frames = .empty;
+    span.setRangeValue(.{ .start = from, .end = to }, true);
+    var live: [Module.sends]Send = undefined;
+    var count: usize = 0;
+    var steady = true;
+    for (&s.sends, &s.written, 0..) |*glide, *written, k| {
+        const value = m.heard(sendIndex(k)) * 0.01;
+        if (value == 0 and glide[0].value <= 0 and glide[1].value <= 0) {
+            if (glide[0].value < 0) glide.* = @splat(.{ .value = 0 });
+            if (!written.intersectWith(span).eql(.empty)) {
+                @memset(m.out[1 + k].audio.data[0][from..to], both(0));
+                written.* = written.differenceWith(span);
+            }
+            continue;
+        }
+        const target: [2]f32 = if (m.nearest(tapIndex(k)) != 0) .{ 0, value } else .{ value, 0 };
+        if (glide[0].value != target[0] or glide[1].value != target[1]) steady = false;
+        live[count] = .{ .glide = glide, .target = target, .out = &m.out[1 + k].audio.data[0] };
+        written.setUnion(span);
+        count += 1;
     }
     var buses: [2]?[]Pair = @splat(null);
     var amounts: [2]f32 = @splat(0);
@@ -170,11 +226,11 @@ pub fn process(s: *Strip, m: *Module, in: *const Module.Inputs, ctx: *const sig.
         if (sides.of(pair)) |bus| buses[k] = bus[sides.at..];
     };
     // A span has constant targets. Once all glides have reached them, skip
-    // fifteen per-sample Glide.next calls until a control moves again.
+    // per-sample Glide.next calls until a control moves again.
     if (to - from > 1 and buses[0] == null and buses[1] == null and
         s.fader.value == gain and s.gate.value == on and s.spread.value == wide and
         s.input.value == input_gain and s.invert.value == flip and
-        s.level[0].value == balance[0] and s.level[1].value == balance[1] and s.sendsSettled(levels))
+        s.level[0].value == balance[0] and s.level[1].value == balance[1] and steady)
     {
         const input = input_gain * (1 - 2 * flip) * on;
         for (from..to) |i| {
@@ -182,8 +238,8 @@ pub fn process(s: *Strip, m: *Module, in: *const Module.Inputs, ctx: *const sig.
             const before = preFader(if (active) s.desk.tick(x) else x, wide, input, balance);
             const after = before * both(gain);
             m.out[0].audio.data[0][i] = after;
-            inline for (0..4) |k| {
-                m.out[1 + k].audio.data[0][i] = after * both(levels[k][0]) + before * both(levels[k][1]);
+            for (live[0..count]) |send| {
+                send.out[i] = after * both(send.target[0]) + before * both(send.target[1]);
             }
         }
         return;
@@ -195,12 +251,43 @@ pub fn process(s: *Strip, m: *Module, in: *const Module.Inputs, ctx: *const sig.
         const before = preFader(if (active) s.desk.tick(x) else x, w, a * s.gate.next(on, rate), .{ s.level[0].next(balance[0], rate), s.level[1].next(balance[1], rate) });
         const after = before * both(s.fader.next(gain, rate));
         m.out[0].audio.data[0][i] = after;
-        for (&s.sends, levels, 0..) |*send, value, k| {
-            m.out[1 + k].audio.data[0][i] = after * both(send[0].next(value[0], rate)) + before * both(send[1].next(value[1], rate));
+        for (live[0..count]) |send| {
+            send.out[i] = after * both(send.glide[0].next(send.target[0], rate)) + before * both(send.glide[1].next(send.target[1], rate));
         }
         for (buses, 0..) |bus, k| if (bus) |b| {
             b[i] += Module.finite(before * both(s.phones[k].next(amounts[k], rate)));
         };
+    }
+}
+
+test "mix desk keeps existing addresses and gives all sixteen returns their own controls and stereo jack" {
+    const m = try Module.create(std.testing.allocator, .channel, 1, 48000);
+    defer m.release();
+    try std.testing.expectEqual(73, m.params.len);
+    try std.testing.expectEqual(17, m.out.len);
+    try std.testing.expectEqualStrings("Out", m.jackName(true, 0));
+    try std.testing.expectEqualStrings("DIP HZ", params[48].name);
+    for ("ABCDEFGHIJKLMNOP", 0..) |letter, k| {
+        const level = sendIndex(k);
+        const point = tapIndex(k);
+        try std.testing.expectEqual(if (k < 4) k + 5 else k + 45, level);
+        try std.testing.expectEqual(if (k < 4) k + 15 else k + 57, point);
+        try std.testing.expectEqual(k, sendSlot(level).?);
+        try std.testing.expectEqual(k, tapSlot(point).?);
+        try std.testing.expectEqual(0, m.get(level));
+        try std.testing.expectEqual(0, m.get(point));
+        try std.testing.expect(m.moves(level) and m.moves(point));
+        try std.testing.expectEqual(level, m.cvParam(m.cvInput(level).?).?);
+        try std.testing.expect(m.cvInput(point) == null);
+        try std.testing.expect(m.out[1 + k] == .audio);
+        var buf: [8]u8 = undefined;
+        try std.testing.expectEqualStrings(try std.fmt.bufPrint(&buf, "Send {c}", .{letter}), m.jackName(true, 1 + k));
+        try std.testing.expectEqualStrings(try std.fmt.bufPrint(&buf, "SEND {c}", .{letter}), params[level].name);
+        try std.testing.expectEqualStrings(try std.fmt.bufPrint(&buf, "TAP {c}", .{letter}), params[point].name);
+    }
+    for (0..params.len + 1) |i| {
+        if (i < 5 or (i >= 9 and i < 49) or i >= 61) try std.testing.expect(sendSlot(i) == null);
+        if (i < 15 or (i >= 19 and i < 61) or i >= 73) try std.testing.expect(tapSlot(i) == null);
     }
 }
 
@@ -220,17 +307,18 @@ test "mix desk settled spans and control changes match single-frame processing" 
     m.set(trim, -17);
     m.set(polarity, 1);
     m.set(width, 127);
-    for (0..4) |k| {
-        m.set(Module.first_send + k, @intCast(20 + k * 13));
-        m.set(pre + k, @intCast(k % 2));
+    for (0..Module.sends) |k| {
+        m.set(sendIndex(k), @intCast(20 + k * 5));
+        m.set(tapIndex(k), @intCast(k % 2));
     }
     var settled = m.state.channel.*;
     settled.process(m, &in, &ctx, 0, 1);
     // Start each change from a settled strip. A single frame always takes
     // the per-sample path, including both sides of a changing pre/post tap.
     const changes = [_][2]i32{
-        .{ 0, 65 },    .{ 0, 40 },     .{ 1, 20 },                    .{ 2, 1 },   .{ trim, 0 },    .{ polarity, 0 },
-        .{ width, 0 }, .{ format, 1 }, .{ Module.first_send + 3, 0 }, .{ pre, 1 }, .{ pre + 1, 0 },
+        .{ 0, 65 },                    .{ 0, 40 },                     .{ 1, 20 },                    .{ 2, 1 },   .{ trim, 0 },    .{ polarity, 0 },
+        .{ width, 0 },                 .{ format, 1 },                 .{ Module.first_send + 3, 0 }, .{ pre, 1 }, .{ pre + 1, 0 }, .{ @intCast(sendIndex(15)), 0 },
+        .{ @intCast(tapIndex(4)), 1 }, .{ @intCast(tapIndex(15)), 0 },
     };
     for (changes) |change| {
         const index: usize = @intCast(change[0]);
@@ -238,7 +326,7 @@ test "mix desk settled spans and control changes match single-frame processing" 
         m.set(index, change[1]);
         var span = settled;
         var scalar = settled;
-        var result: [5][sig.block]Pair = undefined;
+        var result: [1 + Module.sends][sig.block]Pair = undefined;
         for (m.out) |*out| @memset(&out.audio.data[0], both(-9));
         span.process(m, &in, &ctx, 3, 62);
         for (m.out, &result) |*out, *frames| {
@@ -252,6 +340,36 @@ test "mix desk settled spans and control changes match single-frame processing" 
         try std.testing.expectEqualDeep(scalar, span);
         m.set(index, prior);
     }
+}
+
+test "mix desk fades silent sends in and out and clears only requested frames" {
+    const m = try Module.create(std.testing.allocator, .channel, 1, 48000);
+    defer m.release();
+    const s = m.state.channel;
+    const ctx = sig.Context{ .rate = 48000, .frames = sig.block, .position = 0, .increment = 0, .tempo = 120, .playing = true, .jump = false };
+    var in: Module.Inputs = undefined;
+    in.count[0] = 1;
+    @memset(&in.values[0][0], both(1));
+    const last = Module.sends - 1;
+    const send = &m.out[1 + last].audio.data[0];
+    s.process(m, &in, &ctx, 0, sig.block);
+    m.set(sendIndex(last), 100);
+    s.process(m, &in, &ctx, 0, sig.block);
+    try std.testing.expect(send[0][0] > 0 and send[0][0] < send[sig.block - 1][0]);
+    for (0..100) |_| s.process(m, &in, &ctx, 0, sig.block);
+    try std.testing.expectApproxEqAbs(1, send[0][0], 0.00005);
+    m.set(sendIndex(last), 0);
+    // Preserve the last frame of the previous span while a shorter one fades.
+    const end = sig.block - 1;
+    const held = send[end];
+    s.process(m, &in, &ctx, 0, end);
+    try std.testing.expect(send[0][0] < 1 and send[0][0] > send[end - 1][0]);
+    for (0..100) |_| s.process(m, &in, &ctx, 0, end);
+    try std.testing.expectEqual(held, send[end]);
+    try std.testing.expectEqual(1, s.written[last].count());
+    s.process(m, &in, &ctx, end, sig.block);
+    try std.testing.expectEqual(0, s.written[last].count());
+    for (send) |x| try std.testing.expectEqual(both(0), x);
 }
 
 test "mix desk cue starts and fades on an otherwise settled strip" {

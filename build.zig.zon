@@ -21,5 +21,5 @@
             .hash = "zig_mp3-0.2.0-yG5WDJfgDgAhAmcQYpSUFiO1bfXoW9XpTOXgLRgmAFU6",
         },
     },
-    .paths = .{ "build.zig", "build.zig.zon", "src", "tests", "tools/graph_lab.zig", "Docs/Realtime_Scheduling.md", "hardware/linux", "hardware/fm1", "hardware/handheld", "hardware/tracker", "hardware/tracker-instrument", "tools/fm1-community", "Info.plist", "README.md", "LICENSE" },
+    .paths = .{ "build.zig", "build.zig.zon", "src", "tests", "tools/graph_lab.zig", "Docs/Realtime_Scheduling.md", "hardware/linux", "hardware/fm1", "hardware/handheld", "hardware/tracker", "hardware/tracker-instrument", "tools/fm1-community", "tools/modular.py", "tools/test_modular.py", "hardware/modular", "Info.plist", "README.md", "LICENSE" },
 }

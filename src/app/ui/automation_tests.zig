@@ -186,7 +186,7 @@ test "the list has everything on the tracks that moves, and nothing else" {
         var n: usize = 0;
         for (m.about.params, 0..) |*p, i| {
             // Nobody hears a send without a return.
-            const offered = m.moves(i) and !p.hidden and !(m.kind == .channel and (i >= Module.first_send and i < Module.Strip.trim or i >= Module.Strip.pre and i < Module.Strip.vca));
+            const offered = m.moves(i) and !p.hidden and !(m.kind == .channel and (Module.Strip.sendSlot(i) != null or Module.Strip.tapSlot(i) != null));
             if (!offered) continue;
             try equal(Hands.Knob{ .id = m.id, .index = @intCast(i) }, inside[n].knob);
             n += 1;
@@ -204,7 +204,7 @@ test "the list has everything on the tracks that moves, and nothing else" {
     s.show(.{ .strip = 0, .scene = 3 });
     try t.click(.{ .unfold = .{ .module = channel.id } });
     const lanes = x.rows(.ride, &some);
-    try equal(16 + Module.Strip.params.len - Module.Strip.desk_start, lanes.len);
+    try equal(16 + Module.Strip.extra_start - Module.Strip.desk_start, lanes.len);
     for (lanes[16..], Module.Strip.desk_start..) |lane, i| {
         try equal(Hands.Knob{ .id = channel.id, .index = @intCast(i) }, lane.knob);
     }
@@ -234,6 +234,30 @@ test "the list has everything on the tracks that moves, and nothing else" {
     try equal(s.out.id, x.rows(.unfold, &room)[0].module);
     try t.click(.{ .rides_of = 1 });
     try equal(5, x.rows(.unfold, &room).len);
+}
+test "automation lists each available send and tap through P even after deleting return E" {
+    const x = try View.init();
+    defer x.deinit();
+    const t = x.t;
+    const s = t.s;
+    const channel = s.strip().channel;
+    for (0..Module.sends) |_| _ = try s.addTrack(.back);
+    try s.removeStrip(5);
+    s.show(.{ .strip = 0, .scene = 3 });
+    t.ui.screen.resize(1280, 2400);
+    t.ui.tall.set(.clip, 1700);
+    x.show(.{ .knob = .{ .id = channel.id, .index = @intCast(Module.Strip.sendIndex(15)) } });
+    var some: [256]Which = undefined;
+    var listed: [Module.Strip.params.len]bool = @splat(false);
+    for (x.rows(.ride, &some)) |lane| {
+        try equal(channel.id, lane.knob.id);
+        listed[lane.knob.index] = true;
+    }
+    for (0..Module.sends) |slot| {
+        try equal(slot != 4, listed[Module.Strip.sendIndex(slot)]);
+        try equal(slot != 4, listed[Module.Strip.tapIndex(slot)]);
+    }
+    try expect(listed[Module.Strip.trim] and listed[Module.Strip.vca] and listed[Module.Strip.preamp]);
 }
 test "steps, lines, curves and whatever a hand draws" {
     const x = try View.init();
@@ -362,7 +386,7 @@ test "corners go by the grid, also by whole bars" {
     x.show(x.knob("MIX"));
     x.twice(x.at(1000, 0.7));
     try x.stands(&.{.{ 960, 0.7, 0 }}, 0);
-    for (0..8) |_| try t.click(.next_step);
+    for (0..Ui.notes.step_count - 4) |_| try t.click(.next_step);
     try std.testing.expectEqualStrings("1/1", Ui.notes.stepName(t.ui));
     const a = x.at(960, 0.7);
     t.drag(a, .{ x.at(3300, 0)[0], a[1] });
@@ -547,7 +571,7 @@ test "the brackets go from knob to knob and from device to device" {
         try x.key(']');
         try equal(Which{ .knob = .{ .id = channel, .index = idx } }, Automation.seen(t.ui, s));
     }
-    const desk = Module.Strip.params[Module.Strip.desk_start..];
+    const desk = Module.Strip.params[Module.Strip.desk_start..Module.Strip.extra_start];
     for (desk, Module.Strip.desk_start..) |_, i| {
         try x.key(']');
         try equal(Which{ .knob = .{ .id = channel, .index = @intCast(i) } }, Automation.seen(t.ui, s));

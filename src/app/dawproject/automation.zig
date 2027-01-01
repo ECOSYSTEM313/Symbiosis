@@ -13,13 +13,22 @@ const Text = []const u8;
 
 const names = [_]Text{ "Volume", "Pan", "Mute" };
 const ids = [_]Text{ "vol", "pan", "mute" };
+pub const SendLevels = [Module.sends]?*const Node;
+
+pub fn supported(s: *const Session, strip: *const Session.Strip, knob: usize) bool {
+    if (knob < names.len) return true;
+    const slot = Module.Strip.sendSlot(knob) orelse return false;
+    if (strip.sort() == .back) return false;
+    for (s.strips.items) |*x| if (x.under == 0 and x.sort() == .back and x.send == slot) return true;
+    return false;
+}
 
 fn real(w: *XML.Writer, tick: u32, value: f64) !void {
     try w.print("<RealPoint time=\"{d}\" value=\"{d}\" interpolation=\"linear\"/>", .{ @as(f64, @floatFromInt(tick)) / 960, value });
 }
 fn absolute(channel: *const Module, knob: usize, v: f64) f64 {
     const x: f64 = channel.valueAt(knob, Curves.shareOf(v));
-    return if (knob == 0) x / 100 else (x + 100) / 200;
+    return if (knob == 1) (x + 100) / 200 else x / 100;
 }
 
 /// Re-exporting a converted song should not multiply the point count on
@@ -39,19 +48,26 @@ fn straight(channel: *const Module, knob: usize, segment: []const Curves.Point) 
 pub fn output(w: *XML.Writer, s: *const Session, index: usize, report: *Report) !void {
     const strip = &s.strips.items[index];
     const lanes = &s.time.lanes;
-    for (names, 0..) |name, knob| {
+    for (0..names.len + Module.sends) |which| {
+        const knob = if (which < names.len) which else Module.Strip.sendIndex(which - names.len);
         const target = lanes.lookup(.{ .id = strip.channel.id, .index = @intCast(knob) }) orelse continue;
+        if (!supported(s, strip, knob)) continue;
+        const name = if (which < names.len) names[which] else strip.channel.about.params[knob].name;
         const curve = lanes.of(target);
         if (strip.mode == .off) {
             try report.warn("Track {d} {s} automation is switched off and was omitted.", .{ index + 1, name });
             continue;
         }
         const unit: Text = switch (knob) {
-            0 => " unit=\"linear\"",
             1 => " unit=\"normalized\"",
-            else => "",
+            2 => "",
+            else => " unit=\"linear\"",
         };
-        try w.print("<Points timeUnit=\"beats\"{s}><Target parameter=\"{s}{d}\"/>", .{ unit, ids[knob], index });
+        if (Module.Strip.sendSlot(knob)) |slot| {
+            try w.print("<Points timeUnit=\"beats\"{s}><Target parameter=\"send{d}_{d}\"/>", .{ unit, index, slot });
+        } else {
+            try w.print("<Points timeUnit=\"beats\"{s}><Target parameter=\"{s}{d}\"/>", .{ unit, ids[knob], index });
+        }
         var sampled = false;
         for (curve, 0..) |point, i| {
             if (knob == 2) {
@@ -61,7 +77,7 @@ pub fn output(w: *XML.Writer, s: *const Session, index: usize, report: *Report) 
             try real(w, point.at, absolute(strip.channel, knob, @floatFromInt(point.value)));
             if (i + 1 == curve.len) break;
             const next = curve[i + 1];
-            if (point.value == next.value or (knob == 1 and point.bend == 0)) continue;
+            if (point.value == next.value or (knob != 0 and point.bend == 0)) continue;
             // Never let the added samples crowd out the user's own points
             // when the song is read back into a fixed-size timeline.
             const span = next.at - point.at;
@@ -107,7 +123,7 @@ fn fitFade(data: []Curves.Point, end: u32, value: i16, decibels: bool) usize {
 }
 
 fn share(channel: *const Module, knob: usize, x: f64, unit: Text, clipped: *bool) ?i16 {
-    const raw = if (knob == 0) v: {
+    const raw = if (knob != 1) v: {
         if (eq(unit, "linear") or unit.len == 0) break :v x * 100;
         if (eq(unit, "percent")) break :v x;
         if (eq(unit, "decibel")) break :v 100 * @exp2(@min(2, x / 6.020599913279624));
@@ -128,17 +144,26 @@ pub fn input(s: *Session, index: usize, channel: *const Node, points: *const Nod
 }
 /// A time unit on the Points element wins over the enclosing timeline.
 pub fn inputTimed(s: *Session, index: usize, channel: *const Node, points: *const Node, seconds: bool, report: *Report) !void {
+    return inputRouted(s, index, channel, &.{}, points, seconds, report);
+}
+/// Only enabled, resolved sends carry a parameter ID. Their order in the XML
+/// need not match the order of the return tracks.
+pub fn inputRouted(s: *Session, index: usize, channel: *const Node, sends: []const ?*const Node, points: *const Node, seconds: bool, report: *Report) !void {
     const target = points.child("Target") orelse return error.InvalidDAWproject;
     const id = target.get("parameter");
     const knob = for (names, 0..) |name, k| {
         const control = channel.child(name) orelse continue;
         if (id.len != 0 and eq(control.get("id"), id)) break k;
+    } else for (sends, 0..) |send, slot| {
+        const control = send orelse continue;
+        if (id.len != 0 and eq(control.get("id"), id)) break Module.Strip.sendIndex(slot);
     } else return report.warn("Track {d} automation for '{s}' was omitted because its target is unsupported.", .{ index + 1, target.attr("parameter") orelse target.get("expression") });
-    const name = names[knob];
+    const mod = s.strips.items[index].channel;
+    const name = if (knob < names.len) names[knob] else mod.about.params[knob].name;
     const time = points.attr("timeUnit") orelse if (seconds) "seconds" else "beats";
     if (!eq(time, "beats") and !eq(time, "seconds")) return report.warn("Track {d} {s} automation uses an unsupported time unit and was omitted.", .{ index + 1, name });
-    const unit = points.attr("unit") orelse channel.child(name).?.get("unit");
-    const mod = s.strips.items[index].channel;
+    const control = if (Module.Strip.sendSlot(knob)) |slot| sends[slot].? else channel.child(name).?;
+    const unit = points.attr("unit") orelse control.get("unit");
     const key = Curves.Knob{ .id = mod.id, .index = @intCast(knob) };
     const lanes = &s.time.lanes;
     if (lanes.lookup(key) != null) return report.warn("Track {d} duplicate {s} automation was omitted.", .{ index + 1, name });

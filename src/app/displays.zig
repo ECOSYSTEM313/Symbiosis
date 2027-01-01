@@ -103,17 +103,40 @@ const Screen = @import("screen.zig");
 /// How much larger than usual everything is drawn.
 pub var larger: f64 = 1;
 pub const sizes = [_]f64{ 1, 1.25, 1.5 };
-pub fn resize(canvas: *Screen, size: Size, role: enum { project, mixer, stage }) void {
+pub fn resize(canvas: *Screen, size: Size, role: enum { project, mixer, stage, touch }) void {
     const max_w: f64, const max_h: f64 = switch (role) {
         .project => .{ Screen.most.w, Screen.most.h },
         .mixer => .{ 2560, 1440 },
+        .touch => if (size.w < size.h) .{ 1440, Screen.most.h } else .{ 2560, 1440 },
         .stage => .{ 1600, 1000 },
     };
     if (!(size.w > 0 and size.h > 0) or !std.math.isFinite(size.w) or !std.math.isFinite(size.h)) return;
     // A larger text means fewer points on the canvas, but never fewer than the
     // pages need.
-    const k = @min(max_w / size.w, max_h / size.h, @max(1.0 / larger, Screen.least.w / size.w, Screen.least.h / size.h));
-    canvas.resize(@intFromFloat(@round(size.w * k)), @intFromFloat(@round(size.h * k)));
+    const min_w: f64 = if (role == .touch) Screen.touch_least.w else Screen.least.w;
+    const min_h: f64 = if (role == .touch) Screen.touch_least.h else Screen.least.h;
+    const k = @min(max_w / size.w, max_h / size.h, @max(1.0 / larger, min_w / size.w, min_h / size.h));
+    const w: i32 = @intFromFloat(@round(size.w * k));
+    const h: i32 = @intFromFloat(@round(size.h * k));
+    if (role == .touch) canvas.resizeTouch(w, h) else canvas.resize(w, h);
+}
+
+test "touch display preserves pad sizes in narrow windows and handles portrait screens" {
+    var canvas: Screen = .{};
+    defer larger = 1;
+    resize(&canvas, .{ .w = 640, .h = 400 }, .touch);
+    try std.testing.expectEqual(640, canvas.w);
+    try std.testing.expectEqual(400, canvas.h);
+    resize(&canvas, .{ .w = 768, .h = 1024 }, .touch);
+    try std.testing.expectEqual(768, canvas.w);
+    try std.testing.expectEqual(1024, canvas.h);
+    resize(&canvas, .{ .w = 640, .h = 1920 }, .touch);
+    try std.testing.expectEqual(640, canvas.w);
+    try std.testing.expectEqual(1920, canvas.h);
+    larger = 1.25;
+    resize(&canvas, .{ .w = 1000, .h = 640 }, .touch);
+    try std.testing.expectEqual(800, canvas.w);
+    try std.testing.expectEqual(512, canvas.h);
 }
 
 test "display canvas scales down for narrow panels and bounds independent display buffers" {

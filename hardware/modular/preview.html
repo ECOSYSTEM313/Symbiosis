@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Symbiosis • Lab</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--a:#70f7d8;--b:#b9cdd6;--line:#34404e;--ink:#eef5f6}
+body{margin:0;background:radial-gradient(ellipse at 65% 18%,#142733 0,#0b1119 60%);font:14px/1.4 ui-monospace,monospace;color:var(--ink);min-height:100vh;display:grid;place-items:center}
+main{width:min(90vw,800px);margin:5vh auto}
+header,footer,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header,footer,small{font-size:11px;text-transform:uppercase;letter-spacing:1.7px;color:var(--b)}
+header{padding:0 0 22px;border-bottom:1px solid var(--line)}
+header strong{color:var(--a);letter-spacing:3px}
+h1{font:500 clamp(29px,5.5vw,48px)/1.15 system-ui,sans-serif;margin:24px 0;letter-spacing:-1px;overflow-wrap:anywhere}
+canvas{display:block;width:100%;height:152px;background:#081016;border:1px solid #274048;border-radius:10px}
+button,.load{cursor:pointer;font:inherit;border-radius:7px;border:1px solid var(--line);color:var(--b);background:#101922;padding:14px 19px;min-height:48px}
+button:hover,.load:hover,button:focus-visible{color:white;border-color:var(--a)}
+#play{min-width:132px;font-weight:bold;color:var(--a);border:1px solid var(--a);text-shadow:0 0 13px #4ce7c377}
+#play[aria-pressed=true]{color:#041913;background:var(--a);box-shadow:0 0 20px #42ffe627}
+#controls{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin:16px 0 24px}
+.knob{min-width:0;padding:18px;background:#111b26;border:1px solid #253441;border-radius:8px;display:grid;grid-template-columns:auto auto;gap:10px;align-items:center}
+.knob span{text-transform:uppercase;letter-spacing:1px;font-size:12px;overflow-wrap:anywhere}
+output{color:var(--a);text-align:right}
+input[type=range]{appearance:none;cursor:pointer;background:transparent;touch-action:pan-y;grid-column:span 2;height:42px;width:100%;margin:0}
+input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:2px;background:linear-gradient(90deg,var(--a) var(--p),#34414e var(--p))}
+input[type=range]::-moz-range-track{height:6px;background:#34414e}
+input[type=range]::-moz-range-progress{background:var(--a);height:6px}
+input[type=range]::-webkit-slider-thumb{appearance:none;width:20px;height:32px;margin-top:-13px;background:linear-gradient(#283948,#14222e 44%,var(--a) 45% 55%,#263746 56%,#182530);border-radius:4px;border:1px solid #6b8397;box-shadow:0 3px 8px #02070d}
+input[type=range]::-moz-range-thumb{width:20px;height:32px;border-color:var(--b);background:#294053}
+#extra{margin:12px 0;gap:15px;display:flex;align-items:center}
+#extra input[type=range]{flex:1}#extra span{min-width:0;overflow-wrap:anywhere}
+#extra output{min-width:78px}
+footer{border-top:1px solid var(--line);margin-top:22px;padding-top:16px;letter-spacing:1px}
+#status{max-width:100%;text-transform:none;letter-spacing:0;overflow-wrap:anywhere}
+@media(max-width:560px){#controls{grid-template-columns:1fr;gap:8px}.knob{padding:10px 16px;gap:2px}canvas{height:112px}main{margin:3vh auto}h1{margin:20px 0}}
+</style>
+<main>
+<header><strong>SYMBIOSIS</strong><span>Lab &nbsp; / &nbsp; <span id="kind"></span></span></header>
+<div class="row"><h1></h1><button id="play" aria-pressed="false">▶ Start</button></div>
+<canvas width="1400" height="280" aria-label="Left output waveform"></canvas>
+<div id="extra"></div>
+<div id="controls"></div>
+<div class="row"><button id="reset">Reset panel</button><label>Level &nbsp;<input type="range" style="width:120px;vertical-align:middle" id="level" min="0" max=".4" step=".001" value=".12"></label></div>
+<footer><span>Zig / WebAssembly</span><span id="status" role="status">Local preview · audio off</span></footer>
+</main>
+<script>
+"use strict";
+const patch = /*DEVICE*/;
+const $=s=>document.querySelector(s);
+document.title=patch.title+" • Symbiosis";
+$("h1").textContent=patch.title;
+$("#kind").textContent={osc:"Oscillator",filter:"Filter",effect:"Effect",control:"Control voltage"}[patch.kind];
+const instrument=patch.kind==="osc",cv=patch.kind==="control";
+let ctx,node,gain,source,loaded,playing=false,hz=220;
+const values=[0,0,0,0], resets=[];
+const send=()=>node?.port.postMessage([...values,hz,playing?1:0]);
+function range(container,name,initial,format,change) {
+  const label=document.createElement("span"), out=document.createElement("output"), f=document.createElement("input");
+  f.type="range";f.min=0;f.max=1;f.step="any";f.setAttribute("aria-label",name);
+  label.textContent=name;
+  const go=()=>{const v=Number(f.value);out.value=format(v);f.style.setProperty("--p",100*v+"%");change(v);send()};
+  f.oninput=go; f.ondblclick=()=>{f.value=initial;go()};
+  resets.push(f.ondblclick);f.ondblclick();
+  container.append(label,...(container.id==="extra"?[f,out]:[out,f]));
+}
+if(instrument)range($("#extra"),"Pitch",.5,x=>Math.round(55*2**(4*x))+" Hz",x=>hz=55*2**(4*x));
+else {
+  const load=document.createElement("label"), pick=document.createElement("input");
+  load.className="load";load.textContent="Local audio";pick.type="file";pick.accept="audio/*";pick.hidden=true;
+  const name=document.createElement("span");
+  name.textContent=cv?"Gate and CV monitor":"Test signal · 220 Hz";
+  load.append(pick);$("#extra").append(load,name);
+  pick.onchange=async()=>{try{
+    if(!pick.files.length)return;
+    if(playing)stop();
+    loaded=await pick.files[0].arrayBuffer();name.textContent=pick.files[0].name;
+  }catch(e){$("#status").textContent=e.message}};
+}
+patch.controls.forEach((k,i)=>{
+  const box=document.createElement("label");box.className="knob";$("#controls").append(box);
+  range(box,k.name,k.share,x=>{
+    const y=k.way==="log"?k.low*(k.high/k.low)**x:k.low+(k.high-k.low)*x;
+    return String(k.way==="whole"?Math.sign(y)*Math.round(Math.abs(y)):Number(y.toPrecision(4)));
+  }, x=>values[i]=x);
+});
+$("#reset").onclick=()=>resets.forEach(f=>f());
+const canvas=$("canvas"), pen=canvas.getContext("2d");
+function draw(data) {
+  pen.clearRect(0,0,1400,280);pen.strokeStyle="#1b2b34";pen.lineWidth=1;pen.beginPath();
+  for(let i=0;i<=1400;i+=70){pen.moveTo(i,0);pen.lineTo(i,280)}
+  for(let i=0;i<=280;i+=35){pen.moveTo(0,i);pen.lineTo(1400,i)}
+  pen.stroke();pen.beginPath();pen.strokeStyle="#68fadd";pen.lineWidth=3;pen.shadowBlur=10;pen.shadowColor="#44efc5a0";
+  data.forEach((y,i)=>pen.lineTo(i*1400/(data.length-1),140-y*125));pen.stroke();pen.shadowBlur=0;
+}
+draw([0,0]);
+function worklet(){
+  class Instrument extends AudioWorkletProcessor {
+    constructor(opts){
+      super();this.e=new WebAssembly.Instance(opts.processorOptions.module).exports;
+      this.buf=new Float32Array(this.e.memory.buffer,this.e.init(sampleRate),256);
+      this.port.onmessage=m=>this.e.panel(...m.data);
+      this.n=0;this.trace=new Float32Array(512);this.pos=0;
+    }
+    process(inputs,outputs){
+      const ch=outputs[0],src=inputs[0],a=src[0],b=src[1]||a;
+      for(let base=0;base<ch[0].length;base+=128) {
+        const n=Math.min(128,ch[0].length-base);
+        for(let i=0;i<n;i++){this.buf[i]=a?a[base+i]:0;this.buf[i+128]=b?b[base+i]:0}
+        this.e.render(n);
+        for(let i=0;i<n;i++){
+          ch[0][base+i]=this.buf[i];ch[1][base+i]=this.buf[i+128];
+          this.trace[this.pos++]=this.buf[i];
+          if(this.pos===512){this.pos=0;if(++this.n%4===0)this.port.postMessage(this.trace)}
+        }
+      }return true;
+    }
+  }
+  registerProcessor("lab",Instrument);
+}
+async function start(){
+  if(!ctx) ctx=new AudioContext();
+  await ctx.resume();
+  if(!node) {
+    const module=await WebAssembly.compile(Uint8Array.from(atob(patch.wasm),c=>c.charCodeAt(0)));
+    const url="data:text/javascript;charset=utf-8,"+encodeURIComponent("("+worklet.toString()+")()");
+    await ctx.audioWorklet.addModule(url);
+    node=new AudioWorkletNode(ctx,"lab",{outputChannelCount:[2],processorOptions:{module}});
+    node.port.onmessage=m=>{if(playing)draw(m.data)};
+    node.onprocessorerror=()=>{stop();$("#status").textContent="Processor stopped. Reload to retry."};
+    gain=ctx.createGain();gain.gain.value=0;node.connect(gain).connect(ctx.destination);
+  }
+  if(loaded) {
+    const buffer=await ctx.decodeAudioData(loaded.slice(0));
+    source=ctx.createBufferSource();source.buffer=buffer;source.loop=true;
+  } else if(!instrument && !cv) {
+    source=ctx.createOscillator();source.frequency.value=220;
+    const atten=ctx.createGain();atten.gain.value=.25;source.connect(atten).connect(node);
+  }
+  if(source){if(loaded)source.connect(node);source.start()}
+  playing=true;send();
+  if(!cv)gain.gain.setTargetAtTime(Number($("#level").value),ctx.currentTime,.008);
+  $("#status").textContent=(cv?"CV trace only · ":"Live · ")+ctx.sampleRate+" Hz";
+  $("#play").textContent="■ Stop";$("#play").setAttribute("aria-pressed","true");
+}
+function stop(){
+  playing=false;send();if(source){source.stop();source.disconnect();source=null}
+  if(gain)gain.gain.setTargetAtTime(0,ctx.currentTime,.006);
+  $("#play").textContent="▶ Start";$("#play").setAttribute("aria-pressed","false");
+  $("#status").textContent="Local preview · audio off";
+  setTimeout(()=>{if(!playing && ctx)ctx.suspend()},100);
+}
+if(cv)$("#level").parentElement.hidden=true;
+$("#level").oninput=e=>{e.target.style.setProperty("--p",250*e.target.value+"%");if(playing&&!cv)gain.gain.setTargetAtTime(+e.target.value,ctx.currentTime,.01)};
+$("#level").style.setProperty("--p","30%");
+$("#play").onclick=async e=>{
+  const button=e.currentTarget;button.disabled=true;
+  try{if(playing)stop();else await start()}catch(error){stop();$("#status").textContent=error.message}
+  finally{button.disabled=false}
+};
+window.addEventListener("pagehide",stop);
+</script>
+</html>

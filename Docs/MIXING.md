@@ -17,7 +17,7 @@ The [operator guide](GUIDE.md#mixing) covers the MIX tab and the [Mixer Window](
 ## Signal flow
 
 1. Each clip plays through its track’s instruments and devices. Audio clip polarity and fades are applied to the clip before track processing. The channel then applies drive, optional transformer and preamp stages with gain compensation, and EQ.
-2. The channel applies width or mono fold-down, trim, polarity, mute and pan. Pre-fader sends and both cues tap here. Solo and group mute also affect these taps.
+2. Each channel has 16 stereo sends, A–P, with independent pre/post switches. The channel applies width or mono fold-down, trim, polarity, mute and pan. Pre-fader sends and both cues tap here. Solo and group mute also affect these taps.
 3. The output gain is the linear fader gain multiplied by the gain corresponding to the sum of OFFSET and the linked VCA values in dB. Post-fader sends tap here. A group applies its own channel controls to the sum it receives.
 4. The master fader and trim precede measurement. The live output ceiling follows measurement. The monitor controls affect the physical main pair after the click, browser and direct outputs have been routed.
 

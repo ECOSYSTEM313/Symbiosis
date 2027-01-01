@@ -173,9 +173,9 @@ pub fn drawCore(ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32, w:
         ui.hit(x + 5, y + 1, 22, 22, .{ .power = m.id });
     }
     var right = x + w - 28;
-    if (Ui.Lab.Starters.available(m.kind)) {
+    if (Ui.Lab.Starters.onPanel(s, m)) |source| {
         g.center(.small, right - 17, y + 12, style.teal, "LAB+", 0);
-        ui.hit(right - 34, y + 1, 34, 22, .{ .lab = .{ .derive = m.id } });
+        ui.hit(right - 34, y + 1, 34, 22, .{ .lab = .{ .derive = source } });
         right -= 36;
     }
     var short: [64]u8 = undefined;

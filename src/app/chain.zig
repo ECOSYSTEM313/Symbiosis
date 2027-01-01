@@ -171,8 +171,8 @@ pub fn drowned(s: *const Session, i: usize) bool {
     if (!s.stifled(i)) return false;
     const me = s.strips.items[i].channel;
     for (s.patch.cables.items) |c| {
-        if (c.muted or c.from != me.id or c.output == 0 or c.output > 4) continue;
-        if (me.get(4 + c.output) > 0 and carries(s.patch.find(c.to).?, c.input)) return false;
+        if (c.muted or c.from != me.id or c.output == 0 or c.output > Module.sends) continue;
+        if (me.get(Module.Strip.sendIndex(c.output - 1)) > 0 and carries(s.patch.find(c.to).?, c.input)) return false;
     }
     return true;
 }

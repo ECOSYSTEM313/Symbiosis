@@ -36,7 +36,8 @@ pub const extension = "symbiosis";
 /// changes or is no whole number. The tenth has chords, and what a score says about
 /// notes, and the eleventh lyrics. A song without them, or with
 /// nothing on the timeline, is written as before, for whoever has an older program.
-pub const version = tuned_version;
+pub const version = sends_version;
+const sends_version = 32; // Channel sends and return tracks E–P.
 const tuned_version = 31; // Tunings.
 const sided_version = 30; // Samplers with sounds of two sides.
 const patched_version = 29; // Patches for Pure Data.
@@ -1023,10 +1024,6 @@ fn needsVintage(m: *const Module) bool {
     const first = vintageStart(m.kind) orelse return false;
     return m.get(first) != 0;
 }
-fn vintageControl(s: *const Session, id: u32, index: usize) bool {
-    const m = s.patch.find(id) orelse return false;
-    return index >= (vintageStart(m.kind) orelse return false);
-}
 pub const preset_version = 5;
 /// An older reader would play the left side alone.
 fn sided(e: *const File.Entry) bool {
@@ -1966,15 +1963,30 @@ pub fn textOf(alloc: std.mem.Allocator, a: std.mem.Allocator, raw: *const File, 
 const Newer = struct {
     desk: bool = false,
     vintage: bool = false,
+    sends: bool = false,
 
     fn add(n: *Newer, s: *const Session, id: u32, index: usize) void {
-        n.vintage = n.vintage or vintageControl(s, id, index);
-        if (n.desk or index < Module.Strip.desk_start) return;
         const m = s.patch.find(id) orelse return;
-        n.desk = m.kind == .channel and index < m.params.len;
+        if (index >= m.params.len) return;
+        if (m.kind == .channel) {
+            if (index >= Module.Strip.extra_start) {
+                n.sends = true;
+                return;
+            }
+            if (index >= Module.Strip.desk_start) n.desk = true;
+        }
+        if (vintageStart(m.kind)) |first| if (index >= first) {
+            n.vintage = true;
+        };
     }
     fn links(n: *Newer, s: *const Session) void {
-        for (s.patch.cables.items) |c| if (c.input >= Module.cv_base) n.add(s, c.to, c.input - Module.cv_base);
+        for (s.patch.cables.items) |c| {
+            if (c.input >= Module.cv_base) n.add(s, c.to, c.input - Module.cv_base);
+            if (c.output > 4) {
+                const m = s.patch.find(c.from) orelse continue;
+                if (m.kind == .channel) n.sends = true;
+            }
+        }
         for (s.patch.reins.items) |r| n.add(s, r.to, r.index);
         for (s.remote.links.items) |l| if (l.to == .setting) n.add(s, l.to.setting.id, l.to.setting.index);
         for (&s.surface.banks) |*bank| for (&bank.slots) |*slot| n.add(s, slot.id, slot.index);
@@ -2117,7 +2129,7 @@ pub fn gather(a: std.mem.Allocator, s: *const Session, here: i64, of: ?Session.B
     var extended = mixes.items.len > 0 or s.time.meters.items().len > 0;
     var walk = Session.Walk{ .s = s };
     while (walk.next()) |clip| {
-        if (newer.vintage) break;
+        if (newer.sends) break;
         if (clip.body == .sound) {
             const c = &clip.body.sound;
             if (c.inverted or c.fade_in != 0 or c.fade_out != 0 or c.shape != .linear or c.effects().any()) extended = true;
@@ -2131,9 +2143,10 @@ pub fn gather(a: std.mem.Allocator, s: *const Session, here: i64, of: ?Session.B
             if (m.kind == .channel and k.index >= Module.Strip.trim or m.kind == .out and k.index > 0) extended = true;
         }
     }
-    for (s.strips.items) |x| if (x.mode == .touch_latch) {
-        extended = true;
-    };
+    for (s.strips.items) |x| {
+        if (x.mode == .touch_latch) extended = true;
+        if (x.sort() == .back and x.send >= 4) newer.sends = true;
+    }
     // A previous reader could silently clamp an unavailable I/O pair to a
     // different physical socket. Keep old versions for unchanged songs.
     var polyphony = false;
@@ -2154,7 +2167,13 @@ pub fn gather(a: std.mem.Allocator, s: *const Session, here: i64, of: ?Session.B
         var told: usize = Module.Strip.desk_start;
         for (e.settings[first..], m.about.params[first..], first..) |v, p, n| if (v.value != p.initial) {
             extended = true;
-            if (n >= Module.Strip.vintage_start) told = m.params.len else if (n >= Module.Strip.desk_start) told = @max(told, Module.Strip.vintage_start);
+            if (n >= Module.Strip.extra_start) {
+                told = m.params.len;
+            } else if (n >= Module.Strip.vintage_start) {
+                told = Module.Strip.extra_start;
+            } else if (n >= Module.Strip.desk_start) {
+                told = Module.Strip.vintage_start;
+            }
         };
         // Keep unchanged channels byte-for-byte identical to older projects,
         // including their version hashes. New controls default on creation.
@@ -2162,6 +2181,7 @@ pub fn gather(a: std.mem.Allocator, s: *const Session, here: i64, of: ?Session.B
         e.settings = e.settings[0..told];
         newer.desk = newer.desk or told > Module.Strip.desk_start;
         newer.vintage = newer.vintage or told > Module.Strip.vintage_start;
+        newer.sends = newer.sends or told > Module.Strip.extra_start;
     }
     var packs = false;
     var two = false;
@@ -2176,7 +2196,7 @@ pub fn gather(a: std.mem.Allocator, s: *const Session, here: i64, of: ?Session.B
     const has_harmony = s.chords.long != 0 or s.chords.key != null or !std.meta.eql(s.chords.voicing, theory.voices.Style{});
     return .{
         .mixes = mixes.items,
-        .symbiosis = if (tunes) tuned_version else if (two) sided_version else if (patches) patched_version else if (bends) bent_version else if (newer.vintage) vintage_version else if (polyphony) poly_version else if (wide) wide_version else if (newer.desk) desk_version else if (uses_scene) scene_version else if (needsWiring(cables, cable_settings.items)) wiring_version else if (voltage) voltage_version else if (performs) staged else if (ramps) ramped else if (frozen) frozen_version else if (packs) packed_version else if (decks) decked else if (expressive) expressive_version else if (fades) faded else if (s.time.lanes.count > 0) automated else if (extended) mixed else if (sung or s.lyrics.on()) words_first else if (scored or has_harmony) scored_first else if (pinned or tempos.len > 0 or tempo != @round(tempo)) paced else if (s.strips.items.len > 16) crowded else if (grouped) gathered else if (laid) lined else plain,
+        .symbiosis = if (newer.sends) sends_version else if (tunes) tuned_version else if (two) sided_version else if (patches) patched_version else if (bends) bent_version else if (newer.vintage) vintage_version else if (polyphony) poly_version else if (wide) wide_version else if (newer.desk) desk_version else if (uses_scene) scene_version else if (needsWiring(cables, cable_settings.items)) wiring_version else if (voltage) voltage_version else if (performs) staged else if (ramps) ramped else if (frozen) frozen_version else if (packs) packed_version else if (decks) decked else if (expressive) expressive_version else if (fades) faded else if (s.time.lanes.count > 0) automated else if (extended) mixed else if (sung or s.lyrics.on()) words_first else if (scored or has_harmony) scored_first else if (pinned or tempos.len > 0 or tempo != @round(tempo)) paced else if (s.strips.items.len > 16) crowded else if (grouped) gathered else if (laid) lined else plain,
         .tempo = tempo,
         .snap = s.snap,
         .keys = s.strip().keys,
@@ -3103,6 +3123,7 @@ pub fn explain(e: anyerror) [:0]const u8 {
 test {
     _ = @import("courier_tests.zig");
     _ = @import("project_tests.zig");
+    _ = @import("push_session_tests.zig");
     _ = @import("lifeline_tests.zig");
     _ = @import("parcel.zig");
     _ = @import("reference_tests.zig");

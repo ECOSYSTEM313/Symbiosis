@@ -1818,7 +1818,7 @@ test "display native view hit testing and responder-directed editing across aspe
         const item = call(Obj, edit, "itemWithTitle:", .{string(title)});
         try std.testing.expect(call(?Obj, item, "target", .{}) == null);
     }
-    inline for (.{ "Mixer Window", "Stage Display", "Bring All Windows Back" }) |title| {
+    inline for (.{ "Mixer Window", "Touch Grid", "Quick Mix", "Stage Display", "Bring All Windows Back" }) |title| {
         const item = call(Obj, call(Obj, app, "windowsMenu", .{}), "itemWithTitle:", .{string(title)});
         try std.testing.expect(call(?Obj, item, "target", .{}) == view);
     }

@@ -60,6 +60,42 @@ pub fn glyph(face: Face, ch: u21) []const u8 {
 pub fn letter(i: usize) []const u8 {
     return data[starts[plain] + i * logo.w * logo.h ..][0 .. logo.w * logo.h];
 }
+
+/// The halo follows the shape of the letter, including counters and accents.
+/// Keep a small set of blurred glyphs for the CPU window and GPU mask atlas.
+pub const reach = 5;
+const Halo = struct {
+    ch: u21 = 0,
+    face: Face = .small,
+    pixels: [(cells[2].w + 2 * reach) * (cells[2].h + 2 * reach)]u8 = @splat(0),
+};
+threadlocal var lights: [96]Halo = @splat(.{});
+pub fn halo(face: Face, ch: u21) []const u8 {
+    std.debug.assert(face != .stage);
+    const c = cell(face);
+    const w = c.w + 2 * reach;
+    const h = c.h + 2 * reach;
+    const entry = &lights[(@as(usize, ch) + 31 * @as(usize, @backingInt(face))) % lights.len];
+    const mask = entry.pixels[0 .. w * h];
+    if (entry.ch == ch and entry.face == face) return mask;
+    entry.ch = ch;
+    entry.face = face;
+    const src = glyph(face, ch);
+    // Two triangular filters, one along each axis. The core is drawn
+    // separately over this soft light.
+    const weights = [_]u16{ 1, 2, 3, 4, 5, 6, 5, 4, 3, 2, 1 };
+    var across: [(cells[2].w + 2 * reach) * cells[2].h]u16 = @splat(0);
+    for (0..c.h) |y| for (0..c.w) |x| {
+        const v = src[y * c.w + x];
+        for (weights, 0..) |weight, j| across[y * w + x + j] += weight * v;
+    };
+    for (0..h) |y| for (0..w) |x| {
+        var sum: u32 = 0;
+        for (y -| 2 * reach..@min(c.h, y + 1)) |row| sum += @as(u32, across[row * w + x]) * weights[y - row];
+        mask[y * w + x] = @intCast(sum / (36 * 48));
+    };
+    return mask;
+}
 /// File names can be cut in the middle of a character, so a bad byte reads as '?'.
 pub const Text = struct {
     str: []const u8,

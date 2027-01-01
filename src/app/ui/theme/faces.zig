@@ -20,8 +20,11 @@ pub const Face = enum {
     stripe,
     /// Stepping down from light to the color.
     fade,
+    /// The session lights the perimeter, launch symbol and name.
+    outline,
 
-    pub const names = [_][]const u8{ "Solid", "Tinted", "Block", "Candy", "Glass", "Wire", "Stripe", "Fade" };
+    // Existing songs and skins still store the matte finish as "solid".
+    pub const names = [_][]const u8{ "Matte", "Tinted", "Block", "Candy", "Glass", "Wire", "Stripe", "Fade", "Outline" };
 };
 /// What stands on a face, in every skin.
 pub const black = 0x08090c;
@@ -36,7 +39,9 @@ pub fn on(fill: u32) u32 {
 pub fn paint(g: *Screen, f: Face, x: i32, y: i32, w: i32, h: i32, color: u32, lift: u32, under: u32, text: u32) u32 {
     const light = Screen.mix(color, white, lift, 8);
     switch (f) {
-        .solid, .tinted => {
+        // The session handles Outline itself. Fader caps and timeline
+        // headers keep their existing contrast and fill.
+        .solid, .tinted, .outline => {
             g.rect(x, y, w, h, light);
             return on(light);
         },

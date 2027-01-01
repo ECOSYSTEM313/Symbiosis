@@ -3,7 +3,7 @@ const std = @import("std");
 const Ui = @import("ui.zig");
 
 /// What only concerns the windows themselves.
-pub const Window = enum { project_window, mixer, stage, fm1, consoles, emerald, move, recover_all, save1, save2, save3, recall1, recall2, recall3 };
+pub const Window = enum { project_window, mixer, stage, fm1, consoles, emerald, move, recover_all, save1, save2, save3, recall1, recall2, recall3, touch_grid, quick_mix };
 // With a command key, and Shift, Option or Control if it says so.
 pub const shift = 1 << 17;
 pub const control = 1 << 18;
@@ -24,6 +24,8 @@ pub const Item = struct {
 pub const Menu = struct { title: [:0]const u8, items: []const Item };
 pub const consoles_window = Item{ .title = "Studio Consoles", .window = .consoles, .key = "i", .with = option, .also = "WING Rack Behringer Tascam Model 24 multitrack USB patch remote OSC" };
 pub const mixer_window = Item{ .title = "Mixer Window", .window = .mixer, .key = "5", .with = option, .also = "faders second console inserts preamp channel EQ" };
+pub const touch_grid = Item{ .title = "Touch Grid", .window = .touch_grid, .key = "g", .with = control, .also = "touchscreen live performance clip launcher pads scenes" };
+pub const quick_mix = Item{ .title = "Quick Mix", .window = .quick_mix, .key = "m", .with = control, .also = "touchscreen live performance mixer sends volume faders" };
 pub const groovebox_export = Item{ .title = "Export Drums to a Groovebox…", .action = "exportGroovebox:", .also = "behringer kick kickPrj standalone pads samples project" };
 const line: Item = .{ .title = null };
 pub const all = [_]Menu{
@@ -158,6 +160,8 @@ pub const all = [_]Menu{
     } },
     .{ .title = "Window", .items = &.{
         .{ .title = "Main Window", .window = .project_window, .key = "7", .with = option },
+        touch_grid,
+        quick_mix,
         mixer_window,
         consoles_window,
         .{ .title = "FM-1 Studio", .window = .fm1, .key = "9", .with = option, .also = "pocket synthesizer panel development hardware" },

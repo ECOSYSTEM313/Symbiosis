@@ -149,6 +149,10 @@ pub const Op = enum {
     shiftreg,
     spreadcv,
     gatedelay,
+    burst,
+    drop,
+    onset,
+    grain,
 };
 pub const most_args = 5;
 /// Without a number of its own, an argument has to be there.
@@ -251,6 +255,10 @@ const table = std.enums.EnumArray(Op, Block).initDefault(none, .{
     .shiftreg = .{ .shelf = .control, .what = "CLOCK shifts eight held values. TAP picks one from 1 to 8", .args = &.{ need("in"), need("clock"), usual("tap", 1), usual("feedback", 0), usual("reverse", 0) }, .cell = true },
     .spreadcv = .{ .shelf = .control, .what = "Adds SPREAD times OFFSET and a common SHIFT to the input", .args = &.{ need("in"), usual("spread", 0.5), usual("offset", 0.75), usual("shift", 0) } },
     .gatedelay = .{ .shelf = .time, .what = "Delays a gate by MS, with sharp edges at the nearest frame", .args = &.{ need("gate"), usual("ms", 125) }, .line = 1 },
+    .burst = .{ .shelf = .control, .what = "GATE starts 1 to 32 pulses. GAP and WIDTH in milliseconds", .args = &.{ need("gate"), usual("count", 3), usual("gap", 12), usual("width", 1) }, .cell = true },
+    .drop = .{ .shelf = .control, .what = "Holds at 1 then falls to 0. CURVE 1 linear, 2 squared", .args = &.{ need("gate"), usual("ms", 60), usual("hold", 2.5), usual("curve", 2) }, .cell = true },
+    .onset = .{ .shelf = .control, .what = "A pulse on a loud peak. REARM needs this many quiet ms", .args = &.{ need("in"), usual("threshold", 0.2), usual("rearm", 25) }, .cell = true },
+    .grain = .{ .shelf = .time, .what = "GATE replays the last MS once, with soft edges. 1 reverses", .args = &.{ need("in"), need("gate"), usual("ms", 40), usual("reverse", 0) }, .cell = true, .line = 2 },
 });
 /// Whether this sort is offered a block.
 pub fn suits(op: Op, sort: Sort) bool {

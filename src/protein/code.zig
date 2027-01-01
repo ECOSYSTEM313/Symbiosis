@@ -470,9 +470,10 @@ const Work = struct {
             const first = firstKnob(w.p.sort);
             const reg = x.in[i];
             const limit = if (w.valueOf(reg)) |v| v else if (reg >= first and reg < first + w.p.knob_count) @max(w.p.knobs[reg - first].low, w.p.knobs[reg - first].high) else usual_ms;
-            // Count the actual allocation even when a knob's whole range is negative.
-            const ms = @max(1, limit);
-            if (ms > longest_ms) return w.wrong(at, "Ten seconds are the longest delay there is.", .{});
+            if (limit > longest_ms) return w.wrong(at, "Ten seconds are the longest delay there is.", .{});
+            // Even a negative knob range reserves one millisecond. A reversed
+            // grain reads back one frame while the writer advances one.
+            const ms = @max(1, limit) * @as(f32, if (op == .grain) 2 else 1);
             w.held += ms;
             if (w.held / 1000 * @as(f32, @floatFromInt(w.p.sort.voices())) > most_held) return w.wrong(at, "All delays together need too much memory. Make some of them shorter.", .{});
             x.line = @intCast(w.lines.items.len);

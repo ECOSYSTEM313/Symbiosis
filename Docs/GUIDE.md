@@ -29,7 +29,7 @@ Requires **Zig 0.17.1** (and Apple Command Line Tools on macOS). On the first ma
 > **More platform guides:** [Windows & Linux setup](PLATFORMS.md) · [Real-time scheduling, pedals & mini-PC appliance](Realtime_Scheduling.md) (`zig build test-realtime test-pedal test-appliance`) · [Hardware tools & handhelds](HARDWARE_TOOLS.md).  
 > It opens with a small song to play with. **File > New** gives you two empty MIDI tracks and two audio tracks.
 
-![The grid: a browser at the left, tracks with clips and a mixer in the middle, the Monosynth below](../src/app/assets/grid.png)
+![The desktop grid with eight tracks, a mixer, Drum Canyon and buttons for Touch Grid and Quick Mix](../src/app/assets/grid-desktop.png)
 
 **New to Symbiosis?** Read the [user manual](USER_MANUAL.md). The [device reference](DEVICE_REFERENCE.md) lists every device with its jacks and settings.
 
@@ -86,7 +86,7 @@ Requires **Zig 0.17.1** (and Apple Command Line Tools on macOS). On the first ma
 
 | | | |
 | --- | --- | --- |
-| ![Studio Grid](../src/app/assets/grid.png)<br>**Studio Grid** — Browser, clip launcher, mixer & device detail | ![Session View](../src/app/assets/session-view.png)<br>**Session View** — Full-window clip & scene performance grid | ![Clip View](../src/app/assets/clip-view.png)<br>**Expanded Clip View** — Focused MIDI & audio clip editing |
+| ![Studio Grid](../src/app/assets/grid-desktop.png)<br>**Studio Grid** — Browser, clip launcher, mixer & device detail | ![Session View](../src/app/assets/session-view.png)<br>**Session View** — Full-window clip & scene performance grid | ![Clip View](../src/app/assets/clip-view.png)<br>**Expanded Clip View** — Focused MIDI & audio clip editing |
 | ![Timeline](../src/app/assets/timeline.png)<br>**Linear Timeline** — Arrangement blocks, markers & loop ranges | ![Tempo Ramps](../src/app/assets/tempo-ramps.png)<br>**Tempo Ramps** — Gradual BPM curves & timeline pacing | ![Track Groups](../src/app/assets/groups.png)<br>**Track Groups** — Foldable bus groups with shared effects |
 | ![Set List](../src/app/assets/set-list.png)<br>**Set List** — Running order, cues, count-ins & backup mix | ![Set Preflight](../src/app/assets/set-preflight.png)<br>**Show Preflight** — Hardware, audio & power readiness checks | ![Stage Display](../src/app/assets/stage-display.png)<br>**Stage Display** — Secondary-window cues & lyrics for live shows |
 | ![Skins](../src/app/assets/skins.png)<br>**Skins** — 58 looks from Winter to Toxic, for the window, a track or a device | | |
@@ -203,8 +203,8 @@ A skin sets the colors of everything, and which knobs, faders and meters go with
 | Neon | Ultraviolet, Cyan Grid, Hot Pink, Toxic, Laser, Night Drive, Holo |
 | Machines | Valve Radio, Silver Face, Broadcast, Foundry, Bench, Arcade |
 
-- **Click a skin to wear it.** All windows change at once, except the stage display, which stays dark, and the drawings of real hardware. Symbiosis remembers it for the next start.
-- **Change the parts.** **60s** to **CYBER** put a whole set of parts together. The arrows under **KNOBS**, **FADERS**, **METERS**, **SESSION** and **OUTLINE** mix sets. There are 22 knobs, 19 faders, 14 meters, 8 faces for session clips and 6 outlines. The mixer window has the first six sets in its header.
+- **Click a skin to wear it.** Symbiosis remembers it for the next start. Stage Display, Touch Grid and Quick Mix keep their dark backgrounds. Drawings of real hardware keep their own colors.
+- **Change the parts.** **60s** to **CYBER** put a whole set of parts together. The arrows under **KNOBS**, **FADERS**, **METERS**, **CLIPS** and **EDGES** mix sets. There are 22 knobs, 19 faders, 14 meters, 9 faces for session clips and 6 outlines. The mixer window has the first six sets in its header.
 - **Make your own.** Click one of the 19 colors and drag **HUE**, **COLOR** and **LIGHT**, or type six digits. A built-in skin stays as it is: you get a copy that is yours and can rename it. The line at the bottom says how well the weakest color can be read.
 - **Give a skin to a track or a device.** Click **SKIN** in its presets, or choose it behind **FOR** on the page. The rest of the window keeps its look. Undo and the versions know about it, and the song takes your own skins along to other computers.
 - **Dress a device from the lab.** **SKIN** in the [lab](#the-lab) and in the Pure Data editor does the same. **SAVE** writes a line such as `# skin Tropical` into the text of a Protein, so the skin travels with the device.
@@ -241,7 +241,7 @@ The master header keeps **GRID**, **TIMELINE**, **RACK** and **LAB** in reach. U
 | [**CLIP**](../src/app/assets/clip-view.png) | ⌥⌘1 | Expand the editor for the selected Grid clip or Timeline block. The first pair of arrows changes tracks. The second pair moves between scenes or blocks. Grid clips have launch, stop and scene buttons. |
 | [**SESSION**](../src/app/assets/session-view.png) | ⌥⌘2 | Fill the window with the clip grid, tracks, mixer and scene launchers. |
 | [**DJ**](../src/app/assets/dj.png) | ⌥⌘3 | Show the [decks and library](#dj-decks). |
-| [**STUDIO**](../src/app/assets/grid.png) | ⌥⌘4 | Return to the previous page with its browser and detail panel settings. |
+| [**STUDIO**](../src/app/assets/grid-desktop.png) | ⌥⌘4 | Return to the previous page with its browser and detail panel settings. |
 | [**CONTROLS**](Controls.md) | ⌥⌘8 | Build four banks of eight controls, play macros, mix tracks and edit steps. |
 | **LOCK** | ⌥⌘L | Hold the current view for a performance. Click the yellow **LOCKED** button or use the shortcut again to change views. |
 
@@ -261,6 +261,8 @@ Open **Window** in the macOS menu bar. The project windows share playback, recor
 
 | Window | Shortcut | What you can do |
 | --- | --- | --- |
+| [**Touch Grid**](#touch-grid-and-quick-mix) | ⌃⌘G | Launch clips and scenes from a bank of illuminated pads. |
+| [**Quick Mix**](#touch-grid-and-quick-mix) | ⌃⌘M | Mix on narrow channel strips with the master always in reach. |
 | [**Mixer Window**](#mixer-window) | ⌥⌘5 | Open the large faders, channel EQs, preamps, sends and inserts alongside your clip or arrangement. **Space** starts or stops playback. |
 | [**Emerald**](#emerald-the-sound-analyser) | ⌥⌘Y | See the spectra of your tracks, what the last seconds sounded like, the wave and the stereo image. **Space** starts or stops playback. |
 | [**Stage Display**](../src/app/assets/stage-display.png) | ⌥⌘6 | Give performers a read-only display with timed lyrics, tempo, bar and beat, key and [set-list cues](STAGE.md). It opens on the next screen the first time, if one is connected. |
@@ -268,18 +270,44 @@ Open **Window** in the macOS menu bar. The project windows share playback, recor
 | [**FM-1 Studio**](HARDWARE_TOOLS.md) | ⌥⌘9 | Play an instrument, switch encoder banks, compare patches and export a board project. |
 | [**Studio Consoles**](CONSOLES.md) | ⌥⌘I | Check USB inputs, create recording tracks and control a WING Rack from a separate window. |
 
-- **Move to Next Display** moves the active Symbiosis window. To move a single isolated plug-in editor, drag its title bar to the other screen. **Bring All Windows Back** gathers the project, Mixer, Stage Display, FM-1 Studio, Studio Consoles and open plug-in editors on the primary screen. If a screen disconnects, Symbiosis checks whether you can still reach each window's title bar.
+- **Move to Next Display** moves the active Symbiosis window. To move a single isolated plug-in editor, drag its title bar to the other screen. **Bring All Windows Back** gathers the project windows and open plug-in editors on the primary screen. If a screen disconnects, Symbiosis checks whether you can still reach each window's title bar.
 - Choose **Save Window Layout 1**, **2** or **3** to remember the sizes and positions of the project windows and which ones are open. Recall them with **⌃⌘1**, **⌃⌘2** or **⌃⌘3**. Layouts stay on this Mac. Plug-in editors remember their own positions separately. Leave full screen before saving or recalling a layout.
 - **⌥⌘L** locks or unlocks the active project window. A lock prevents closing that window and recalling a layout. Lock the **Main Window** to block New, Open and DAWproject imports, including Finder drops. Mixing, playback and saving stay live. **⌘W** closes an unlocked window. Closing the main window exits Symbiosis. **⇧⌥⌘L** toggles the lower part of the main window.
 - When **Set List** is open, **Space** in the Mixer launches the prepared section or stops playback. The count-in, ending and external clock rules are the same as in the main window. Stage Display shows queued repeats and follows later sections during **CONTINUE**.
 - Standard Edit commands go to the focused window. A plug-in text field can accept **Cut**, **Copy** or **Paste** without changing a clip in the background.
 
+### Touch Grid and Quick Mix
+
+Open both from the [desktop grid](../src/app/assets/grid-desktop.png) or the **Window** menu. The two large buttons at the top of either window bring the other view forward while keeping both open. Use **−** and **+** to choose among five sizes in each window. **Launch** changes the shared launch timing.
+
+For two displays, put the launcher on one and the mixer on the other with **Window > Move to Next Display**. Choose **Window > Save Window Layout 1** and use **⌃⌘1** to recall the arrangement. On macOS, use a touch driver that sends mouse clicks and drags. The windows follow one pointer at a time.
+
+![Touch Grid with sixteen tracks, ten scenes, textured pads and separate Row and Page arrows](../src/app/assets/touch-grid.png)
+
+- Tap and release a pad to launch. Swipe across the pads to scroll without firing a clip. Bright pads show playback progress, amber means queued and red indicates recording.
+- Tap **Row** up or down to move one scene. **Page** up or down moves by the number of visible scenes. The last page stops at scene 16. Use **−** or **+** to change pad size. The default bank fits 16 tracks and 10 scenes at 1240 × 790.
+- Tap a numbered scene to launch its row. Unused rows stay dim. **■** stops a track and **■ ALL** stops all clips. An empty slot stops that track unless it is armed. A red dot in an empty slot starts recording when tapped.
+- Turn **Select** on to open clips silently in the editor. **Locate** brings the selected slot back into view. Turn **Select** off to resume launching.
+
+![Quick Mix with pairs of vertical send sliders, long volume faders and page buttons beside the track bar](../src/app/assets/quick-mix.png)
+
+- The four square buttons around **Pan** switch the strip between **A–D**, **E–H**, **I–L** and **M–P**. Each strip remembers its bank while you page through the session. On smaller screens use **Rows** to find Pan. Choosing a bank brings its sends into view.
+- Drag vertically on either half of a send row to adjust the corresponding send. The two cue feeds work the same way. Touch a control to see its value and double-tap to reset it. A hollow dot means the send has no return yet.
+- Drag the track bar at the bottom to move through a long set, tap the bar to jump, or use **‹ Page** and **Page ›** to move by the number of visible strips. The range on the bar follows you. When all tracks fit, paging is disabled.
+- Swipe sideways across the strips to scroll. Tap a heading to select the track. On a short screen, swipe vertically on a heading or use the **Rows** arrows to reach pan, width, trim and the cue feeds. Volume, mute, solo and the master stay in place.
+
+**Sharing projects with older builds**
+
+Using sends or returns E–P, or capturing a new mix memory that stores them, saves the song in format 32. Keep a copy of the original if you also use an older build. Switching banks alone leaves the project format unchanged.
+
 ### Clips and tracks
+
+The stock desktop grid uses [**Outline**](../src/app/assets/grid-desktop.png), with illuminated lettering and a dark center. In **Clip Style** below the Add Track buttons, choose [**Matte**](../src/app/assets/grid-matte.png) for the original filled clips. You can also change the face in **Settings > Look > Clips**. The choice stays on this Mac. Touch Grid keeps its own hardware pads in either style.
 
 - **▶** on a clip launches it on the next bar, **▶** in the Master column launches a whole row, and **■** ends a track.
 - Double-click an empty place for a new clip. Drag a clip to move it, and hold **Option** to copy it.
 - The arrows walk through the grid. Double-click the head of a track to see its modules in the rack.
-- In the mixer, the number switches a track off, **S** plays it alone, **A** to **D** send it to the returns, and the dot of an effect switches the effect off. Double-click a knob or a fader for its initial value. **Shift** makes them ten times finer. **READ** is about [automation](#automation).
+- In the mixer, the number switches a track off, **S** plays it alone, **A** to **P** send it to the returns, and the dot of an effect switches the effect off. Double-click a knob or a fader for its initial value. **Shift** makes them ten times finer. **READ** is about [automation](#automation).
 - There are up to 256 tracks, groups and returns included, with 16 clips each.
 
 ### When a clip starts
@@ -706,7 +734,7 @@ The circuits follow the notes in [Docs/EQS](EQS). They reproduce the curves publ
 - **STEREO** balances left against right. Switch to **MONO** to combine the two sides and pan the result with equal power. At the center each side is about 3 dB below a hard pan.
 - **OFFSET dB** raises or lowers the fader’s entire automation curve. It can have an automation lane of its own. **SOLO SAFE** keeps this track audible when you solo another.
 - **VCA 1** through **VCA 4** link the channel to any combination of the four masters. Their dB changes add up. Linking the drums to VCA 1 and the whole band to VCA 2 lets you adjust either while the faders keep their relative positions. Linking both a group and one of its tracks applies the change at both stages.
-- **A** through **D** send to the corresponding return tracks. Add a return with **⌥⌘T**. **POST** follows the fader, offset and VCAs. **PRE** takes the signal after trim, pan and mute, before those level changes.
+- **A** through **P** send to the corresponding return tracks. Add a return with **⌥⌘T**. The desktop grid and Mix tab share a send bank. The detached mixer can show a different bank. **POST** follows the fader, offset and VCAs. **PRE** takes the signal after trim, pan and mute, before those level changes.
 
 ### Compare mixes and write changes
 
@@ -2442,16 +2470,29 @@ There are four types, and each of them only offers the blocks that make sense fo
 | Effect | `in`, `side`, `mod` | On any track |
 | Modulator | `gate`, `pitch`, `in`, `mod` | Into the rack, where its cable moves other modules |
 
-Start with an empty device or one of 39 examples in **LAB → NEW** or the browser’s **Proteins** folder. **COPY** duplicates the open Protein. **EDIT** on a Protein’s panel brings you back here.
+Start with an empty device or one of 43 examples in **LAB → NEW** or the browser’s **Proteins** folder. **COPY** duplicates the open Protein. **EDIT** on a Protein’s panel brings you back here.
 
 ![Polar J2 Lab in Phase Workshop with its blocks, cables and editable source](../src/app/assets/phase-workshop.png)
 
-**LAB+** on Shuffle S6, Stutter P4, Polar J2, Compand C8, Shift R8, Fan Q7 and Gate Echo D4 builds a separate Protein on the same rack row. It captures the shared knob settings and opens the patch for editing. The original keeps playing through its cables. Connect the new device in **RACK** when you want to use it.
+**LAB+** on Shuffle S6, Stutter P4, Polar J2, Compand C8, Shift R8, Fan Q7, Gate Echo D4, Burst C01, Hammerhead K24, Clap K04 and Flecks T16 builds a separate Protein on the same rack row. It captures the shared knob settings and opens the patch for editing. The original keeps playing through its cables. Connect the new device in **RACK** when you want to use it.
+
+On Drum Canyon, choose a supported pad and click **LAB+** on the kit in Rack. On [Push 1](PUSH_1.md), **Shift + Device** does the same in drum Note mode. These four starters isolate parts of the original devices so you can edit them independently.
+
+| Rack device | Protein | What it takes from the device |
+| --- | --- | --- |
+| Burst C01 | Burst C01 Lab | Pulse count, width and gap. A synced gap becomes milliseconds at the current tempo. Set **BEATS** to zero for external triggers. |
+| Hammerhead K24 | Clay Pot | Pitch, sweep, hold, fall and decay. Try reshaping the fall by adding a fourth argument to `drop`. |
+| Clap K04 | Rain Clap | Number of hands and tail length. Change **GAP** to separate the individual strikes. |
+| Flecks T16 | Backscatter | Threshold as a linear amplitude, grain length, reverse probability and mix level. A delayed trigger places the attack near the middle of each grain. |
 
 Each starter has a single output. The comments in **CODE** explain how to choose a signal or turn off the built-in test modulation. Shift R8 Lab uses **STEPS** as the starting tap on an eight-stage register. Gate Echo D4 Lab takes its starting delay in milliseconds at the current tempo, up to two seconds. Set **BEATS** to zero on that starter to use only external gates.
 
 | Block shelf | Building blocks |
 | --- | --- |
+| Control | `burst(gate, count, gap, width)` makes 1–32 pulses. Gap and width are in milliseconds. |
+| Control | `drop(gate, ms, hold, curve)` holds at 1, then falls to zero. Multiply by a pitch interval in octaves. |
+| Control | `onset(in, threshold, rearm)` detects a peak on either channel and waits for quiet before it can trigger again. |
+| Delays | `grain(in, gate, ms, reverse)` replays a short stereo capture with soft edges. Set reverse to 1 to play it backwards. A voice finishes its grain before accepting another trigger. |
 | Control | Feed `beat(4)` into `swingphase(phase, pairs, amount)`, then feed that result into `stutter(phase, steps, repeats, reverse)`. |
 | Control | Use `shiftreg(in, clock, tap, feedback, reverse)` to sample on rising edges and `spreadcv(in, spread, offset, shift)` to move a voltage. |
 | Maths | `polar(x, y, turn, output)` selects X, Y, radius or angle with output 0 through 3. |
@@ -2653,10 +2694,12 @@ Plug in a Launchpad, an APC, a Push or a mixer that speaks Mackie Control, and i
 | --- | --- |
 | Novation | Launchpad, MK2, X, Mini MK3, Pro and Pro MK3. Launchkey MK3, Mini MK3 and MK4. Launch Control XL and XL 3 |
 | Akai | APC40 and mkII, APC mini and mk2, APC Key 25 and mk2, Fire |
-| Ableton | Push, Push 2 and Push 3 as a controller, without their displays |
+| Ableton | [Push 1](PUSH_1.md) with four-line display and Drum Canyon controls. Push 2 and Push 3 as controllers without their displays |
 | Pioneer DJ | [DDJ-FLX4 and DDJ-400](#dj-controllers) |
 | Mixers | Mackie Control and what speaks like it, with its extender, X-Touch Compact and Mini, FaderPort 8 |
 | Others | nanoKONTROL2, Midi Fighter 64, Twister and Spectra, MiniLab 3, [Behringer KICK](GROOVEBOX.md#as-a-controller), and any sixteen drum pads |
+
+On the first **Push**, use the **User Port** and choose **Push**. In **Session**, hold **Select** to open a clip silently, **Stop** and a track button to stop one track, or **Shift + Stop** to stop all clips. For a first run, [open the eight-track session](Push%201%20Session.symbiosis) and [print the controls](Push%201%20Quick%20Reference.pdf).
 
 The pads have four pages. A device without a button for the mixer gets there with a second press on the button for the clips.
 
@@ -3167,7 +3210,7 @@ All sequencers share CLOCK (Off to 8/1), RATE HZ, SEED, SCALE, ROOT, LOW KEY, SP
 | --- | --- | --- |
 | Trident | Makes three pitch outputs from one pitch input, with detune and a pulse-width output. | B TUNE, C TUNE, DETUNE, PWM AMT |
 | Compass D16 | Gain, width and pan for one signal, with a gain CV input. | GAIN DB, WIDTH, PAN |
-| Channel | Mixer strip with level, pan, mute, solo, four sends, EQ and a preamp. | LEVEL, PAN, PREAMP, EQ MODEL |
+| Channel | Mixer strip with level, pan, mute, solo, 16 sends, EQ and a preamp. | LEVEL, PAN, PREAMP, EQ MODEL |
 | Output | Final output stage with level, four VCA trims and a master gain. | LEVEL, VCA 1 to 4 DB, MASTER DB |
 | Audio in | Brings interface inputs into a track, from a chosen group of channels. | GAIN DB, CHANNELS |
 | Audio out | Sends a track to a chosen pair or group of interface outputs. | OUTPUT, GAIN DB |
@@ -3408,7 +3451,7 @@ These fourteen compressors share one set of controls: THRESH, RATIO, ATTACK, REL
 | Device | What it does | Key controls |
 | --- | --- | --- |
 | Conflux X01 (console) | Console emulation with five desk types that adds drive, spread, bleed and sag to the sound. | CONSOLE, DRIVE DB, SPREAD, BLEED, SAG, IRON |
-| Channel | The strip for each track: level, pan, mute and solo, trim, polarity and four sends. | LEVEL, PAN, TRIM DB, POLARITY, SEND A to D |
+| Channel | The strip for each track: level, pan, mute and solo, trim, polarity and 16 sends. | LEVEL, PAN, TRIM DB, POLARITY, SEND A to P |
 | Output | The output stage with four VCA groups and a master level for the mix. | LEVEL, VCA 1 to 4 DB, MASTER DB |
 | Mix | Sums three inputs and a return into one output, with a level for each. | A, B, C, RETURN |
 | Conflux X01 (console role) | Sums up to eight inputs into one output, so a group of voices works as one. | Inputs 1 to 8, Out |

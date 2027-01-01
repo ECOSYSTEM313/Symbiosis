@@ -185,7 +185,14 @@ fn place(s: *Session, slot: *Session.Slot, p: Space) !void {
     errdefer leaf.release();
     try Timeline.lay(s.engine.alloc, &s.strips.items[p.track].line, .{ .id = Timeline.number(s), .at = p.at, .long = p.long, .from = p.offset, .leaf = leaf, .edges = p.edges }, s);
 }
-const Row = struct { node: *const Node, ch: ?*const Node, kind: Session.Kind, parent: ?Text, idx: usize = 0 };
+const Row = struct {
+    node: *const Node,
+    ch: ?*const Node,
+    kind: Session.Kind,
+    parent: ?Text,
+    idx: usize = 0,
+    send_levels: Automation.SendLevels = @splat(null),
+};
 const Job = struct {
     a: A,
     s: *Session,
@@ -319,10 +326,11 @@ const Job = struct {
             }
         };
         if (!j.has_playable) return error.NoPlayableTracks;
-        for (j.rows.items) |row| {
+        for (j.rows.items) |*row| {
             const ch = row.ch orelse continue;
             const name = row.node.get("name");
             const x = &s.strips.items[row.idx];
+            var used: [Module.sends]bool = @splat(false);
             if (ch.child("Sends")) |sends| for (sends.children.items) |send| {
                 if (send.child("Enable")) |on| if (!on.flag("value", true)) {
                     try j.r.warn("{s} · disabled send to {s} is omitted.", .{ name, send.get("destination") });
@@ -335,8 +343,13 @@ const Job = struct {
                     continue;
                 }
                 const slot = s.strips.items[dest.?].send;
-                if (send.child("Volume")) |f| x.channel.set(Module.first_send + slot, try j.gain(f, 100, name));
-                x.channel.set(Module.Strip.pre + slot, @intFromBool(eq(send.get("type"), "pre")));
+                if (used[slot]) return error.InvalidDAWproject;
+                used[slot] = true;
+                if (send.child("Volume")) |f| {
+                    row.send_levels[slot] = f;
+                    x.channel.set(Module.Strip.sendIndex(slot), try j.gain(f, 100, name));
+                }
+                x.channel.set(Module.Strip.tapIndex(slot), @intFromBool(eq(send.get("type"), "pre")));
             };
             const dest = ch.attr("destination") orelse row.parent orelse continue;
             if (eq(dest, j.master)) continue;
@@ -369,7 +382,7 @@ const Job = struct {
                 };
                 const row = j.rows.items[k];
                 if (child.is("Points")) {
-                    if (row.ch) |ch| try Automation.inputTimed(j.s, row.idx, ch, child, seconds, j.r) else try j.r.warn("Track {d} · automation lacks a channel.", .{row.idx + 1});
+                    if (row.ch) |ch| try Automation.inputRouted(j.s, row.idx, ch, &row.send_levels, child, seconds, j.r) else try j.r.warn("Track {d} · automation lacks a channel.", .{row.idx + 1});
                 } else try j.clip(child, row, scene, seconds, 0, null, 0);
             } else try j.r.warn("{s} in {s} is omitted.", .{ child.name, container.name });
         }

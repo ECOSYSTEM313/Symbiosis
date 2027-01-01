@@ -29,7 +29,7 @@ pub const all = [_]Entry{
     .{ .name = "Launchkey MK4", .hint = "Also the Mini MK4. On its DAW port. Its keys play through the other one.", .make = launchkey4 },
     .{ .name = "Launch Control XL 3", .hint = "On its DAW port.", .make = control3 },
     .{ .name = "Launch Control XL", .hint = "It works with the first of its factory templates.", .make = controlXL },
-    .{ .name = "Push", .hint = "The first Push, in its user mode.", .make = push1 },
+    .{ .name = "Push", .hint = "Push 1 User Port. Session launches clips. Note plays the drum rack.", .make = push1 },
     .{ .name = "Push 2", .hint = "In its user mode. Its display stays dark, because it is no MIDI device.", .make = push2 },
     .{ .name = "Push 3", .hint = "As a controller, not on its own. Its display stays dark, because it is no MIDI device.", .make = push3 },
     .{ .name = "APC40 mkII", .make = apc40b },
@@ -281,33 +281,44 @@ fn control3(k: *Kit) void {
 
 // Ableton.
 /// What the three have in common. `lit` is what a white lamp is told.
-fn pushes(k: *Kit, pads: Paint, rows: Paint, lit: [2]u7) void {
+fn pushes(k: *Kit, pads: Paint, rows: Paint, lit: [2]u7, first: bool) void {
     const plain = Kit.Look{ .paint = .onoff, .span = lit };
     k.line(.control, 0, &seq(71, 1, 8), &many(.dial, 8, 0), 10, 0, .{ .shape = .knob, .way = .two });
     k.one(.control, 0, 79, .master, 44, 0, .{ .shape = .knob, .way = .two });
     k.one(.control, 0, 14, .tempo, 0, 0, .{ .shape = .knob, .way = .two });
-    k.line(.control, 0, &seq(102, 1, 8), &many(.mute, 8, 0), 10, 5, .{ .paint = pads, .h = 2 });
-    k.line(.control, 0, &seq(20, 1, 8), &many(.select, 8, 0), 10, 8, .{ .paint = rows, .h = 2 });
+    k.line(.control, 0, &seq(102, 1, 8), &many(.mute, 8, 0), 10, if (first) 8 else 5, .{ .paint = pads, .h = 2 });
+    k.line(.control, 0, &seq(20, 1, 8), &many(.select, 8, 0), 10, if (first) 5 else 8, .{ .paint = rows, .h = 2 });
     k.grid(note(0, 92), right, eights, 8, 8, 10, 11, .{ .paint = pads });
     k.line(.control, 0, &seq(43, -1, 8), &many(.scene, 8, 0), 43, 11, .{ .paint = rows, .dx = 0, .dy = 4 });
     k.line(.control, 0, &.{ 3, 9 }, &.{ .tap, .click }, 0, 5, plain);
     k.line(.control, 0, &.{ 118, 119 }, &.{ .delete, .undo }, 0, 11, plain);
     k.line(.control, 0, &.{ 88, 90 }, &.{ .double, .steps }, 0, 16, plain);
     k.line(.control, 0, &.{ 85, 86 }, &.{ .play, .record }, 0, 39, plain);
-    k.line(.control, 0, &.{ 60, 61, 29 }, &.{ .{ .board = 5 }, .{ .board = 6 }, .stop_all }, 48, 8, plain);
+    k.line(.control, 0, &.{ 60, 61, 29 }, if (first) &.{ .mute_held, .solo_held, .stop_held } else &.{ .{ .board = 5 }, .{ .board = 6 }, .stop_all }, 48, 8, plain);
     k.line(.control, 0, &.{ 44, 45, 46, 47 }, &.{ .left, .right, .up, .down }, 48, 39, plain);
     k.line(.control, 0, &.{ 54, 55, 62, 63 }, &.{ .down, .up, .bank_left, .bank_right }, 48, 29, plain);
-    k.line(.control, 0, &.{ 48, 49 }, &.{ .launch, .shift }, 48, 34, plain);
+    k.line(.control, 0, &.{ 48, 49 }, &.{ if (first) .select_only else .launch, .shift }, 48, 34, plain);
 }
 fn push1(k: *Kit) void {
-    k.ports("Push User !2 !3", "Push User !2 !3");
+    const user = "Push User !2 !3|\"Push User Port\"|\"Push 1 User Port\"|\"Push (User Port)\"|\"Push 1 (User Port)\"";
+    k.ports(user, user);
     k.says("F0 47 7F 15 62 00 01 01 F7", "F0 47 7F 15 62 00 01 00 F7");
     const lit = [2]u7{ 1, 4 };
-    pushes(k, .colors, .own, lit);
+    pushes(k, .colors, .own, lit, true);
     k.line(.control, 0, &.{ 87, 89 }, &.{ .new_clip, .write }, 0, 20, .{ .paint = .onoff, .span = lit });
     k.line(.control, 0, &.{ 50, 51, 112, 110 }, &.{ .keys, .session, .mixer, .{ .dials = 3 } }, 48, 13, .{ .paint = .onoff, .span = lit });
     k.line(.control, 0, &.{ 115, 111, 52, 53 }, &.{ .{ .dials = 0 }, .{ .dials = 1 }, .last_device, .next_device }, 48, 18, .{ .paint = .onoff, .span = lit });
-    // The two rows below the display have few colors.
+    const plain = Kit.Look{ .paint = .onoff, .span = lit };
+    k.line(.control, 0, &.{ 114, 57, 116 }, &.{ .{ .dials = 4 }, .accent, .launch_timing }, 48, 23, plain);
+    k.one(.control, 0, 15, .swing, 5, 0, .{ .shape = .knob, .way = .two });
+    // Encoder contacts are notes too. Keep them off the instrument track.
+    k.line(.note, 0, &seq(0, 1, 8), &many(.touch, 8, 0), 10, 4, .{ .h = 1 });
+    k.one(.note, 0, 8, .{ .touch = 8 }, 44, 4, .{ .h = 1 });
+    k.one(.note, 0, 9, .{ .touch = 9 }, 5, 4, .{ .h = 1 });
+    k.one(.note, 0, 10, .{ .touch = 10 }, 0, 4, .{ .h = 1 });
+    k.one(.note, 0, 12, .{ .touch = 11 }, 8, 11, .{ .w = 2 });
+    k.one(.bend, 0, 0, .drum_strip, 8, 15, .{ .shape = .fader, .w = 2, .h = 28 });
+    // The buttons immediately below the display and the scene lamps have few colors.
     shade(k.m, &.{ .{ 0, 0 }, .{ 1, 0x500000 }, .{ 4, 0xff0000 }, .{ 7, 0x502000 }, .{ 10, 0xff6000 }, .{ 13, 0x505000 }, .{ 16, 0xffff00 }, .{ 19, 0x005000 }, .{ 22, 0x00ff00 } });
     k.m.lines = .{ .names = .from("F0 47 7F 15 18 00 45 00 {text} F7"), .values = .from("F0 47 7F 15 19 00 45 00 {text} F7"), .letters = 68, .cells = 8 };
 }
@@ -315,7 +326,7 @@ fn push2(k: *Kit) void {
     k.ports("Push 2 User", "Push 2 User");
     k.says("F0 00 21 1D 01 01 0A 01 F7", "F0 00 21 1D 01 01 0A 00 F7");
     const lit = [2]u7{ 16, 127 };
-    pushes(k, .own, .own, lit);
+    pushes(k, .own, .own, lit, false);
     k.line(.control, 0, &.{ 87, 89 }, &.{ .new_clip, .write }, 0, 20, .{ .paint = .onoff, .span = lit });
     k.line(.control, 0, &.{ 50, 51, 112, 110 }, &.{ .keys, .session, .mixer, .{ .dials = 3 } }, 48, 13, .{ .paint = .onoff, .span = lit });
     k.line(.control, 0, &.{ 113, 111, 52, 53 }, &.{ .{ .dials = 0 }, .{ .dials = 1 }, .last_device, .next_device }, 48, 18, .{ .paint = .onoff, .span = lit });
@@ -325,7 +336,7 @@ fn push3(k: *Kit) void {
     k.ports("Push 3 Live", "Push 3 Live");
     k.says("F0 00 21 1D 01 01 1E 00 F7", "");
     const lit = [2]u7{ 16, 127 };
-    pushes(k, .own, .own, lit);
+    pushes(k, .own, .own, lit, false);
     k.line(.control, 0, &.{ 92, 89 }, &.{ .new_clip, .write }, 0, 20, .{ .paint = .onoff, .span = lit });
     k.line(.control, 0, &.{ 50, 34, 112, 110 }, &.{ .keys, .session, .mixer, .{ .dials = 3 } }, 48, 13, .{ .paint = .onoff, .span = lit });
     k.line(.control, 0, &.{ 113, 33, 32, 83 }, &.{ .{ .dials = 0 }, .{ .dials = 1 }, .last_device, .next_device }, 48, 18, .{ .paint = .onoff, .span = lit });
@@ -724,6 +735,10 @@ test "every device is known by its own port and by no other" {
         .{ "Launch Control XL 3 MIDI Out", null },
         .{ "Launch Control XL 3 DIN 1", null },
         .{ "Ableton Push User Port", "Push" },
+        .{ "Ableton Push (User Port)", "Push" },
+        .{ "Ableton Push User Port 2", "Push" },
+        .{ "Ableton Push 1 (User Port)", "Push" },
+        .{ "Ableton Push Live Port", null },
         .{ "Ableton Push 2 User Port", "Push 2" },
         .{ "Ableton Push 2 Live Port", null },
         .{ "Ableton Push 3 Live Port", "Push 3" },

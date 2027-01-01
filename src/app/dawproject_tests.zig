@@ -16,6 +16,49 @@ fn file(tmp: *const testing.TmpDir) ![]u8 {
     return std.fmt.allocPrint(a, ".zig-cache/tmp/{s}/fixture.dawproject", .{tmp.sub_path});
 }
 
+test "DAWproject round trips all 16 send levels and pre-fader taps and rejects duplicate destinations" {
+    const Module = @import("../rack/module.zig");
+    const Strip = Module.Strip;
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const path = try file(&tmp);
+    defer a.free(path);
+    const s = try Session.create(a, 48000);
+    defer s.destroy();
+    const m = s.strips.items[0].channel;
+    for (0..Module.sends) |k| {
+        _ = try s.addTrack(.back);
+        m.set(Strip.sendIndex(k), if (k >= 14) 0 else @intCast(50 + k));
+        m.set(Strip.tapIndex(k), @intCast(k % 2));
+    }
+    const level: u16 = @intCast(Strip.sendIndex(14));
+    const wheel = s.time.lanes.place(.{ .id = m.id, .index = level }, false).?;
+    try testing.expect(s.time.lanes.put(wheel, &.{ .{ .wheel = wheel, .at = 0, .value = 2048 }, .{ .wheel = wheel, .at = 960, .value = 6144 } }));
+    var out = try Daw.prepare(s);
+    defer out.deinit();
+    try out.write(io, path);
+    var job = try Daw.read(io, a, 48000, path, null);
+    defer job.deinit();
+    const copy = try job.take();
+    defer copy.destroy();
+    try testing.expectEqual(17, copy.strips.items.len);
+    const channel = copy.strips.items[0].channel;
+    for (0..Module.sends) |k| {
+        try testing.expectEqual(m.get(Strip.sendIndex(k)), channel.get(Strip.sendIndex(k)));
+        try testing.expectEqual(m.get(Strip.tapIndex(k)), channel.get(Strip.tapIndex(k)));
+    }
+    try testing.expectEqual(100, channel.get(Strip.width));
+    const restored = copy.time.lanes.lookup(.{ .id = channel.id, .index = level }).?;
+    const points = copy.time.lanes.of(restored);
+    try testing.expectEqual(2048, points[0].value);
+    try testing.expectEqual(6144, points[1].value);
+    try testing.expectError(error.InvalidDAWproject, fixture(path,
+        \\<Project version="1.0"><Structure><Track contentType="notes"><Channel><Sends>
+        \\<Send destination="r"><Volume value="0.1"/></Send><Send destination="r"><Volume value="0.8"/></Send>
+        \\</Sends></Channel></Track><Track><Channel role="effect" id="r"/></Track></Structure></Project>
+    ));
+}
+
 test "DAWproject exchanges hand-drawn favorites as voiced notes on their output lane" {
     var tmp = testing.tmpDir(.{});
     defer tmp.cleanup();

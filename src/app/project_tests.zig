@@ -475,6 +475,55 @@ test "cable settings reject malformed, duplicate or mismatched metadata" {
 
 const Strip = Module.Strip;
 
+test "legacy returns retain their addresses and version when reopened, while E through P round trip" {
+    var arena = std.heap.ArenaAllocator.init(alloc);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const s = try Session.create(alloc, 48000);
+    defer s.destroy();
+    const channel = s.strip().channel;
+    for (0..4) |_| _ = try s.addTrack(.back);
+    channel.set(Module.first_send + 3, 51);
+    channel.set(Strip.pre + 3, 1);
+    channel.set(Strip.trim, -63);
+    channel.set(Strip.eq_model, 1);
+    const legacy = try Project.gather(a, s, 0, null);
+    try equal(27, legacy.symbiosis);
+    for (legacy.modules) |e| if (e.id == channel.id) try equal(49, e.settings.len);
+    const bytes = try Project.write(a, s);
+    const old = try Project.read(alloc, 48000, bytes);
+    defer old.destroy();
+    try text(bytes, try Project.write(a, old));
+    try equal(51, old.strips.items[0].channel.get(Strip.sendIndex(3)));
+    try equal(1, old.strips.items[0].channel.get(Strip.tapIndex(3)));
+
+    channel.set(Strip.tapIndex(15), 1);
+    try equal(32, (try Project.gather(a, s, 0, null)).symbiosis);
+    channel.set(Strip.tapIndex(15), 0);
+    for (4..Module.sends) |_| _ = try s.addTrack(.back);
+    try equal(32, (try Project.gather(a, s, 0, null)).symbiosis);
+    try std.testing.expectError(error.TooManyReturns, s.addTrack(.back));
+    for (4..Module.sends) |k| {
+        channel.set(Strip.sendIndex(k), @intCast(k + 40));
+        channel.set(Strip.tapIndex(k), @intCast(k % 2));
+    }
+    const saved = try Project.write(a, s);
+    const copy = try Project.read(alloc, 48000, saved);
+    defer copy.destroy();
+    const reopened = copy.strips.items[0].channel;
+    for (0..Strip.params.len) |index| try equal(channel.get(index), reopened.get(index));
+    try text(saved, try Project.write(a, copy));
+    var bad = try Project.gather(a, s, 0, null);
+    const tracks = try a.dupe(Project.File.Column, bad.tracks);
+    bad.tracks = tracks;
+    for ([_]u32{ 4, Module.sends }) |slot| {
+        tracks[tracks.len - 1].send = slot;
+        const broken = try std.json.Stringify.valueAlloc(a, bad, .{});
+        try std.testing.expectError(error.NotAProject, Project.read(alloc, 48000, broken));
+        try std.testing.expectError(error.NotAProject, Luggage.take(alloc, s, broken, &.{}, null));
+    }
+}
+
 test "channel desk keeps flat projects compatible and documents both directions of a tone change" {
     var arena = std.heap.ArenaAllocator.init(alloc);
     defer arena.deinit();
@@ -512,6 +561,38 @@ test "channel desk keeps flat projects compatible and documents both directions 
     try equal(32, s.strip().channel.get(Strip.eq_gain[0]));
 }
 
+test "legacy mix memories stay on version 27 until a send E through P is referenced" {
+    var arena = std.heap.ArenaAllocator.init(alloc);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const s = try Session.create(alloc, 48000);
+    defer s.destroy();
+    const channel = s.strip().channel;
+    try Session.Mix.capture(s, 0);
+    const scene = &s.mix.scenes[0];
+    var kept: usize = 0;
+    for (scene.items) |v| {
+        if (v.id == channel.id and v.index >= Strip.extra_start) continue;
+        scene.items[kept] = v;
+        kept += 1;
+    }
+    scene.shrinkRetainingCapacity(kept);
+    const bytes = try Project.write(a, s);
+    try expect(std.mem.startsWith(u8, bytes, "{\"symbiosis\":27,"));
+    const old = try Project.read(alloc, 48000, bytes);
+    defer old.destroy();
+    try text(bytes, try Project.write(a, old));
+    const index: u16 = @intCast(Strip.sendIndex(15));
+    const target = Curves.Knob{ .id = channel.id, .index = index };
+    const lanes = &s.slot().?.clip.curves;
+    const w = lanes.place(target, false).?;
+    try expect(lanes.put(w, &.{.{ .at = 0, .value = 4096, .wheel = w }}));
+    try equal(32, (try Project.gather(a, s, 0, null)).symbiosis);
+    const saved = try Project.read(alloc, 48000, try Project.write(a, s));
+    defer saved.destroy();
+    try expect(saved.slot().?.clip.curves.lookup(target) != null);
+}
+
 test "channel desk snapshots restore neutral, blend frequencies by ratio and survive offline copies" {
     var arena = std.heap.ArenaAllocator.init(alloc);
     defer arena.deinit();
@@ -520,8 +601,10 @@ test "channel desk snapshots restore neutral, blend frequencies by ratio and sur
     defer s.destroy();
     const m = s.strip().channel;
     try Session.Mix.capture(s, 0);
-    // A memory knows the model as well, even when there is none.
-    try equal(27, (try Project.gather(a, s, 0, null)).symbiosis);
+    // A new memory restores even a send that is not connected yet.
+    try equal(32, (try Project.gather(a, s, 0, null)).symbiosis);
+    m.set(Strip.sendIndex(15), 70);
+    m.set(Strip.tapIndex(15), 1);
     m.set(Strip.preamp, 2);
     m.set(Strip.drive, 92);
     m.set(Strip.iron, 1);
@@ -544,6 +627,7 @@ test "channel desk snapshots restore neutral, blend frequencies by ratio and sur
         try Session.Mix.audition(song, 0, 1, 0.5);
         try equal(200, channel.nearest(Strip.eq_hz[0]));
         try equal(30, channel.nearest(Strip.eq_gain[0]));
+        try equal(35, channel.nearest(Strip.sendIndex(15)));
         try equal(2, channel.nearest(Strip.preamp));
         Session.Mix.finish(song, false);
         try equal(400, channel.nearest(Strip.eq_hz[0]));

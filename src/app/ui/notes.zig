@@ -40,9 +40,11 @@ const steps = [_]struct { []const u8, u32 }{
     .{ "2/1", 8 * beat },
     .{ "4/1", 16 * beat },
     .{ "8/1", 32 * beat },
+    .{ "1/4 T", 2 * beat / 3 },
+    .{ "1/32 T", beat / 12 },
 };
 pub const step_count = steps.len;
-const step_order = [step_count]usize{ 0, 1, 7, 6, 5, 4, 3, 8, 2, 9, 10, 11 };
+const step_order = [step_count]usize{ 0, 1, 7, 13, 6, 5, 4, 12, 3, 8, 2, 9, 10, 11 };
 const shortest = 15;
 /// With so much room all of the commands stand side by side, in one row with the rest.
 pub const all_tools = 1780;
@@ -94,6 +96,13 @@ pub const Grip = struct { clip: u32, created: bool = false, how: How, grabbed: u
 
 pub fn stepName(ui: *const Ui) []const u8 {
     return steps[ui.roll.step][0];
+}
+/// Choose a straight or triplet division without depending on its saved index.
+pub fn setGrid(ui: *Ui, ticks: u32) void {
+    for (steps, 0..) |entry, i| if (entry[1] == ticks) {
+        ui.roll.step = i;
+        return;
+    };
 }
 pub fn nextStep(ui: *Ui) void {
     const at = std.mem.findScalar(usize, &step_order, ui.roll.step).?;
@@ -644,8 +653,11 @@ pub fn under(ui: *const Ui, s: *const Session, pitch: i32) ?usize {
 }
 /// Writes one that is as long as a step.
 pub fn add(ui: *Ui, s: *Session, pitch: u7, velocity: u7) ?usize {
+    return addLength(ui, s, pitch, velocity, stepOf(ui));
+}
+pub fn addLength(ui: *Ui, s: *Session, pitch: u7, velocity: u7, length: u32) ?usize {
     const c = clipOf(s) orelse return null;
-    const new = Note{ .start = ui.roll.at, .length = stepOf(ui), .lane = @intCast(s.lane()), .pitch = pitch, .velocity = velocity };
+    const new = Note{ .start = ui.roll.at, .length = length, .lane = @intCast(s.lane()), .pitch = pitch, .velocity = velocity };
     if (!c.add(new)) {
         ui.status = full;
         return null;

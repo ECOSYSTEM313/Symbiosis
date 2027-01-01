@@ -482,7 +482,7 @@ fn whatever(seed: u64) !void {
 test "every rack Lab starter compiles with the settings taken from the panel" {
     const t = try make();
     defer t.deinit();
-    const kinds = [_]Module.Kind{ .shuffle_s6, .stutter_p4, .polar_j2, .shift_r8, .fan_q7, .gate_echo_d4, .compand_c8 };
+    const kinds = [_]Module.Kind{ .shuffle_s6, .stutter_p4, .polar_j2, .shift_r8, .fan_q7, .gate_echo_d4, .compand_c8, .monster_clap, .hammerhead, .burst_gate, .flecks };
     for (kinds) |kind| {
         const m = try t.s.addModule(kind, 2);
         try expect(Lab.Starters.available(kind));

@@ -59,6 +59,33 @@ const Shop = struct {
     }
 };
 
+test "desktop clip style persists across restarts without replacing custom skin parts" {
+    var x = try Shop.init();
+    defer x.deinit();
+    const ui = x.t.ui;
+    ui.view = .grid;
+    const face = Theme.faces.Face;
+    try equal(face.outline, ui.look.skin().parts.face);
+    const stamp = ui.look.stamp;
+    try x.t.click(.{ .look = .{ .clip_face = .solid } });
+    try expect(ui.look.stamp != stamp);
+    try equal(face.solid, x.shelf().last().?.parts.face);
+    try same("Matte", face.names[@backingInt(face.solid)]);
+    try x.t.click(.{ .look = .{ .clip_face = .outline } });
+    try expect(x.shelf().last().?.same(&Theme.Skin.plain));
+
+    const old = try Theme.Skin.heard(&.{ .name = "Original" });
+    try equal(face.solid, old.parts.face);
+    const custom = try Theme.Skin.heard(&.{ .name = "Pearl", .face = "glass", .meter = "tube" });
+    const i = try x.shelf().add(&custom, "Pearl");
+    x.pick("Pearl");
+    try equal(face.glass, ui.look.skin().parts.face);
+    try x.t.click(.{ .look = .{ .clip_face = .outline } });
+    try equal(face.outline, x.shelf().last().?.parts.face);
+    try equal(custom.parts.meter, ui.look.skin().parts.meter);
+    try expect(x.shelf().at(i).same(&custom));
+}
+
 test "the window wears a skin, remembers it, and a changed one becomes an own copy" {
     var x = try Shop.init();
     defer x.deinit();

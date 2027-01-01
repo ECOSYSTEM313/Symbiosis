@@ -1,0 +1,71 @@
+#include "ctagSoundProcessor@ID@.hpp"
+#include <algorithm>
+#include <cmath>
+#include <new>
+
+// A firmware may link multiple generated processors with different state sizes.
+namespace CTAG::SP::@ID@ {
+#include "sym_@ID@.h"
+}
+
+namespace CTAG::SP {
+static_assert(!SYM_KIND_CONTROL, "CTAG TBD stereo export requires an audio device");
+static_assert(SYM_CONTROL_COUNT == 4);
+struct ctagSoundProcessor@ID@::State { @ID@::SymDevice dsp; };
+
+void ctagSoundProcessor@ID@::knowYourself() {
+    id = "@ID@";
+    isStereo = true;
+    const char *keys[] = {"p1", "p2", "p3", "p4", "pitch", "gate"};
+    for(int i = 0; i < 6; ++i) {
+        route[i] = -1;
+        value[i] = 0;
+        if(i < 4 ? i >= @COUNT@ : !SYM_KIND_VOICE)
+            continue;
+        pMapPar.emplace(keys[i], [this, i](int n) { value[i] = n; });
+        auto &sources = i == 5 ? pMapTrig : pMapCv;
+        sources.emplace(keys[i], [this, i](int n) { route[i] = n; });
+    }
+}
+
+void ctagSoundProcessor@ID@::Init(std::size_t size, void *memory) {
+    knowYourself();
+    model = std::make_unique<ctagSPDataModel>(id, isStereo);
+    LoadPreset(0);
+    state = nullptr;
+    if(memory && std::align(alignof(State), sizeof(State), memory, size)) {
+        state = new (memory) State{};
+        sym_init(&state->dsp, 44100.f);
+    }
+}
+
+void ctagSoundProcessor@ID@::Process(const ProcessData &data) {
+    if(!state) {
+        std::fill_n(data.buf, bufSz * 2, 0.f);
+        return;
+    }
+    float controls[4];
+    for(int i = 0; i < 4; ++i) {
+        const int src = route[i].load();
+        const float x = src >= 0 && src < N_CVS && data.cv
+                      ? std::fabs(data.cv[src]) : value[i].load() / 4095.f;
+        controls[i] = std::clamp(x, 0.f, 1.f);
+    }
+    float hz = 220.f;
+    bool gate = true;
+#if SYM_KIND_VOICE
+    const int pitchIn = route[4].load();
+    float note = float(value[4].load());
+    if(pitchIn >= 0 && pitchIn < N_CVS && data.cv)
+        note += 60.f * data.cv[pitchIn];
+    hz = 440.f * std::exp2((std::clamp(note, 0.f, 127.f) - 69.f) / 12.f);
+    const int gateIn = route[5].load();
+    gate = gateIn >= 0 && gateIn < N_TRIGS && data.trig
+         ? data.trig[gateIn] == 0 : value[5].load() != 0;
+#endif
+    for(int i = 0; i < bufSz; ++i) {
+        auto *frame = data.buf + 2 * i;
+        sym_process(&state->dsp, controls, hz, gate, frame[0], frame[1], frame, frame + 1);
+    }
+}
+}

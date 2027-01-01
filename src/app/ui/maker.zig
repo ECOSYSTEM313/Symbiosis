@@ -662,6 +662,16 @@ pub fn tick(ui: *Ui, s: *Session, m: *Midi) bool {
     while (m.heard.pop()) |h| {
         var room: [64]u8 = undefined;
         const bytes = if (h.long > 0) m.fetch(&h, &room) else room[0..0];
+        // User mode can change without reconnecting the USB port.
+        if (bytes.len == 9 and std.mem.eql(u8, bytes[0..7], &.{ 0xf0, 0x47, 0x7f, 0x15, 0x62, 0, 1 }) and bytes[8] == 0xf7) {
+            if (ui.surfaces.live[h.port]) |live| if (live.push1()) {
+                if (bytes[7] == 1) live.pause(0.15);
+                if (bytes[7] == 0) {
+                    Surfaces.pauseInput(ui, s, h.port);
+                    m.quiet(h.port);
+                }
+            };
+        }
         if (x.port != h.port or !x.open) continue;
         note(x, if (h.long > 0) bytes else h.message[0..lengthOf(h.message[0])], h.long);
         changed = true;
@@ -916,6 +926,14 @@ fn nameOf(tag: Job.Tag) []const u8 {
         .automation => "RESUME",
         .seed => "NEW SEED",
         .next_lane => "NEXT LANE",
+        .select_only => "SELECT ONLY",
+        .stop_held => "HOLD STOP",
+        .mute_held => "HOLD MUTE",
+        .solo_held => "HOLD SOLO",
+        .accent => "ACCENT",
+        .swing => "STEP SWING",
+        .launch_timing => "LAUNCH GRID",
+        .drum_strip => "DRUM BANK",
     };
 }
 /// The same for a small button: four letters at most.
@@ -951,6 +969,14 @@ fn shortOf(tag: Job.Tag) []const u8 {
         .automation => "RSM",
         .seed => "SEED",
         .next_lane => "LANE",
+        .select_only => "SEL",
+        .stop_held => "STOP",
+        .mute_held => "MUTE",
+        .solo_held => "SOLO",
+        .accent => "ACC",
+        .swing => "SWNG",
+        .launch_timing => "QNT",
+        .drum_strip => "BANK",
         .walk_across => "TR",
         .walk_down => "SC",
         else => nameOf(tag),
@@ -1196,7 +1222,7 @@ fn drawControl(ui: *Ui, m: *const Model, own: bool, a: Area) i32 {
         .send => .{ "TRACK", "RETURN" },
         .scene => .{ "ROW", "" },
         .knob => .{ "KNOB", "" },
-        .dials => .{ ([_][]const u8{ "PAN", "SEND A", "SEND B", "DEVICE" })[@min(3, c.job.at(0))], "" },
+        .dials => .{ ([_][]const u8{ "PAN", "SEND A", "SEND B", "DEVICE", "LEVEL" })[@min(4, c.job.at(0))], "" },
         .board => .{ ([_][]const u8{ "LEVEL", "PAN", "SEND A", "SEND B", "STOP", "MUTE", "SOLO", "ARM" })[@min(7, c.job.at(0))], "" },
         else => .{ "TRACK", "" },
     };

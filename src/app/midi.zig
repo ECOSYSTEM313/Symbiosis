@@ -126,7 +126,9 @@ pub const Pad = packed struct(u32) {
     channel: u4 = 0,
     on: bool = false,
     velocity: u7 = 0,
-    _: u13 = 0,
+    /// A select, mute or solo gesture should edit this pad silently.
+    editable: bool = false,
+    _: u12 = 0,
 };
 
 engine: *Engine,
@@ -164,6 +166,10 @@ lights: Ring(Light, 1024) = .{},
 letters: Stream(1 << 17) = .{},
 /// What pads play while they are keys. See `Pad`.
 pads: [most][16][128]Atomic(u32) = @splat(@splat(@splat(.init(0)))),
+/// Up to three controller numbers that silence editable pads while held.
+/// Each byte is CC + 1, or zero when unassigned. The UI publishes them
+/// together, so a button and hit in the same incoming packet work too.
+pad_modifiers: [most]Atomic(u32) = @splat(.init(0)),
 /// Everything that this device says is also `heard`. Long data always is.
 watched: Atomic(u8) = .init(nobody),
 survey: u8 = nobody, // protected by lock
@@ -204,7 +210,14 @@ led: u64 = 0,
 rolls: bool = false,
 /// Whether anything but keys has moved, whether the pedal is down, and the keys
 /// that are.
-const Hand = struct { moved: bool = false, pedal: bool = false, down: u128 = 0 };
+const Hand = struct {
+    moved: bool = false,
+    pedal: bool = false,
+    down: u128 = 0,
+    buttons: u128 = 0,
+    bent: bool = false,
+    pressed: bool = false,
+};
 pub const nobody = 255;
 /// Called on the thread that writes, with every part of the clock and when it is heard.
 pub const Outside = struct { context: *anyopaque, send: *const fn (*anyopaque, *const Engine.Sent) void };
@@ -760,6 +773,11 @@ fn hear(m: *Midi, port: u8, time: u64, x: [3]u8) void {
     const b: u7 = @intCast(x[2]);
     const use = m.useOf(.in, port);
     const ours = use.remote and m.call(port, time, x);
+    if (x[0] & 0xf0 == 0xb0) {
+        const buttons = &m.hands[port][channel].buttons;
+        const mask = @as(u128, 1) << a;
+        if (ours and b > 0) buttons.* |= mask else buttons.* &= ~mask;
+    }
     if (m.tap(port, time, x)) return;
     if (!use.notes) return;
     const hand = &m.hands[port][channel];
@@ -786,9 +804,15 @@ fn hear(m: *Midi, port: u8, time: u64, x: [3]u8) void {
                 if (a == midi.pedal) hand.pedal = b > 0;
             },
         },
-        0xd0 => if (!ours) m.move(from, midi.pressure, unit(a), null),
-        0xe0 => if (!ours) {
+        // If a surface takes over during a gesture, still let its release
+        // reach the instrument once, like a note-off after changing pages.
+        0xd0 => if (!ours or (hand.pressed and a == 0)) {
+            hand.pressed = a != 0;
+            m.move(from, midi.pressure, unit(a), null);
+        },
+        0xe0 => if (!ours or (hand.bent and a == 0 and b == 64)) {
             const v = @as(f32, @floatFromInt(@as(i32, b) << 7 | a)) - 8192;
+            hand.bent = v != 0;
             m.move(from, midi.bend, v / @as(f32, if (v > 0) 8191 else 8192), null);
         },
         else => {},
@@ -803,6 +827,13 @@ fn tap(m: *Midi, port: u8, time: u64, x: [3]u8) bool {
     const ends = what == 0x80 or what == 0x90 and x[2] == 0;
     const p: Pad = if (ends or what == 0xa0) old.* else @bitCast(m.pads[port][x[0] & 15][x[1]].load(.monotonic));
     if (!p.on or !ends and what != 0xa0 and m.learning.load(.monotonic)) return false;
+    if (p.editable and !ends and what == 0x90) {
+        var codes = m.pad_modifiers[port].load(.monotonic);
+        while (codes != 0) : (codes >>= 8) {
+            const cc: u8 = @truncate(codes);
+            if (cc != 0 and m.hands[port][x[0] & 15].buttons & (@as(u128, 1) << @intCast(cc - 1)) != 0) return true;
+        }
+    }
     const from = Engine.Played{ .time = time, .port = port, .channel = p.channel };
     if (what == 0xa0) {
         m.move(from, midi.pressure, unit(@intCast(x[2])), p.pitch);
@@ -812,10 +843,9 @@ fn tap(m: *Midi, port: u8, time: u64, x: [3]u8) bool {
     const bit = @as(u128, 1) << p.pitch;
     old.* = if (ends) .{} else p;
     // Two pads can be the same key. The last one that is let go ends it.
-    const also = ends and for (&m.began[port]) |*all| {
-        if (std.mem.findScalar(Pad, all, p) != null) break true;
-    } else false;
-    if (also) return true;
+    if (ends) for (&m.began[port]) |*all| {
+        for (all) |other| if (other.on and other.pitch == p.pitch and other.channel == p.channel) return true;
+    };
     if (hand.down & bit != 0) m.play(from, false, p.pitch, 0);
     hand.down &= ~bit;
     if (ends) return true;
@@ -836,6 +866,8 @@ fn free(m: *Midi, from: Engine.Played, hand: *Hand) void {
 fn rest(m: *Midi, from: Engine.Played, hand: *Hand) void {
     if (hand.moved) for ([_]u8{ midi.modulation, midi.pedal, midi.pedal + 1, midi.pedal + 2, midi.pedal + 3, midi.pedal + 4, midi.pedal + 5, midi.pressure, midi.bend }) |n| m.move(from, n, 0, null);
     hand.moved = false;
+    hand.bent = false;
+    hand.pressed = false;
     hand.pedal = false;
 }
 fn play(m: *Midi, from: Engine.Played, on: bool, pitch: u7, velocity: u7) void {
@@ -852,7 +884,7 @@ fn move(m: *Midi, from: Engine.Played, number: u8, value: f32, pitch: ?u7) void 
     _ = m.engine.inbox.push(p);
 }
 /// A device is gone or was switched off.
-fn quiet(m: *Midi, port: u8) void {
+pub fn quiet(m: *Midi, port: u8) void {
     std.c.os_unfair_lock_lock(&m.lock);
     defer std.c.os_unfair_lock_unlock(&m.lock);
     if (m.survey == port) m.survey = nobody;
@@ -875,6 +907,7 @@ fn releaseHeld(m: *Midi, port: u8) void {
     m.tale[port].on = false;
     for (&m.hands[port], 0..) |*hand, channel| {
         const from = Engine.Played{ .time = now(), .port = port, .channel = @intCast(channel) };
+        hand.buttons = 0;
         m.rest(from, hand);
         m.free(from, hand);
     }

@@ -196,13 +196,19 @@ fn turnAll(part: usize) !void {
             }
             const setting = Setting{ .id = m.id, .index = i };
             const action: Action = if (p.labels != null) .{ .choice = .{ .setting = setting, .by = 1 } } else .{ .knob = setting };
-            const at = t.spot(action) catch blk: {
-                // A wide strip can put both knobs and choices beyond the right edge.
-                const a = t.ui.areas().main;
+            const at = while (true) {
+                if (t.spot(action)) |point| break point else |err| switch (err) {
+                    error.NotOnScreen => {},
+                }
+                // The 16-send channel can span more than two viewports.
+                // Overlap each step so a control at either edge stays reachable.
+                const a = rack.viewport(t.ui);
                 const b = rack.box(t.ui, m.id) orelse return error.NotOnScreen;
-                try expect(b.x + b.w > a.x + a.w);
-                rack.scroll(t.ui, s, b.x + b.w + 8 - (a.x + a.w), 0);
-                break :blk try t.spot(action);
+                const remaining = b.x + b.w + 8 - (a.x + a.w);
+                if (remaining <= 0) return error.NotOnScreen;
+                const before = t.ui.scroll_x;
+                rack.scroll(t.ui, s, @min(remaining, @divTrunc(a.w, 2)), 0);
+                if (t.ui.scroll_x <= before) return error.NotOnScreen;
             };
             if (p.labels) |labels| {
                 const start = m.get(i);
@@ -1525,8 +1531,44 @@ test "returns get a knob on every track and a chain of their own" {
     t.ui.tab = .clip;
     t.ui.select(s, 3);
     t.ui.draw(s);
-    for (0..3) |_| t.ui.command(s, .return_track);
+    for (2..Module.sends) |_| t.ui.command(s, .return_track);
+    try equal(Module.sends + 2, s.strips.items.len);
+    t.ui.command(s, .return_track);
     try expect(t.ui.status.len > 0);
+}
+test "desktop grid and Mix tab share the send bank and leave the four VCAs in place" {
+    const t = try Test.init();
+    defer t.deinit();
+    const s = t.s;
+    const m = s.strip().channel;
+    for (0..Module.sends) |_| _ = try s.addTrack(.back);
+    s.pick(0);
+    t.ui.screen.resize(1000, 640);
+    t.ui.view = .grid;
+    t.ui.low = false;
+    const a = Action{ .knob = .{ .id = m.id, .index = Module.first_send } };
+    const p = Action{ .knob = .{ .id = m.id, .index = Module.Strip.sendIndex(15) } };
+    _ = try t.spot(a);
+    try t.gone(p);
+    try t.click(.{ .mix = .{ .send_bank = 3 } });
+    try t.gone(a);
+    const point = try t.spot(p);
+    t.drag(point, .{ point[0], point[1] - 900 });
+    try equal(100, m.get(p.knob.index));
+    try equal(0, m.get(a.knob.index));
+    t.ui.view = .timeline;
+    t.ui.low = true;
+    t.ui.tab = .mix;
+    _ = try t.spot(p);
+    const tap = Module.Strip.tapIndex(15);
+    try t.click(.{ .choice = .{ .setting = .{ .id = m.id, .index = tap }, .by = 1 } });
+    try equal(1, m.get(tap));
+    const vca = Action{ .knob = .{ .id = s.out.id, .index = 4 } };
+    const pin = try t.spot(vca);
+    try t.click(.{ .mix = .{ .send_bank = 0 } });
+    try equal(pin, try t.spot(vca));
+    try t.gone(p);
+    _ = try t.spot(a);
 }
 test "a sound clip is turned, cut and moved" {
     const t = try Test.init();

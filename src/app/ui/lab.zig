@@ -998,8 +998,9 @@ fn derive(ui: *Ui, s: *Session, id: u32) !void {
     if (ui.navigationBlocked()) return;
     const source = s.patch.find(id) orelse return;
     if (!Starters.available(source.kind)) return;
+    const panel_id = if (source.parent == 0) id else source.parent;
     const location = for (s.places.items) |p| {
-        if (p.id == id) break p;
+        if (p.id == panel_id) break p;
     } else return error.Gone;
     const text = try Starters.snapshot(s, source);
     defer s.engine.alloc.free(text);
@@ -1010,7 +1011,7 @@ fn derive(ui: *Ui, s: *Session, id: u32) !void {
     try ui.lab.change(m.state.protein, m, text, true, &fault);
     m.state.protein.reset(m);
     try s.engine.publish(&s.patch);
-    ui.select(s, s.stripOf(id) orelse s.strips.items.len);
+    ui.select(s, s.homeOf(source) orelse s.strips.items.len);
     open(ui, s, m.id);
     ui.status = "Editable Protein added on the same row. Original wiring preserved. Patch the new output in RACK.";
 }

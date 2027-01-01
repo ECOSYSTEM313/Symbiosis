@@ -1,0 +1,18 @@
+#pragma once
+#include "ctagSoundProcessor.hpp"
+#include <atomic>
+
+namespace CTAG::SP {
+class ctagSoundProcessor@ID@ final : public ctagSoundProcessor {
+  public:
+    void Init(std::size_t size, void *memory) override;
+    void Process(const ProcessData &data) override;
+
+  private:
+    void knowYourself() override;
+    struct State;
+    State *state = nullptr;
+    // Slots 0–3 follow the artist's panel, 4 and 5 add voice pitch and gate.
+    std::atomic<int> value[6], route[6];
+};
+}

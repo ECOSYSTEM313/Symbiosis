@@ -556,6 +556,65 @@ pub const all = [_]Entry{
     \\decoded = compand(code, inverse, law)
     \\out = mix(in, mix(code, decoded, decode), wet)
     },
+    .{ .what = "A train of pulses", .text =
+    \\protein control Burst C01 Lab
+    \\knob hits 1 to 32 at 5 whole
+    \\knob gap 1 to 2000 at 90 log
+    \\knob width 0.01 to 0.95 at 0.4
+    \\knob beats 0 to 8 at 2
+    \\
+    \\# Turn BEATS down to zero for external gates alone
+    \\phase = beat(beats)
+    \\clock = (phase > 0) * (phase < 0.03) * (beats > 0)
+    \\start = max(clock, gate)
+    \\duration = width * gap
+    \\out = burst(start, hits, gap, duration)
+    },
+    .{ .what = "A tom with a pitch drop", .text =
+    \\protein osc Clay Pot
+    \\knob root 25 to 360 at 126 log
+    \\knob bend 0 to 5 at 1.25
+    \\knob hold 0 to 25 at 3
+    \\knob fall 5 to 600 at 74 log
+    \\knob tail 30 to 4000 at 430 log
+    \\
+    \\# HOLD sets how long the stick keeps the skin tight
+    \\sweep = drop(gate, fall, hold)
+    \\note = octaves(root / 261.6256) + pitch + fm + sweep * bend
+    \\skin = sine(note) * decay(gate, tail)
+    \\rim = sine(note + 0.69) * decay(gate, tail * 0.45)
+    \\out = skin * 0.65 + rim * 0.24
+    },
+    .{ .what = "A cluster of handclaps", .text =
+    \\protein osc Rain Clap
+    \\knob hands 1 to 12 at 4 whole
+    \\knob gap 3 to 45 at 11
+    \\knob tone 600 to 4000 at 1350 log
+    \\knob tail 30 to 1800 at 230 log
+    \\
+    \\# Each hand strikes the same band of noise
+    \\hits = burst(gate, hands, gap)
+    \\air = band(noise(), tone, 0.48)
+    \\snap = decay(hits, 22)
+    \\room = decay(gate, tail)
+    \\out = tanh(air * (snap * 3 + room)) * 0.75
+    },
+    .{ .what = "Replay each attack", .text =
+    \\protein effect Backscatter
+    \\knob threshold 0.001 to 1 at 0.18 log
+    \\knob quiet 1 to 150 at 24
+    \\knob size 2 to 250 at 42 log
+    \\knob reverse 0 to 1 at 1
+    \\knob level 0 to 1 at 0.7
+    \\
+    \\# Put the attack in the loud middle of the grain
+    \\hit = onset(in, threshold, quiet)
+    \\ready = gatedelay(hit, size * 0.5)
+    \\# REVERSE is the chance of reading a captured grain backwards
+    \\back = (random(ready) * 0.5 + 0.5) < reverse
+    \\piece = grain(in, ready, size, back)
+    \\out = in + piece * level
+    },
 };
 /// The plain one of each sort.
 pub fn first(sort: blocks.Sort) *const Entry {

@@ -76,7 +76,7 @@ const Layout = struct {
         return l.slots() + 18 + l.rows * l.pitch;
     }
     fn pan(l: Layout) i32 {
-        return l.sends() + 4 * l.send_h;
+        return l.sends() + Mix.send_rows * l.send_h;
     }
 };
 
@@ -116,6 +116,7 @@ fn header(ui: *Ui, s: *const Session, bank: Bank) void {
     }
     if (ui.view_locked) g.text(.small, g.w - rail - 108, 12, style.cv, "VIEW LOCKED");
     g.spaced(.small, g.w - rail + 12, 12, brass, "SYMBIOSIS", 2);
+    Mix.sendSelector(ui, g.w - rail + 86, 7, 94);
     g.text(.small, g.w - 104, 12, muted, "CHANNEL STRIP");
     const help = "Click a name to inspect. Drag EQ dots for frequency and gain. Shift for fine changes. Double-click to reset. Scroll inserts to browse.";
     g.text(.small, 10, g.h - 16, muted, style.fit(if (ui.status.len != 0) ui.status else help, style.small(g.w - 20)));
@@ -327,11 +328,13 @@ pub fn scrollInserts(ui: *Ui, s: *const Session, x: i32, y: i32, dy: i32) bool {
 fn sends(c: Column, l: Layout, m: *Module) void {
     const g = &c.ui.screen;
     const routes = Mix.routed(c.s, m);
-    for (routes, 0..) |connected, j| {
+    const first = c.ui.mix.firstSend();
+    for (routes[first..][0..Mix.send_rows], 0..) |connected, j| {
+        const slot = first + j;
         const y = l.sends() + @as(i32, @intCast(j)) * l.send_h;
         const w = c.w - 36;
         const text = y + @divTrunc(l.send_h - 13, 2);
-        const letter = "ABCD"[j..][0..1];
+        const letter = Mix.send_letters[slot..][0..1];
         if (!connected) {
             g.text(.small, c.x + 4, text, style.dim, letter);
             g.rect(c.x + 19, y + @divTrunc(l.send_h, 2), c.w - 23, 1, line);
@@ -339,11 +342,11 @@ fn sends(c: Column, l: Layout, m: *Module) void {
         }
         var title: [Label.room + 8]u8 = undefined;
         const label = for (c.s.strips.items, 0..) |*dest, k| {
-            if (dest.sort() != .back or dest.send != j) continue;
+            if (dest.sort() != .back or dest.send != slot) continue;
             const name = c.s.called(k, &title);
             break if (name.len > 2 and name[0] == letter[0] and name[1] == ' ') name[2..] else name;
         } else "Send";
-        const param = Module.first_send + j;
+        const param = Strip.sendIndex(slot);
         const level = m.nearest(param);
         var v: [16]u8 = undefined;
         const color: u32 = if (level == 0) muted else style.audio;
@@ -353,10 +356,11 @@ fn sends(c: Column, l: Layout, m: *Module) void {
         g.text(.small, c.x + 15, text, ivory, style.fit(label, style.small(w - 43)));
         right(g, c.x + w - 4, text, color, print(&v, "{d}", .{level}));
         c.ui.hit(c.x, y, w, l.send_h - 1, key(m, param));
-        const pre = m.nearest(Strip.pre + j) != 0;
+        const tap = Strip.tapIndex(slot);
+        const pre = m.nearest(tap) != 0;
         g.rect(c.x + w + 2, y, 34, l.send_h - 2, if (pre) style.audio else well);
         g.center(.small, c.x + w + 19, y + @divTrunc(l.send_h - 2, 2), if (pre) well else muted, if (pre) "PRE" else "POST", 0);
-        c.ui.hit(c.x + w + 2, y, 34, l.send_h - 1, choice(m, Strip.pre + j, 1));
+        c.ui.hit(c.x + w + 2, y, 34, l.send_h - 1, choice(m, tap, 1));
     }
     const y = l.pan();
     const pan = m.nearest(1);

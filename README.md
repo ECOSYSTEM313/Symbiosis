@@ -4,7 +4,7 @@ A music workstation built around clips, a timeline and a modular rack. The full 
 
 You set the timing, the dynamics and the arrangement. The sequencers and modulation devices follow rules that you set. The only built-in use of AI is optional stem separation, which runs on your own Mac.
 
-![The grid: a browser at the left, tracks with clips and a mixer in the middle, a synth below](src/app/assets/grid.png)
+![The desktop grid with eight tracks, a mixer, Drum Canyon and buttons for Touch Grid and Quick Mix](src/app/assets/grid-desktop.png)
 
 Symbiosis is not finished. It is built from source, the app is not yet signed or notarized for distribution, and much of it has not been tried with real hardware. [Feature readiness](Docs/READINESS.md) says what works, what is untried and what is missing.
 
@@ -62,6 +62,8 @@ The app opens with a small song. **Space** plays and stops it. **File > New** gi
 5. Drag an effect from **Audio effects** onto the track.
 
 The [user manual](Docs/USER_MANUAL.md) goes on from here.
+
+For performance, open [**Touch Grid** (⌃⌘G) and **Quick Mix** (⌃⌘M)](Docs/GUIDE.md#touch-grid-and-quick-mix) from the **Window** menu on macOS. Launch clips on one display and mix on another. Both windows share the song and have independent sizing and scrolling.
 
 | Part of the window | What is there |
 | --- | --- |
@@ -208,7 +210,7 @@ The [device reference](Docs/DEVICE_REFERENCE.md) lists every device with its jac
 
 Open the **MIX** tab, or the mixer window with **⌥⌘5**.
 
-- Every channel has a preamp, a four-band EQ with filters, four sends, width, pan and four VCA groups.
+- Every channel has a preamp, a four-band EQ with filters, 16 sends, width, pan and four VCA groups.
 - **Desk EQ** swaps the channel EQ for a model of an old console or mastering equalizer.
 - Two stored mixes to compare, three mix scenes, and a preview that you keep or drop.
 - A control room with two headphone mixes, talkback, mono and dim.
@@ -228,7 +230,7 @@ Drag from jack to jack, or drag an LFO’s CV output onto a knob to move it. The
 
 ![The rack: a song as modules with cables](src/app/assets/rack.png)
 
-- **Proteins** (**⌘7**, the lab) are devices you build yourself, from blocks and cables or as text, while the song plays. Click **LAB+** on any of the [seven supported rack devices](Docs/GUIDE.md#phase-workshop) to open an editable Protein with the shared knob settings. The original keeps its cables. A broken Protein only silences itself.
+- **Proteins** (**⌘7**, the lab) are devices you build yourself, from blocks and cables or as text, while the song plays. Click **LAB+** on any of the [eleven supported rack devices](Docs/GUIDE.md#the-lab) to open an editable Protein with the shared knob settings. The original keeps its cables. A broken Protein only silences itself.
 - **Pure Data.** Drop a `.pd` file on a track and it is a device, with its sliders as knobs and a patch editor inside the app. Pd 0.57-1 is built in, and the song keeps the patch. Externals do not load. [Guide](Docs/PURE_DATA.md).
 - **Plug-ins.** Audio Units, CLAP and VST3, with their own windows, side chains, and a patch bay that gives any setting a knob or a jack. Each bundle is scanned in a process of its own. Running them apart from the app during playback is experimental.
 
@@ -261,6 +263,7 @@ Your own modules, presets (the arrow in a device's head) and whole device chains
 
 - **MIDI.** In the **MIDI** tab, choose what each device may do: play, follow or lead the clock, control knobs, show the state. **Map mode** (**⌘M**) ties any control on screen to a knob or key.
 - **Grids and mixers.** Launchpad, APC, Push, Mackie-style mixers, DJ controllers and more are recognised, and a workshop builds your own surface. These profiles follow the makers' documents and are untried on the devices. [Guide](Docs/CONTROL.md).
+- **[Push 1](Docs/PUSH_1.md)** launches clips on an 8 × 8 grid, follows Drum Canyon and opens Proteins with **Shift + Device**. [Eight-track session](Docs/Push%201%20Session.symbiosis) · [Printable control map](Docs/Push%201%20Quick%20Reference.pdf).
 - **Sync.** MIDI clock in and out, and SynQ, our own network sync: a shared tempo and beat with no leader, with optional start and stop.
 - **Nearby.** Bluetooth instruments and controllers, and other computers over Ethernet or Wi-Fi. A tablet, a controller or a computer that you follow asks once for the code on its screen. **Nothing on the network is encrypted, so use it on a network of your own.** [Guide](Docs/NEARBY.md).
 - **Tablets and phones.** An instrument of their own that can take over the song on your computer, over Wi-Fi or USB. A first version that you build yourself. [Guide](Docs/TABLETS.md).

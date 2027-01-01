@@ -102,6 +102,94 @@ fn elsewhere() !*Session {
     return s;
 }
 
+test "transferring 16 returns follows names, preserving blank buses, pre taps and automation" {
+    const Strip = Module.Strip;
+    const source = try Session.create(alloc, 48000);
+    defer source.destroy();
+    const dest = try Session.create(alloc, 48000);
+    defer dest.destroy();
+    const m = source.strips.items[0].channel;
+    for (0..Module.sends) |k| {
+        _ = try source.addTrack(.back);
+        _ = try dest.addTrack(.back);
+        m.set(Strip.sendIndex(k), if (k == 15) 0 else @intCast(k + 20));
+        m.set(Strip.tapIndex(k), @intCast(k % 2));
+    }
+    // Swap A and P and leave fourteen indistinguishable unnamed buses in between.
+    source.strips.items[1].name = .from("Spring");
+    source.strips.items[16].name = .from("Dub");
+    dest.strips.items[1].name = .from("DUB");
+    dest.strips.items[16].name = .from("Spring");
+    m.set(Strip.trim, -75);
+    m.set(Strip.width, 121);
+    m.set(Strip.cue, 36);
+    m.set(Strip.drive, 48);
+    const spot = Session.Spot{ .strip = 0, .scene = 2 };
+    try source.newClip(spot);
+    const clip = source.at(spot).?;
+    try ramp(clip, m, @intCast(Strip.sendIndex(15)));
+    _ = try Timeline.add(source, 0, 0, clip, bar);
+    const w = source.time.lanes.place(.{ .id = m.id, .index = Module.first_send }, false).?;
+    try expect(source.time.lanes.put(w, &.{.{ .at = 0, .value = 4000, .wheel = w }}));
+    const bytes = try Luggage.write(alloc, source, bit(0));
+    defer alloc.free(bytes);
+    const imported = try Luggage.take(alloc, dest, bytes, &.{}, null);
+    try equal(0, imported.sends);
+    const track = &dest.strips.items[imported.first];
+    const copy = track.channel;
+    for (0..Module.sends) |k| {
+        const to = if (k == 0 or k == 15) 15 - k else k;
+        try equal(m.get(Strip.sendIndex(k)), copy.get(Strip.sendIndex(to)));
+        try equal(m.get(Strip.tapIndex(k)), copy.get(Strip.tapIndex(to)));
+    }
+    for ([_]usize{ Strip.trim, Strip.width, Strip.cue, Strip.drive }) |i| try equal(m.get(i), copy.get(i));
+    for ([_]*Session.Slot{ track.clips[2].?, &track.line.items[0].leaf.slot }) |slot| {
+        try expect(slot.lanes().lookup(.{ .id = copy.id, .index = Module.first_send }) != null);
+    }
+    try expect(dest.time.lanes.lookup(.{ .id = copy.id, .index = @intCast(Strip.sendIndex(15)) }) != null);
+}
+
+test "track transfer keeps direct channel sends and counts missing automated returns once" {
+    const Strip = Module.Strip;
+    const source = try Session.create(alloc, 48000);
+    defer source.destroy();
+    const dest = try Session.create(alloc, 48000);
+    defer dest.destroy();
+    const second = try source.addTrack(.midi);
+    const m = source.strips.items[0].channel;
+    try source.patch.connect(m, 16, source.strips.items[second].channel, 0);
+    const level: u16 = @intCast(Strip.sendIndex(15));
+    m.set(level, 74);
+    m.set(Strip.tapIndex(15), 1);
+    const spot = Session.Spot{ .strip = 0, .scene = 2 };
+    try source.newClip(spot);
+    const clip = source.at(spot).?;
+    try ramp(clip, m, level);
+    const direct = try Luggage.write(alloc, source, bit(0) | bit(second));
+    defer alloc.free(direct);
+    const imported = try Luggage.take(alloc, dest, direct, &.{}, null);
+    try equal(0, imported.sends);
+    const track = &dest.strips.items[imported.first];
+    try equal(74, track.channel.get(level));
+    try equal(1, track.channel.get(Strip.tapIndex(15)));
+    try expect(track.clips[2].?.lanes().lookup(.{ .id = track.channel.id, .index = level }) != null);
+    for (dest.patch.cables.items) |c| {
+        if (c.from == track.channel.id and c.output == 16 and c.to == dest.strips.items[imported.first + 1].channel.id and c.input == 0) break;
+    } else return error.MissingCable;
+
+    _ = try source.addTrack(.back);
+    try ramp(clip, m, Module.first_send);
+    const w = source.time.lanes.place(.{ .id = m.id, .index = Module.first_send }, false).?;
+    try expect(source.time.lanes.put(w, &.{.{ .at = 0, .value = 4096, .wheel = w }}));
+    const with_return = try Luggage.write(alloc, source, bit(0) | bit(second));
+    defer alloc.free(with_return);
+    const other = try Luggage.take(alloc, dest, with_return, &.{}, null);
+    try equal(1, other.sends);
+    const copied = &dest.strips.items[other.first];
+    try expect(copied.clips[2].?.lanes().lookup(.{ .id = copied.channel.id, .index = Module.first_send }) == null);
+    try expect(dest.time.lanes.lookup(.{ .id = copied.channel.id, .index = Module.first_send }) == null);
+}
+
 test "a group goes into another song, and everything in it still belongs together there" {
     const a = try Song.init();
     defer a.s.destroy();

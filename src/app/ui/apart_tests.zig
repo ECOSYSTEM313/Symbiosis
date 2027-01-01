@@ -179,11 +179,22 @@ test "the clip shows how far it is, and has a way to end it" {
         }
     }.f;
     s.show(.{ .strip = 0, .scene = 0 });
-    ui.draw(s);
-    const off = color(ui, at.x + 100, at.y + 3);
-    s.at(r.spot).?.body.sound.comp.takes[0].muted = false;
-    ui.draw(s);
-    try expect(color(ui, at.x + 100, at.y + 3) != off);
+    const take = &s.at(r.spot).?.body.sound.comp.takes[0];
+    try expect(take.muted);
+    for ([_]Ui.Theme.faces.Face{ .outline, .solid }) |face| {
+        var skin = ui.look.skin().*;
+        skin.parts.face = face;
+        ui.look.wear(&skin);
+        take.muted = true;
+        ui.draw(s);
+        const rim = color(ui, at.x + 100, at.y);
+        const inside = color(ui, at.x + 100, at.y + 3);
+        take.muted = false;
+        ui.draw(s);
+        // Both rims light up. Only Matte changes the fill.
+        try expect(color(ui, at.x + 100, at.y) != rim);
+        try equal(face == .solid, color(ui, at.x + 100, at.y + 3) != inside);
+    }
 }
 test "a clip on the timeline is taken apart where it lies, and shows how far that is" {
     var r = try Rig.init("waits");

@@ -74,7 +74,7 @@ Symbiosis opens with a small song. Press **Space** to hear it, and **Space** aga
 
 ## 3. The window
 
-![The grid with the browser, tracks, mixer and an instrument](../src/app/assets/grid.png)
+![The grid with the browser, tracks, mixer and an instrument](../src/app/assets/grid-desktop.png)
 
 | Part | What is there |
 | --- | --- |
@@ -96,7 +96,11 @@ Symbiosis opens with a small song. Press **Space** to hear it, and **Space** aga
 
 **Window** in the menu bar opens a separate mixer (**⌥⌘5**), a sound analyser called Emerald (**⌥⌘Y**) and a stage display (**⌥⌘6**). You can save three window layouts.
 
+For a live set, open [**Touch Grid** (**⌃⌘G**) and **Quick Mix** (**⌃⌘M**)](GUIDE.md#touch-grid-and-quick-mix). Both can stay open on separate screens. Tap a lit pad to launch, swipe the grid to scroll, or turn on **Select** to inspect clips silently. Use **Row** or **Page** to move by one scene or a full screen. In Quick Mix, pick a bank with the four buttons around Pan, then drag the paired send sliders up and down. Use the bottom track bar or **Page** buttons to move through a large session.
+
 ### Settings and skins
+
+In the desktop grid, **Clip Style** below the Add Track buttons switches between **Outline** and the original filled **Matte** style. The Touch Grid launcher has its own textured pads.
 
 Press **⌘,** for settings: audio, MIDI, DJ music, plug-in folders, drum sample folders and the look. There are 32 skins, and you can make your own or give one to a single track or device (**⌥⌘K**).
 
@@ -384,7 +388,7 @@ A dot by a knob is yellow when a clip moves it, red while you write, and grey if
 
 Open the **MIX** tab or the mixer window (**⌥⌘5**).
 
-- Every channel has a preamp, a four-band EQ with high and low pass, sends, width, pan and four **VCA** groups.
+- Every channel has a preamp, a four-band EQ with high and low pass, 16 sends, width, pan and four **VCA** groups.
 - **Desk EQ** swaps the EQ for a model of an old console or mastering equalizer.
 - **STORE A** and **STORE B** keep two mixes to compare. **PREVIEW** lets you try changes, then **KEEP** or **CANCEL**.
 - **MASTER** shows loudness in LUFS and true peak.
@@ -429,7 +433,7 @@ A yellow **CV** output, for example from an LFO, can be dragged onto most knobs.
 
 **A drum machine in the rack:** drag **Barnyard** from the premade modules and connect its **Out**. Click the steps while the song plays. A second click makes a step loud, and a third clears it. To build your own, use the sequencer **Millipede** and connect its outputs **1** to **8** to the **Gate** of drum modules. See [Drum circuits](GUIDE.md#drum-circuits).
 
-**⌘7** opens the **lab**, where you build your own devices, called **Proteins**, from blocks and cables or as text, while the song plays. There are 39 to start from. A Protein with an error only silences itself.
+**⌘7** opens the **lab**, where you build your own devices, called **Proteins**, from blocks and cables or as text, while the song plays. There are 43 to start from. A Protein with an error only silences itself.
 
 Try [Phase Workshop](Phase%20Workshop.symbiosis). Start playback, hold a note on **Swing and Crush** and adjust **SWING** on **Shuffle S6**. Click **LAB+** on its rack panel to build a separate Protein with your settings. Its output starts unconnected so you can edit while the original plays. On **Polar Drift**, click **EDIT** on **Polar J2 Lab** to change the patch you hear. See the [rack and Protein examples](GUIDE.md#phase-workshop).
 
@@ -455,6 +459,8 @@ Plug in a keyboard and it plays the open track. In the **MIDI** tab, say what ea
 **Map mode** (**⌘M**): click something on screen, then move a knob or press a key on your controller.
 
 Launchpads, APCs, Pushes and Mackie-style mixers are recognised. **SURFACES** lets you describe your own.
+
+On the [original Push](PUSH_1.md), **Session** launches clips. **Select + pad** opens a clip silently. On a drum track, press **Note** to play 16 drums, try 16 velocities and edit 32 steps. **Shift + Device** opens a Protein for a supported sound. [Print the map](Push%201%20Quick%20Reference.pdf) or [open a session with all 48 pads filled](Push%201%20Session.symbiosis).
 
 Symbiosis records channel and per-key aftertouch, and MPE.
 
