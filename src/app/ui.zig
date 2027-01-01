@@ -117,6 +117,7 @@ pub const Setting = struct { id: u32, index: usize };
 const Slot = struct { strip: usize, id: u32 };
 /// Tracks are numbers here, and the number after the last one is the master.
 pub const Action = union(enum) {
+    mapping: @import("ui/mappings.zig").Target,
     help_card: @import("help_cards.zig").Card,
     play,
     record,
@@ -411,12 +412,13 @@ pub const Hit = struct { at: Area, action: Action };
 pub const Carried = union(enum) { pick: Browser.Pick, module: u32, bundle: u32, cell: Session.Spot, block: u32, track: usize };
 pub const Drag = union(enum) {
     bubble: Board.Grip,
+    analog: @import("ui/analog_synth.zig").Grip,
     canyon: Canyon.Grip,
     none,
     /// The frame where the mouse went down in what was just played.
     retrace: usize,
     /// The setting as a share of the way, before it snaps to a value.
-    knob: struct { what: union(enum) { mix: Mix.Slide, tempo: usize, setting: Setting, fader: u32, clip: clip.Handle, offset: Ports.Port, bound: Bound, start, click, inside: struct { id: u32, index: u32 }, rein: struct { of: Setting, part: Reins.Part } }, value: f32, x: i32, y: i32, way: f32 = 180, held: bool = false, vertical: bool = false },
+    knob: struct { what: union(enum) { mix: Mix.Slide, tempo: usize, setting: Setting, fader: u32, clip: clip.Handle, offset: Ports.Port, bound: Bound, start, click, inside: struct { id: u32, index: u32 }, rein: struct { of: Setting, part: Reins.Part } }, value: f32, x: i32, y: i32, way: f32 = 180, held: bool = false, vertical: bool = false, spring: bool = false },
     stick: stick.Grip,
     bars: bars.Grip,
     treads: treads.Grip,
@@ -471,10 +473,11 @@ pub const Target = union(enum) {
 /// a group that is the color of the group.
 pub const Goal = struct { to: Target, at: Area, fits: bool = true, ink: ?u32 = null };
 /// What the menus and the keys with a command key ask for.
-pub const Command = enum { studio_view, clip_view, session_view, dj_view, controls_view, view_lock, undo, redo, cut, copy, paste, all, duplicate, delete, rename, new_clip, midi_track, audio_track, return_track, browser, detail, search, page, tab, keyboard, midi, map, follow, bounce, automation, regain, takes, flatten, versions, keep_version, pin, unpin, apart, apart_voice, network, rack, split, loop_it, write, add_scene, to_timeline, add_mark, add_tempo, click, group, ungroup, fold, lab, next_segment, last_segment, score, chords, tuning, lyrics, stage, set_list, words, open_notes, save_xml, save_midi, freeze, commit, find_sounds, preferences, wake, steps, finder, look, versus, auto_fade, link_clip, unlink_clip, larger_text, groovebox, join, normalize };
+pub const Command = enum { studio_view, clip_view, session_view, dj_view, controls_view, view_lock, undo, redo, cut, copy, paste, all, duplicate, delete, rename, new_clip, midi_track, audio_track, return_track, browser, mappings, detail, search, page, tab, keyboard, midi, map, follow, bounce, automation, regain, takes, flatten, versions, keep_version, pin, unpin, apart, apart_voice, network, rack, split, loop_it, write, add_scene, to_timeline, add_mark, add_tempo, click, group, ungroup, fold, lab, next_segment, last_segment, score, chords, tuning, lyrics, stage, set_list, words, open_notes, save_xml, save_midi, freeze, commit, find_sounds, preferences, wake, steps, finder, look, versus, auto_fade, link_clip, unlink_clip, larger_text, groovebox, join, normalize };
 pub const Mods = struct { shift: bool = false, option: bool = false, text: []const u8 = "" };
 /// What only the window system can give.
 pub const Wish = union(enum) {
+    xd: @import("minilogue.zig").Action,
     /// The next of the sizes in which everything is drawn.
     larger_text,
     fm1: Fm1.Action,
@@ -539,6 +542,7 @@ fm1_slot: u3 = 0,
 fm_panel: FmPanel = .{},
 /// Only probe the explicitly requested audio device while the console is open.
 console_input: ?u32 = null,
+show_wing: bool = false,
 row: Row = .{},
 favorites: Favorites = .{},
 mix: Mix = .{},
@@ -559,7 +563,7 @@ effects: u32 = 0,
 /// What Delete, Duplicate and Rename are about.
 focus: Focus = .clip,
 /// A clip goes by its number, or by that of its block.
-typing: union(enum) { none, board: Board.Edit, search, dj_search, dj_tags, track: usize, clip: u32, bounce, draft, version, mark: usize, tempo: usize, synq_tempo, code, field, surface, chord, verse, sung, bay, preset, skin: Dresser.Field, courier: CourierPanel.Edit, set_entry: Show.Edit, bundle: u32, pair: u64 } = .none,
+typing: union(enum) { none, board: Board.Edit, search, dj_search, dj_tags, track: usize, clip: u32, bounce, draft, version, mark: usize, tempo: usize, synq_tempo, code, field, surface, chord, verse, sung, bay, preset, pro_sound, synth_sound, patch_name, patch_note: u2, skin: Dresser.Field, courier: CourierPanel.Edit, set_entry: Show.Edit, bundle: u32, pair: u64 } = .none,
 text: Label = .{},
 /// The browser and the lower part can be put away.
 side: bool = true,
@@ -1315,6 +1319,7 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
         else => {},
     };
     switch (h.action) {
+        .mapping => |target| if (!twice) @import("ui/mappings.zig").open(ui, s, target),
         .help_card => |card| ui.wants = .{ .menu = &@import("menus.zig").cards[@backingInt(card)] },
         .touch_window => |mode| if (!ui.navigationBlocked()) Touch.open(ui, mode),
         .touch_key => {}, // Used only by the companion windows.
@@ -1527,7 +1532,11 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
         .fm1 => |p| Fm1.press(ui, s, p),
         .courier => |p| CourierPanel.press(ui, s, p),
         .rein => |p| Reins.press(ui, s, p, x, y, twice),
-        .preferences => |p| Preferences.press(ui, s, p, twice),
+        .preferences => |p| {
+            Preferences.press(ui, s, p, twice);
+            if (p == .synth and p.synth == .analog and p.synth.analog == .control)
+                ui.preferences.synth.analog.begin(ui, p.synth.analog.control, x, y, twice);
+        },
         .wire => |p| Wires.press(ui, s, p, twice),
         .mix => |p| Mix.press(ui, s, p, x, y, twice),
         .versus => |p| Versus.press(ui, s, p, x),
@@ -1923,7 +1932,10 @@ pub fn owns(ui: *Ui, s: *const Session, k: Hands.Knob) void {
 /// The mouse does not hold a knob any more.
 fn unhand(ui: *Ui, s: *Session) void {
     s.engine.room.talk.store(false, .release);
-    if (ui.inHand()) |k| if (ui.drag.knob.held) Hands.leave(s, k);
+    if (ui.inHand()) |k| if (ui.drag.knob.held) {
+        if (ui.drag.knob.spring) ui.dial(s, 8192.0 / 16383.0);
+        Hands.leave(s, k);
+    };
     if (ui.drag == .stick) stick.leave(s, &ui.drag.stick);
     if (ui.drag == .bars) bars.leave(s, &ui.drag.bars);
 }
@@ -1931,10 +1943,15 @@ fn unhand(ui: *Ui, s: *Session) void {
 pub fn move(ui: *Ui, s: *Session, x: i32, y: i32) void {
     switch (ui.drag) {
         .none => {},
+        .analog => |grip| ui.preferences.synth.analog.move(grip, x, y, ui.fine),
         .bubble => |grip| Board.move(ui, s, grip, x, y),
         .canyon => |*grip| Canyon.move(ui, s, grip, x, y),
         .retrace => |from| Retrace.move(ui, from, x),
         .knob => |*k| {
+            if (k.spring) {
+                const dx = @as(f32, @floatFromInt(x - k.x));
+                return ui.dial(s, if (@abs(dx) <= 3) 8192.0 / 16383.0 else std.math.clamp(0.5 + dx / k.way, 0, 1));
+            }
             const way = k.way * @as(f32, if (ui.fine) 10 else 1);
             const dx = if (k.what == .fader or k.vertical) 0 else x - k.x;
             const by = @as(f32, @floatFromInt(dx - (y - k.y))) / way;
@@ -3141,6 +3158,14 @@ pub fn finish(ui: *Ui, s: *Session, keep: bool) void {
         },
         .bounce => s.bounce.name = ui.text,
         .preset => ui.presets.name = ui.text,
+        .pro_sound => ui.preferences.pro.library.name = ui.text,
+        .synth_sound => ui.preferences.synth.library.name = ui.text,
+        .patch_name => ui.preferences.synth.analog.library.name = ui.text,
+        .patch_note => |i| {
+            const a = &ui.preferences.synth.analog;
+            if (!std.mem.eql(u8, a.sheet().cables[i].text(), ui.text.text())) a.dirty[@backingInt(a.model)] = true;
+            a.sheet().cables[i] = ui.text;
+        },
         .skin => |f| Dresser.typed(ui, s, f),
         .courier => |e| CourierPanel.finish(ui, s, e),
         .draft => ui.past.draft = ui.text,
@@ -3537,7 +3562,7 @@ fn perform(ui: *Ui, s: *Session, what: Command) void {
         return;
     }
     if (ui.view_locked) switch (what) {
-        .studio_view, .clip_view, .session_view, .dj_view, .controls_view, .page, .rack, .lab, .stage, .set_list, .tab, .detail, .browser, .search, .map, .midi, .score, .chords, .tuning, .lyrics, .bounce, .versions, .automation, .steps => {
+        .studio_view, .clip_view, .session_view, .dj_view, .controls_view, .page, .rack, .lab, .stage, .set_list, .tab, .detail, .browser, .mappings, .search, .map, .midi, .score, .chords, .tuning, .lyrics, .bounce, .versions, .automation, .steps => {
             _ = ui.navigationBlocked();
             return;
         },
@@ -3684,6 +3709,18 @@ fn perform(ui: *Ui, s: *Session, what: Command) void {
         .fold => {
             const i = Groups.over(s, s.open.strip) orelse s.open.strip;
             if (ui.master or !Groups.holds(s, i)) ui.status = "This track is in no group. GROUP TRACKS, in the menu Create, makes one." else ui.foldTrack(s, i);
+        },
+        .mappings => {
+            if (ui.map.on) Map.flip(ui);
+            ui.visit(s, .grid);
+            ui.cables.open = false;
+            Bay.close(ui);
+            if (ui.expandedClip()) ui.sizePane(s, .restore);
+            ui.side = true;
+            ui.workspace.restore_browser = false;
+            ui.browser.top = 0;
+            ui.browser.search_len = 0;
+            if (!ui.browser.open.contains(.mappings)) ui.say(Browser.turn(ui, s, .{ .shelf = .mappings }));
         },
         .browser => if (Cables.active(ui)) {
             ui.cables.open = false;
@@ -4011,31 +4048,29 @@ fn drawTop(ui: *Ui, s: *const Session) void {
     // Sounds and returns take no notes.
     const lane: ?usize = if (s.strip().sort() == .midi) s.lane() else null;
     var upper: [16]u8 = undefined;
-    ui.button(443, 9, 90, style.print(&buf, "KEYS → {s}", .{if (lane) |l| std.ascii.upperString(&upper, clip_engine.Pattern.names[l]) else "NONE"}), if (lane) |l| style.lanes[l] else style.dim, false, .lane);
-    ui.drawPiano(537, 9);
+    const tight = g.w < Workspace.tight_width;
+    const single = g.w >= Workspace.single_row_width;
+    const part = if (lane) |l| std.ascii.upperString(&upper, clip_engine.Pattern.names[l]) else "NONE";
+    ui.button(443, 9, if (tight) 48 else 90, if (tight) part else style.print(&buf, "KEYS → {s}", .{part}), if (lane) |l| style.lanes[l] else style.dim, false, .lane);
+    ui.drawPiano(if (tight) 495 else 537, 9);
     const shown = ui.low and ui.tab == .midi;
-    ui.button(589, 9, 56, "MIDI ", if (ui.midi == null) style.edge else style.dim, shown, .midi);
-    for (std.enums.values(Midi.Side), [_]i32{ 17, 27 }) |side, y| Ports.dot(g, 637, y, Ports.lit(ui, side), if (shown) style.back else style.teal);
-    ui.button(649, 9, 36, "MAP", style.audio, ui.map.on, .map);
-    // Somebody has turned what a clip would move, or the grid has tracks for which
-    // there is something on the timeline.
-    const narrow = g.w < Workspace.compact_width;
+    const midi_x: i32 = if (tight) 545 else 589;
+    const midi_y: i32 = if (tight) 1 else 9;
+    const midi_h: i32 = if (tight) 20 else 26;
+    ui.plate(midi_x, midi_y, 56, midi_h, .body, "MIDI ", if (ui.midi == null) style.edge else style.dim, shown, .midi);
+    for (std.enums.values(Midi.Side), [_]i32{ -4, 4 }) |side, dy| Ports.dot(g, midi_x + 48, midi_y + @divTrunc(midi_h, 2) + dy, Ports.lit(ui, side), if (shown) style.back else style.teal);
+    if (tight) ui.small(midi_x, 22, 56, 20, "MAP", style.audio, ui.map.on, .map) else ui.button(649, 9, 36, "MAP", style.audio, ui.map.on, .map);
+    // The transport keeps its own space so the navigation buttons never
+    // move or disappear when overrides and timeline returns appear.
+    const x: i32 = if (tight) 605 else 689;
     if (ui.map.on or Hands.stubborn(s)) {
-        if (narrow) ui.small(689, 9, 43, 26, "RESUME", style.cv, false, .regain) else ui.button(691, 9, 62, "RESUME", style.cv, false, .regain);
+        if (single) ui.button(691, 9, 62, "RESUME", style.cv, false, .regain) else ui.small(x, 1, 48, 20, "RESUME", style.cv, false, .regain);
     }
     const astray = for (0..s.strips.items.len) |i| {
         if (if (ui.view == .timeline) Timeline.away(s, i) else s.astray(i)) break true;
     } else false;
     if (ui.map.on or astray) {
-        const x: i32 = if (narrow) 736 else 755;
-        const w = @min(54, g.w - x - @as(i32, if (narrow) Workspace.narrow_width + 4 else Workspace.wide_width + 4));
-        ui.button(x, 9, w, if (w < 54) "←" else "← BACK", style.cv, astray, .{ .timeline = .back_all });
-    }
-    // The two touch windows remain in the Window menu when automation
-    // or a timeline return needs the space on a small display.
-    if (ui.view == .grid and !ui.map.on) {
-        const from: i32 = if (astray) (if (narrow) @as(i32, 797) else 816) else if (Hands.stubborn(s)) (if (narrow) @as(i32, 739) else 760) else 695;
-        Touch.shortcuts(ui, from, g.w - @as(i32, if (narrow) Workspace.narrow_width else Workspace.wide_width) - 8);
+        if (single) ui.button(755, 9, 54, "← BACK", style.cv, astray, .{ .timeline = .back_all }) else ui.small(x, 22, 48, 20, "← BACK", style.cv, astray, .{ .timeline = .back_all });
     }
     Workspace.header(ui);
     g.rect(0, top_h - 1, g.w, 1, style.edge);

@@ -18,6 +18,211 @@ test "MIDI Control previews seven- and fourteen-bit CCs and one ordered NRPN pac
     try fails(error.BadControlNumber, Courier.encode(.{ .mode = .pair, .number = 32 }, 1, 0, &buf));
 }
 
+test "MIDI Control PRO-800 factory coarse and fine CCs form one packet across the gaps" {
+    var buf: [96]u8 = undefined;
+    const fine = [_]?u7{
+        80,  81,  82,  83,  84,  85,  86,  87,  88,  89,  90,  91,  92,  93,  94,   95,
+        100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, null, 114,
+        115, 116, 117,
+    };
+    for (fine, 8..) |lsb, coarse| {
+        const number: u7 = @intCast(coarse);
+        try equal(lsb, Courier.pro800Fine(number));
+        const slot = Courier.Slot{ .mode = .pro800_cc, .number = number };
+        const low = lsb orelse continue;
+        try bytes(u8, &.{ 0xbf, number, 70, 0xbf, low, 40 }, try Courier.encode(slot, 15, 9000, &buf));
+    }
+    for ([_]u14{ 0, 7, 38, 43, 64, 87, 99, 117, 120, 16383 }) |number| {
+        try fails(error.BadControlNumber, Courier.encode(.{ .mode = .pro800_cc, .number = number }, 0, 0, &buf));
+    }
+}
+
+test "MIDI Control PRO-800 cutoff sends fine-only motion and retries both CCs together" {
+    const m = try Module.create(std.testing.allocator, .courier, 1, 48000);
+    defer m.release();
+    const c = m.state.courier;
+    var cfg = one();
+    cfg.slots[0] = .{ .mode = .pro800_cc, .number = 15 };
+    try c.configure(cfg);
+    c.route(2, 42);
+    m.set(0, 8192);
+    try expect(poll(c, m, 192) == null);
+    c.arm(true);
+    try packet(poll(c, m, 192), 2, 42, &.{ 0xb3, 15, 64, 0xb3, 87, 0 });
+    m.set(0, 8193);
+    const data = [_]u8{ 0xb3, 15, 64, 0xb3, 87, 1 };
+    try packet(poll(c, m, 192), 2, 42, &data);
+    c.retry();
+    try packet(poll(c, m, 192), 2, 42, &data);
+    try expect(poll(c, m, 192) == null);
+}
+
+test "MIDI Control PRO-800 switch output only uses zero and 64 on two-position controls" {
+    var buf: [96]u8 = undefined;
+    const switches = [_]u7{ 48, 49, 50, 51, 52, 53, 54, 55, 56, 58, 61, 62, 63, 65, 72, 74, 75, 76, 77, 79 };
+    for (0..128) |n| {
+        const number: u7 = @intCast(n);
+        const slot = Courier.Slot{ .mode = .pro800_switch, .number = number };
+        if (std.mem.findScalar(u7, &switches, number) == null) {
+            try fails(error.BadControlNumber, Courier.encode(slot, 2, 0, &buf));
+            continue;
+        }
+        for ([_]u14{ 0, 8191, 8192, 16383 }) |v| {
+            try bytes(u8, &.{ 0xb2, number, if (v < 8192) 0 else 64 }, try Courier.encode(slot, 2, v, &buf));
+        }
+    }
+    try fails(error.BadControlNumber, Courier.encode(.{ .mode = .pro800_switch, .number = 16383 }, 2, 0, &buf));
+}
+
+test "MIDI Control PRO-800 switch suppresses automation changes within either half" {
+    const m = try Module.create(std.testing.allocator, .courier, 1, 48000);
+    defer m.release();
+    const c = m.state.courier;
+    var cfg = one();
+    cfg.slots[0] = .{ .mode = .pro800_switch, .number = 74 };
+    try c.configure(cfg);
+    c.route(2, 42);
+    c.arm(true);
+    try packet(poll(c, m, 192), 2, 42, &.{ 0xb3, 74, 0 });
+    m.set(0, 8191);
+    try expect(poll(c, m, 192) == null);
+    m.set(0, 8192);
+    try packet(poll(c, m, 192), 2, 42, &.{ 0xb3, 74, 64 });
+    m.set(0, Courier.full);
+    try expect(poll(c, m, 192) == null);
+    m.set(0, 0);
+    try packet(poll(c, m, 192), 2, 42, &.{ 0xb3, 74, 0 });
+}
+
+test "MIDI Control PRO-800 ON MOVE snapshots at arm time, follows automation and never flushes neighboring controls" {
+    const m = try Module.create(std.testing.allocator, .courier, 1, 48000);
+    defer m.release();
+    const c = m.state.courier;
+    var cfg = one();
+    cfg.slots[0] = .{ .mode = .pro800_cc, .number = 15 };
+    cfg.slots[1] = .{ .mode = .pro800_switch, .number = 65 };
+    cfg.slots[2] = .{ .mode = .cc, .number = 60 };
+    try c.configure(cfg);
+    c.armChanges(m);
+    try expect(!c.armed() and !c.changesOnly());
+    c.route(2, 42);
+    m.set(0, 8192);
+    m.set(1, 8193);
+    m.set(2, 8192);
+    c.armChanges(m);
+    try expect(c.armed() and c.changesOnly());
+    // Move before the first audio callback. Only the cutoff fine CC changed.
+    m.set(0, 8193);
+    m.set(1, 16000);
+    m.set(2, 8200);
+    const data = [_]u8{ 0xb3, 15, 64, 0xb3, 87, 1 };
+    try packet(poll(c, m, 64), 2, 42, &data);
+    c.retry();
+    try packet(poll(c, m, 192), 2, 42, &data);
+    try expect(poll(c, m, 192) == null);
+    m.ride(0, 1, 1, 3);
+    try packet(poll(c, m, 64), 2, 42, &.{ 0xb3, 15, 127, 0xb3, 87, 127 });
+    c.arm(false);
+    c.armChanges(m);
+    try expect(poll(c, m, 192) == null);
+    c.route(null, 0);
+    m.set(1, 0);
+    c.route(2, 44);
+    try expect(!c.armed() and !c.changesOnly() and poll(c, m, 192) == null);
+    c.armChanges(m);
+    try expect(poll(c, m, 192) == null);
+    c.resend();
+    try expect(c.armed() and !c.changesOnly());
+    for (0..3) |_| try expect(poll(c, m, 192) != null);
+    try expect(poll(c, m, 192) == null);
+}
+
+test "MIDI Control PRO-800 pending panel inputs never block a neighboring knob or outlive ON MOVE" {
+    const m = try Module.create(std.testing.allocator, .courier, 1, 48000);
+    defer m.release();
+    const c = m.state.courier;
+    var cfg = one();
+    cfg.slots[0] = .{ .mode = .pro800_cc, .number = 15 };
+    cfg.slots[1] = .{ .mode = .pro800_cc, .number = 16 };
+    try c.configure(cfg);
+    c.route(2, 42);
+    c.armChanges(m);
+    c.beginInput(0);
+    m.set(0, 8192);
+    m.set(1, 256);
+    try packet(poll(c, m, 192), 2, 42, &.{ 0xb3, 16, 2, 0xb3, 88, 0 });
+    c.endInput(0, 8192);
+    try expect(poll(c, m, 192) == null);
+    c.beginInput(0);
+    m.set(0, 8193);
+    c.endInput(0, 8193);
+    // A user gesture can return to the previous position before the next block.
+    m.set(0, 8192);
+    try packet(poll(c, m, 192), 2, 42, &.{ 0xb3, 15, 64, 0xb3, 87, 0 });
+    c.beginInput(0);
+    m.set(0, 9000);
+    c.endInput(0, 9000);
+    c.arm(false);
+    m.set(0, 1);
+    c.armChanges(m);
+    try expect(poll(c, m, 192) == null);
+    m.set(0, 9000);
+    try packet(poll(c, m, 192), 2, 42, &.{ 0xb3, 15, 70, 0xb3, 87, 40 });
+    cfg.channel = 7;
+    try c.configure(cfg);
+    try expect(!c.armed() and !c.changesOnly() and poll(c, m, 192) == null);
+}
+
+test "MIDI Control minilogue xd ten-bit CC transmits the low three bits before each knob" {
+    var buf: [96]u8 = undefined;
+    try equal(0, Courier.xdCCValue(0));
+    try equal(Courier.full, Courier.xdCCValue(1023));
+    for ([_]u8{ 43, 44, 54, 104 }) |n| {
+        const slot = Courier.Slot{ .mode = .xd_cc, .number = n };
+        for (0..1024) |v| {
+            const value = Courier.xdCCValue(@intCast(v));
+            try bytes(u8, &.{ 0xb1, 63, @intCast(v % 8), 0xb1, n, @intCast(v / 8) }, try Courier.encode(slot, 1, value, &buf));
+        }
+    }
+    for ([_]u14{ 0, 6, 53, 63, 103, 120, 16383 }) |number| try fails(error.BadControlNumber, Courier.encode(.{ .mode = .xd_cc, .number = number }, 0, 0, &buf));
+}
+
+test "MIDI Control minilogue xd USER values round-trip and preview one ordered packet" {
+    var buf: [96]u8 = undefined;
+    try equal(0, Courier.xdValue(0));
+    try equal(Courier.full, Courier.xdValue(100));
+    for (1..7) |i| {
+        const slot = Courier.Slot{ .mode = .xd_user, .number = @intCast(i) };
+        for (0..101) |n| {
+            const value = Courier.xdValue(@intCast(n));
+            try equal(n, Courier.xdPercent(value));
+            try bytes(u8, &.{ 0xbf, 99, 0, 0xbf, 98, @intCast(71 + i), 0xbf, 63, @intCast(n % 8), 0xbf, 6, @intCast(n / 8) }, try Courier.encode(slot, 15, value, &buf));
+        }
+    }
+    for ([_]u14{ 0, 7, 16383 }) |number| try fails(error.BadControlNumber, Courier.encode(.{ .mode = .xd_user, .number = number }, 0, 0, &buf));
+}
+
+test "MIDI Control minilogue xd USER sends only armed percentage changes and retries whole packets" {
+    const m = try Module.create(std.testing.allocator, .courier, 1, 48000);
+    defer m.release();
+    const c = m.state.courier;
+    var cfg = one();
+    cfg.slots[0] = .{ .mode = .xd_user, .number = 1 };
+    try c.configure(cfg);
+    c.route(2, 42);
+    m.set(0, Courier.xdValue(23));
+    try expect(poll(c, m, 192) == null);
+    c.arm(true);
+    const data = [_]u8{ 0xb3, 99, 0, 0xb3, 98, 72, 0xb3, 63, 7, 0xb3, 6, 2 };
+    try packet(poll(c, m, 192), 2, 42, &data);
+    m.set(0, Courier.xdValue(23) + 1);
+    try expect(poll(c, m, 192) == null);
+    c.retry();
+    try packet(poll(c, m, 192), 2, 42, &data);
+    m.set(0, Courier.full);
+    try packet(poll(c, m, 192), 2, 42, &.{ 0xb3, 99, 0, 0xb3, 98, 72, 0xb3, 63, 4, 0xb3, 6, 12 });
+}
+
 test "MIDI Control accepts one value-dependent SysEx and checks every byte before arming" {
     var buf: [96]u8 = undefined;
     const sum = Courier.Slot{ .mode = .sysex, .pattern = .from("F0 41 1{ch} [ 40 01 30 {v} {sum} F7") };

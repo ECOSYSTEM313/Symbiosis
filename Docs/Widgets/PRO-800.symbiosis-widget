@@ -1,0 +1,107 @@
+{
+  "version": 1,
+  "name": "PRO-800",
+  "input": "PRO 800",
+  "output": "PRO 800",
+  "channel": 1,
+  "accent": "#ffab55",
+  "pages": [
+    {
+      "title": "TONE",
+      "accent": "#ffab55",
+      "controls": [
+        {"name": "Cutoff", "mode": "pro800_cc", "number": 15, "style": "knob", "value": 9216, "listen": true},
+        {"name": "Resonance", "mode": "pro800_cc", "number": 16, "style": "knob", "value": 1024, "listen": true},
+        {"name": "Filter env", "mode": "pro800_cc", "number": 17, "style": "knob", "value": 8192, "listen": true},
+        {"name": "Noise", "mode": "pro800_cc", "number": 37, "style": "knob", "value": 0, "listen": true},
+        {"name": "Glide", "mode": "pro800_cc", "number": 30, "style": "knob", "value": 0, "listen": true},
+        {"name": "Detune", "mode": "pro800_cc", "number": 36, "style": "knob", "value": 512, "listen": true},
+        {"name": "Key track", "mode": "cc", "number": 60, "style": "knob", "value": 64, "listen": true},
+        {"name": "Unison", "mode": "pro800_switch", "number": 65, "style": "button", "value": 0, "listen": true}
+      ]
+    },
+    {
+      "title": "VCO",
+      "accent": "#52dfc6",
+      "controls": [
+        {"name": "A pitch", "mode": "pro800_cc", "number": 8, "style": "knob", "value": 8192, "listen": true},
+        {"name": "A width", "mode": "pro800_cc", "number": 10, "style": "knob", "value": 8192, "listen": true},
+        {"name": "A level", "mode": "pro800_cc", "number": 9, "style": "fader", "value": 8192, "listen": true},
+        {"name": "B pitch", "mode": "pro800_cc", "number": 11, "style": "knob", "value": 8192, "listen": true},
+        {"name": "B fine", "mode": "pro800_cc", "number": 14, "style": "knob", "value": 8192, "listen": true},
+        {"name": "B width", "mode": "pro800_cc", "number": 13, "style": "knob", "value": 8192, "listen": true},
+        {"name": "B level", "mode": "pro800_cc", "number": 12, "style": "fader", "value": 4096, "listen": true},
+        {"name": "B sync", "mode": "pro800_switch", "number": 54, "style": "button", "value": 0, "listen": true}
+      ]
+    },
+    {
+      "title": "ENV",
+      "accent": "#86baff",
+      "controls": [
+        {"name": "Filt attack", "mode": "pro800_cc", "number": 21, "style": "fader", "value": 256, "listen": true},
+        {"name": "Filt decay", "mode": "pro800_cc", "number": 20, "style": "fader", "value": 6144, "listen": true},
+        {"name": "Filt sustain", "mode": "pro800_cc", "number": 19, "style": "fader", "value": 8192, "listen": true},
+        {"name": "Filt release", "mode": "pro800_cc", "number": 18, "style": "fader", "value": 4096, "listen": true},
+        {"name": "Amp attack", "mode": "pro800_cc", "number": 25, "style": "fader", "value": 256, "listen": true},
+        {"name": "Amp decay", "mode": "pro800_cc", "number": 24, "style": "fader", "value": 6144, "listen": true},
+        {"name": "Amp sustain", "mode": "pro800_cc", "number": 23, "style": "fader", "value": 12288, "listen": true},
+        {"name": "Amp release", "mode": "pro800_cc", "number": 22, "style": "fader", "value": 4096, "listen": true}
+      ]
+    },
+    {
+      "title": "MOD",
+      "accent": "#c699ff",
+      "controls": [
+        {"name": "PM env", "mode": "pro800_cc", "number": 26, "style": "knob", "value": 0, "listen": true},
+        {"name": "PM osc B", "mode": "pro800_cc", "number": 27, "style": "knob", "value": 0, "listen": true},
+        {"name": "LFO rate", "mode": "pro800_cc", "number": 28, "style": "knob", "value": 4096, "listen": true},
+        {"name": "LFO amount", "mode": "pro800_cc", "number": 29, "style": "knob", "value": 0, "listen": true},
+        {"name": "LFO shape", "mode": "cc", "number": 57, "style": "knob", "value": 0, "listen": true},
+        {"name": "Mod delay", "mode": "pro800_cc", "number": 33, "style": "knob", "value": 0, "listen": true},
+        {"name": "Vib rate", "mode": "pro800_cc", "number": 34, "style": "knob", "value": 6144, "listen": true},
+        {"name": "Vib amount", "mode": "pro800_cc", "number": 35, "style": "knob", "value": 0, "listen": true}
+      ]
+    },
+    {
+      "title": "PLAY",
+      "accent": "#ff8697",
+      "controls": [
+        {"name": "Amp vel", "mode": "pro800_cc", "number": 31, "style": "knob", "value": 0, "listen": true},
+        {"name": "Filter vel", "mode": "pro800_cc", "number": 32, "style": "knob", "value": 0, "listen": true},
+        {"name": "Amp AT", "mode": "pro800_cc", "number": 39, "style": "knob", "value": 0, "listen": true},
+        {"name": "Filter AT", "mode": "pro800_cc", "number": 40, "style": "knob", "value": 0, "listen": true},
+        {"name": "LFO AT", "mode": "pro800_cc", "number": 41, "style": "knob", "value": 0, "listen": true},
+        {"name": "Bend range", "mode": "pro800_cc", "number": 42, "style": "knob", "value": 1024, "listen": true},
+        {"name": "Spread", "mode": "pro800_switch", "number": 77, "style": "button", "value": 0, "listen": true},
+        {"name": "Glide mode", "mode": "pro800_switch", "number": 79, "style": "button", "value": 0, "listen": true}
+      ]
+    },
+    {
+      "title": "WAVE",
+      "accent": "#6cddf4",
+      "controls": [
+        {"name": "A saw", "mode": "pro800_switch", "number": 48, "style": "button", "value": 64, "listen": true},
+        {"name": "A square", "mode": "pro800_switch", "number": 50, "style": "button", "value": 0, "listen": true},
+        {"name": "B saw", "mode": "pro800_switch", "number": 51, "style": "button", "value": 64, "listen": true},
+        {"name": "B triangle", "mode": "pro800_switch", "number": 52, "style": "button", "value": 0, "listen": true},
+        {"name": "B square", "mode": "pro800_switch", "number": 53, "style": "button", "value": 0, "listen": true},
+        {"name": "PM to A", "mode": "pro800_switch", "number": 55, "style": "button", "value": 0, "listen": true},
+        {"name": "PM to filter", "mode": "pro800_switch", "number": 56, "style": "button", "value": 0, "listen": true}
+      ]
+    },
+    {
+      "title": "SWITCH",
+      "accent": "#c4e876",
+      "controls": [
+        {"name": "LFO speed", "mode": "pro800_switch", "number": 58, "style": "button", "value": 0, "listen": true},
+        {"name": "LFO pitch", "mode": "pro800_switch", "number": 74, "style": "button", "value": 0, "listen": true},
+        {"name": "LFO filter", "mode": "pro800_switch", "number": 75, "style": "button", "value": 0, "listen": true},
+        {"name": "LFO PWM", "mode": "pro800_switch", "number": 76, "style": "button", "value": 0, "listen": true},
+        {"name": "Filt exp", "mode": "pro800_switch", "number": 61, "style": "button", "value": 0, "listen": true},
+        {"name": "Filt speed", "mode": "pro800_switch", "number": 62, "style": "button", "value": 0, "listen": true},
+        {"name": "Amp exp", "mode": "pro800_switch", "number": 63, "style": "button", "value": 0, "listen": true},
+        {"name": "Amp speed", "mode": "pro800_switch", "number": 72, "style": "button", "value": 0, "listen": true}
+      ]
+    }
+  ]
+}

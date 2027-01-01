@@ -2,6 +2,8 @@
 
 Open **Window → Studio Consoles** (**⌥⌘I**) and choose **Interfaces**. The same window is available in **Settings → Audio**. Choose a playback device in Audio settings first. You can keep the WING as your monitor mixer while recording from the other interfaces.
 
+For a single WING, choose **WING RACK → AUDIO** for [mono or stereo USB recording ranges](CONSOLES.md#choose-usb-recording-channels) and [main and cue playback](CONSOLES.md#hear-playback-without-replacing-your-synth-inputs). **INTERFACES** creates mono tracks across a group. Keep the group selected when recording several interfaces together. **USE INPUT** on the desk page selects that single device.
+
 For a single [Roland SH-4d](SH-4D.md), use **Settings → SH-4d** to add stereo pairs with part names or select its stereo output.
 
 ## Build the input list
@@ -48,6 +50,8 @@ Open a starter and use **Save As**. Set up the corresponding sources in the same
 The WING layout assumes the interface presents all 48 USB channels. Put the TASCAM desks in MULTI INPUT. The projects leave out TASCAM main-mix pairs and Scarlett digital or loopback inputs. The recorder currently holds up to **12 minutes per take**. Check memory and audio load before arming large track counts.
 
 ## A WING Rack, a Model 24 and a Scarlett
+
+Check **SETUP → AUDIO → USB AUDIO** on the WING before building the group. The [WING manual, p. 47](https://cdn-media.empowertribe.com/25951c6f808c0a79abc407c07d5639d1/User-Manual_WING-series_2025-10-20.pdf#page=47) gives a range of 2×2 to 48×48. Changing this setting can shift every later device’s input numbers. Review and reactivate the group after a change. [USB DAW control](CONSOLES.md#control-symbiosis-from-the-wing) uses separate MIDI ports and takes no audio channels.
 
 Start at **48 kHz** if all three devices and the current Model 24 song support it. Check the rate and the number of inputs on each device in **Audio MIDI Setup → Audio Devices**. Turn down the speakers and check one input per interface before arming the session.
 

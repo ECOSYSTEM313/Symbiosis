@@ -1,0 +1,122 @@
+{
+  "version": 1,
+  "name": "DeepMind 12 NRPN",
+  "input": "DeepMind12",
+  "output": "DeepMind12",
+  "channel": 1,
+  "accent": "#9f92ff",
+  "pages": [
+    {
+      "title": "TONE",
+      "accent": "#52dfc6",
+      "controls": [
+        {"name": "Cutoff", "mode": "dm_nrpn", "number": 39, "style": "knob", "value": 160, "listen": true},
+        {"name": "Resonance", "mode": "dm_nrpn", "number": 41, "style": "knob", "value": 24, "listen": true},
+        {"name": "Filter env", "mode": "dm_nrpn", "number": 42, "style": "knob", "value": 80, "listen": true},
+        {"name": "Env velocity", "mode": "dm_nrpn", "number": 43, "style": "knob", "value": 0, "listen": true},
+        {"name": "Filter LFO", "mode": "dm_nrpn", "number": 45, "style": "fader", "value": 0, "listen": true},
+        {"name": "Key track", "mode": "dm_nrpn", "number": 49, "style": "fader", "value": 64, "listen": true},
+        {"name": "High pass", "mode": "dm_nrpn", "number": 40, "style": "fader", "value": 0, "listen": true},
+        {"name": "Amp level", "mode": "dm_nrpn", "number": 80, "style": "fader", "value": 160, "listen": true}
+      ]
+    },
+    {
+      "title": "OSC",
+      "accent": "#ffc267",
+      "controls": [
+        {"name": "Pitch mod 1", "mode": "dm_nrpn", "number": 21, "style": "knob", "value": 0, "listen": true},
+        {"name": "PWM depth", "mode": "dm_nrpn", "number": 25, "style": "knob", "value": 128, "listen": true},
+        {"name": "Pitch mod 2", "mode": "dm_nrpn", "number": 29, "style": "knob", "value": 0, "listen": true},
+        {"name": "Tone mod 2", "mode": "dm_nrpn", "number": 28, "style": "knob", "value": 128, "listen": true},
+        {"name": "Osc 2 pitch", "mode": "dm_nrpn", "number": 27, "style": "fader", "value": 128, "listen": true},
+        {"name": "Osc 2 level", "mode": "dm_nrpn", "number": 26, "style": "fader", "value": 64, "listen": true},
+        {"name": "Noise", "mode": "dm_nrpn", "number": 33, "style": "fader", "value": 0, "listen": true},
+        {"name": "Detune", "mode": "dm_nrpn", "number": 87, "style": "fader", "value": 0, "listen": true}
+      ]
+    },
+    {
+      "title": "LFO",
+      "accent": "#a995ff",
+      "controls": [
+        {"name": "LFO 1 rate", "mode": "dm_nrpn", "number": 0, "style": "knob", "value": 64, "listen": true},
+        {"name": "LFO 1 delay", "mode": "dm_nrpn", "number": 1, "style": "knob", "value": 0, "listen": true},
+        {"name": "LFO 1 slew", "mode": "dm_nrpn", "number": 6, "style": "knob", "value": 0, "listen": true},
+        {"name": "LFO 2 rate", "mode": "dm_nrpn", "number": 7, "style": "knob", "value": 32, "listen": true},
+        {"name": "LFO 2 delay", "mode": "dm_nrpn", "number": 8, "style": "knob", "value": 0, "listen": true},
+        {"name": "LFO 2 slew", "mode": "dm_nrpn", "number": 13, "style": "knob", "value": 0, "listen": true},
+        {"name": "AT VCF LFO", "mode": "dm_nrpn", "number": 47, "style": "fader", "value": 0, "listen": true},
+        {"name": "MW VCF LFO", "mode": "dm_nrpn", "number": 48, "style": "fader", "value": 0, "listen": true}
+      ]
+    },
+    {
+      "title": "AMP ENV",
+      "accent": "#80bcff",
+      "controls": [
+        {"name": "Attack", "mode": "dm_nrpn", "number": 53, "style": "fader", "value": 2, "listen": true},
+        {"name": "Decay", "mode": "dm_nrpn", "number": 54, "style": "fader", "value": 80, "listen": true},
+        {"name": "Sustain", "mode": "dm_nrpn", "number": 55, "style": "fader", "value": 192, "listen": true},
+        {"name": "Release", "mode": "dm_nrpn", "number": 56, "style": "fader", "value": 72, "listen": true},
+        {"name": "A curve", "mode": "dm_nrpn", "number": 58, "style": "knob", "value": 128, "listen": true},
+        {"name": "D curve", "mode": "dm_nrpn", "number": 59, "style": "knob", "value": 128, "listen": true},
+        {"name": "S curve", "mode": "dm_nrpn", "number": 60, "style": "knob", "value": 128, "listen": true},
+        {"name": "Amp env", "mode": "dm_nrpn", "number": 81, "style": "knob", "value": 192, "listen": true}
+      ]
+    },
+    {
+      "title": "VCF ENV",
+      "accent": "#52dfc6",
+      "controls": [
+        {"name": "Attack", "mode": "dm_nrpn", "number": 62, "style": "fader", "value": 0, "listen": true},
+        {"name": "Decay", "mode": "dm_nrpn", "number": 63, "style": "fader", "value": 72, "listen": true},
+        {"name": "Sustain", "mode": "dm_nrpn", "number": 64, "style": "fader", "value": 96, "listen": true},
+        {"name": "Release", "mode": "dm_nrpn", "number": 65, "style": "fader", "value": 64, "listen": true},
+        {"name": "A curve", "mode": "dm_nrpn", "number": 67, "style": "knob", "value": 128, "listen": true},
+        {"name": "D curve", "mode": "dm_nrpn", "number": 68, "style": "knob", "value": 128, "listen": true},
+        {"name": "S curve", "mode": "dm_nrpn", "number": 69, "style": "knob", "value": 128, "listen": true},
+        {"name": "Bend to VCF", "mode": "dm_nrpn", "number": 44, "style": "knob", "value": 0, "listen": true}
+      ]
+    },
+    {
+      "title": "MOD ENV",
+      "accent": "#eb89c8",
+      "controls": [
+        {"name": "Attack", "mode": "dm_nrpn", "number": 71, "style": "fader", "value": 0, "listen": true},
+        {"name": "Decay", "mode": "dm_nrpn", "number": 72, "style": "fader", "value": 96, "listen": true},
+        {"name": "Sustain", "mode": "dm_nrpn", "number": 73, "style": "fader", "value": 128, "listen": true},
+        {"name": "Release", "mode": "dm_nrpn", "number": 74, "style": "fader", "value": 64, "listen": true},
+        {"name": "A curve", "mode": "dm_nrpn", "number": 76, "style": "knob", "value": 128, "listen": true},
+        {"name": "D curve", "mode": "dm_nrpn", "number": 77, "style": "knob", "value": 128, "listen": true},
+        {"name": "S curve", "mode": "dm_nrpn", "number": 78, "style": "knob", "value": 128, "listen": true},
+        {"name": "Amp velocity", "mode": "dm_nrpn", "number": 82, "style": "knob", "value": 0, "listen": true}
+      ]
+    },
+    {
+      "title": "VOICE",
+      "accent": "#ffc267",
+      "controls": [
+        {"name": "Voice drift", "mode": "dm_nrpn", "number": 88, "style": "knob", "value": 0, "listen": true},
+        {"name": "Param drift", "mode": "dm_nrpn", "number": 89, "style": "knob", "value": 0, "listen": true},
+        {"name": "Drift rate", "mode": "dm_nrpn", "number": 90, "style": "knob", "value": 32, "listen": true},
+        {"name": "Pan spread", "mode": "dm_nrpn", "number": 83, "style": "knob", "value": 128, "listen": true},
+        {"name": "Glide", "mode": "dm_nrpn", "number": 34, "style": "fader", "value": 0, "listen": true},
+        {"name": "Glide bal", "mode": "dm_nrpn", "number": 91, "style": "fader", "value": 128, "listen": true},
+        {"name": "AT pitch 1", "mode": "dm_nrpn", "number": 23, "style": "fader", "value": 0, "listen": true},
+        {"name": "AT pitch 2", "mode": "dm_nrpn", "number": 30, "style": "fader", "value": 0, "listen": true}
+      ]
+    },
+    {
+      "title": "MATRIX",
+      "accent": "#6cddf4",
+      "controls": [
+        {"name": "Mod 1 depth", "mode": "dm_nrpn", "number": 95, "style": "fader", "value": 128, "listen": true},
+        {"name": "Mod 2 depth", "mode": "dm_nrpn", "number": 98, "style": "fader", "value": 128, "listen": true},
+        {"name": "Mod 3 depth", "mode": "dm_nrpn", "number": 101, "style": "fader", "value": 128, "listen": true},
+        {"name": "Mod 4 depth", "mode": "dm_nrpn", "number": 104, "style": "fader", "value": 128, "listen": true},
+        {"name": "Mod 5 depth", "mode": "dm_nrpn", "number": 107, "style": "fader", "value": 128, "listen": true},
+        {"name": "Mod 6 depth", "mode": "dm_nrpn", "number": 110, "style": "fader", "value": 128, "listen": true},
+        {"name": "Mod 7 depth", "mode": "dm_nrpn", "number": 113, "style": "fader", "value": 128, "listen": true},
+        {"name": "Mod 8 depth", "mode": "dm_nrpn", "number": 116, "style": "fader", "value": 128, "listen": true}
+      ]
+    }
+  ]
+}

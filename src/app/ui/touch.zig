@@ -82,19 +82,16 @@ fn icon(g: *Screen, mode: View, x: i32, y: i32, color: u32) void {
         },
     }
 }
-pub fn shortcuts(ui: *Ui, left: i32, right: i32) void {
-    if (right - left < 60) return;
-    const w = @min(106, @divTrunc(right - left - 4, 2));
+/// Keep the window names visible at every width. The icons are optional.
+pub fn shortcut(ui: *Ui, view: View, a: Area) void {
     const g = &ui.screen;
-    for ([_]View{ .touch_grid, .quick_mix }, 0..) |view, i| {
-        const x = left + @as(i32, @intCast(i)) * (w + 4);
-        const tint: u32 = if (ui.view_locked) style.off else if (i == 0) style.teal else 0xf3bd79;
-        const a = rect(x, 9, w, 26);
-        box(g, a, 4, style.panel, Screen.mix(style.edge, tint, 2, 3));
-        icon(g, view, x + (if (w >= 88) @as(i32, 16) else @divTrunc(w, 2)), 22, tint);
-        if (w >= 88) label(g, rect(x + 26, 9, w - 28, 26), .small, tint, if (i == 0) "TOUCH GRID" else "QUICK MIX");
-        hit(ui, a, .{ .window = view });
-    }
+    const tint: u32 = if (ui.view_locked) style.off else if (view == .touch_grid) style.teal else 0xf3bd79;
+    const name = if (view == .touch_grid) "TOUCH GRID" else "QUICK MIX";
+    box(g, a, 4, style.panel, Screen.mix(style.edge, tint, 2, 3));
+    const offset: i32 = if (a.w >= 86) 24 else 0;
+    if (offset != 0) icon(g, view, a.x + 14, a.y + @divTrunc(a.h, 2), tint);
+    label(g, rect(a.x + offset, a.y, a.w - offset, a.h), .small, tint, name);
+    hit(ui, a, .{ .window = view });
 }
 
 pub fn button(ui: *Ui, a: Area, key: Key, name: []const u8, color: u32, on: bool, enabled: bool) void {

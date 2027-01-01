@@ -22,6 +22,7 @@ const Module = @import("../../rack/module.zig");
 const Track = @import("../../rack/track.zig");
 const Apc = @import("apc64.zig");
 const XL = @import("../surface/xl.zig");
+const WingDaw = @import("../wing_daw.zig");
 const xl_device = &@import("../surface/makers.zig").xl_device;
 const Actions = @import("push_actions.zig");
 const PushDrums = @import("push_drums.zig");
@@ -95,6 +96,9 @@ pub const Live = struct {
     said: [2][128]u8 = @splat(@splat(0)),
     lcd: @import("push_lcd.zig") = .{},
     apc: Apc = .{},
+    /// A WING has a single MCU with up to two extenders. Feedback is
+    /// opt-in and each port remains bound to its original USB endpoint.
+    wing: ?struct { index: u8, destination: u32, since: u64 } = null,
     xl: ?struct {
         template: u4 = XL.mix,
         confirmed: bool = false,
@@ -169,6 +173,7 @@ pub const Live = struct {
 };
 
 shelf: Shelf = .{},
+wing: WingDaw = .{},
 live: [Midi.most]?*Live = @splat(null),
 /// The state of the devices when these were chosen.
 turns: u32 = 0,
@@ -182,6 +187,7 @@ pub fn leave(ui: *Ui, alloc: std.mem.Allocator) void {
         alloc.destroy(live);
         x.* = null;
     };
+    if (ui.midi) |m| ui.surfaces.wing.release(m);
     ui.surfaces.turns = 0;
 }
 pub fn deinit(ui: *Ui, alloc: std.mem.Allocator) void {
@@ -202,6 +208,7 @@ pub fn reset(x: *Surfaces) void {
 }
 /// The model of a port, if it is a surface.
 pub fn entryOf(x: *const Surfaces, slot: *const Midi.Slot) ?*Shelf.Entry {
+    if (x.wing.member(slot)) |index| return x.shelf.find(if (index == 0) "Mackie Control" else "Mackie Extender");
     const name = slot.surface.text();
     if (std.mem.eql(u8, name, "-")) return null;
     if (name.len > 0) {
@@ -241,7 +248,8 @@ fn settle(ui: *Ui, s: *Session, m: *Midi) !void {
     var used = std.StaticBitSet(Midi.most).empty;
     for (m.slots.getPtr(.in).slice(), 0..) |*slot, port| {
         const want = if (slot.endpoint != 0 and slot.use.remote) entryOf(x, slot) else null;
-        if (x.live[port]) |live| if (live.entry != want) {
+        const wing = x.wing.member(slot);
+        if (x.live[port]) |live| if (live.entry != want or (live.wing != null) != (wing != null) or (live.wing != null and live.wing.?.since != x.wing.since)) {
             pauseInput(ui, s, port);
             release(m, port, live);
             alloc.destroy(live);
@@ -257,6 +265,17 @@ fn settle(ui: *Ui, s: *Session, m: *Midi) !void {
             x.live[port] = new;
             break :blk new;
         };
+        if (wing) |index| {
+            const pair = x.wing.pairs[index];
+            live.wing = .{ .index = index, .destination = pair.destination, .since = x.wing.since };
+            if (x.wing.feedback) {
+                live.out = pair.output;
+                used.set(pair.output);
+            }
+            // The desk is already in MCU mode. Do not send mode changes,
+            // enable Lights automatically or persist this transient group.
+            continue;
+        }
         if (!entry.own and std.mem.eql(u8, entry.model.name.text(), "Launch Control XL") and
             (live.xl == null or live.xl.?.input != slot.endpoint))
         {
@@ -338,6 +357,13 @@ fn partner(m: *Midi, slot: *const Midi.Slot, model: *const Model, used: *const s
 
 /// Sends every message of a text by itself, as the system wants it.
 pub fn tell(m: *Midi, out: u8, text: []const u8, fill: *const Phrase.Fill, firm: bool) bool {
+    return tellTo(m, out, text, fill, firm, null);
+}
+fn sendTo(m: *Midi, out: u8, bytes: []const u8, firm: bool, wing: ?u32) bool {
+    if (wing) |dest| return m.wingMessage(out, dest, bytes);
+    return m.send(out, bytes, firm);
+}
+fn tellTo(m: *Midi, out: u8, text: []const u8, fill: *const Phrase.Fill, firm: bool, wing: ?u32) bool {
     if (text.len == 0) return true;
     const p = Phrase.read(text) catch return true;
     var room: [512]u8 = undefined;
@@ -348,7 +374,7 @@ pub fn tell(m: *Midi, out: u8, text: []const u8, fill: *const Phrase.Fill, firm:
         if (bytes[from] == 0xf0) {
             while (to < bytes.len and bytes[to - 1] != 0xf7) to += 1;
         } else while (to < bytes.len and bytes[to] < 0x80) to += 1;
-        if (!m.send(out, bytes[from..to], firm)) return false;
+        if (!sendTo(m, out, bytes[from..to], firm, wing)) return false;
         from = to;
     }
     return true;
@@ -366,6 +392,7 @@ fn greet(m: *Midi, live: *Live) void {
     live.ready = after(0.15);
 }
 fn goodbye(m: *Midi, live: *Live) void {
+    if (live.wing != null) return; // Never drive desk faders to zero on release.
     const out = live.out orelse return;
     if (live.xl) |*xl| {
         if (xl.output != 0 and xl.output == m.endpoint(out)) {
@@ -394,7 +421,7 @@ fn goodbye(m: *Midi, live: *Live) void {
     } else {
         for ([_][]const u8{ model.lines.names.text(), model.lines.values.text() }) |text| if (text.len > 0) {
             var empty: [128]u8 = @splat(' ');
-            _ = line(m, out, model, text, &empty, true);
+            _ = line(m, out, model, text, &empty, true, null);
         };
     }
     _ = tell(m, out, model.farewell.text(), &.{}, true);
@@ -573,9 +600,27 @@ fn walks(model: *const Model) bool {
     for ([_]Job.Tag{ .left, .right, .bank_left, .bank_right }) |t| if (model.has(t)) return true;
     return false;
 }
+/// MIDI port order is unrelated to the physical order of WING strips.
+/// Re-align immediately on a button press so an extender event in the
+/// same batch sees the new bank, even when a second MCU is also attached.
+fn lineUpWing(ui: *Ui, s: *const Session) void {
+    const x = &ui.surfaces;
+    const wing = &x.wing;
+    if (wing.count == 0) return;
+    const main = x.live[wing.pairs[0].input] orelse return;
+    main.x = std.math.clamp(main.x, 0, @max(0, tracksIn(s) - 8 * @as(i32, wing.count)));
+    for (wing.pairs[1..wing.count], 1..) |pair, i| {
+        const ext = x.live[pair.input] orelse continue;
+        ext.x = main.x + 8 * @as(i32, @intCast(i));
+        ext.dials = main.dials;
+        ext.bank = main.bank;
+    }
+}
 fn line_up(ui: *Ui, s: *const Session) void {
+    lineUpWing(ui, s);
     var behind: ?i32 = null;
     for (ui.surfaces.live) |x| if (x) |live| {
+        if (live.wing != null) continue;
         const model = live.model();
         if (live.xl != null or (!live.entry.own and (std.mem.startsWith(u8, model.name.text(), "monome ") or
             std.mem.startsWith(u8, model.name.text(), "nanoPAD"))))
@@ -620,8 +665,9 @@ fn knobAt(ui: *const Ui, s: *Session, live: *const Live, k: u8) ?Hands.Knob {
     const m = device(ui, s, live) orelse return null;
     var all: [Drum.rack_params.len]u16 = undefined;
     const n = knobsOf(m, &all);
-    const size: usize = if (live.xlDevice()) 24 else 8;
-    const i = @min(live.bank, (n -| 1) / size) * size + k;
+    const size: usize = if (live.xlDevice()) 24 else if (live.wing != null) 8 * @as(usize, ui.surfaces.wing.count) else 8;
+    const offset: usize = if (live.wing) |wing| 8 * @as(usize, wing.index) else 0;
+    const i = @min(live.bank, (n -| 1) / size) * size + offset + k;
     return if (i < n) .{ .id = m.id, .index = all[i] } else null;
 }
 /// What a control turns.
@@ -866,6 +912,9 @@ fn boardValue(board: Board, up: i32, rows: i32) i32 {
 /// Whether a message was for one of them.
 pub fn hear(ui: *Ui, s: *Session, m: *Midi, c: *const Remote.Call) bool {
     const live = ui.surfaces.live[c.port] orelse return false;
+    if (live.wing) |wing| {
+        if (c.time < wing.since or !ui.surfaces.wing.valid(m)) return true;
+    }
     if (live.xl) |xl| if (!XL.layer(xl.template)) return false;
     const model = live.model();
     const at = Model.Address{ .kind = switch (c.kind) {
@@ -909,6 +958,7 @@ pub fn hear(ui: *Ui, s: *Session, m: *Midi, c: *const Remote.Call) bool {
     live.down.setValue(i, on);
     if (on == was) return true;
     if (on) press(ui, s, live, x, @intCast(@min(127, if (c.kind == .bend) c.value >> 7 else c.value)), c.time) else if (x.job == .pad) letGoStep(ui, s, live, x.job.pad);
+    if (on and live.wing != null and live.wing.?.index == 0) lineUpWing(ui, s);
     return true;
 }
 fn turn(ui: *Ui, s: *Session, m: *Midi, live: *Live, i: usize, c: *const Remote.Call) void {
@@ -967,7 +1017,7 @@ fn turn(ui: *Ui, s: *Session, m: *Midi, live: *Live, i: usize, c: *const Remote.
     }
     l.turned = c.time;
     // A motor or a ring is where the value is, so nothing has to be caught.
-    const deed = Remote.read(l, c, if (sort == .onoff and l.way != .relative) .knob else sort, Remote.current(s, to), if (x.paint == .value) .jump else m.takeover);
+    const deed = Remote.read(l, c, if (sort == .onoff and l.way != .relative) .knob else sort, Remote.current(s, to), if (x.paint == .value and (live.wing == null or live.out != null)) .jump else m.takeover);
     switch (deed) {
         .nothing, .press => {},
         .on => |on| Remote.put(s, to, @floatFromInt(@intFromBool(on)), c.time),
@@ -1021,7 +1071,7 @@ fn followPad(s: *Session, live: *Live) void {
 }
 fn bankKnobs(ui: *Ui, s: *Session, live: *Live, next: bool) void {
     const kit = if (live.push1() and live.page == .keys) drumKit(s) else null;
-    const size: usize = if (live.xlDevice()) 24 else 8;
+    const size: usize = if (live.xlDevice()) 24 else if (live.wing != null) 8 * @as(usize, ui.surfaces.wing.count) else 8;
     const last = if (kit) |rack| PushDrums.banks(s, rack, live.pad) -| 1 else if (device(ui, s, live)) |m| (knobsOf(m, null) -| 1) / size else 0;
     live.bank = if (next) @min(last, live.bank + 1) else @min(last, live.bank) -| 1;
 }
@@ -1715,6 +1765,9 @@ pub fn show(m: *Midi, out: u8, model: *const Model, c: *const Model.Control, i: 
 }
 /// The message for one lamp. False if there is no room for it now.
 fn light(m: *Midi, out: u8, model: *const Model, c: *const Model.Control, l: Lamp, firm: bool) bool {
+    return lightTo(m, out, model, c, l, firm, null);
+}
+fn lightTo(m: *Midi, out: u8, model: *const Model, c: *const Model.Control, l: Lamp, firm: bool, wing: ?u32) bool {
     const at = c.light();
     const status = @as(u8, switch (at.kind) {
         .note => 0x90,
@@ -1749,17 +1802,17 @@ fn light(m: *Midi, out: u8, model: *const Model, c: *const Model.Control, l: Lam
         .own => Model.nearest(model.colorsOf(), l.color),
         .mixed => {
             const p = Model.parts(l.color);
-            return tell(m, out, model.mix.text(), &.{ .number = at.number, .channel = at.channel, .color = .{ @intCast(p[0] >> 1), @intCast(p[1] >> 1), @intCast(p[2] >> 1) } }, firm);
+            return tellTo(m, out, model.mix.text(), &.{ .number = at.number, .channel = at.channel, .color = .{ @intCast(p[0] >> 1), @intCast(p[1] >> 1), @intCast(p[2] >> 1) } }, firm, wing);
         },
         .value => {
-            if (at.kind == .bend) return m.send(out, &.{ status, @intCast(l.level & 127), @intCast(l.level >> 7) }, firm);
+            if (at.kind == .bend) return sendTo(m, out, &.{ status, @intCast(l.level & 127), @intCast(l.level >> 7) }, firm, wing);
             const a: i32 = c.span[0];
             const b: i32 = c.span[1];
             const value: u7 = @intCast(a + @divTrunc((b - a) * l.level + 8191, 16383));
-            return m.send(out, &.{ status, at.number, value }, firm);
+            return sendTo(m, out, &.{ status, at.number, value }, firm, wing);
         },
     };
-    return m.send(out, &.{ status, at.number, v }, firm);
+    return sendTo(m, out, &.{ status, at.number, v }, firm, wing);
 }
 const plain = blk: {
     var all: [128]Model.Shade = undefined;
@@ -1773,6 +1826,10 @@ const at_once = 40;
 /// Called again and again, before the MIDI thread is told what belongs to the map.
 pub fn tick(ui: *Ui, s: *Session, m: *Midi, taken: *[Midi.most][16][Remote.words]u64) void {
     const x = &ui.surfaces;
+    if (x.wing.count != 0 and !x.wing.valid(m)) {
+        x.wing.release(m);
+        ui.status = "WING DAW control stopped. Check the USB ports and enable the group again.";
+    }
     if (x.turns != m.turns) {
         settle(ui, s, m) catch |e| ui.say(e);
         x.turns = m.turns;
@@ -2004,7 +2061,7 @@ fn shine(ui: *Ui, s: *Session, kit: ?*const Module, m: *Midi, live: *Live) void 
         }
         if (live.shown[i]) |old| if (std.meta.eql(old, l)) continue;
         if (left == 0) break;
-        if (!light(m, out, model, c, l, false)) break;
+        if (!lightTo(m, out, model, c, l, false, if (live.wing) |w| w.destination else null)) break;
         live.shown[i] = l;
         left -= 1;
     }
@@ -2077,15 +2134,15 @@ fn write(ui: *Ui, s: *Session, m: *Midi, live: *Live, out: u8) void {
             @memcpy(now[from..][0..n], said[0..n]);
         }
         if (std.mem.eql(u8, &now, old)) continue;
-        if (line(m, out, model, text, &now, false)) old.* = now;
+        if (line(m, out, model, text, &now, false, if (live.wing) |w| w.destination else null)) old.* = now;
     }
 }
-fn line(m: *Midi, out: u8, model: *const Model, text: []const u8, letters: *const [128]u8, firm: bool) bool {
+fn line(m: *Midi, out: u8, model: *const Model, text: []const u8, letters: *const [128]u8, firm: bool, wing: ?u32) bool {
     const p = Phrase.read(text) catch return true;
     const all = letters[0..@min(letters.len, model.lines.letters)];
-    if (!p.asks(.num)) return tell(m, out, text, &.{ .text = all }, firm);
+    if (!p.asks(.num)) return tellTo(m, out, text, &.{ .text = all }, firm, wing);
     const cells: usize = model.lines.cells;
-    for (0..cells) |i| if (!tell(m, out, text, &.{ .number = @intCast(i), .text = all[i * all.len / cells .. (i + 1) * all.len / cells] }, firm)) return false;
+    for (0..cells) |i| if (!tellTo(m, out, text, &.{ .number = @intCast(i), .text = all[i * all.len / cells .. (i + 1) * all.len / cells] }, firm, wing)) return false;
     return true;
 }
 fn cell(ui: *const Ui, s: *Session, live: *const Live, i: u8, name: bool, buf: *[Label.room + 8]u8) []const u8 {

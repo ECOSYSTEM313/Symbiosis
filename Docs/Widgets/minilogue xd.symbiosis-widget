@@ -1,0 +1,92 @@
+{
+  "version": 1,
+  "name": "minilogue xd",
+  "input": "minilogue xd KBD/KNOB",
+  "output": "minilogue xd SOUND",
+  "channel": 2,
+  "accent": "#ffac5e",
+  "pages": [
+    {
+      "title": "TONE",
+      "accent": "#ffac5e",
+      "controls": [
+        {"name": "Cutoff", "mode": "xd_cc", "number": 43, "style": "knob", "value": 512, "listen": true},
+        {"name": "Resonance", "mode": "xd_cc", "number": 44, "style": "knob", "value": 512, "listen": true},
+        {"name": "EG amount", "mode": "cc", "number": 22, "style": "knob", "value": 64, "listen": true},
+        {"name": "EG decay", "mode": "cc", "number": 21, "style": "knob", "value": 64, "listen": true},
+        {"name": "Amp attack", "mode": "cc", "number": 16, "style": "fader", "value": 64, "listen": true},
+        {"name": "Amp release", "mode": "cc", "number": 19, "style": "fader", "value": 64, "listen": true},
+        {"name": "LFO rate", "mode": "cc", "number": 24, "style": "fader", "value": 64, "listen": true},
+        {"name": "LFO amount", "mode": "cc", "number": 26, "style": "fader", "value": 64, "listen": true}
+      ]
+    },
+    {
+      "title": "MULTI",
+      "accent": "#4fe1be",
+      "controls": [
+        {"name": "Multi shape", "mode": "xd_cc", "number": 54, "style": "knob", "value": 409, "listen": true},
+        {"name": "Multi shift", "mode": "xd_cc", "number": 104, "style": "knob", "value": 512, "listen": true},
+        {"name": "Multi level", "mode": "cc", "number": 33, "style": "fader", "value": 64, "listen": true},
+        {"name": "Osc 1 level", "mode": "cc", "number": 39, "style": "fader", "value": 64, "listen": true},
+        {"name": "Osc 2 level", "mode": "cc", "number": 40, "style": "fader", "value": 64, "listen": true},
+        {"name": "Cross mod", "mode": "cc", "number": 41, "style": "knob", "value": 64, "listen": true},
+        {"name": "Voice depth", "mode": "cc", "number": 27, "style": "knob", "value": 64, "listen": true},
+        {"name": "Glide time", "mode": "cc", "number": 5, "style": "knob", "value": 64, "listen": true}
+      ]
+    },
+    {
+      "title": "VCO",
+      "accent": "#86baff",
+      "controls": [
+        {"name": "Osc 1 wave", "mode": "cc", "number": 50, "style": "knob", "value": 64, "listen": true},
+        {"name": "Osc 1 octave", "mode": "cc", "number": 48, "style": "knob", "value": 64, "listen": true},
+        {"name": "Osc 1 pitch", "mode": "cc", "number": 34, "style": "knob", "value": 64, "listen": true},
+        {"name": "Osc 1 shape", "mode": "cc", "number": 36, "style": "knob", "value": 64, "listen": true},
+        {"name": "Osc 2 wave", "mode": "cc", "number": 51, "style": "knob", "value": 64, "listen": true},
+        {"name": "Osc 2 octave", "mode": "cc", "number": 49, "style": "knob", "value": 64, "listen": true},
+        {"name": "Osc 2 pitch", "mode": "cc", "number": 35, "style": "knob", "value": 64, "listen": true},
+        {"name": "Osc 2 shape", "mode": "cc", "number": 37, "style": "knob", "value": 64, "listen": true}
+      ]
+    },
+    {
+      "title": "MOD",
+      "accent": "#d093ff",
+      "controls": [
+        {"name": "Amp decay", "mode": "cc", "number": 17, "style": "knob", "value": 64, "listen": true},
+        {"name": "Amp sustain", "mode": "cc", "number": 18, "style": "knob", "value": 64, "listen": true},
+        {"name": "EG attack", "mode": "cc", "number": 20, "style": "knob", "value": 64, "listen": true},
+        {"name": "EG target", "mode": "cc", "number": 23, "style": "knob", "value": 64, "listen": true},
+        {"name": "Key tracking", "mode": "cc", "number": 83, "style": "knob", "value": 64, "listen": true},
+        {"name": "Drive", "mode": "cc", "number": 84, "style": "knob", "value": 64, "listen": true},
+        {"name": "LFO target", "mode": "cc", "number": 56, "style": "knob", "value": 64, "listen": true},
+        {"name": "LFO wave", "mode": "cc", "number": 57, "style": "knob", "value": 64, "listen": true}
+      ]
+    },
+    {
+      "title": "XD FX",
+      "accent": "#ff8697",
+      "controls": [
+        {"name": "Mod FX time", "mode": "cc", "number": 28, "style": "fader", "value": 64, "listen": true},
+        {"name": "Mod FX depth", "mode": "cc", "number": 29, "style": "fader", "value": 64, "listen": true},
+        {"name": "Delay time", "mode": "cc", "number": 105, "style": "fader", "value": 64, "listen": true},
+        {"name": "Delay depth", "mode": "cc", "number": 106, "style": "fader", "value": 64, "listen": true},
+        {"name": "Delay mix", "mode": "cc", "number": 107, "style": "fader", "value": 64, "listen": true},
+        {"name": "Reverb time", "mode": "cc", "number": 108, "style": "fader", "value": 64, "listen": true},
+        {"name": "Reverb depth", "mode": "cc", "number": 109, "style": "fader", "value": 64, "listen": true},
+        {"name": "Reverb mix", "mode": "cc", "number": 110, "style": "fader", "value": 64, "listen": true}
+      ]
+    },
+    {
+      "title": "TIDE",
+      "accent": "#59d9e7",
+      "controls": [
+        {"name": "Detune", "mode": "xd_user", "number": 1, "style": "knob", "column": 2, "value": 23},
+        {"name": "Solo", "mode": "xd_user", "number": 2, "style": "knob", "column": 3, "value": 0},
+        {"name": "Sub", "mode": "xd_user", "number": 3, "style": "knob", "column": 4, "value": 0},
+        {"name": "Ring", "mode": "xd_user", "number": 4, "style": "knob", "column": 5, "value": 0},
+        {"name": "Dark", "mode": "xd_user", "number": 5, "style": "knob", "column": 6, "value": 0},
+        {"name": "Swell", "mode": "xd_user", "number": 6, "style": "knob", "column": 7, "value": 0}
+      ]
+    }
+  ]
+}

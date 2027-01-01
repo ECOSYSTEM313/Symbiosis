@@ -7,6 +7,8 @@ const Interface = @import("../interface.zig");
 const Clock = @import("../midi.zig");
 const Screen = @import("../screen.zig");
 const Wing = @import("../wing.zig");
+const WingAudio = @import("wing_audio.zig");
+const WingDaw = @import("wing_daw.zig");
 const Tracks = @import("../console_tracks.zig");
 const style = @import("style.zig");
 const Self = @This();
@@ -14,9 +16,11 @@ pub const width = 1120;
 pub const height = 720;
 const Interfaces = @import("interface_page.zig");
 const Profile = enum { wing, model, interfaces };
-const Page = enum { setup, remote, patch };
+const Page = enum { setup, usb, remote, patch };
 const Action = union(enum) {
     desk: Profile,
+    usb: WingDaw.Action,
+    usb_audio: WingAudio.Action,
     interfaces: Interfaces.Action,
     page: Page,
     prefs,
@@ -52,6 +56,8 @@ profile: Profile = .wing,
 inputs: Interfaces = .{},
 page: Page = .setup,
 wing: Wing = .{},
+usb_audio: WingAudio = .{},
+usb: WingDaw = .{},
 ip: [16]u8 = @splat(0),
 len: usize = 0,
 editing: bool = false,
@@ -112,7 +118,7 @@ pub fn address(c: *Self, ip: []const u8) void {
     @memcpy(c.ip[0..c.len], ip);
     c.ip[c.len] = 0;
 }
-fn matches(profile: Profile, d: *const Interface.Device) bool {
+pub fn matches(profile: Profile, d: *const Interface.Device) bool {
     var buf: [128]u8 = undefined;
     var len: usize = 0;
     for (d.name.text()) |ch| if (std.ascii.isAlphanumeric(ch) and len < buf.len) {
@@ -123,7 +129,7 @@ fn matches(profile: Profile, d: *const Interface.Device) bool {
     return switch (profile) {
         .interfaces => false,
         .model => if (std.mem.find(u8, name, "model24")) |i| i + 7 == len or !std.ascii.isDigit(name[i + 7]) else false,
-        .wing => std.mem.eql(u8, name, "wing") or std.mem.startsWith(u8, name, "wingrack") or std.mem.startsWith(u8, name, "wingusb") or std.mem.find(u8, name, "behringerwing") != null,
+        .wing => std.mem.eql(u8, name, "wing") or std.mem.startsWith(u8, name, "wingrack") or std.mem.startsWith(u8, name, "wingcompact") or std.mem.startsWith(u8, name, "wingusb") or std.mem.find(u8, name, "behringerwing") != null,
     };
 }
 fn unique(x: *const Interface, p: Profile, side: Interface.Side) ?*const Interface.Device {
@@ -157,16 +163,16 @@ fn layoutOf(c: *const Self) Tracks.Layout {
     };
 }
 fn required(c: *const Self) usize {
-    return if (c.profile == .wing and c.layout == 2) c.first + 7 else Tracks.required(c.layoutOf());
+    return if (c.profile == .wing) c.usb_audio.required(c) else Tracks.required(c.layoutOf());
 }
 fn amount(c: *const Self) usize {
-    return if (c.profile == .wing and c.layout == 2) 8 else Tracks.count(c.layoutOf());
+    return if (c.profile == .wing) c.usb_audio.amount(c) else Tracks.count(c.layoutOf());
 }
 fn add(c: *Self, owner: *Ui, s: *Session, id: u32) !void {
     const d = c.input(owner) orelse return error.NotEnoughInputs;
     if (d.id != id or d.ins < c.required() or s.inputs < c.required()) return error.NotEnoughInputs;
     try s.history.mark(s);
-    const i = if (c.profile == .wing and c.layout == 2) try Tracks.addWing(s, c.first, 8) else try Tracks.add(s, c.layoutOf());
+    const i = if (c.profile == .wing) try c.usb_audio.add(c, s) else try Tracks.add(s, c.layoutOf());
     owner.select(s, i);
     owner.mark(s);
     c.say("Added {d} audio tracks. Monitoring and record arm are off. Use Undo in the project to remove this set.", .{c.amount()});
@@ -210,6 +216,7 @@ pub fn key(c: *Self, ch: u16, locked: bool) void {
     c.used = 0;
 }
 pub fn resign(c: *Self) void {
+    c.usb.resign();
     c.inputs.stop();
     c.editing = false;
     c.drag = null;
@@ -295,7 +302,7 @@ pub fn tick(c: *Self, owner: *Ui, s: *Session, locked: bool) bool {
     }
     if (ms -| c.last < 80) return false;
     c.last = ms;
-    return c.profile == .interfaces or c.wing.status(ms) != .disconnected or owner.console_input != null;
+    return c.profile == .interfaces or (c.profile == .wing and c.page == .usb) or c.wing.status(ms) != .disconnected or owner.console_input != null;
 }
 fn resignRemote(c: *Self) void {
     c.writing = false;
@@ -338,6 +345,8 @@ pub fn down(c: *Self, owner: *Ui, s: *Session, x: i32, y: i32, locked: bool) voi
     if (c.review != null and act != .apply and act != .cancel and act != .connect and act != .control) return c.say("Finish or cancel the USB routing review first.", .{});
     if (locked and act != .connect and act != .cancel and act != .bank and act != .page and act != .control) return c.say("Unlock Studio Consoles to make changes.", .{});
     switch (act) {
+        .usb_audio => |a| if (c.profile == .wing and c.page == .setup) c.usb_audio.press(c, owner, s, a),
+        .usb => |a| if (c.profile == .wing and c.page == .usb and !owner.view_locked) c.usb.press(c, owner, s, a),
         .interfaces => |a| if (c.profile == .interfaces) c.inputs.press(c, owner, s, a, ms),
         .desk => |which| {
             if (which == c.profile) return;
@@ -356,6 +365,7 @@ pub fn down(c: *Self, owner: *Ui, s: *Session, x: i32, y: i32, locked: bool) voi
             c.focus_main = true;
         },
         .page => |p| {
+            if (c.page != p) c.resign();
             c.page = p;
             c.drag = null;
             if (p == .remote) c.first = @min(c.first, 33);
@@ -485,9 +495,10 @@ fn nav(c: *Self, g: *Screen, locked: bool, ms: u64) void {
     c.button(g, 955, 16, 141, "AUDIO SETTINGS", dim, false, .prefs);
     if (c.profile == .interfaces) return;
     if (w) {
-        c.button(g, 590, 16, 103, "SETUP", teal, c.page == .setup, .{ .page = .setup });
-        c.button(g, 699, 16, 108, "USB PATCH", teal, c.page == .patch, .{ .page = .patch });
-        c.button(g, 813, 16, 116, "REMOTE MIX", teal, c.page == .remote, .{ .page = .remote });
+        c.button(g, 589, 16, 70, "AUDIO", teal, c.page == .setup, .{ .page = .setup });
+        c.button(g, 665, 16, 87, "USB DAW", teal, c.page == .usb, .{ .page = .usb });
+        c.button(g, 758, 16, 84, "PATCH", teal, c.page == .patch, .{ .page = .patch });
+        c.button(g, 848, 16, 95, "OSC MIX", teal, c.page == .remote, .{ .page = .remote });
     } else g.text(.body, 590, 26, dim, "Analog mixer    /    24 in    22 out");
     g.rect(0, 67, width, 64, 0x141e27);
     if (!w) {
@@ -495,6 +506,11 @@ fn nav(c: *Self, g: *Screen, locked: bool, ms: u64) void {
         g.text(.body, 24, 101, ink, "Stop the recorder and choose SYSTEM / USB AUDIO. Match the mode below to the desk.");
         g.text(.small, 818, 82, dim, "CHANNEL MODE");
         g.text(.body, 818, 101, gold, "LIVE   Input      PC   DAW return");
+        return;
+    }
+    if (c.page == .usb) {
+        g.text(.body, 24, 79, teal, "USB MIDI    /    DAW CONTROL");
+        g.text(.body, 24, 104, dim, "SETUP  >  DAW    Enable DAW, choose USB and MCU. The general MIDI port stays separate from the fader banks.");
         return;
     }
     const state = c.wing.status(ms);
@@ -527,14 +543,14 @@ fn nav(c: *Self, g: *Screen, locked: bool, ms: u64) void {
     var b: [140]u8 = undefined;
     g.text(.body, 369, 102, ink, switch (state) {
         .online => fmt(&b, "{s}    {s}", .{ style.fit(c.wing.name(), 28), style.fit(c.wing.version(), 15) }),
-        .disconnected => "Ethernet controls the desk. USB carries audio.",
+        .disconnected => "Ethernet for OSC. USB for audio and DAW control.",
         .waiting => "Checking desk identity on UDP 2223 ...",
         .stale => "Check the address, network and OSC lock.",
     });
     g.text(.small, 871, 78, if (c.writing) gold else dim, if (locked) "WINDOW LOCKED" else if (c.writing) "CHANGES AFFECT THE DESK" else "READ ONLY");
     c.button(g, 871, 92, 225, if (c.writing) "DISABLE CONTROL" else "ENABLE CONTROL", gold, c.writing, if (online and !locked) .control else null);
 }
-fn banks(c: *Self, g: *Screen, x: i32, y: i32, w: i32, total: usize) void {
+pub fn banks(c: *Self, g: *Screen, x: i32, y: i32, w: i32, total: usize) void {
     var b: [20]u8 = undefined;
     for (0..total) |k| {
         const first = 1 + k * 8;
@@ -563,42 +579,45 @@ fn audio(c: *Self, g: *Screen, owner: *Ui, s: *Session) void {
         const active = choice != null and (side != .in or a.?.group == null) and choice.?.uid.is(&a.?.wish.uid[@backingInt(side)]);
         c.button(g, 381, y + 3, 142, if (active) "SELECTED" else if (choice == null) "NOT FOUND" else if (side == .in) "USE INPUT" else "USE OUTPUT", if (active) accent else sky, false, if (choice != null and !active) .{ .device = .{ .side = side, .id = choice.?.id } } else null);
     }
-    g.rect(44, 318, 479, 1, edge);
-    g.text(.small, 44, 332, dim, "DAW MAIN OUTPUT    /    PLAYBACK TO THE DESK");
-    const pair = c.returnPair();
-    const current: u32 = if (a) |x| @as(u32, x.wish.main) * 2 + 1 else 1;
-    const out = if (player) |*d| if (matches(c.profile, d) and d.outs >= 2 * (@as(u32, pair) + 1)) d else null else null;
-    const actual = if (player) |d| if (current <= d.outs) current else 1 else 0;
-    g.text(.body, 44, 355, ink, if (player == null) "No active output" else fmt(&b, "Current pair    {d} / {d}", .{ actual, actual + 1 }));
-    const routed = out != null and current == pair * 2 + 1;
-    c.button(g, 335, 344, 188, if (routed) "RETURN SELECTED" else if (w) "USE OUT 47 / 48" else "USE OUT 21 / 22", sky, false, if (!routed and out != null) .{ .returns = out.?.id } else null);
-    g.text(.body, 44, 396, accent, if (w) "Route USB 47/48 to a spare stereo channel." else "Set strip 21/22 to PC and press MAIN.");
-    g.text(.body, 44, 419, dim, if (w) "Keep that return out of your recording feeds." else "Use LIVE on channels you want to monitor at the desk.");
-    g.text(.small, 44, 447, gold, "Lower the return before changing playback. Stop transport for setup.");
-    g.rect(558, 147, 538, 327, surface);
-    title(g, 578, 166, accent, "02", "CREATE INPUT TRACKS");
-    const opts = if (w) [_][]const u8{ "24 INPUTS", "48 INPUTS", "BANK OF 8" } else [_][]const u8{ "MULTI INPUT", "MULTI + MAIN", "STEREO MIX" };
-    for (opts, 0..) |word, i| c.button(g, 578 + int(i) * 168, 203, 161, word, accent, c.layout == i, .{ .layout = @intCast(i) });
-    if (w) {
-        g.text(.body, 578, 255, ink, "SETUP / AUDIO    Choose USB AUDIO 48 x 48.");
-        g.text(.body, 578, 278, dim, "Use USB PATCH to check what reaches the computer.");
-        if (c.layout == 2) c.banks(g, 578, 309, 78, 6) else g.text(.body, 578, 312, sky, fmt(&b, "USB 1-{d}     /     {d} mono tracks", .{ c.amount(), c.amount() }));
-    } else {
-        g.text(.body, 578, 255, ink, if (c.layout == 2) "STEREO MIX     Main L/R arrives on USB 1/2." else "MULTI INPUT    1-12 mono, 13/14 to 21/22 stereo.");
-        g.text(.body, 578, 278, dim, switch (c.layout) {
-            0 => "17 tracks. Main L/R is excluded.",
-            1 => "18 tracks. Includes Main L/R on USB 23/24.",
-            else => "One stereo track. Leave input monitoring off.",
-        });
-        g.text(.body, 578, 312, gold, "The desk's physical switches set the USB mode.");
-    }
-    g.rect(578, 357, 498, 1, edge);
-    const ready = selected != null and selected.?.ins >= c.required() and s.inputs >= c.required();
     const have: usize = if (selected) |d| @min(s.inputs, d.ins) else 0;
-    g.text(.body, 578, 376, if (ready) teal else gold, if (selected == null) "Choose the matching USB input." else fmt(&b, "{d} inputs available    /    {d} required", .{ have, c.required() }));
-    g.text(.small, 578, 417, dim, "NEW TRACKS ARE UNARMED");
-    g.text(.small, 578, 436, dim, "INPUT MONITORING OFF");
-    c.button(g, 819, 414, 257, fmt(&b, "ADD {d} AUDIO TRACK{s}", .{ c.amount(), if (c.amount() == 1) @as([]const u8, "") else "S" }), accent, ready, if (ready) .{ .tracks = selected.?.id } else null);
+    if (w) c.usb_audio.draw(c, g, owner, s, selected) else {
+        g.rect(44, 318, 479, 1, edge);
+        g.text(.small, 44, 332, dim, "DAW MAIN OUTPUT    /    PLAYBACK TO THE DESK");
+        const pair = c.returnPair();
+        const current: u32 = if (a) |x| @as(u32, x.wish.main) * 2 + 1 else 1;
+        const out = if (player) |*d| if (matches(c.profile, d) and d.outs >= 2 * (@as(u32, pair) + 1)) d else null else null;
+        const actual = if (player) |d| if (current <= d.outs) current else 1 else 0;
+        g.text(.body, 44, 355, ink, if (player == null) "No active output" else fmt(&b, "Current pair    {d} / {d}", .{ actual, actual + 1 }));
+        const routed = out != null and current == pair * 2 + 1;
+        c.button(g, 335, 344, 188, if (routed) "RETURN SELECTED" else if (w) "USE OUT 47 / 48" else "USE OUT 21 / 22", sky, false, if (!routed and out != null) .{ .returns = out.?.id } else null);
+        g.text(.body, 44, 396, accent, if (w) "Route USB 47/48 to a spare stereo channel." else "Set strip 21/22 to PC and press MAIN.");
+        g.text(.body, 44, 419, dim, if (w) "Keep that return out of your recording feeds." else "Use LIVE on channels you want to monitor at the desk.");
+        g.text(.small, 44, 447, gold, "Lower the return before changing playback. Stop transport for setup.");
+        g.rect(558, 147, 538, 327, surface);
+        title(g, 578, 166, accent, "02", "CREATE INPUT TRACKS");
+        const opts = if (w) [_][]const u8{ "24 INPUTS", "48 INPUTS", "BANK OF 8" } else [_][]const u8{ "MULTI INPUT", "MULTI + MAIN", "STEREO MIX" };
+        for (opts, 0..) |word, i| c.button(g, 578 + int(i) * 168, 203, 161, word, accent, c.layout == i, .{ .layout = @intCast(i) });
+        if (w) {
+            g.text(.body, 578, 255, ink, "SETUP / AUDIO    Choose USB AUDIO 48 x 48.");
+            g.text(.body, 578, 278, dim, "Use USB PATCH to check what reaches the computer.");
+            if (c.layout == 2) c.banks(g, 578, 309, 78, 6) else g.text(.body, 578, 312, sky, fmt(&b, "USB 1-{d}     /     {d} mono tracks", .{ c.amount(), c.amount() }));
+        } else {
+            g.text(.body, 578, 255, ink, if (c.layout == 2) "STEREO MIX     Main L/R arrives on USB 1/2." else "MULTI INPUT    1-12 mono, 13/14 to 21/22 stereo.");
+            g.text(.body, 578, 278, dim, switch (c.layout) {
+                0 => "17 tracks. Main L/R is excluded.",
+                1 => "18 tracks. Includes Main L/R on USB 23/24.",
+                else => "One stereo track. Leave input monitoring off.",
+            });
+            g.text(.body, 578, 312, gold, "The desk's physical switches set the USB mode.");
+        }
+        g.rect(578, 357, 498, 1, edge);
+        const ready = selected != null and selected.?.ins >= c.required() and s.inputs >= c.required();
+
+        g.text(.body, 578, 376, if (ready) teal else gold, if (selected == null) "Choose the matching USB input." else fmt(&b, "{d} inputs available    /    {d} required", .{ have, c.required() }));
+        g.text(.small, 578, 417, dim, "NEW TRACKS ARE UNARMED");
+        g.text(.small, 578, 436, dim, "INPUT MONITORING OFF");
+        c.button(g, 819, 414, 257, fmt(&b, "ADD {d} AUDIO TRACK{s}", .{ c.amount(), if (c.amount() == 1) @as([]const u8, "") else "S" }), accent, ready, if (ready) .{ .tracks = selected.?.id } else null);
+    }
     g.rect(24, 489, 1072, 173, surface);
     title(g, 44, 506, accent, "03", "USB INPUT CHECK");
     const testing = owner.console_input != null;
@@ -722,6 +741,7 @@ pub fn draw(c: *Self, g: *Screen, owner: *Ui, s: *Session, locked: bool) void {
         c.inputs.draw(c, g, owner);
     } else switch (c.page) {
         .setup => c.audio(g, owner, s),
+        .usb => c.usb.draw(c, g, owner, s),
         .patch => c.patch(g, ms),
         .remote => c.remote(g, ms),
     }
@@ -729,6 +749,7 @@ pub fn draw(c: *Self, g: *Screen, owner: *Ui, s: *Session, locked: bool) void {
     const hint = if (locked) "Window locked. Unlock to change hardware or add tracks." else if (c.profile == .interfaces)
         if (c.inputs.protect) "Preset file could not be read. Saving is disabled to protect your existing presets." else if (c.inputs.editing) "Type a name and press Return. Use SAVE to store the preset on this Mac." else if (c.inputs.timing) "Alignment affects software monitoring and recording. No signal is sent to the speakers." else "Select a row for track suggestions. The entire interface keeps its channel numbers. New tracks start unarmed with monitoring off."
     else if (c.editing) "Enter the WING IPv4 address, then press Return. Escape cancels." else if (c.profile == .model) "USB modes are set on the Model 24. Its analog faders, pans and mutes are operated on the desk." else switch (c.page) {
+        .usb => "Start in input-only mode. Feedback can move motorized faders. Disable the MCU assignment before changing the desk configuration.",
         .setup => "USB audio works without Ethernet. For remote mixing, connect both devices to the same network and allow OSC on the WING.",
         .patch => "Connect using the address shown on the WING. Enable control to review Local to USB changes.",
         .remote => "Enable control to move real desk faders, pan or mute. Drag from the current position. Shift for fine adjustment. Esc disables control.",
@@ -740,7 +761,7 @@ const Test = @import("tests.zig").Test;
 const expect = std.testing.expect;
 const equal = std.testing.expectEqual;
 
-fn clickTest(c: *Self, t: Test, a: Action) !void {
+pub fn clickTest(c: *Self, t: Test, a: Action) !void {
     t.ui.screen.resize(width, height);
     try expect(t.ui.screen.ensure());
     c.draw(&t.ui.screen, t.ui, t.s, false);
@@ -1008,4 +1029,9 @@ test "merged inputs UI saves and reviews presets, aligns twice, and never substi
     try expect(!mic.running and mic.away and x.listener() == null and x.misses(.in));
     try c.clickTest(t, .{ .interfaces = .release });
     try expect(x.group == null and x.listener().?.id == 2 and !mic.away);
+}
+
+test {
+    _ = @import("../wing_midi.zig");
+    _ = @import("../wing_usb.zig");
 }

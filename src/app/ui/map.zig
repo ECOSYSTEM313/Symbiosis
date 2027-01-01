@@ -7,6 +7,8 @@ const chrono = @import("clip");
 const Ui = @import("../ui.zig");
 const Session = @import("../session.zig");
 const Midi = @import("../midi.zig");
+const Minilogue = @import("../minilogue.zig");
+const Synth = @import("../synth_editor.zig");
 const Label = @import("../../rack/label.zig");
 const Drum = @import("../../rack/drum.zig");
 const Module = @import("../../rack/module.zig");
@@ -40,9 +42,32 @@ const Gesture = struct {
     key: bool = false,
     key_time: ?u64 = null,
     number_time: ?u64 = null,
+    xd_time: ?u64 = null,
+    xd_next: u32 = 0,
+    xd_low: u3 = 0,
     fn recent(then: ?u64, now: u64, within: f64) bool {
         const t = then orelse return false;
         return now >= t and @as(f64, @floatFromInt(now - t)) < within * Midi.second();
+    }
+    /// The xd sends low bits *first*. One CC 63 belongs only to the next
+    /// knob on this port and channel, including across separate USB packets.
+    fn xd(g: *Gesture, c: *const Call) ?u10 {
+        const at = g.xd_time;
+        g.xd_time = null;
+        if (c.kind != .control) return null;
+        if (c.number == 63) {
+            g.last_cc = null;
+            if (c.value <= 7) {
+                g.xd_time = c.time;
+                g.xd_next = c.ordinal +% 1;
+                g.xd_low = @intCast(c.value);
+            }
+            return null;
+        }
+        if (!Module.Courier.xdCCNumber(c.number)) return null;
+        g.last_cc = null;
+        const low = if (g.xd_next == c.ordinal and recent(at, c.time, 0.010)) g.xd_low else 0;
+        return @intCast(c.value << 3 | low);
     }
 };
 
@@ -250,7 +275,7 @@ fn stripOf(s: *const Session, id: u32) ?usize {
 pub fn nextWay(s: *const Session, l: *Link) void {
     const sort = Remote.sortOf(s, l.to) orelse return;
     const all: []const Remote.Way = switch (l.from.kind) {
-        .control => if (sort == .onoff) &.{ .toggle, .absolute } else &.{ .absolute, .toggle, .relative },
+        .control => if (sort == .onoff) &.{ .toggle, .absolute } else if (l.from.xd()) &.{ .absolute, .toggle } else &.{ .absolute, .toggle, .relative },
         .note => if (sort == .knob) &.{ .toggle, .absolute, .press } else &.{ .toggle, .absolute },
         .program => &.{.toggle},
         .fine, .nrpn, .rpn => if (sort == .onoff) &.{ .toggle, .absolute } else &.{ .absolute, .toggle },
@@ -271,6 +296,7 @@ fn wayName(l: *const Link, sort: Remote.Sort) []const u8 {
 
 fn active(ui: *const Ui, m: *const Midi, f: *const Remote.Source, port: u8) bool {
     if (!m.accepts(f, port)) return false;
+    if (f.xd() and !Minilogue.isPort(m.slots.getPtrConst(.in).items[port].name.text(), .in)) return false;
     return f.xl_template == null or f.xl_template == Ui.Surfaces.xlTemplate(ui, port);
 }
 fn fits(ui: *const Ui, m: *const Midi, l: *const Link, c: *const Call) bool {
@@ -325,7 +351,17 @@ pub fn hear(ui: *Ui, s: *Session) bool {
             Ui.Surfaces.xlChanged(ui, s, m, c.port, template);
             continue;
         }
-        if (ui.discovery.listening and ui.discovery.input.?.slot == c.port) continue;
+        const gesture = &ui.map.gestures[c.port][c.channel];
+        if (ui.discovery.listening and ui.discovery.input.?.slot == c.port) {
+            gesture.xd_time = null;
+            continue;
+        }
+        var xd: ?u10 = null;
+        if (Minilogue.isPort(slot.name.text(), .in)) {
+            xd = gesture.xd(&c);
+            // The low byte is never a learnable knob, nor CC 31's LSB.
+            if (c.kind == .control and c.number == 63) continue;
+        }
         Ui.Surfaces.xlBefore(ui, s, m, &c);
         if (c.apc_report) |report| {
             Ui.Surfaces.apcReport(ui, s, m, c.port, report, c.time);
@@ -334,9 +370,10 @@ pub fn hear(ui: *Ui, s: *Session) bool {
         if (Ui.Maker.hear(ui, s, &c)) continue;
         const learns = ui.map.on and ui.map.chosen != null;
         // What the song says about a control comes before what its device does with it.
-        if (learns) learn(ui, s, m, &c) else if (!obey(ui, s, m, &c)) _ = Ui.Surfaces.hear(ui, s, m, &c);
+        if (learns) learn(ui, s, m, &c, xd != null) else if (!obey(ui, s, m, &c, xd, false)) _ = Ui.Surfaces.hear(ui, s, m, &c);
+        if (xd != null) continue;
         const whole = ui.map.ears[c.port][c.channel].hear(&c) orelse continue;
-        if (learns) refine(ui, s, m, &whole) else _ = obey(ui, s, m, &whole);
+        if (learns) refine(ui, s, m, &whole) else _ = obey(ui, s, m, &whole, null, c.number == 38 or c.number == 96 or c.number == 97);
     }
     return any;
 }
@@ -352,14 +389,17 @@ fn learned(ui: *const Ui, m: *const Midi, c: *const Call) Remote.Source {
         .number = c.number,
     };
 }
-fn learn(ui: *Ui, s: *Session, m: *Midi, c: *const Call) void {
+fn learn(ui: *Ui, s: *Session, m: *Midi, c: *const Call, xd: bool) void {
     const to = ui.map.chosen.?;
     const sort = Remote.sortOf(s, to) orelse return;
-    if (ui.map.passes(c)) return;
+    if (!xd and ui.map.passes(c)) return;
     // The number of a parameter need not come again with every value.
     if (c.kind == .control and (c.number == 6 or c.number == 38)) if (s.remote.find(to)) |l| if (l.from.kind.numbered() and l.from.channel == c.channel and active(ui, m, &l.from, c.port)) return;
-    const l = s.remote.join(s.engine.alloc, learned(ui, m, c), to, sort) catch |e| return ui.say(e);
-    l.sense(c);
+    var from = learned(ui, m, c);
+    if (xd) from.top = 1023;
+    const l = s.remote.join(s.engine.alloc, from, to, sort) catch |e| return ui.say(e);
+    // Several successive low-bit changes can have the same upper byte.
+    if (!xd) l.sense(c);
     l.before_time = c.time;
     ui.map.seek = true;
     ui.map.moved = Midi.now();
@@ -425,7 +465,7 @@ fn passes(x: *Map, c: *const Call) bool {
     // Something was let go of.
     return c.value == 0;
 }
-fn obey(ui: *Ui, s: *Session, m: *Midi, c: *const Call) bool {
+fn obey(ui: *Ui, s: *Session, m: *Midi, c: *const Call, xd: ?u10, nrpn_complete: bool) bool {
     var any = false;
     // Another version of the song has links of its own, so that comes last.
     var after: std.EnumMap(@FieldType(Target, "version"), ?bool) = .{};
@@ -435,12 +475,30 @@ fn obey(ui: *Ui, s: *Session, m: *Midi, c: *const Call) bool {
         const sort = Remote.sortOf(s, l.to) orelse continue;
         ui.map.moved = Midi.now();
         var here = c.*;
-        if (c.kind.numbered()) {
+        const input = m.slots.getPtrConst(.in).items[c.port].name.text();
+        const page = @import("widget.zig").directPage(s, l, input);
+        const slot = if (page) |p| &p.state.courier.config.slots[l.to.setting.index] else null;
+        if (slot != null and slot.?.mode == .dm_nrpn) {
+            // DeepMind panel data is bounded at 255. A first CC 6 alone
+            // would create a false 0/128 crossing before CC 38 arrives.
+            if (!nrpn_complete or c.value > 255) continue;
+            here.value = Module.Courier.dmValue(@intCast(c.value));
+        } else if (l.from.xd()) {
+            // Convert only this link. A legacy link on the same controller
+            // must still get the original seven-bit value.
+            here.kind = .fine;
+            here.value = Module.Courier.xdCCValue(xd orelse continue);
+        } else if (c.kind.numbered()) {
             grow(l, c.value);
             here.value = @intCast((@as(u32, c.value) * 16383 + l.from.top / 2) / l.from.top);
         }
         if (l.to == .dj and here.value == 0) Ui.DJ.letGo(s, l.to.dj);
-        const deed = Remote.read(l, &here, sort, Remote.current(s, l.to), m.takeover);
+        const binary = if (slot) |control| control.mode == .pro800_switch or
+            (control.mode == .cc and control.number == 65 and control.style == .button and Synth.Model.opsix.matches(input, .in)) else false;
+        // PRO switches and opsix glide mode cannot sweep for pickup.
+        // Both 64 (legato) and 127 (on) are active for opsix CC 65.
+        if (binary) here.value = if (c.value >= 64) 127 else 0;
+        const deed = Remote.read(l, &here, sort, Remote.current(s, l.to), if (binary) .jump else m.takeover);
         // The control shows this by itself, or it has switched off its lamp.
         l.lit = if (sort == .knob and l.way == .absolute and c.kind != .note and c.kind != .touch) here.value else null;
         l.turned = c.time;
@@ -456,7 +514,17 @@ fn obey(ui: *Ui, s: *Session, m: *Midi, c: *const Call) bool {
             .nothing => {},
             .press => press(ui, s, l.to, c),
             .on => |to| turn(ui, s, l.to, to),
-            .set => |v| Remote.place(s, l, v),
+            .set => |v| if (page) |p| {
+                const index = l.to.setting.index;
+                const bank = p.state.courier;
+                const old = p.baseNearest(index);
+                // Receiving just the high seven bits of a value we already
+                // have should leave the fine position intact.
+                const keep = bank.config.slots[index].mode == .pro800_cc and old >> 7 == c.value and v == c.share();
+                bank.beginInput(index);
+                Remote.place(s, l, if (keep) p.shareAt(index, @floatFromInt(old)) else v);
+                bank.endInput(index, @intCast(p.baseNearest(index)));
+            } else Remote.place(s, l, v),
             .by => |n| Remote.turn(s, l, n),
         }
         if (deed != .nothing and l.to == .setting) Ui.Automation.touch(ui, s, .{ .id = l.to.setting.id, .index = l.to.setting.index });
@@ -586,7 +654,7 @@ fn shine(ui: *Ui, s: *Session, m: *Midi) void {
     if (there == 0) return;
     for (s.remote.links.items) |*l| {
         // A learned synth knob is an input. Blind feedback could edit a patch.
-        if (l.from.input != null and !l.from.manual) continue;
+        if (l.from.xd() or (l.from.input != null and !l.from.manual)) continue;
         const port = m.inputFor(&l.from) orelse continue;
         if (!active(ui, m, &l.from, port)) continue;
         // XL LEDs have a template and position of their own. Echoing a raw

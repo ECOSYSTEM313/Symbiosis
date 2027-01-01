@@ -1,0 +1,121 @@
+{
+  "version": 1,
+  "name": "PRO-8000",
+  "input": "PRO 800",
+  "output": "PRO 800",
+  "channel": 1,
+  "accent": "#ffc267",
+  "pages": [
+    {
+      "title": "TONE 1",
+      "accent": "#52dfc6",
+      "controls": [
+        {"name": "Cutoff", "mode": "nrpn", "number": 152, "style": "knob", "value": 9830},
+        {"name": "Filter env", "mode": "nrpn", "number": 137, "style": "knob", "value": 8192},
+        {"name": "A pitch", "mode": "nrpn", "number": 138, "style": "knob", "value": 8192},
+        {"name": "B pitch", "mode": "nrpn", "number": 139, "style": "knob", "value": 8192},
+        {"name": "B fine", "mode": "nrpn", "number": 140, "style": "knob", "value": 8192},
+        {"name": "Glide", "mode": "nrpn", "number": 144, "style": "knob", "value": 0},
+        {"name": "PM env", "mode": "nrpn", "number": 151, "style": "knob", "value": 0},
+        {"name": "Macro 1", "mode": "nrpn", "number": 147, "style": "knob", "value": 8192}
+      ]
+    },
+    {
+      "title": "ENV 1",
+      "accent": "#52dfc6",
+      "controls": [
+        {"name": "Filt attack", "mode": "nrpn", "number": 135, "style": "fader", "value": 256},
+        {"name": "Filt decay", "mode": "nrpn", "number": 134, "style": "fader", "value": 6144},
+        {"name": "Filt sustain", "mode": "nrpn", "number": 133, "style": "fader", "value": 12288},
+        {"name": "Filt release", "mode": "nrpn", "number": 132, "style": "fader", "value": 4096},
+        {"name": "Amp attack", "mode": "nrpn", "number": 131, "style": "fader", "value": 256},
+        {"name": "Amp decay", "mode": "nrpn", "number": 130, "style": "fader", "value": 6144},
+        {"name": "Amp sustain", "mode": "nrpn", "number": 129, "style": "fader", "value": 12288},
+        {"name": "Amp release", "mode": "nrpn", "number": 128, "style": "fader", "value": 4096}
+      ]
+    },
+    {
+      "title": "AUX 1",
+      "accent": "#52dfc6",
+      "controls": [
+        {"name": "E3 attack", "mode": "nrpn", "number": 154, "style": "fader", "value": 256},
+        {"name": "E3 decay", "mode": "nrpn", "number": 155, "style": "fader", "value": 6144},
+        {"name": "E3 sustain", "mode": "nrpn", "number": 156, "style": "fader", "value": 0},
+        {"name": "E3 release", "mode": "nrpn", "number": 157, "style": "fader", "value": 4096},
+        {"name": "E4 attack", "mode": "nrpn", "number": 158, "style": "fader", "value": 256},
+        {"name": "E4 decay", "mode": "nrpn", "number": 159, "style": "fader", "value": 6144},
+        {"name": "E4 sustain", "mode": "nrpn", "number": 160, "style": "fader", "value": 0},
+        {"name": "E4 release", "mode": "nrpn", "number": 161, "style": "fader", "value": 4096}
+      ]
+    },
+    {
+      "title": "TONE 2",
+      "accent": "#a995ff",
+      "controls": [
+        {"name": "Cutoff", "mode": "nrpn", "number": 280, "style": "knob", "value": 9830},
+        {"name": "Filter env", "mode": "nrpn", "number": 265, "style": "knob", "value": 8192},
+        {"name": "A pitch", "mode": "nrpn", "number": 266, "style": "knob", "value": 8192},
+        {"name": "B pitch", "mode": "nrpn", "number": 267, "style": "knob", "value": 8192},
+        {"name": "B fine", "mode": "nrpn", "number": 268, "style": "knob", "value": 8192},
+        {"name": "Glide", "mode": "nrpn", "number": 272, "style": "knob", "value": 0},
+        {"name": "PM env", "mode": "nrpn", "number": 279, "style": "knob", "value": 0},
+        {"name": "Macro 1", "mode": "nrpn", "number": 275, "style": "knob", "value": 8192}
+      ]
+    },
+    {
+      "title": "ENV 2",
+      "accent": "#a995ff",
+      "controls": [
+        {"name": "Filt attack", "mode": "nrpn", "number": 263, "style": "fader", "value": 256},
+        {"name": "Filt decay", "mode": "nrpn", "number": 262, "style": "fader", "value": 6144},
+        {"name": "Filt sustain", "mode": "nrpn", "number": 261, "style": "fader", "value": 12288},
+        {"name": "Filt release", "mode": "nrpn", "number": 260, "style": "fader", "value": 4096},
+        {"name": "Amp attack", "mode": "nrpn", "number": 259, "style": "fader", "value": 256},
+        {"name": "Amp decay", "mode": "nrpn", "number": 258, "style": "fader", "value": 6144},
+        {"name": "Amp sustain", "mode": "nrpn", "number": 257, "style": "fader", "value": 12288},
+        {"name": "Amp release", "mode": "nrpn", "number": 256, "style": "fader", "value": 4096}
+      ]
+    },
+    {
+      "title": "AUX 2",
+      "accent": "#a995ff",
+      "controls": [
+        {"name": "E3 attack", "mode": "nrpn", "number": 282, "style": "fader", "value": 256},
+        {"name": "E3 decay", "mode": "nrpn", "number": 283, "style": "fader", "value": 6144},
+        {"name": "E3 sustain", "mode": "nrpn", "number": 284, "style": "fader", "value": 0},
+        {"name": "E3 release", "mode": "nrpn", "number": 285, "style": "fader", "value": 4096},
+        {"name": "E4 attack", "mode": "nrpn", "number": 286, "style": "fader", "value": 256},
+        {"name": "E4 decay", "mode": "nrpn", "number": 287, "style": "fader", "value": 6144},
+        {"name": "E4 sustain", "mode": "nrpn", "number": 288, "style": "fader", "value": 0},
+        {"name": "E4 release", "mode": "nrpn", "number": 289, "style": "fader", "value": 4096}
+      ]
+    },
+    {
+      "title": "LFO 1+2",
+      "accent": "#80bcff",
+      "controls": [
+        {"name": "L1 rate 1", "mode": "nrpn", "number": 145, "style": "knob", "value": 8192},
+        {"name": "L1 depth 1", "mode": "nrpn", "number": 146, "style": "fader", "value": 0},
+        {"name": "L1 rate 2", "mode": "nrpn", "number": 162, "style": "knob", "value": 8192},
+        {"name": "L1 depth 2", "mode": "nrpn", "number": 163, "style": "fader", "value": 0},
+        {"name": "L2 rate 1", "mode": "nrpn", "number": 273, "style": "knob", "value": 8192},
+        {"name": "L2 depth 1", "mode": "nrpn", "number": 274, "style": "fader", "value": 0},
+        {"name": "L2 rate 2", "mode": "nrpn", "number": 290, "style": "knob", "value": 8192},
+        {"name": "L2 depth 2", "mode": "nrpn", "number": 291, "style": "fader", "value": 0}
+      ]
+    },
+    {
+      "title": "SHARED",
+      "accent": "#ffc267",
+      "controls": [
+        {"name": "Resonance", "mode": "nrpn", "number": 392, "style": "knob", "value": 0},
+        {"name": "A width", "mode": "nrpn", "number": 397, "style": "knob", "value": 8192},
+        {"name": "B width", "mode": "nrpn", "number": 398, "style": "knob", "value": 8192},
+        {"name": "A level", "mode": "nrpn", "number": 399, "style": "fader", "value": 8192},
+        {"name": "B level", "mode": "nrpn", "number": 405, "style": "fader", "value": 0},
+        {"name": "PM osc B", "mode": "nrpn", "number": 406, "style": "knob", "value": 0},
+        {"name": "Noise", "mode": "nrpn", "number": 409, "style": "fader", "value": 0}
+      ]
+    }
+  ]
+}

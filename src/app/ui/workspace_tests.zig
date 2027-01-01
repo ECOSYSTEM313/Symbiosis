@@ -19,8 +19,8 @@ test "workspace header remains reachable with manual overrides and timeline retu
     try t.click(.map);
     try expect(ui.map.on);
     // MAP shows both conditional controls even before the first edit.
-    const actions = [_]Ui.Action{ .play, .map, .{ .mix = .window }, .{ .view = .grid }, .{ .view = .timeline }, .{ .view = .rack }, .{ .view = .lab }, .regain, .{ .timeline = .back_all }, clip, session, dj, studio, .{ .workspace = .controls }, .view_lock };
-    for ([_]i32{ 1000, 1227, 1228, 1230, 1299, 1300, 1359, 1360, 1600 }) |width| {
+    const actions = [_]Ui.Action{ .play, .lane, .keyboard, .midi, .map, .{ .touch_window = .touch_grid }, .{ .touch_window = .quick_mix }, .{ .mix = .window }, .{ .view = .grid }, .{ .view = .timeline }, .{ .view = .rack }, .{ .view = .lab }, .regain, .{ .timeline = .back_all }, clip, session, dj, studio, .{ .workspace = .controls }, .view_lock };
+    for ([_]i32{ 1000, 1149, 1150, 1230, 1359, 1360, 1600, 1629, 1630, 1920 }) |width| {
         ui.screen.resize(width, 640);
         ui.draw(t.s);
         var boxes: [actions.len]Area = undefined;
@@ -30,6 +30,8 @@ test "workspace header remains reachable with manual overrides and timeline retu
             } else return error.MissingHeaderControl;
             try expect(a.x >= 0 and a.w > 0 and a.x + a.w <= width);
             try expect(a.y >= 0 and a.h > 0 and a.y + a.h <= ui.areas().main.y);
+            if (action == .touch_window) try expect(a.w >= 64 or (action.touch_window == .quick_mix and a.w >= 58));
+            if (std.meta.eql(action, session)) try expect(a.w >= 56 and a.h >= 20);
             const hit = ui.over(a.x + @divTrunc(a.w, 2), a.y + @divTrunc(a.h, 2)) orelse return error.NotOnScreen;
             try expect(std.meta.eql(hit.action, action));
             for (boxes[0..i]) |other| try expect(a.cut(other) == null);
@@ -204,4 +206,60 @@ test "workspace lock leaves clip navigation and live scene launch available" {
     try equal(next.scene, s.strips.items[next.strip].launched.?);
     try t.click(dj);
     try expect(ui.workspace.mode == .session and !ui.low and !ui.side);
+}
+
+test "workspace Session and Clip Editor return to their own layout even after detail edits" {
+    const t = try Test.init();
+    defer t.deinit();
+    const ui = t.ui;
+    const s = t.s;
+    ui.screen.resize(1000, 640);
+    try t.click(session);
+    const grid = ui.areas();
+    try t.click(.show_detail);
+    try t.click(.{ .tab = .clip });
+    try t.click(.{ .pane = .maximum });
+    try expect(ui.expandedClip());
+    try t.click(session);
+    try equal(grid, ui.areas());
+    try expect(!ui.expandedClip() and !ui.low);
+    _ = try t.spot(.{ .cell = s.open });
+    try t.click(.show_browser);
+    ui.command(s, .session_view);
+    try equal(grid, ui.areas());
+    try t.click(clip);
+    try t.click(.{ .tab = .chrono });
+    try expect(ui.tab == .chrono);
+    try t.click(clip);
+    try expect(ui.tab == .clip and ui.expandedClip());
+    try t.click(.{ .tab = .devices });
+    try expect(ui.tab == .devices);
+    ui.command(s, .clip_view);
+    try expect(ui.tab == .clip and ui.expandedClip());
+    ui.command(s, .session_view);
+    try equal(grid, ui.areas());
+}
+
+test "workspace performance windows are available from every layout and preserve the selected view" {
+    const t = try Test.init();
+    defer t.deinit();
+    const ui = t.ui;
+    ui.screen.resize(1000, 640);
+    for ([_]Ui.Action{ session, clip, .{ .view = .timeline }, .{ .view = .rack }, .{ .view = .lab }, dj, .{ .workspace = .controls }, studio }) |a| {
+        try t.click(a);
+        const mode = ui.workspace.mode;
+        const view = ui.view;
+        for ([_]Ui.Touch.View{ .touch_grid, .quick_mix }) |v| {
+            try t.click(.{ .touch_window = v });
+            try expect(ui.wants != null and ui.wants.? == .menu);
+            try expect(std.mem.eql(u8, @tagName(v), @tagName(ui.wants.?.menu.window.?)));
+            ui.wants = null;
+            try equal(mode, ui.workspace.mode);
+            try equal(view, ui.view);
+        }
+    }
+    try t.click(.view_lock);
+    try t.click(.{ .touch_window = .quick_mix });
+    try t.click(.{ .touch_window = .touch_grid });
+    try equal(null, ui.wants);
 }

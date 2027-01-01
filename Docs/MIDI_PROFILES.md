@@ -1,8 +1,23 @@
 # MIDI Learn hardware profiles
 
+Choose **View → Mappings** to open the browser's manufacturer folders, even when the devices are unplugged. **View → MIDI Devices** (⌘3) shows connected ports and their routing. **View → MIDI Map** (⌘M) lets you assign individual controls.
+
+For a complete instrument, stop playback and choose the appropriate setup.
+
+- **View → Mappings → Behringer** includes [KOBOL Expander, K-2, Model D and CAT](BEHRINGER_ANALOG.md). Add one USB MIDI track or all four. **MIDI LEARN** remains available in each setup panel.
+- **View → Mappings → Behringer → DeepMind 12** opens the [12 and 12D editor](DEEPMIND_12.md). Match the synth's USB-CTRL setting. The dedicated NRPN layout limits each continuous control to 0–255. Choose **DeepMind 6 / 12** for the original MIDI Learn bank.
+- **View → Mappings → Korg → opsix** opens the [six-operator editor](OPSIX.md). Use **MIDI LEARN** inside **SETUP** for the original eight controls.
+- **View → Mappings → Behringer** offers [PRO-800 and PRO-8000](PRO-800.md). Both can use the same USB port name. Match the firmware and channel, choose **ADD TRACK**, then use **ROUTE** for a mono audio return.
+- **View → Mappings → Korg → minilogue xd → ADD XD TRACK** opens the [xd widget](MINILOGUE_XD_MIDI.md) with 40 panel links and six USER parameters. Match the channel first. Use the [editable panel file](Widgets/minilogue%20xd.symbiosis-widget) for a custom layout.
+- **View → Mappings → Roland → SH-4d → MAP 5 PARTS** adds the [four Tone tracks and Rhythm sequencer](SH-4D.md). For one bank, use **FACTORY** and the arrows to choose Tone, Filter, Amp, LFO or Oscillator.
+
+For a blank panel, open **View → Mappings → My mappings → Track widget** on an empty MIDI track, then choose **+ MIDI WIDGET**. See [Build a track hardware widget](Widgets/README.md).
+
+## How profiles work
+
 A profile puts names on messages. Six studio instruments and seven [FM-1 builds](FM1.md) also offer eight ready-to-map controls. **Check the port, profile and MIDI channel before applying a bank.** A port name can belong to an interface, and the synthesizer on a DIN cable can change without the port changing.
 
-The universal inquiry asks a device to identify itself. A reply can identify a manufacturer, family, model and version. It cannot enumerate a synth's front panel or read the current position of every knob. Symbiosis recognizes a standard reply with the family and member shared by the [DeepMind 6](https://cdn.mediavalet.com/aunsw/musictribe/OqK5eaYV7EyHwXoLFJ9hfw/H3cFJrYNYUqpbOW9cDn3lA/Original/DeepMind%206_M_EN.pdf#page=139) and [DeepMind 12](https://cdn.mediavalet.com/aunsw/musictribe/KJUP-BHQGkielBBZ8fHd4g/79MOXF5SeU60FWtIsrIh8A/Original/M_BE_0722-AAA_DeepMind-12_WW.pdf#page=140). Other profiles use the port name or your selection. If you get no reply, you can still learn from incoming MIDI.
+The universal inquiry asks a device to identify itself. A reply can identify a manufacturer, family, model and version. It cannot enumerate a synth's front panel or read the current position of every knob. Symbiosis recognizes the [minilogue xd](MINILOGUE_XD_MIDI.md) and the family and member shared by the [DeepMind 6](https://cdn.mediavalet.com/aunsw/musictribe/OqK5eaYV7EyHwXoLFJ9hfw/H3cFJrYNYUqpbOW9cDn3lA/Original/DeepMind%206_M_EN.pdf#page=139) and [DeepMind 12](https://cdn.mediavalet.com/aunsw/musictribe/KJUP-BHQGkielBBZ8fHd4g/79MOXF5SeU60FWtIsrIh8A/Original/M_BE_0722-AAA_DeepMind-12_WW.pdf#page=140). Other profiles use the port name or your selection. If you get no reply, you can still learn from incoming MIDI.
 
 ## Try the studio project
 
@@ -27,20 +42,20 @@ Each of the 12 tracks has an empty 16-step clip with its sequencer off. Try mapp
 5. Click **ADD MIDI CONTROL → OPEN DEVICE** and check the [MIDI Control](GUIDE.md#midi-control) values. Factory controls start at a matching captured value or 64. The bank has no copy of the current patch. **ARM sends all assigned values immediately** and can change the sound. Set levels and cutoff before arming. Avoid returning the synth's MIDI Thru to its own input.
 6. For a synth with a MIDI input or a MIDI-to-CV converter, **NOTES OUT → ADD MUTED LAYER** adds the route to the current MIDI track. Stop playback first. Click **OPEN STACK** to choose the audio return and unmute. The output is reserved for routed notes as soon as you add the layer.
 
-The [complete learn guide](GUIDE.md#map-mode) covers bulk mapping, saving captures and using one controller to drive another instrument. Try **FACTORY** on a synth first, then select a controller, capture its knobs and assign **CONTROLS** to the same touchscreen bank. You can move the hardware knobs from that controller, an automation lane or a macro after checking and arming the synth's MIDI Control device.
-
-For the [Roland SH-4d](SH-4D.md), **Settings → SH-4d → MAP 5 PARTS** adds the complete mapping. For an individual Tone bank, use **FACTORY** and the arrows to choose Tone, Filter, Amp, LFO or Oscillator.
+To drive a synth from another controller, try **FACTORY** on the synth first, then select the controller, capture its knobs and assign **CONTROLS** to the same touchscreen bank. After checking and arming the synth's MIDI Control device, you can move the controls from that controller, an automation lane or a macro. Adjust individual ranges in [Map mode](GUIDE.md#map-mode).
 
 ## Starter banks
 
 The numbers are seven-bit CCs in knob order. Use the instrument's receive channel. You can link the resulting knobs to macros, use clip automation or drive them from the Controls view.
 
-For example, turning cutoff on a DeepMind in NRPN mode can report parameter 39 with values from 0 to 255. Symbiosis uses that range when mapping the knob to a macro. A full-range NRPN output would send values up to 16,383, so the DeepMind profile leaves those messages out of **MIDI OUT**. Use CC 29 in the factory bank for outbound cutoff automation.
+For the xd, **CUSTOM MIDI LEARN → FACTORY** offers Tone, Multi, VCO, Modulation and FX as separate seven-bit banks. The xd profile excludes the CC 63 prefix from proposed assignments. For 10-bit Cutoff, Resonance, Shape and Shift Shape, use the [full widget or MIDI Map](MINILOGUE_XD_MIDI.md#ten-bit-knobs-and-custom-mappings) on **minilogue xd KBD/KNOB**. Set **xd 10-bit** in MIDI Control to send those values to **minilogue xd SOUND**.
+
+For example, turning cutoff on a DeepMind in NRPN mode can report parameter 39 with values from 0 to 255. Symbiosis uses that range when mapping the knob to a macro. A full-range NRPN output would send values up to 16,383, so the DeepMind profile leaves those messages out of **MIDI OUT**. Use CC 29 in the factory bank or **TONE → Cutoff** in the dedicated **DeepMind 12 NRPN** editor for outbound automation.
 
 | Profile and MIDI chart | Knobs 1–4 | Knobs 5–8 | Setup |
 | --- | --- | --- | --- |
 | Behringer [DeepMind 6](https://cdn.mediavalet.com/aunsw/musictribe/OqK5eaYV7EyHwXoLFJ9hfw/H3cFJrYNYUqpbOW9cDn3lA/Original/DeepMind%206_M_EN.pdf#page=132) and [DeepMind 12](https://cdn.mediavalet.com/aunsw/musictribe/KJUP-BHQGkielBBZ8fHd4g/79MOXF5SeU60FWtIsrIh8A/Original/M_BE_0722-AAA_DeepMind-12_WW.pdf#page=133) | Cutoff 29, resonance 30, envelope depth 31, filter LFO depth 33 | Amp attack 37, release 41, LFO 1 rate 16, detune 28 | Choose CC mode on the port for this bank. Several NRPNs also have labels. Their ranges vary, so check section 17 before sending. |
-| Behringer [PRO-800](https://cdn.mediavalet.com/aunsw/musictribe/fPv8QdpOlk-UMxubemD4TA/O-gct7kVwEyIf0i6d28rqA/Original/QSG_BE_0718-ABF_PRO-800_WW.pdf#page=54) | Cutoff 15, resonance 16, filter envelope 17, filter decay 20 | Amp attack 25, release 22, LFO rate 28, depth 29 | The bank uses coarse controls. This synth's fine CCs follow a separate numbering scheme. |
+| Behringer [PRO-800](https://cdn-media.empowertribe.com/d070b1451258414fa134b8f71b75b18c/QSG_BE_0718-ABF_PRO-800_WW.pdf#page=54) | Cutoff 15, resonance 16, filter envelope 17, filter decay 20 | Amp attack 25, release 22, LFO rate 28, depth 29 | Factory firmware only. The starter bank uses coarse CCs. The [full track panel](PRO-800.md#factory-pro-800) sends matching fine CCs too. |
 | Korg [opsix](https://cdn.korg.com/us/support/download/files/80ddefbfe42133eb54b7ea75a50c99ac.pdf#page=104) | Operator levels 1–4 on 102–105 | Operator levels 5–6 on 106–107, cutoff 74, resonance 71 | Enable Tx CC to learn and Rx CC for playback. Moving a level can change timbre or silence a carrier. |
 | Korg [minilogue xd / module](https://cdn.korg.com/us/support/download/files/d1e7893de0126802ab4e239e2ce14fb9.pdf#page=68) | Cutoff 43, resonance 44, EG intensity 22, EG decay 21 | Amp attack 16, release 19, LFO rate 24, depth 26 | Enable MIDI Tx CC and MIDI Rx CC in Global Edit. Use the synth port for its controls. |
 | Roland [SH-4d Tone](https://static.roland.com/manuals/sh-4d_v200/en-US/8752653986330635.html) | Cutoff 74, resonance 71, filter envelope 81, drive 90 | Amp attack 73, release 72, LFO rate 16, filter modulation 19 | Select the target Tone part's channel. Check the patch's matrix assignments. The [Rhythm part](https://static.roland.com/manuals/sh-4d_v200/en-US/8753165986331403.html) has a separate notes profile and no CC bank. |
@@ -63,7 +78,9 @@ These assignments belong to the [Symbiosis board application](../hardware/fm1/RE
 
 ## Analog instruments and MIDI interfaces
 
-The Behringer [Model D](https://www.behringer.com/en/products/0718-AAC), [CAT](https://www.behringer.com/en/products/0718-AAH), [Kobol Expander](https://www.behringer.com/en/products/0718-ABY), [PRO-1](https://behringer.com/en/products/0718-AAK), [MS-1](https://www.behringer.com/en/products/0722-AAN) and [K-2](https://behringer.com/en/products/0718-AAG) have setup hints. Start with a MIDI note route. Symbiosis learns any controls that actually transmit mappable messages. The profiles leave panel CCs unassigned. Check the chassis label for ambiguous names such as “MO 1”.
+Open the [Analog Desktops starter](Analog%20Desktops.symbiosis) for four independent MIDI routes. Each has a 16-step clip and starts with output off. Enter physical panel positions and cables in the [local patch sheets](BEHRINGER_ANALOG.md#remember-a-sound). The Model D has a separate page to review and send one addressed global setting.
+
+The [PRO-1](https://behringer.com/en/products/0718-AAK) and [MS-1](https://behringer.com/en/products/0722-AAN) have setup hints. Start with a MIDI note route. Symbiosis learns controls that transmit mappable messages. Check the chassis label for ambiguous names such as “MO 1”.
 
 Use the interface's port for a vintage MS-20 connected through a MIDI-to-CV converter. Korg's [MS-20 mini](https://www.korg.com/us/products/synthesizers/ms_20mini/) has MIDI note control. A converter's MIDI profile describes what the converter receives and can differ from the controls on the synth.
 

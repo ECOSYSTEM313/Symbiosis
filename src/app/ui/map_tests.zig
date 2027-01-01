@@ -882,3 +882,106 @@ test "MAP saves both XL template identities and never borrows a non-XL port" {
     try expect(!t.s.recording());
     try expect(t.s.engine.inbox.pop() != null);
 }
+
+test "minilogue xd MAP learns actual 10-bit knobs, retains 7-bit links and saves the resolution" {
+    const t = try Test.init();
+    defer t.deinit();
+    const d = try Desk.init(t);
+    defer d.deinit();
+    const slot = &d.m.slots.getPtr(.in).items[Desk.knobs];
+    slot.name = .from(@import("../minilogue.zig").input);
+    d.m.tell();
+    const panel = try t.s.load(0, .{ .kind = .courier }, null);
+    const cutoff = Target{ .setting = .{ .id = panel.id, .index = 0 } };
+    const coarse = Target{ .setting = .{ .id = panel.id, .index = 1 } };
+    const original = Remote.Source{ .device = slot.name, .input = slot.unique, .manual = true, .channel = 1, .number = 43 };
+    _ = try t.s.remote.join(alloc, original, coarse, .knob);
+    Map.flip(t.ui);
+    Map.choose(t.ui, cutoff);
+    d.tick();
+    d.say(Desk.knobs, &.{ 0xb1, 63, 6 });
+    try expect(t.s.remote.find(cutoff) == null);
+    // Several low-bit changes with an identical high byte are absolute.
+    d.say(Desk.knobs, &.{ 0xb1, 43, 61, 0xb1, 63, 1, 0xb1, 43, 61, 0xb1, 63, 2, 0xb1, 43, 61 });
+    const link = t.s.remote.find(cutoff).?;
+    try equal(.control, link.from.kind);
+    try equal(43, link.from.number);
+    try equal(1, link.from.channel);
+    try equal(1023, link.from.top);
+    try equal(.absolute, link.way);
+    try expect(!link.from.same(&original));
+    d.say(Desk.knobs, &.{ 0xb1, 63, 7 });
+    try equal(43, link.from.number);
+    Map.flip(t.ui);
+    d.tick();
+    // Captured on the xd. A small move changes only the low bits.
+    d.say(Desk.knobs, &.{ 0xb1, 63, 6, 0xb1, 43, 59 });
+    try equal(Module.Courier.xdCCValue(59 * 8 + 6), panel.get(0));
+    try equal(59 * 129, panel.get(1));
+    d.say(Desk.knobs, &.{ 0xb1, 63, 4, 0xb1, 43, 59 });
+    try equal(Module.Courier.xdCCValue(59 * 8 + 4), panel.get(0));
+    try equal(59 * 129, panel.get(1));
+    const encoded = try Project.write(alloc, t.s);
+    defer alloc.free(encoded);
+    const copy = try Project.read(alloc, 48000, encoded);
+    defer copy.destroy();
+    try expect(!copy.remote.links.items[0].from.xd());
+    try expect(copy.remote.links.items[1].from.same(&link.from));
+    try equal(1023, copy.remote.links.items[1].from.top);
+}
+
+test "minilogue xd CC 63 belongs to one adjacent knob on its own port and channel" {
+    const t = try Test.init();
+    defer t.deinit();
+    const d = try Desk.init(t);
+    defer d.deinit();
+    const slots = d.m.slots.getPtr(.in);
+    const slot = &slots.items[Desk.knobs];
+    slot.name = .from("KORG minilogue xd KBD/KNOB");
+    slots.items[Desk.keys].name = .from("minilogue xd MIDI IN");
+    d.m.tell();
+    const m = try t.s.load(0, .{ .kind = .courier }, null);
+    const numbers = [_]u8{ 43, 44, 54, 104, 43 };
+    for (numbers, 0..) |n, k| {
+        const source = Remote.Source{ .device = slot.name, .input = slot.unique, .channel = if (k == 4) 0 else 1, .number = n, .top = 1023 };
+        _ = try t.s.remote.join(alloc, source, .{ .setting = .{ .id = m.id, .index = @intCast(k) } }, .knob);
+    }
+    const target = Target{ .setting = .{ .id = m.id, .index = 5 } };
+    Map.flip(t.ui);
+    Map.choose(t.ui, target);
+    d.tick();
+    d.say(Desk.keys, &.{ 0xb1, 63, 3 });
+    const ordinary = t.s.remote.find(target).?;
+    try equal(63, ordinary.from.number);
+    try expect(!ordinary.from.xd());
+    Map.flip(t.ui);
+    d.tick();
+    const val = Module.Courier.xdCCValue;
+    const when = Midi.now();
+    d.m.parse(Desk.knobs, when, &.{ 0xb1, 63, 6 });
+    d.m.parse(Desk.keys, when, &.{ 0xb1, 63, 1 });
+    d.m.parse(Desk.knobs, when, &.{ 0xb0, 43, 38, 0xb1, 43, 38, 0xb1, 44, 38 });
+    d.tick();
+    try equal(val(38 * 8), m.get(4));
+    try equal(val(38 * 8 + 6), m.get(0));
+    try equal(val(38 * 8), m.get(1));
+    try equal(129, m.get(5));
+    d.say(Desk.knobs, &.{ 0xb1, 63, 7, 0xb1, 54, 127, 0xb1, 63, 5, 0xb1, 104, 0 });
+    try equal(16383, m.get(2));
+    try equal(val(5), m.get(3));
+    d.say(Desk.knobs, &.{ 0xb1, 63, 123, 0xb1, 54, 5 });
+    try equal(val(40), m.get(2));
+    // CC 19 is unmapped. It must break the pair even at the same timestamp.
+    d.say(Desk.knobs, &.{ 0xb1, 63, 7, 0xb1, 19, 41, 0xb1, 54, 9 });
+    try equal(val(72), m.get(2));
+    d.m.parse(Desk.knobs, when, &.{ 0xb1, 63, 4 });
+    d.m.parse(Desk.knobs, when + @as(u64, @intFromFloat(Midi.second() * 0.02)), &.{ 0xb1, 54, 6 });
+    d.tick();
+    try equal(val(48), m.get(2));
+    d.m.parse(Desk.knobs, when, &.{ 0xb1, 63, 7 });
+    d.tick();
+    Map.resetInput(t.ui, t.s, d.m, Desk.knobs);
+    d.m.parse(Desk.knobs, when, &.{ 0xb1, 104, 2 });
+    d.tick();
+    try equal(val(16), m.get(3));
+}

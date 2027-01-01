@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "name": "Model D",
+  "output": "MODEL D",
+  "channel": 1,
+  "accent": "#FBC269",
+  "pages": [
+    {
+      "title": "PLAY",
+      "accent": "#FBC269",
+      "controls": [
+        {
+          "name": "Pitch bend",
+          "mode": "bend",
+          "value": 8192
+        },
+        {
+          "name": "Mod wheel",
+          "style": "fader",
+          "mode": "cc",
+          "number": 1,
+          "value": 0
+        }
+      ]
+    }
+  ]
+}

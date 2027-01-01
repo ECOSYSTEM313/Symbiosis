@@ -81,6 +81,8 @@ pub const Slot = struct {
     /// How the system tells two devices of the same kind apart.
     unique: i32 = 0,
     use: Use = .{},
+    /// A temporary WING DAW assignment enabled MAP. Do not persist it.
+    wing_map: bool = false,
     /// The control surface that this is, if somebody has chosen one. Without that it goes
     /// by the name, and `-` says that it is none.
     surface: Label = .{},
@@ -275,6 +277,9 @@ rolls: bool = false,
 /// Whether anything but keys has moved, whether the pedal is down, and the keys
 /// that are.
 const Hand = struct {
+    /// Count channel messages even when a particular CC goes straight
+    /// to the track. A multipart control must not span those messages.
+    ordinal: u32 = 0,
     moved: bool = false,
     pedal: bool = false,
     down: u128 = 0,
@@ -497,6 +502,7 @@ pub fn claim(m: *Midi, all: u32) bool {
 /// Turns one of the switches of a device.
 pub fn flip(m: *Midi, side: Side, i: usize, what: What) void {
     const s = &m.slots.getPtr(side).items[i];
+    if (what == .remote) s.wing_map = false;
     switch (what) {
         inline else => |x| @field(s.use, @tagName(x)) = !@field(s.use, @tagName(x)),
     }
@@ -591,6 +597,56 @@ pub fn inquire(m: *Midi, port: u8, expected: u32) bool {
     if (port == own or port >= most or expected == 0 or m.endpoint(port) != expected) return false;
     return m.enqueue(port, &@import("midi_observe.zig").inquiry, true, expected);
 }
+/// Explicitly select an already-installed oscillator. Both CCs travel
+/// together and a recycled numeric port cannot take the packet.
+pub fn selectXd(m: *Midi, channel: u4, slot: u4) bool {
+    const Xd = @import("minilogue.zig");
+    const i = Xd.port(m, .out) orelse return false;
+    const expected = m.slots.getPtr(.out).items[i].endpoint;
+    if (expected == 0 or m.endpoint(i) != expected) return false;
+    return m.enqueue(i, &Xd.select(channel, slot), true, expected);
+}
+/// Only an explicit read on the Symbiosis PRO-8000 panel may issue this query.
+pub fn requestPro800(m: *Midi, token: u7) bool {
+    const Pro = @import("pro800.zig");
+    const p = Pro.Ports.find(m) orelse return false;
+    if (m.stale.load(.acquire) or m.endpoint(p.output) != p.destination) return false;
+    return m.enqueue(p.output, &Pro.request(token), true, p.destination);
+}
+
+/// Read-only transactions have an explicit destination even if the port
+/// table changes while their requests are waiting in the output queue.
+pub fn requestEdit(m: *Midi, p: @import("synth_editor.zig").Ports, request: []const u8) bool {
+    if (!p.connected(m) or m.endpoint(p.output) != p.destination) return false;
+    return m.enqueue(p.output, request, true, p.destination);
+}
+
+/// Only addressed performance parameters are available on this path.
+pub fn modelDSetting(m: *Midi, out: @import("analog_synth.zig").Output, device_id: u4, param: @import("analog_synth.zig").Parameter, value: u7) bool {
+    if (!out.current(m, .model_d)) return false;
+    const message = param.message(device_id, value) orelse return false;
+    return m.enqueue(out.index, &message, true, out.endpoint);
+}
+
+/// Explicit WING connection only. The MIDI output thread checks the
+/// endpoint again immediately before transmission, including queued SysEx.
+pub fn wingMessage(m: *Midi, port: u8, expected: u32, bytes: []const u8) bool {
+    if (m.stale.load(.acquire) or port == own or port >= most or expected == 0 or m.endpoint(port) != expected or bytes.len == 0) return false;
+    return m.enqueue(port, bytes, true, expected);
+}
+
+/// Two volatile voice trims. Keep both NRPNs in one endpoint-bound packet.
+pub fn pro800Voices(m: *Midi, ports: @import("pro800.zig").Ports, channel: u4, values: [2]u14) bool {
+    if (!ports.connected(m) or m.endpoint(ports.output) != ports.destination) return false;
+    var packet: [24]u8 = undefined;
+    var room: [midi.Phrase.most]u8 = undefined;
+    for (values, 0..) |v, i| {
+        const nrpn = @import("../rack/courier.zig").encode(.{ .mode = .nrpn, .number = @intCast(10624 + i) }, channel, v, &room) catch return false;
+        @memcpy(packet[i * 12 ..][0..12], nrpn);
+    }
+    return m.enqueue(ports.output, &packet, true, ports.destination);
+}
+
 fn enqueue(m: *Midi, port: usize, bytes: []const u8, firm: bool, expected: u32) bool {
     if (bytes.len == 0) return true;
     if (m.lights.free() == 0) return false;
@@ -652,7 +708,7 @@ fn write(m: *Midi, io: std.Io) !void {
     var fixed = std.heap.FixedBufferAllocator.init(&room);
     var lists: [2][most]File.Entry = undefined;
     for (std.enums.values(Side), &lists) |side, *list| for (m.slots.getPtr(side).slice(), list[0..m.slots.getPtr(side).count]) |*s, *e| {
-        e.* = .{ .name = s.name.text(), .notes = s.use.notes, .sync = s.use.sync, .map = s.use.remote, .code = s.use.code, .offset = s.offset, .surface = s.surface.text(), .met = s.met };
+        e.* = .{ .name = s.name.text(), .notes = s.use.notes, .sync = s.use.sync, .map = s.use.remote and !s.wing_map, .code = s.use.code, .offset = s.offset, .surface = s.surface.text(), .met = s.met };
     };
     const said = try std.json.Stringify.valueAlloc(fixed.allocator(), File{ .takeover = @tagName(m.takeover), .inputs = lists[0][0..m.slots.getPtr(.in).count], .outputs = lists[1][0..m.slots.getPtr(.out).count] }, .{ .whitespace = .indent_1 });
     if (std.fs.path.dirname(m.file)) |folder| try std.Io.Dir.cwd().createDirPath(io, folder);
@@ -889,19 +945,20 @@ fn hear(m: *Midi, port: u8, time: u64, x: [3]u8) void {
     const a: u7 = @intCast(x[1]);
     const b: u7 = @intCast(x[2]);
     const use = m.useOf(.in, port);
+    const hand = &m.hands[port][channel];
+    hand.ordinal +%= 1;
     if (x[0] == 0xb0 and a == 56) {
         m.repeat_down[port].store(b != 0, .release);
         if (b == 0) m.padRepeat(port, 0);
     }
     const ours = use.remote and !m.playsAxis(port, x[0]) and m.call(port, time, x);
     if (x[0] & 0xf0 == 0xb0) {
-        const buttons = &m.hands[port][channel].buttons;
+        const buttons = &hand.buttons;
         const mask = @as(u128, 1) << a;
         if (ours and b > 0) buttons.* |= mask else buttons.* &= ~mask;
     }
     if (m.tap(port, time, x, use.notes)) return;
     if (!use.notes) return;
-    const hand = &m.hands[port][channel];
     const bit = @as(u128, 1) << a;
     const from = Engine.Played{ .time = time, .port = port, .channel = channel };
     switch (x[0] & 0xf0) {
@@ -1056,6 +1113,7 @@ fn releaseHeld(m: *Midi, port: u8) void {
 }
 fn queueCall(m: *Midi, c: Remote.Call) bool {
     var event = c;
+    event.ordinal = m.hands[c.port][c.channel].ordinal;
     event.endpoint = m.ports.getPtr(.in)[c.port].endpoint.load(.acquire);
     return m.calls.push(event);
 }

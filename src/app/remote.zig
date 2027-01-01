@@ -48,6 +48,8 @@ pub const words = (4 * 128 + 2 + 63) / 64;
 pub const Call = struct {
     /// The receiving endpoint at enqueue time. A replacement can reuse its slot.
     endpoint: u32 = 0,
+    /// Per input and channel, counting even messages outside the mapping.
+    ordinal: u32 = 0,
     /// A pad-mode change must precede the next pad even in a single packet.
     xl_template: ?u4 = null,
     apc_report: ?@import("surface/apc64_report.zig").Event = null,
@@ -110,6 +112,11 @@ fn bit(kind: Kind, number: u7) usize {
 }
 /// The messages that a control is made of, by the bits of `Midi.taken`.
 pub fn claims(x: *const Source, buf: *[6]usize) []const usize {
+    if (x.xd()) {
+        buf[0] = bit(.control, 63);
+        buf[1] = bit(.control, @intCast(x.number));
+        return buf[0..2];
+    }
     const numbers: []const u7 = switch (x.kind) {
         .fine => &.{ @intCast(x.number & 31), @intCast(x.number & 31 | 32) },
         .nrpn => &.{ 98, 99, 6, 38, 96, 97 },
@@ -216,8 +223,14 @@ pub const Source = struct {
     number: u14 = 0,
     /// The largest value of a parameter, for not all of them use all the way.
     top: u14 = 16383,
+
+    /// Older CC links use just the high byte. Only explicitly wide xd knob
+    /// assignments also own the CC 63 prefix on their channel.
+    pub fn xd(x: *const Source) bool {
+        return x.kind == .control and x.top == 1023 and Module.Courier.xdCCNumber(x.number);
+    }
     pub fn same(a: *const Source, b: *const Source) bool {
-        return a.input == b.input and a.manual == b.manual and a.xl_template == b.xl_template and a.channel == b.channel and a.kind == b.kind and a.number == b.number and std.mem.eql(u8, a.device.text(), b.device.text());
+        return a.input == b.input and a.manual == b.manual and a.xl_template == b.xl_template and a.channel == b.channel and a.kind == b.kind and a.number == b.number and a.xd() == b.xd() and std.mem.eql(u8, a.device.text(), b.device.text());
     }
     /// As it is written on the control, if there is room for so little.
     pub fn text(x: *const Source, buf: *[16]u8) []const u8 {
@@ -227,7 +240,7 @@ pub const Source = struct {
             .fine => std.fmt.bufPrint(buf, "CC{d}+", .{x.number}),
             .nrpn => std.fmt.bufPrint(buf, "NR{d}", .{x.number}),
             .rpn => std.fmt.bufPrint(buf, "RP{d}", .{x.number}),
-            .control => std.fmt.bufPrint(buf, "CC{d}", .{x.number}),
+            .control => std.fmt.bufPrint(buf, "CC{d}{s}", .{ x.number, if (x.xd()) " 10b" else "" }),
             .program => std.fmt.bufPrint(buf, "PC{d}", .{@as(u32, x.number) + 1}),
             .bend => std.fmt.bufPrint(buf, "Bend", .{}),
             .pressure, .touch => std.fmt.bufPrint(buf, "Press", .{}),

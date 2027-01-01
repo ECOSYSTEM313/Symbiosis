@@ -1,0 +1,20 @@
+{
+  "header": {
+    "platform": "minilogue-xd",
+    "module": "osc",
+    "api": "1.1-0",
+    "dev_id": 0,
+    "prg_id": 1,
+    "version": "1.0-0",
+    "name": "Tide Pool",
+    "num_param": 6,
+    "params": [
+      ["Detune", 0, 100, "%"],
+      ["Solo",   0, 100, "%"],
+      ["Sub",    0, 100, "%"],
+      ["Ring",   0, 100, "%"],
+      ["Dark",   0, 100, "%"],
+      ["Swell",  0, 100, "%"]
+    ]
+  }
+}

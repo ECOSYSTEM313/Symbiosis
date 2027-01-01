@@ -6,8 +6,8 @@ Facts come from makers' papers and the MIDI specification where a link stands be
 
 ## In short
 
-1. **MIDI in is in good shape.** Knobs with 7 and 14 bits, NRPN, RPN, endless knobs, SysEx, 33 built-in surface models and your own ones all work in the tests.
-2. **[MIDI Control](GUIDE.md#midi-control) sends to hardware.** Eight automatable knobs send 7-bit CC, 14-bit CC pairs, NRPN and SysEx. The next check is a physical synth with a documented parameter map.
+1. **MIDI in** supports seven-bit controls, [minilogue xd ten-bit controls](MINILOGUE_XD_MIDI.md#ten-bit-knobs-and-custom-mappings), 14-bit pairs, NRPN, RPN, endless knobs, SysEx and built-in or custom surfaces.
+2. **[MIDI Control](GUIDE.md#midi-control) sends to hardware.** Eight automatable knobs send seven-bit CC, 14-bit CC pairs, NRPN, SysEx and the xd's ten-bit and USER messages. Open **View → Mappings** to browse [hardware profiles](MIDI_PROFILES.md) by manufacturer.
 3. **[CV Out](CV.md) uses dedicated channels on the named multichannel interface.** Choose and verify the DC lines, measure both test levels and arm each bus by hand. Enable [CV In](CV.md#play-the-rack-from-an-external-sequencer) separately. The oscillator sweep uses a mono audio return. Physical testing remains open.
 4. **Physical audio outputs** have a 5 Hz DC blocker and a hard sample ceiling. CV enters the output buffer after this stage. Check the routing inside the interface separately.
 
@@ -21,7 +21,8 @@ Facts come from makers' papers and the MIDI specification where a link stands be
 | SysEx out | At most 255 bytes in a packet and 3125 bytes a second, the speed of a five-pin cable. Other messages to the same device wait until it is through |
 | Templates | Text with blanks, such as `F0 41 10 42 12 [ 40 00 04 {v} {sum} F7`. They know halves, half bytes, channels, colors, letters and two kinds of checksum |
 | Surfaces | Model, lamps, pages, workshop, monitor. [Working with Push 1 and Symbiosis](PUSH_1.md) covers the Session grid, MIDI sequencers and Repeat. |
-| [SH-4d](SH-4D.md) | Five MIDI parts and six stereo USB pairs. **Help** includes [the SH-4d quick reference](SH-4d%20Quick%20Reference.pdf). |
+| [minilogue xd](MINILOGUE_XD_MIDI.md) | **View → Mappings → Korg → minilogue xd → ADD XD TRACK** opens 40 linked controls and six USER parameters. [Editable widget](Widgets/minilogue%20xd.symbiosis-widget). |
+| [SH-4d](SH-4D.md) | **View → Mappings → Roland → SH-4d → MAP 5 PARTS** creates five MIDI tracks. The setup panel also routes six stereo USB pairs. **Help** includes [the SH-4d quick reference](SH-4d%20Quick%20Reference.pdf). |
 | Controller setup | [Launch Control XL layers and isolation](LAUNCH_CONTROL_XL.md), [Launchpad protocol checks](LAUNCHPAD.md), [Port choices and DIY template](CONTROLLER_PROFILES.md), [APC64 session control](APC64.md), [monome Grid and Arc](MONOME.md) |
 | Identity | Asked by hand with **WHO IS IT** in the monitor. The built-in APC64 profile checks identity on its DAW port after LIGHTS is enabled. |
 | Echo | A control that is being turned gets nothing back until it has rested for 0.4 seconds |
@@ -47,6 +48,7 @@ These are good first templates, because their makers publish them:
 
 - **7 bits are coarse.** Over ten octaves of a filter, one step is almost a half tone. 14 bits are 128 times finer.
 - **Pairs cannot be guessed.** Controller 43 can be the fine half of 11, or a knob of its own. The [minilogue xd](https://www.korg.com/us/support/download/manual/0/811/4440/) uses it as cutoff. So a pair has to be a property of the mapping, as it is here.
+- **The xd sends the low bits first.** On **minilogue xd KBD/KNOB**, MIDI Map combines CC 63 (0–7) with the next CC 43, 44, 54 or 104 on the same input and channel when the messages arrive less than 10 ms apart. A missing or stale prefix contributes zero. Existing seven-bit links still receive the upper seven bits. Other controllers can use CC 63 independently.
 - **An NRPN is one message in four parts.** Nothing may come between them on the same channel. Whatever sends them has to do it from one thread.
 - **Endless knobs speak in several ways.** `41` is a step forward for one kind and a step back for another. One turn in a known direction settles it, so the workshop asks for a turn to the right.
 - **MIDI 2.0 can wait.** macOS translates for older programs by itself. Values are kept finer than MIDI inside, so only the ports would have to change later.
@@ -108,6 +110,6 @@ The [practice rack](CV%20Practice.symbiosis) demonstrates steps 5 and 6 without 
 
 - First-generation Push still needs a full performance pass. The other surface profiles need a first check on their respective controllers.
 - The pace of 3125 bytes a second is right for five-pin cables. Some old devices also need a pause between messages, which is not built.
-- Controller 63 as a prefix with three more bits, as on the minilogue xd, is not understood yet.
+- The [xd input check](MINILOGUE_XD_MIDI.md#what-was-checked) observed CC 63 before Cutoff, Resonance and Shape. Shift Shape and outgoing parameter changes still need a hardware check.
 - The papers for machine control are for members only. What is known here comes from second sources.
 - The voltages of several common interfaces were not found in their makers' papers.

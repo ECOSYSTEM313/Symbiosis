@@ -702,3 +702,133 @@ test "Launchpad grids reserve empty GM aliases until a drum is loaded" {
     b.hit(1, 0x90, pad(0, 0));
     try equal(0, c.count);
 }
+
+const Wing = @import("../wing_daw.zig");
+test "WING MCU is opt-in, follows port roles instead of enumeration order, and banks all three units" {
+    const b = try Bench.init(&.{ "WING 3", "WING 4", "WING 2", "WING 1" });
+    defer b.deinit();
+    const ui = b.t.ui;
+    const s = b.t.s;
+    for (0..32) |_| _ = try s.addTrack(.midi);
+    try equal(0, Wing.status(ui).count);
+    try expect(b.long.items.len == 0 and b.m.lights.empty());
+    for (1..5) |i| try expect(ui.surfaces.live[i] == null);
+    try Wing.enable(ui, s, 3, false);
+    try equal(3, Wing.status(ui).count);
+    try expect(!Wing.status(ui).feedback);
+    const main = 4;
+    const ext1 = 3;
+    const ext2 = 1;
+    const general = 2;
+    try equal(0, b.live(main).x);
+    try equal(8, b.live(ext1).x);
+    try equal(16, b.live(ext2).x);
+    try expect(ui.surfaces.live[general] == null);
+    for ([_]u8{ main, ext1, ext2 }) |port| {
+        try equal(~@as(u64, 0), b.m.taken[port][0][0].load(.monotonic));
+        try equal(null, b.live(port).out);
+        try equal(0, b.m.slots.getPtr(.in).items[port].surface.len);
+    }
+    try equal(0, b.m.taken[general][0][0].load(.monotonic));
+    b.hit(general, 0x90, 16);
+    try equal(0, s.strips.items[0].channel.get(2));
+    b.hit(ext1, 0x90, 16);
+    try equal(1, s.strips.items[8].channel.get(2));
+    b.hit(ext2, 0x90, 24);
+    try equal(16, s.open.strip);
+    b.say(main, &.{ 0xe0, 0, 32 });
+    const channel = s.strips.items[0].channel;
+    try near(@as(f32, 32 * 128) / 16383, channel.shareAt(0, channel.heard(0)), 0.02);
+    // The bank button and extender fader can be in one UI frame.
+    b.m.parse(main, Midi.now(), &.{ 0x90, 47, 127, 0x90, 47, 0 });
+    b.m.parse(ext2, Midi.now(), &.{ 0x90, 16, 127, 0x90, 16, 0 });
+    b.tick();
+    try equal(9, Wing.status(ui).first);
+    try equal(16, b.live(ext1).x);
+    try equal(24, b.live(ext2).x);
+    try equal(1, s.strips.items[24].channel.get(2));
+    try equal(0, s.strips.items[16].channel.get(2));
+    b.hit(main, 0x90, 48);
+    try equal(8, Wing.status(ui).first);
+    b.hit(main, 0x90, 41);
+    try equal(.send_a, b.live(ext1).dials);
+    try equal(.send_a, b.live(ext2).dials);
+    try expect(b.long.items.len == 0 and b.m.lights.empty());
+    Wing.disable(ui, s);
+    try equal(0, Wing.status(ui).count);
+    for (1..5) |i| try expect(ui.surfaces.live[i] == null);
+    try expect(b.m.lights.empty());
+}
+
+test "WING Rack and Compact separate MCU from General, restore MAP and require complete pairs" {
+    for ([_][2][]const u8{ .{ "WING-Rack Port 1", "WING-Rack Port 2" }, .{ "WING-Compact Port 1", "WING-Compact Port 2" } }) |names| {
+        const b = try Bench.init(&names);
+        defer b.deinit();
+        const s = b.t.s;
+        const ui = b.t.ui;
+        b.m.flip(.in, 1, .remote);
+        const input = &b.m.slots.getPtr(.in).items[1];
+        try expect(!input.use.remote);
+        try std.testing.expectError(error.NoSuchPort, Wing.enable(ui, s, 2, true));
+        try expect(b.m.lights.empty() and !input.use.remote);
+        try Wing.enable(ui, s, 1, false);
+        try expect(input.use.remote and input.wing_map);
+        try expect(ui.surfaces.live[2] == null);
+        try std.testing.expectError(error.NoSuchPort, Wing.enable(ui, s, 3, true));
+        try expect(!Wing.status(ui).feedback);
+        try equal(1, Wing.status(ui).count);
+        b.hit(1, 0x90, 16);
+        try equal(1, s.strips.items[0].channel.get(2));
+        b.plug(&.{});
+        b.tick();
+        try expect(!input.use.remote and !input.wing_map);
+        try equal(0, Wing.status(ui).count);
+        b.plug(&names);
+        b.tick();
+        try expect(ui.surfaces.live[1] == null and b.m.lights.empty());
+        b.m.flip(.out, 1, .notes);
+        try std.testing.expectError(error.PortBusy, Wing.enable(ui, s, 1, true));
+        try equal(0, Wing.status(ui).count);
+    }
+}
+
+test "WING feedback stays on the expected DAW endpoints, respects touch and never resets motors on exit" {
+    const b = try Bench.init(&.{ "WING 1", "WING 2", "WING 3", "WING 4" });
+    defer b.deinit();
+    const ui = b.t.ui;
+    const s = b.t.s;
+    try Wing.enable(ui, s, 2, true);
+    try expect(Wing.status(ui).feedback);
+    var saw: [2]bool = @splat(false);
+    while (b.m.lights.pop()) |l| {
+        try expect(l.port == 1 or l.port == 2);
+        try equal(@as(u32, 49) + l.port, l.expected);
+        if (l.long != 0) {
+            var packet: [128]u8 = undefined;
+            b.m.letters.pop(packet[0..l.long]);
+            try std.testing.expectEqualSlices(u8, &.{ 0xf0, 0, 0, 0x66, if (l.port == 1) @as(u8, 0x14) else 0x15, 0x12 }, packet[0..6]);
+            saw[l.port - 1] = true;
+        }
+    }
+    try expect(saw[0] and saw[1]);
+    b.settle();
+    b.lamps[1][0xe0] = @splat(null);
+    b.say(1, &.{ 0x90, 104, 127 });
+    s.strips.items[0].channel.set(0, 0);
+    b.settle();
+    for (b.lamps[1][0xe0]) |value| try equal(null, value);
+    b.say(1, &.{ 0x90, 104, 0 });
+    b.settle();
+    try equal(0, b.lamps[1][0xe0][0].?);
+    try expect(!b.m.slots.getPtr(.out).items[1].use.remote);
+    try expect(!b.m.slots.getPtr(.out).items[1].met);
+    Wing.disable(ui, s);
+    try expect(b.m.lights.empty());
+    try Wing.enable(ui, s, 2, true);
+    b.collect();
+    b.plug(&.{ "WING 1", "Keys", "WING 3", "WING 4" });
+    b.tick();
+    try equal(0, Wing.status(ui).count);
+    try expect(ui.surfaces.live[1] == null);
+    try equal(0, b.count.*);
+}

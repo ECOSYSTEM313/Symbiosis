@@ -34,7 +34,6 @@ pub fn open(ui: *Ui, s: *Session, mode: Mode) void {
         .controls => .controls,
     };
     change(ui, s, mode, to);
-    if (mode == .clip and ui.workspace.mode == .clip and !ui.view_locked and ui.preferences.current == null) ui.sizePane(s, .maximum);
 }
 
 /// All navigation, including shortcuts, drag-hover and hardware requests,
@@ -42,7 +41,10 @@ pub fn open(ui: *Ui, s: *Session, mode: Mode) void {
 pub fn change(ui: *Ui, s: *Session, mode: Mode, to: Ui.View) void {
     const w = &ui.workspace;
     if (ui.preferences.current != null) return;
-    if (w.mode == mode and ui.view == to) {
+    // Both focused layouts use the grid. A maximized detail pane can
+    // cover Session, and a row or device can replace the clip editor.
+    // Reapply either layout even when its mode and view already match.
+    if (w.mode == mode and ui.view == to and mode != .clip and mode != .session) {
         if (mode == .studio and ui.expandedClip() and !ui.navigationBlocked()) ui.sizePane(s, .restore);
         return;
     }
@@ -75,6 +77,7 @@ pub fn change(ui: *Ui, s: *Session, mode: Mode, to: Ui.View) void {
             w.studio = null;
         },
         .clip => {
+            Ui.Bay.close(ui);
             ui.side = false;
             ui.low = true;
             ui.master = false;
@@ -82,6 +85,8 @@ pub fn change(ui: *Ui, s: *Session, mode: Mode, to: Ui.View) void {
             ui.focus = .clip;
         },
         .session => {
+            Ui.Bay.close(ui);
+            ui.master = false;
             ui.side = false;
             ui.low = false;
             ui.focus = .clip;
@@ -139,38 +144,50 @@ pub fn toggle(ui: *Ui, s: *Session) void {
     ui.status = if (ui.view_locked) "View locked. Playback and editing stay live. Click LOCKED to switch views again." else "View unlocked.";
 }
 
-/// Compact windows keep two rows inside the same transport bar. Positions
-/// stay fixed even when automation resume and timeline return appear.
-pub const compact_width = 1360;
-pub const wide_width = 572;
-pub const narrow_width = 236;
+/// Reserve space for two groups even while Resume and Back are visible.
+/// Only the widest windows fit both on one line with the transport.
+pub const tight_width = 1150;
+pub const single_row_width = 1630;
 pub fn header(ui: *Ui) void {
     const g = &ui.screen;
-    const narrow = g.w < compact_width;
+    const tight = g.w < tight_width;
+    const single = g.w >= single_row_width;
     const locked = ui.view_locked;
     const studio = ui.workspace.mode == .studio;
-    const y: i32 = if (narrow) 2 else 9;
-    const h: i32 = if (narrow) 18 else 26;
-    const face = if (narrow) @as(@import("../screen.zig").Face, .small) else .body;
-    var x = g.w - @as(i32, if (narrow) narrow_width else wide_width);
-    const view_widths = if (narrow) [_]i32{ 33, 54, 33, 25 } else [_]i32{ 38, 60, 38, 32 };
+    const y: i32 = if (single) 9 else 1;
+    const h: i32 = if (single) 26 else 20;
+    const face: @import("../screen.zig").Face = if (tight) .small else .body;
+    const group: i32 = if (tight) 328 else 400;
+    const second = g.w - group - 8;
+    var x = if (single) second - group - 8 else second;
+    const view_widths = if (tight) [_]i32{ 32, 56, 32, 26 } else [_]i32{ 40, 68, 40, 32 };
     for ([_]Ui.View{ .grid, .timeline, .rack, .lab }, [_][]const u8{ "GRID", "TIMELINE", "RACK", "LAB" }, view_widths) |v, title, width| {
         const active = studio and ui.view == v;
         ui.plate(x, y, width, h, face, title, if (locked and !active) style.off else style.bright, active, .{ .view = v });
         x += width + 3;
     }
-    ui.plate(x, y, if (narrow) 44 else 48, h, face, "STUDIO", if (locked and !studio) style.off else style.dim, studio, .{ .workspace = .studio });
-    x += if (narrow) @as(i32, 47) else 51;
-    ui.plate(x, y, if (narrow) 24 else 51, h, face, if (narrow) "MIX" else "MIXER", if (locked) style.off else 0xf3bd79, false, .{ .mix = .window });
-    x = if (narrow) g.w - narrow_width else x + 61;
-    const bottom: i32 = if (narrow) 23 else 9;
-    const widths = if (narrow) [_]i32{ 29, 45, 21, 55 } else [_]i32{ 40, 58, 32, 69 };
-    for ([_]Mode{ .clip, .session, .dj, .controls }, [_][]const u8{ "CLIP", "SESSION", "DJ", "CONTROLS" }, widths) |mode, title, width| {
+    const modes = if (tight) [_]i32{ 44, 24, 58 } else [_]i32{ 54, 30, 70 };
+    for ([_]Mode{ .studio, .dj, .controls }, [_][]const u8{ "STUDIO", "DJ", "CONTROLS" }, modes) |mode, title, width| {
         const active = ui.workspace.mode == mode;
-        ui.plate(x, bottom, width, h, face, title, if (locked and !active) style.off else if (active) style.teal else style.bright, active, .{ .workspace = mode });
+        ui.plate(x, y, width, h, face, title, if (locked and !active) style.off else if (mode == .studio) style.dim else if (active) style.teal else style.bright, active, .{ .workspace = mode });
         x += width + 3;
     }
-    x += 2;
+    ui.plate(x, y, if (tight) 35 else 45, h, face, "MIXER", if (locked) style.off else 0xf3bd79, false, .{ .mix = .window });
+
+    x = second;
+    const bottom: i32 = if (single) 9 else 22;
+    const widths = if (tight) [_]i32{ 56, 73 } else [_]i32{ 66, 83 };
+    for ([_]Mode{ .session, .clip }, [_][]const u8{ "SESSION", "CLIP EDITOR" }, widths) |mode, title, width| {
+        const active = ui.workspace.mode == mode;
+        const color: u32 = if (mode == .session) style.audio else style.bright;
+        ui.plate(x, bottom, width, h, face, title, if (locked and !active) style.off else color, active, .{ .workspace = mode });
+        x += width + 3;
+    }
+    const windows = if (tight) [_]i32{ 67, 63 } else [_]i32{ 94, 87 };
+    for ([_]Ui.Touch.View{ .touch_grid, .quick_mix }, windows) |view, width| {
+        Ui.Touch.shortcut(ui, view, Ui.Touch.rect(x, bottom, width, h));
+        x += width + 3;
+    }
     const width = g.w - x - 8;
     const color: u32 = if (locked) style.cv else style.dim;
     const ink = if (locked) style.back else color;

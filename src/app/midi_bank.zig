@@ -38,6 +38,7 @@ pub const Mode = enum {
         return mode == .output or mode == .factory or mode == .notes;
     }
     fn wants(mode: Mode, item: Observe.Item, channel: ?u4, profile: ?*const Profiles.Profile, pad_kind: ?Remote.Kind) bool {
+        if (item.kind == .control and item.number == 63 and profile == @import("minilogue.zig").profile()) return false;
         if (mode.pads() and pad_kind != null and item.kind != pad_kind.?) return false;
         if (channel) |ch| if (ch != item.channel) return false;
         return switch (mode) {

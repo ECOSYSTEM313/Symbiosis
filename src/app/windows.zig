@@ -117,6 +117,18 @@ const Pane = struct {
     }
     fn open(p: *Pane) !void {
         try p.prepare();
+        if (p.role == .consoles and owner.show_wing) {
+            owner.show_wing = false;
+            console.resign();
+            if (console.profile != .wing) {
+                owner.console_input = null;
+                console.profile = .wing;
+                console.first = 1;
+                console.layout = 0;
+            }
+            console.page = .setup;
+            p.redraw = true;
+        }
         front(p.native.?);
     }
     fn reset(p: *Pane) void {

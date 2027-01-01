@@ -206,7 +206,7 @@ pub fn draw(ui: *Ui, s: *const Session) void {
     var buf: [100]u8 = undefined;
     g.rect(d.x, d.y + 25, d.w, d.h - 25, style.back);
     if (s.time.front) {
-        button(ui, x, top, 168, "OPEN SESSION ROW", style.teal, false, .{ .open = scene });
+        button(ui, x, top, 168, "OPEN CHRONO ROW", style.teal, false, .{ .open = scene });
         return;
     }
     g.text(.body, x, top + 4, style.teal, style.print(&buf, "ROW {d}", .{scene + 1}));

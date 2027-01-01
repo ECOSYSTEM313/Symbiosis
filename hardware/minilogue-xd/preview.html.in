@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Symbiosis · minilogue xd listening guide</title>
+<style>
+:root{color-scheme:dark;--sea:#58eed1;--ink:#f4f7ff;--muted:#a9b8ca;--line:#333b4c}
+*{box-sizing:border-box}
+body{font:15px/1.4 system-ui,sans-serif;background:#0d1016;color:var(--ink);max-width:1200px;margin:auto;padding:clamp(14px,3vw,44px)}
+header{display:flex;align-items:end;justify-content:space-between;gap:16px;flex-wrap:wrap}
+header span,div span,.slot,label,footer{font:600 12px/1.4 ui-monospace,monospace;text-transform:uppercase;letter-spacing:.06em;color:var(--sea)}
+h1{font-size:clamp(26px,4vw,43px);line-height:1.2;letter-spacing:-.04em;margin:.25em 0 0}
+label{display:flex;align-items:center;gap:14px} input{accent-color:var(--sea);width:110px}
+p{color:#ced7e4;margin:14px 0}
+main{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,465px),1fr));gap:14px;margin:24px 0}
+article{--accent:var(--sea);padding:14px 18px;border:1px solid var(--line);border-radius:10px;background:#161b25;display:flex;flex-direction:column}
+article:nth-child(4n+2){--accent:#ffb45f}article:nth-child(4n+3){--accent:#9abaff}article:nth-child(4n){--accent:#c4a1ff}
+article:has([aria-pressed=true]){border-color:var(--accent)}
+button{touch-action:manipulation;cursor:pointer;display:flex;align-items:center;gap:14px;width:100%;background:none;border:0;padding:0;font:inherit;color:inherit;text-align:left;min-height:46px}
+button:focus-visible{outline:2px solid var(--accent);outline-offset:4px}
+button:hover strong{color:var(--accent)}
+strong{font-size:20px;letter-spacing:-.03em}
+.slot{color:var(--accent);border:1px solid;border-radius:4px;padding:5px 7px}
+svg{width:30%;max-width:154px;margin-left:auto;stroke:var(--accent);fill:none;stroke-width:1.25}
+.play{display:grid;place-items:center;width:39px;height:39px;border:1px solid var(--accent);color:var(--accent);border-radius:50%;font-size:17px}
+.play::after{content:'▶';margin-left:2px}
+[aria-pressed=true] .play{color:#0d1016;background:var(--accent);box-shadow:0 0 18px #ffffff22}
+[aria-pressed=true] .play::after{content:'■';margin-left:0}
+article p{margin:9px 0 14px;flex:1}
+article div{font-size:14px}div span{color:var(--accent);margin-right:4px}div span+span{margin-left:1em}
+ol{list-style-position:inside;display:grid;grid-template-columns:repeat(3,1fr);gap:5px 12px;padding:10px 0 0;margin:12px 0 0;border-top:1px solid var(--line)}
+li{color:var(--muted);font-size:13px}li::marker{font:11px ui-monospace,monospace;color:var(--accent)}b{font-variant-numeric:tabular-nums;font-weight:500;color:var(--ink)}
+footer{color:var(--muted);text-transform:none;letter-spacing:0}
+@media(max-width:500px){svg{display:none}.play{margin-left:auto}ol{grid-template-columns:repeat(2,1fr)}article div{font-size:13px}div span{font-size:10px}article{padding:12px}button{gap:10px}}
+@media print{*{color:#111!important;background:white!important}label,svg,.play{display:none}article{break-inside:avoid}button{min-height:0}main{display:block}article{margin:10px 0}}
+</style>
+<header><div><span>Symbiosis &nbsp; / &nbsp; minilogue xd</span><h1>Oscillator bank</h1></div>
+<label>Volume <input type="range" min="0" max="100" value="35"></label></header>
+<p>Tap a voice to hear one C3 at its starting settings. Tap again to stop. Each preview runs offline from a render of the packaged oscillator. The xd’s analog filter, amplifier and effects will color the sound on your synth.</p>
+<p>On the xd, select <b>USR</b> and choose the slot with <b>TYPE</b>. Raise the MULTI level. The six values below each voice follow the order in PROGRAM EDIT → MULTI ENGINE.</p>
+<main><!--voices--></main>
+<footer>USER 01 · Waves &nbsp; / &nbsp; USER 16 · spare<br>48 kHz mono · 1.5 seconds · peak matched · Shape and Shift Shape at midpoint · short fade at both ends</footer>
+<script>
+const volume=document.querySelector('input');
+let current;
+function stop(){
+ if(!current)return;
+ current.pause();
+ current.currentTime=0;
+ current.parentElement.querySelector('button').setAttribute('aria-pressed','false');
+ current=null;
+}
+volume.oninput=()=>{if(current)current.volume=volume.value/100};
+for(const button of document.querySelectorAll('button')){
+ const sample=button.parentElement.querySelector('audio');
+ sample.onended=()=>{if(current===sample)stop()};
+ button.onclick=()=>{
+  const playing=current===sample;
+  stop();
+  if(playing)return;
+  current=sample;
+  current.volume=volume.value/100;
+  button.setAttribute('aria-pressed','true');
+  sample.play().catch(()=>{if(current===sample)stop()});
+ };
+}
+document.onkeydown=e=>{if(e.key==='Escape')stop()};
+</script>
+</html>

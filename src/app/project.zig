@@ -1805,7 +1805,7 @@ fn takeSurface(s: *Session, ids: *const std.AutoHashMapUnmanaged(u32, *Module), 
 }
 
 fn controlOf(a: std.mem.Allocator, s: *const Session, l: *const Remote.Link) !?File.Control {
-    var x = File.Control{ .input = l.from.input, .manual = l.from.manual, .xl_template = l.from.xl_template, .device = try a.dupe(u8, l.from.device.text()), .kind = @tagName(l.from.kind), .channel = @as(u32, l.from.channel) + 1, .number = l.from.number, .top = if (l.from.kind.numbered()) l.from.top else 0, .to = @tagName(l.to), .low = l.low, .high = l.high, .way = @tagName(l.way) };
+    var x = File.Control{ .input = l.from.input, .manual = l.from.manual, .xl_template = l.from.xl_template, .device = try a.dupe(u8, l.from.device.text()), .kind = @tagName(l.from.kind), .channel = @as(u32, l.from.channel) + 1, .number = l.from.number, .top = if (l.from.kind.numbered() or l.from.xd()) l.from.top else 0, .to = @tagName(l.to), .low = l.low, .high = l.high, .way = @tagName(l.way) };
     const id = switch (l.to) {
         .setting => |t| t.id,
         .clip => |t| t.id,
@@ -1862,6 +1862,7 @@ fn linkOf(s: *const Session, ids: *const std.AutoHashMapUnmanaged(u32, *Module),
     var from = Remote.Source{ .input = x.input, .manual = x.manual, .xl_template = x.xl_template, .device = .from(x.device), .channel = std.math.cast(u4, x.channel -% 1) orelse return null, .kind = std.meta.stringToEnum(Remote.Kind, x.kind) orelse return null, .number = std.math.cast(u14, x.number) orelse return null };
     if (from.number > @as(u14, if (from.kind.numbered()) 16383 else if (from.kind == .fine) 31 else 127)) return null;
     if (from.kind.numbered() and x.top > 0) from.top = std.math.cast(u14, x.top) orelse return null;
+    if (from.kind == .control and x.top == 1023 and Module.Courier.xdCCNumber(from.number)) from.top = 1023;
     const rack = ids.get(x.module);
     const m = if (x.pad) |p| s.patch.onPad((rack orelse return null).id, std.math.cast(u8, p) orelse return null) else rack;
     const id = if (m) |y| y.id else 0;

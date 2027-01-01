@@ -26,6 +26,7 @@ const Editor = @import("editor.zig");
 const Archive = @import("archive.zig");
 const Marker = @import("marker.zig");
 const Menus = @import("menus.zig");
+const XdUpload = @import("xd_upload.zig");
 const HelpWindow = @import("help_window.zig");
 const cocoa = @import("cocoa.zig");
 const Gamepad = @import("gamepad.zig");
@@ -394,6 +395,11 @@ fn menu(app: Obj) void {
 }
 /// Leaves the run loop, so that the audio device is closed in order.
 fn leave() bool {
+    if (XdUpload.active()) {
+        ui.status = "Finish the minilogue xd transfer before quitting.";
+        awake = 3;
+        return false;
+    }
     if (ui.view_locked and session.engine.playing.load(.acquire) and
         ask("Quit during the show?", "The view is locked and the song is playing. It stops if you quit.", &.{ "Cancel", "Quit" }) == .first) return false;
     if (ui.exports.job) |j| {
@@ -1260,7 +1266,9 @@ fn command(_: Obj, sel: Obj, item: ?Obj) callconv(.c) void {
     const active = Windows.keyWindow() orelse return;
     if (active != window) switch (what) {
         .view_lock => return Windows.toggleLock(active),
-        .preferences => Windows.act(.project_window) catch return,
+        // Project views have one home even when a touch window has focus.
+        // Keep ordinary edits and the window lock local to the key window.
+        .preferences, .mappings, .session_view, .clip_view, .studio_view, .controls_view, .dj_view, .page, .rack, .lab => Windows.act(.project_window) catch return,
         else => return,
     };
     ui.command(session, what);
@@ -1430,6 +1438,45 @@ fn chooseNetwork() void {
     call(void, call(Obj, objc_getClass("NSUserDefaults"), "standardUserDefaults", .{}), "setObject:forKey:", .{ stringOf(network) orelse return, string(network_key) });
     Ui.Streams.proceed(ui, session);
 }
+fn xdEligible() bool {
+    const m = ui.midi orelse return false;
+    return !session.engine.playing.load(.acquire) and !session.recording() and
+        !m.stale.load(.acquire) and @import("ui/minilogue.zig").soleTarget(m);
+}
+
+fn xdFile(action: @import("minilogue.zig").Action) void {
+    const space = call(Obj, objc_getClass("NSWorkspace"), "sharedWorkspace", .{});
+    switch (action) {
+        .upload, .reveal => {
+            const resource = @import("minilogue.zig").resource(ui.preferences.xd_slot) orelse {
+                ui.status = "Choose a Symbiosis library oscillator.";
+                return;
+            };
+            if (action == .upload) {
+                ui.status = XdUpload.begin(&xdEligible, resource);
+                return;
+            }
+            const bundle = call(Obj, objc_getClass("NSBundle"), "mainBundle", .{});
+            const file = call(?Obj, bundle, "pathForResource:ofType:", .{ string(resource), string("mnlgxdunit") }) orelse blk: {
+                var relative_buf: [128]u8 = undefined;
+                const relative = string(std.fmt.bufPrintSentinel(&relative_buf, "hardware/minilogue-xd/{s}{s}.mnlgxdunit", .{ if (ui.preferences.xd_slot == 1) "" else "units/", resource }, 0) catch return);
+                if (call(?Obj, bundle, "bundleIdentifier", .{}) != null) {
+                    ui.status = "Oscillator is missing from the application bundle.";
+                    return;
+                }
+                break :blk call(Obj, call(Obj, objc_getClass("NSURL"), "fileURLWithPath:", .{relative}), "path", .{});
+            };
+            if (!call(bool, space, "selectFile:inFileViewerRootedAtPath:", .{ file, string("") })) ui.status = "Could not reveal the bundled oscillator.";
+        },
+        .cli, .librarian => {
+            if (action == .librarian and call(bool, space, "launchApplication:", .{string("minilogue xd Sound Librarian")})) return;
+            const webpage: Text = if (action == .librarian) "https://www.korg.com/us/support/download/software/0/811/4223/" else "https://github.com/korginc/logue-sdk/tree/main/tools/logue-cli";
+            const url = call(Obj, objc_getClass("NSURL"), "URLWithString:", .{string(webpage)});
+            if (!call(bool, space, "openURL:", .{url})) ui.status = "Unable to open Korg's download page.";
+        },
+    }
+}
+
 /// Shows the newest file in the Finder, or the folder.
 fn reveal() void {
     const space = call(Obj, objc_getClass("NSWorkspace"), "sharedWorkspace", .{});
@@ -1563,6 +1610,10 @@ fn refresh(_: Obj, _: Obj, _: ?Obj) callconv(.c) void {
         ui.load = @max(now, ui.load * 0.97);
     }
     if (ui.tick(session)) awake = 3;
+    if (XdUpload.poll()) |message| {
+        ui.status = message;
+        awake = 3;
+    }
     speak();
     looked +%= 1;
     if (pads == null and looked % 30 == 0 and Gamepad.read(0).id != 0) {
@@ -1607,6 +1658,7 @@ fn refresh(_: Obj, _: Obj, _: ?Obj) callconv(.c) void {
             .folder => chooseFolder(),
             .folders => |request| searchFolders(request),
             .exports => chooseExports(),
+            .xd => |action| xdFile(action),
             .reveal => reveal(),
             .notes => openNotes(),
             .tuning => |file| openTuning(file),
@@ -1864,6 +1916,12 @@ test "display native view hit testing and responder-directed editing across aspe
     inline for (.{ "Cut", "Paste", "Delete", "Undo" }) |title| {
         const item = call(Obj, edit, "itemWithTitle:", .{string(title)});
         try std.testing.expect(call(?Obj, item, "target", .{}) == null);
+    }
+    const views = call(Obj, call(Obj, bar, "itemAtIndex:", .{@as(isize, 4)}), "submenu", .{});
+    for ([_]Text{ "Session View", "Clip Editor", "Grid or Timeline" }, [_]Ui.Command{ .session_view, .clip_view, .page }) |title, action| {
+        const item = call(?Obj, views, "itemWithTitle:", .{string(title)}) orelse return error.MissingView;
+        try std.testing.expect(call(?Obj, item, "target", .{}) == view);
+        try std.testing.expectEqual(@as(isize, @backingInt(action)), call(isize, item, "tag", .{}));
     }
     inline for (.{ "Mixer Window", "Touch Grid", "Quick Mix", "Stage Display", "Bring All Windows Back" }) |title| {
         const item = call(Obj, call(Obj, app, "windowsMenu", .{}), "itemWithTitle:", .{string(title)});

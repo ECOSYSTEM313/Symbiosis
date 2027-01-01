@@ -103,7 +103,7 @@ const Spec = struct {
             mode: Courier.Mode = .cc,
             number: u14 = 0,
             pattern: []const u8 = "",
-            value: u14 = 0,
+            value: ?u14 = null,
             listen: bool = false,
         },
     } = &.{},
@@ -167,22 +167,108 @@ pub fn parse(alloc: std.mem.Allocator, bytes: []const u8, midi: ?*const Midi) !D
                 slot.column = @intCast(col - 1);
             }
             if (item.mode == .sysex) slot.pattern = try label(item.pattern) else if (item.pattern.len != 0 or item.mode == .off) return error.InvalidWidget;
-            if (item.mode == .cc and item.value > 127) return error.InvalidWidget;
-            bank.values[i] = if (item.mode == .cc) item.value << 7 else item.value;
+            const initial = item.value orelse @as(u14, if (item.mode == .bend) 8192 else 0);
+            bank.values[i] = switch (item.mode) {
+                .cc => if (initial <= 127) initial << 7 else return error.InvalidWidget,
+                .pro800_switch => switch (initial) {
+                    0 => 0,
+                    64 => Courier.full,
+                    else => return error.InvalidWidget,
+                },
+                .dm_nrpn => if (initial <= 255) Courier.dmValue(@intCast(initial)) else return error.InvalidWidget,
+                .xd_cc => if (initial <= 1023) Courier.xdCCValue(@intCast(initial)) else return error.InvalidWidget,
+                .xd_user => if (initial <= 100) Courier.xdValue(@intCast(initial)) else return error.InvalidWidget,
+                else => initial,
+            };
             if (item.listen) {
                 if (device.input.len == 0) return error.InvalidWidget;
                 const kind: Remote.Kind = switch (item.mode) {
-                    .cc => .control,
+                    .cc, .xd_cc, .pro800_cc, .pro800_switch => .control,
                     .pair => .fine,
-                    .nrpn => .nrpn,
+                    .nrpn, .dm_nrpn => .nrpn,
                     else => return error.InvalidWidget,
                 };
-                bank.inputs[i] = .{ .device = device.input, .input = uid, .channel = device.channel, .kind = kind, .number = item.number, .top = if (kind == .control) 127 else 16383 };
+                const top: u14 = switch (item.mode) {
+                    // PRO-800 sends a separate fine CC. Follow only the
+                    // panel's coarse value on input, never CC + 32.
+                    .cc, .pro800_cc, .pro800_switch => 127,
+                    .xd_cc => 1023,
+                    .dm_nrpn => 255,
+                    else => 16383,
+                };
+                bank.inputs[i] = .{ .device = device.input, .input = uid, .channel = device.channel, .kind = kind, .number = item.number, .top = top };
             }
         }
         try Courier.validate(bank.config);
     }
     return device;
+}
+
+test "PRO-800 factory widget preserves 14-bit output and listens to the coarse CC only" {
+    const head =
+        \\{"version":1,"name":"PRO-800","input":"PRO 800","output":"PRO 800","channel":4,"pages":[{"title":"Tone","controls":[{"name":"Filter","mode":"pro800_cc","listen":true,
+    ;
+    const tail = "}]}]}";
+    const good = try parse(std.testing.allocator, head ++ "\"number\":15,\"value\":9017" ++ tail, null);
+    try std.testing.expectEqual(.pro800_cc, good.pages[0].config.slots[0].mode);
+    try std.testing.expectEqual(9017, good.pages[0].values[0]);
+    try std.testing.expectEqual(1, good.links());
+    const link = good.pages[0].inputs[0].?;
+    try std.testing.expectEqual(.control, link.kind);
+    try std.testing.expectEqualStrings("PRO 800", link.device.text());
+    try std.testing.expectEqual(3, link.channel);
+    try std.testing.expectEqual(15, link.number);
+    try std.testing.expectEqual(127, link.top);
+    try std.testing.expectError(error.BadControlNumber, parse(std.testing.allocator, head ++ "\"number\":38" ++ tail, null));
+    try std.testing.expectError(error.BadControlNumber, parse(std.testing.allocator, head ++ "\"number\":87" ++ tail, null));
+}
+
+test "PRO-800 widget imports switch 0 and 64 as absolute button positions" {
+    const head =
+        \\{"version":1,"name":"PRO-800","input":"PRO 800","output":"PRO 800","pages":[{"title":"OSC","controls":[{"name":"Saw","mode":"pro800_switch","style":"button","listen":true,
+    ;
+    const tail = "}]}]}";
+    const on = try parse(std.testing.allocator, head ++ "\"number\":48,\"value\":64" ++ tail, null);
+    const off = try parse(std.testing.allocator, head ++ "\"number\":48,\"value\":0" ++ tail, null);
+    try std.testing.expectEqual(Courier.full, on.pages[0].values[0]);
+    try std.testing.expectEqual(0, off.pages[0].values[0]);
+    const link = on.pages[0].inputs[0].?;
+    try std.testing.expectEqual(.control, link.kind);
+    try std.testing.expectEqual(48, link.number);
+    try std.testing.expectEqual(127, link.top);
+    try std.testing.expectError(error.BadControlNumber, parse(std.testing.allocator, head ++ "\"number\":57" ++ tail, null));
+    try std.testing.expectError(error.InvalidWidget, parse(std.testing.allocator, head ++ "\"number\":48,\"value\":127" ++ tail, null));
+}
+
+test "minilogue xd high-resolution widget uses one 10-bit source on the actual control number" {
+    const head =
+        \\{"version":1,"name":"Korg","input":"minilogue xd KBD/KNOB","output":"minilogue xd SOUND","channel":2,"pages":[{"title":"Tone","controls":[{"name":"Cutoff","mode":"xd_cc","listen":true,
+    ;
+    const tail = "}]}]}";
+    const good = try parse(std.testing.allocator, head ++ "\"number\":43,\"value\":1000" ++ tail, null);
+    try std.testing.expectEqual(Courier.xdCCValue(1000), good.pages[0].values[0]);
+    try std.testing.expectEqual(1, good.links());
+    const link = good.pages[0].inputs[0].?;
+    try std.testing.expectEqual(.control, link.kind);
+    try std.testing.expectEqual(1, link.channel);
+    try std.testing.expectEqual(43, link.number);
+    try std.testing.expectEqual(1023, link.top);
+    try std.testing.expectError(error.BadControlNumber, parse(std.testing.allocator, head ++ "\"number\":63" ++ tail, null));
+    try std.testing.expectError(error.InvalidWidget, parse(std.testing.allocator, head ++ "\"number\":44,\"value\":1024" ++ tail, null));
+}
+
+test "minilogue xd USER widget imports percentages and rejects out-of-range or incoming assignments" {
+    const head =
+        \\{"version":1,"name":"Tide Pool","input":"KBD/KNOB","output":"SOUND","pages":[{"title":"USER","controls":[{"name":"Detune","mode":"xd_user",
+    ;
+    const tail = "}]}]}";
+    const good = try parse(std.testing.allocator, head ++ "\"number\":1,\"value\":23" ++ tail, null);
+    try std.testing.expectEqual(.xd_user, good.pages[0].config.slots[0].mode);
+    try std.testing.expectEqual(23, Courier.xdPercent(good.pages[0].values[0]));
+    try std.testing.expectEqual(0, good.links());
+    try std.testing.expectError(error.BadControlNumber, parse(std.testing.allocator, head ++ "\"number\":7" ++ tail, null));
+    try std.testing.expectError(error.InvalidWidget, parse(std.testing.allocator, head ++ "\"number\":1,\"value\":101" ++ tail, null));
+    try std.testing.expectError(error.InvalidWidget, parse(std.testing.allocator, head ++ "\"number\":1,\"listen\":true" ++ tail, null));
 }
 
 /// A file can be dropped on an unused MIDI track. Leave nonempty tracks,
@@ -215,4 +301,35 @@ pub fn install(s: *Session, d: *const Device, requested: ?usize) !usize {
     _ = try batch.finish(s);
     d.setup(tr);
     return i;
+}
+
+/// Updating a saved track is opt-in and atomic. Refuse a changed assignment
+/// or an armed page before changing any values. Labels can be customized.
+pub fn check(s: *Session, p: *Module, d: *const Device, room: *[Session.longest]u32) ![]const u32 {
+    const strip = s.stripOf(p.id) orelse return error.Gone;
+    const ids = s.devices(strip, room);
+    if (ids.len != d.count or !std.mem.eql(u8, p.state.pigeon.widget_name.text(), d.name.text())) return error.InvalidWidget;
+    for (ids, d.pages[0..d.count]) |id, *page| {
+        const m = s.patch.find(id) orelse return error.Gone;
+        if (m.kind != .courier) return error.InvalidWidget;
+        const c = m.state.courier;
+        if (c.armed()) return error.Busy;
+        if (c.config.channel != d.channel or !std.mem.eql(u8, c.config.name.text(), d.out.text())) return error.InvalidWidget;
+        for (&c.config.slots, &page.config.slots) |*a, *b| {
+            if (a.mode != b.mode or a.number != b.number) return error.InvalidWidget;
+        }
+    }
+    return ids;
+}
+
+pub fn apply(s: *Session, p: *Module, d: *const Device) !void {
+    var room: [Session.longest]u32 = undefined;
+    const ids = try check(s, p, d, &room);
+    try s.history.mark(s);
+    for (ids, d.pages[0..d.count]) |id, *page| {
+        const m = s.patch.find(id).?;
+        for (&page.config.slots, 0..) |*slot, i| if (slot.mode != .off) {
+            m.set(i, page.values[i]);
+        };
+    }
 }

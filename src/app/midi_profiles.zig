@@ -84,7 +84,7 @@ const deepmind = Profile{
     .name = "DeepMind 6 / 12",
     .hint = "Use CC mode on this port for the bank. NRPN ranges vary.",
     .limited_nrpn = true,
-    .aliases = &.{ "deepmind6", "deepmind12", "deepmind" },
+    .aliases = &.{ "deepmind6", "deepmind12d", "deepmind12", "deepmind" },
     .starter = &.{
         cc(29, "Cutoff"),     cc(30, "Resonance"),   cc(31, "Filter env"), cc(33, "Filter LFO"),
         cc(37, "Amp attack"), cc(41, "Amp release"), cc(16, "LFO 1 rate"), cc(28, "Unison detune"),
@@ -135,6 +135,8 @@ const deepmind = Profile{
         nr(80, "Amp level", 255),       nr(81, "Amp env", 255),          nr(82, "Amp velocity", 255),     nr(83, "Pan spread", 255),
         nr(84, "Voice priority", 2),    nr(86, "Env trigger", 3),        nr(87, "Unison detune", 255),    nr(88, "Voice drift", 255),
         nr(89, "Parameter drift", 255), nr(90, "Drift rate", 255),       nr(91, "Glide balance", 255),    nr(92, "Key down reset", 1),
+        nr(95, "Mod 1 depth", 255),     nr(98, "Mod 2 depth", 255),      nr(101, "Mod 3 depth", 255),     nr(104, "Mod 4 depth", 255),
+        nr(107, "Mod 5 depth", 255),    nr(110, "Mod 6 depth", 255),     nr(113, "Mod 7 depth", 255),     nr(116, "Mod 8 depth", 255),
     },
 };
 
@@ -169,36 +171,59 @@ const opsix = Profile{
         cc(106, "Op 5 level"), cc(107, "Op 6 level"), cc(74, "Cutoff"),      cc(71, "Resonance"),
     },
     .inputs = &.{
-        cc(1, "Mod wheel"),    cc(5, "Glide time"),   cc(64, "Damper"),          cc(65, "Glide mode"),
-        cc(70, "Algorithm"),   cc(73, "Attack"),      cc(79, "Decay / release"), cc(81, "FX 1"),
-        cc(82, "FX 2"),        cc(83, "FX 3"),        cc(108, "Op 1 ratio"),     cc(109, "Op 2 ratio"),
-        cc(110, "Op 3 ratio"), cc(111, "Op 4 ratio"), cc(112, "Op 5 ratio"),     cc(113, "Op 6 ratio"),
+        cc(7, "Volume"),           cc(10, "Pan"),         cc(11, "Expression"),
+        cc(1, "Mod wheel"),        cc(5, "Glide time"),   cc(64, "Damper"),
+        cc(65, "Glide mode"),      cc(70, "Algorithm"),   cc(73, "Attack"),
+        cc(79, "Decay / release"), cc(81, "FX 1"),        cc(82, "FX 2"),
+        cc(83, "FX 3"),            cc(108, "Op 1 ratio"), cc(109, "Op 2 ratio"),
+        cc(110, "Op 3 ratio"),     cc(111, "Op 4 ratio"), cc(112, "Op 5 ratio"),
+        cc(113, "Op 6 ratio"),
     },
+};
+
+// Korg MIDI Implementation 1.01, sections 1-1 and 2-1, and chart 1.22
+// https://www.korg.com/us/support/download/manual/0/811/4440/
+// Preserve the original eight MIDI Studio assignments. No bank sends an
+// oscillator selector, an FX switch or one byte of a multi-message value.
+const minilogue_controls = [_]Parameter{
+    cc(43, "Cutoff"),       cc(44, "Resonance"),    cc(22, "EG amount"),      cc(21, "EG decay"),
+    cc(16, "Amp attack"),   cc(19, "Amp release"),  cc(24, "LFO rate"),       cc(26, "LFO amount"),
+
+    cc(54, "Multi shape"),  cc(104, "Multi shift"), cc(33, "Multi level"),    cc(39, "Osc 1 level"),
+    cc(40, "Osc 2 level"),  cc(41, "Cross mod"),    cc(27, "Voice depth"),    cc(5, "Glide time"),
+
+    cc(50, "Osc 1 wave"),   cc(48, "Osc 1 octave"), cc(34, "Osc 1 pitch"),    cc(36, "Osc 1 shape"),
+    cc(51, "Osc 2 wave"),   cc(49, "Osc 2 octave"), cc(35, "Osc 2 pitch"),    cc(37, "Osc 2 shape"),
+
+    cc(17, "Amp decay"),    cc(18, "Amp sustain"),  cc(20, "EG attack"),      cc(23, "EG target"),
+    cc(83, "Key tracking"), cc(84, "Drive"),        cc(56, "LFO target"),     cc(57, "LFO wave"),
+
+    cc(28, "Mod FX time"),  cc(29, "Mod FX depth"), cc(105, "Delay time"),    cc(106, "Delay depth"),
+    cc(107, "Delay mix"),   cc(108, "Reverb time"), cc(109, "Reverb depth"),  cc(110, "Reverb mix"),
+
+    // Panel labels only. The detailed implementation and the shorter
+    // owner's chart disagree about the delay and reverb on/off CCs.
+    cc(1, "Stick +Y"),      cc(2, "Stick -Y"),      cc(7, "Volume"),          cc(11, "Expression"),
+    cc(53, "Multi type"),   cc(58, "LFO mode"),     cc(63, "Fine data"),      cc(64, "Damper"),
+    cc(80, "Sync"),         cc(81, "Ring"),         cc(88, "Mod FX type"),    cc(89, "Delay type"),
+    cc(90, "Reverb type"),  cc(92, "Mod FX on"),    cc(96, "Mod FX subtype"), cc(103, "Multi subtype"),
 };
 
 const minilogue = Profile{
     .name = "Korg minilogue xd",
-    .hint = "Enable MIDI Tx CC and MIDI Rx CC in Global Edit.",
+    .hint = "KBD/KNOB in, SOUND out. Enable MIDI Tx CC and MIDI Rx CC.",
     .aliases = &.{"miniloguexd"},
-    .starter = &.{
-        cc(43, "Cutoff"),     cc(44, "Resonance"),   cc(22, "EG amount"), cc(21, "EG decay"),
-        cc(16, "Amp attack"), cc(19, "Amp release"), cc(24, "LFO rate"),  cc(26, "LFO amount"),
+    // USER 1–6 use CC 63 then CC 6 with ranges set by each oscillator.
+    .limited_nrpn = true,
+    .starter = minilogue_controls[0..8],
+    .starter_name = "Tone",
+    .other_banks = &.{
+        .{ .name = "Multi", .controls = minilogue_controls[8..16].* },
+        .{ .name = "VCO", .controls = minilogue_controls[16..24].* },
+        .{ .name = "Modulation", .controls = minilogue_controls[24..32].* },
+        .{ .name = "FX", .controls = minilogue_controls[32..40].* },
     },
-    .inputs = &.{
-        cc(1, "Stick +Y"),        cc(2, "Stick -Y"),        cc(5, "Glide time"),    cc(7, "Volume"),
-        cc(11, "Expression"),     cc(17, "Amp decay"),      cc(18, "Amp sustain"),  cc(20, "EG attack"),
-        cc(23, "EG target"),      cc(27, "Voice depth"),    cc(28, "Mod FX time"),  cc(29, "Mod FX depth"),
-        cc(33, "Multi level"),    cc(34, "Osc 1 pitch"),    cc(35, "Osc 2 pitch"),  cc(36, "Osc 1 shape"),
-        cc(37, "Osc 2 shape"),    cc(39, "Osc 1 level"),    cc(40, "Osc 2 level"),  cc(41, "Cross mod"),
-        cc(48, "Osc 1 octave"),   cc(49, "Osc 2 octave"),   cc(50, "Osc 1 wave"),   cc(51, "Osc 2 wave"),
-        cc(53, "Multi type"),     cc(54, "Multi shape"),    cc(56, "LFO target"),   cc(57, "LFO wave"),
-        cc(58, "LFO mode"),       cc(64, "Damper"),         cc(80, "Sync"),         cc(81, "Ring"),
-        cc(83, "Key tracking"),   cc(84, "Drive"),          cc(88, "Mod FX type"),  cc(89, "Delay type"),
-        cc(90, "Reverb type"),    cc(92, "Mod FX on"),      cc(94, "Delay on"),     cc(95, "Reverb on"),
-        cc(96, "Mod FX subtype"), cc(103, "Multi subtype"), cc(104, "Multi shift"), cc(105, "Delay time"),
-        cc(106, "Delay depth"),   cc(107, "Delay mix"),     cc(108, "Reverb time"), cc(109, "Reverb depth"),
-        cc(110, "Reverb mix"),
-    },
+    .inputs = minilogue_controls[8..],
 };
 
 // Roland v2.00 Tone chart https://static.roland.com/manuals/sh-4d_v200/en-US/8752653986330635.html
@@ -424,6 +449,9 @@ fn contains(port: []const u8, alias: []const u8) bool {
 pub fn match(port_name: []const u8) ?*const Profile {
     // The separate SH-4d CTRL endpoint must never inherit the main Tone bank.
     if (contains(port_name, "sh4dctrl")) return null;
+    // The xd exposes a second pair for other instruments on its DIN jacks.
+    if (contains(port_name, "miniloguexd") and
+        (contains(port_name, "midiin") or contains(port_name, "midiout") or contains(port_name, "din"))) return null;
     // Different maps. A model sharing part of a name is not evidence of a
     // matching CC/note table. Leave these to the surface library or learning.
     for ([_][]const u8{ "drumbruteimpact", "push2", "push3", "apc40mkii", "apc40mk2", "deepmind12x", "deepmind6x", "deepmind12xd" }) |other| {
@@ -441,6 +469,8 @@ pub fn match(port_name: []const u8) ?*const Profile {
 /// manuals specify the same family and member, so the result is shared.
 pub fn identity(manufacturer: [3]u8, family: u14, model: u14) ?*const Profile {
     if (std.mem.eql(u8, &manufacturer, &.{ 0, 0x20, 0x32 }) and family == 0x20 and model == 1) return &profiles[0];
+    // Korg's family is sent as two seven-bit bytes, least significant first.
+    if (std.mem.eql(u8, &manufacturer, &.{ 0x42, 0, 0 }) and family == (0x01 << 7 | 0x51) and model == 0) return match(minilogue.name);
     return null;
 }
 
@@ -496,6 +526,45 @@ test "MIDI profiles each have an unambiguous set of labels and safe CC starter b
         }
     }
     try equal(7 + guests.all.len, banks);
+}
+
+test "MIDI profiles identify minilogue xd synth ports and exclude DIN and other models" {
+    const xd = match("minilogue xd KBD/KNOB").?;
+    for ([_][]const u8{ "minilogue xd SOUND", "KORG MINILOGUE_XD", "minilogue xd module KBD/KNOB", "minilogue xd minilogue xd SOUND" }) |port| try expect(match(port) == xd);
+    for ([_][]const u8{ "minilogue", "KORG minilogue SOUND", "minilogue xd MIDI IN", "minilogue xd MIDI OUT", "minilogue xd module MIDI OUT", "KORG minilogue-xd DIN", "minilogue xd2" }) |port| try expect(match(port) == null);
+
+    const reply = @import("midi_observe.zig").identify(&.{ 0xf0, 0x7e, 0x00, 6, 2, 0x42, 0x51, 0x01, 0, 0, 0, 0, 2, 0, 0xf7 }).?;
+    try expect(identity(reply.manufacturer, reply.family, reply.model) == xd);
+    try expect(identity(.{ 0x41, 0, 0 }, reply.family, reply.model) == null);
+    try expect(identity(reply.manufacturer, 0x51, reply.model) == null);
+    try expect(identity(reply.manufacturer, reply.family, 1) == null);
+}
+
+test "MIDI profiles expose five distinct minilogue xd CC banks and leave USER selection alone" {
+    const xd = match("minilogue xd SOUND").?;
+    try expect(xd.limited_nrpn);
+    try equal(0, xd.channel);
+    const names = [_][]const u8{ "Tone", "Multi", "VCO", "Modulation", "FX" };
+    const expected = [_][8]u7{
+        .{ 43, 44, 22, 21, 16, 19, 24, 26 },
+        .{ 54, 104, 33, 39, 40, 41, 27, 5 },
+        .{ 50, 48, 34, 36, 51, 49, 35, 37 },
+        .{ 17, 18, 20, 23, 83, 84, 56, 57 },
+        .{ 28, 29, 105, 106, 107, 108, 109, 110 },
+    };
+    try equal(names.len, xd.bankCount());
+    var covered = std.StaticBitSet(128).empty;
+    for (names, expected, 0..) |name, numbers, i| {
+        try strings(name, xd.bankName(i));
+        for (numbers, xd.bankAt(i)) |n, control| {
+            try equal(n, control.number);
+            covered.set(n);
+        }
+    }
+    try equal(40, covered.count());
+    for ([_]u7{ 6, 38, 53, 63, 93, 94, 95, 98, 99, 103 }) |n| try expect(!covered.isSet(n));
+    try strings("Multi shift", xd.label(.control, 104).?);
+    try strings("Multi subtype", xd.label(.control, 103).?);
 }
 
 test "MIDI profiles expose SH-4d Tone pages without sending CCs to Rhythm" {

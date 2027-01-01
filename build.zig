@@ -39,6 +39,8 @@ pub fn build(b: *std.Build) !void {
         m.addOptions("options", options);
         if (m != plug) pocketSources(b, m);
         gear.give(m);
+        m.addAnonymousImport("xd_library", .{ .root_source_file = b.path("hardware/minilogue-xd/catalog.zig") });
+        proPanels(b, m);
         if (!mac) {
             m.link_libc = true;
             continue;
@@ -73,6 +75,19 @@ pub fn build(b: *std.Build) !void {
 
     const exe = b.addExecutable(.{ .name = "Symbiosis", .root_module = app });
     const install = b.addInstallFile(exe.getEmittedBin(), "Symbiosis.app/Contents/MacOS/Symbiosis");
+    if (mac) {
+        const bridge = b.createModule(.{ .target = target, .optimize = optimize, .link_libc = true });
+        bridge.addCSourceFile(.{ .file = b.path("hardware/minilogue-xd/transfer.c"), .flags = &.{"-std=c11"} });
+        bridge.linkFramework("CoreMIDI", .{});
+        bridge.linkFramework("CoreFoundation", .{});
+        const helper = b.addExecutable(.{ .name = "xd-transfer", .root_module = bridge });
+        install.step.dependOn(&b.addInstallFile(helper.getEmittedBin(), "Symbiosis.app/Contents/MacOS/xd-transfer").step);
+        for (@import("hardware/minilogue-xd/catalog.zig").all[1..]) |voice| {
+            const path = b.fmt("hardware/minilogue-xd/units/{s}.mnlgxdunit", .{voice.name});
+            const resource = b.fmt("Symbiosis.app/Contents/Resources/{s}.mnlgxdunit", .{voice.name});
+            install.step.dependOn(&b.addInstallFile(b.path(path), resource).step);
+        }
+    }
     if (mac) for (@import("src/app/help_cards.zig").all) |card| {
         const source = b.path(b.fmt("Docs/{s}.pdf", .{card.title()}));
         install.step.dependOn(&b.addInstallFile(source, b.fmt("Symbiosis.app/Contents/Resources/{s}.pdf", .{card.title()})).step);
@@ -90,6 +105,7 @@ pub fn build(b: *std.Build) !void {
     }
     for ([_][2][]const u8{
         .{ "Info.plist", "Info.plist" },
+        .{ "hardware/minilogue-xd/Symbiosis.mnlgxdunit", "Resources/Symbiosis.mnlgxdunit" },
         .{ "LICENSE", "Resources/LICENSE.txt" },
         .{ "src/cl1/LICENSE.txt", "Resources/CL1-LICENSE.txt" },
         .{ "src/fm1/felucca/LICENSE", "Resources/FELUCCA-LICENSE.txt" },
@@ -447,6 +463,14 @@ fn oddsound(b: *std.Build, m: *std.Build.Module, leads: bool, plug: bool) !void 
     m.linkSystemLibrary("c++.1", .{ .use_pkg_config = .no });
 }
 
+fn proPanels(b: *std.Build, m: *std.Build.Module) void {
+    m.addAnonymousImport("deepmind_widget", .{ .root_source_file = b.path("Docs/Widgets/DeepMind 12.symbiosis-widget") });
+    m.addAnonymousImport("deepmind_nrpn_widget", .{ .root_source_file = b.path("Docs/Widgets/DeepMind 12 NRPN.symbiosis-widget") });
+    m.addAnonymousImport("opsix_widget", .{ .root_source_file = b.path("Docs/Widgets/opsix.symbiosis-widget") });
+    m.addAnonymousImport("pro800_widget", .{ .root_source_file = b.path("Docs/Widgets/PRO-800.symbiosis-widget") });
+    m.addAnonymousImport("pro8000_widget", .{ .root_source_file = b.path("Docs/Widgets/PRO-8000.symbiosis-widget") });
+}
+
 fn pocketSources(b: *std.Build, m: *std.Build.Module) void {
     m.addIncludePath(b.path("src/fm1"));
     m.addCSourceFile(.{ .file = b.path("src/fm1/sym_fm1.c"), .flags = &.{ "-std=c99", "-ffreestanding" } });
@@ -514,6 +538,8 @@ fn mpc(b: *std.Build, native: Parts, target: std.Build.ResolvedTarget, optimize:
             options.addOption([]const u8, "device", device);
             m.addOptions("options", options);
             p.give(m);
+            m.addAnonymousImport("xd_library", .{ .root_source_file = owner.path("hardware/minilogue-xd/catalog.zig") });
+            proPanels(owner, m);
             if (whole) pocketSources(owner, m);
             if (whole and t.result.os.tag == .macos) {
                 for ([_][]const u8{ "AppKit", "AudioToolbox", "CoreAudio", "CoreFoundation", "CoreGraphics", "CoreMIDI", "Foundation", "GameController", "IOKit", "IOSurface", "Metal" }) |name| m.linkFramework(name, .{});

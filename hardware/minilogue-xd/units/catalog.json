@@ -1,0 +1,324 @@
+[
+  {
+    "name": "Tide Pool",
+    "params": [
+      "Detune",
+      "Solo",
+      "Sub",
+      "Ring",
+      "Dark",
+      "Swell"
+    ],
+    "defaults": [
+      23,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "shape": "Saw / pulse",
+    "shift": "Pulse width",
+    "what": "Twin detuned saws morph into pulse waves.",
+    "source": "src/protein/library.zig"
+  },
+  {
+    "name": "Glass Reed",
+    "params": [
+      "Ratio",
+      "Fall",
+      "Detune",
+      "Hold",
+      "Octave",
+      "Pure"
+    ],
+    "defaults": [
+      14,
+      41,
+      0,
+      7,
+      0,
+      0
+    ],
+    "shape": "Bite",
+    "shift": "Edge",
+    "what": "A feedback sine bends a second sine, then fades into a clear sustained tone.",
+    "source": "src/protein/library.zig"
+  },
+  {
+    "name": "Starlings",
+    "params": [
+      "Floor",
+      "Air band",
+      "Center",
+      "Sub",
+      "Motion",
+      "Shade"
+    ],
+    "defaults": [
+      35,
+      50,
+      19,
+      0,
+      8,
+      5
+    ],
+    "shape": "Spread",
+    "shift": "Air",
+    "what": "Seven detuned saws with a wind band that follows the played pitch.",
+    "source": "src/protein/library.zig"
+  },
+  {
+    "name": "Firefly",
+    "params": [
+      "Ratio",
+      "Glow",
+      "Strike",
+      "Hold",
+      "Pure",
+      "Shade"
+    ],
+    "defaults": [
+      33,
+      34,
+      33,
+      8,
+      5,
+      12
+    ],
+    "shape": "Folds",
+    "shift": "Bend",
+    "what": "A folded sine strikes a low-pass gate that darkens as the note rings out.",
+    "source": "src/protein/library.zig"
+  },
+  {
+    "name": "Spider Silk",
+    "params": [
+      "Hold",
+      "Bright",
+      "Pick",
+      "Felt",
+      "Low cut",
+      "Body"
+    ],
+    "defaults": [
+      91,
+      58,
+      42,
+      20,
+      0,
+      15
+    ],
+    "shape": "Position",
+    "shift": "Pick noise",
+    "what": "A plucked string with a movable pickup, variable brightness and a soft body resonance.",
+    "source": "src/protein/library.zig"
+  },
+  {
+    "name": "Basalt",
+    "params": [
+      "Rings",
+      "Metal",
+      "Hard",
+      "Grain",
+      "Overtones",
+      "Drive"
+    ],
+    "defaults": [
+      33,
+      30,
+      38,
+      41,
+      60,
+      22
+    ],
+    "shape": "Mallet",
+    "shift": "Damping",
+    "what": "Three ringing modes move from wooden bar ratios to bell partials.",
+    "source": "src/protein/library.zig"
+  },
+  {
+    "name": "Swift",
+    "params": [
+      "Start",
+      "Reverse",
+      "Body",
+      "Sub",
+      "Heat",
+      "Shade"
+    ],
+    "defaults": [
+      7,
+      0,
+      6,
+      0,
+      0,
+      0
+    ],
+    "shape": "Sweep",
+    "shift": "Fall",
+    "what": "A hard-synced saw sweeps up or down across three octaves.",
+    "source": "src/protein/library.zig"
+  },
+  {
+    "name": "Barrow",
+    "params": [
+      "Second",
+      "Third",
+      "Fourth",
+      "Detune",
+      "Tilt",
+      "Heat"
+    ],
+    "defaults": [
+      9,
+      18,
+      36,
+      0,
+      50,
+      0
+    ],
+    "shape": "Below",
+    "shift": "Round",
+    "what": "Three divided saws below the root, each with an independent divisor from 1 to 12.",
+    "source": "src/protein/library.zig"
+  },
+  {
+    "name": "Boulder",
+    "params": [
+      "Deep",
+      "Bend",
+      "Snap",
+      "Length",
+      "Click",
+      "Drive"
+    ],
+    "defaults": [
+      43,
+      52,
+      60,
+      52,
+      25,
+      21
+    ],
+    "shape": "Knock",
+    "shift": "Sub",
+    "what": "A deep kick with a quick pitch drop, a noise click and a soft drive stage.",
+    "source": "src/protein/library.zig"
+  },
+  {
+    "name": "Clay Pot",
+    "params": [
+      "Root",
+      "Bend",
+      "Hold",
+      "Fall",
+      "Tail",
+      "Rim"
+    ],
+    "defaults": [
+      61,
+      25,
+      12,
+      56,
+      54,
+      50
+    ],
+    "shape": "Rim FM",
+    "shift": "Rim tune",
+    "what": "A pitched drum with a taut attack and a separately tuned rim.",
+    "source": "src/protein/library.zig"
+  },
+  {
+    "name": "Aspen Grove",
+    "params": [
+      "Brightness",
+      "Even",
+      "Stretch",
+      "Comb",
+      "Bloom",
+      "Shimmer"
+    ],
+    "defaults": [
+      40,
+      75,
+      10,
+      15,
+      14,
+      12
+    ],
+    "shape": "Spectrum",
+    "shift": "Glass",
+    "what": "Morph a harmonic series into organ drawbars and stretched glass tones.",
+    "source": "src/synth/additive.zig"
+  },
+  {
+    "name": "Lark",
+    "params": [
+      "Body",
+      "Focus",
+      "Breath",
+      "Halo",
+      "Press",
+      "Vibrato"
+    ],
+    "defaults": [
+      30,
+      38,
+      12,
+      20,
+      30,
+      19
+    ],
+    "shape": "Vowel",
+    "shift": "Voice",
+    "what": "Sweep a breathy singing voice through oo, oh, ah, eh and ee.",
+    "source": "src/synth/choir.zig"
+  },
+  {
+    "name": "Katydid",
+    "params": [
+      "Key Track",
+      "Cycles",
+      "Scatter",
+      "Second",
+      "Rich",
+      "Strike"
+    ],
+    "defaults": [
+      25,
+      38,
+      4,
+      23,
+      15,
+      15
+    ],
+    "shape": "Formant",
+    "shift": "Glide",
+    "what": "Slide a windowed burst through two formants once per note cycle.",
+    "source": "src/synth/pulsar.zig"
+  },
+  {
+    "name": "Z1 Chip",
+    "params": [
+      "Duty",
+      "Bits",
+      "Noise",
+      "Fold",
+      "Heat",
+      "Sub"
+    ],
+    "defaults": [
+      27,
+      42,
+      6,
+      10,
+      32,
+      22
+    ],
+    "shape": "Wave",
+    "shift": "Clock",
+    "what": "Morph pulse, stepped triangle and staircase saw through a clocked DAC.",
+    "source": "src/synth/chip.zig"
+  }
+]

@@ -86,7 +86,7 @@ Requires **Zig 0.17.1** (and Apple Command Line Tools on macOS). On the first ma
 
 | | | |
 | --- | --- | --- |
-| ![Studio Grid](../src/app/assets/grid-desktop.png)<br>**Studio Grid** — Browser, clip launcher, mixer & device detail | ![Session View](../src/app/assets/session-view.png)<br>**Session View** — Full-window clip & scene performance grid | ![Clip View](../src/app/assets/clip-view.png)<br>**Expanded Clip View** — Focused MIDI & audio clip editing |
+| ![Studio Grid](../src/app/assets/grid-desktop.png)<br>**Studio Grid** — Browser, clip launcher, mixer & device detail | ![Session View](../src/app/assets/session-view.png)<br>**Session View** — Full-window clip & scene performance grid | ![Clip Editor](../src/app/assets/clip-view.png)<br>**Clip Editor** — Focused MIDI & audio clip editing |
 | ![Timeline](../src/app/assets/timeline.png)<br>**Linear Timeline** — Arrangement blocks, markers & loop ranges | ![Tempo Ramps](../src/app/assets/tempo-ramps.png)<br>**Tempo Ramps** — Gradual BPM curves & timeline pacing | ![Track Groups](../src/app/assets/groups.png)<br>**Track Groups** — Foldable bus groups with shared effects |
 | ![Set List](../src/app/assets/set-list.png)<br>**Set List** — Running order, cues, count-ins & backup mix | ![Set Preflight](../src/app/assets/set-preflight.png)<br>**Show Preflight** — Hardware, audio & power readiness checks | ![Stage Display](../src/app/assets/stage-display.png)<br>**Stage Display** — Secondary-window cues & lyrics for live shows |
 | ![Skins](../src/app/assets/skins.png)<br>**Skins** — 58 looks from Winter to Toxic, for the window, a track or a device | | |
@@ -215,7 +215,7 @@ Your skins are small text files in `Music/Symbiosis/Skins`. **SHOW FILES** opens
 
 | Part | What is there |
 | --- | --- |
-| Browser, left | Folders with instruments, drums, drum samples, MIDI effects, audio effects, modules, plug-ins, your sounds and your songs |
+| Browser, left | [Mappings by manufacturer](#hardware-mappings), instruments, drums, drum samples, MIDI effects, audio effects, modules, plug-ins, your sounds and your songs |
 | Grid, middle | A column for each track with its clips, its effects and its channel of the mixer. Returns and the master are at the right |
 | DJ, middle | [Decks A–F](#dj-decks), a crossfader, cues, loops and your library. Each deck has its own audio track |
 | Timeline, middle | The same tracks one below the other, with the clips that make the song. See [The timeline](#the-timeline) |
@@ -234,20 +234,24 @@ Drag the edge above the lower part to give it more room. **BROWSER** and **DETAI
 
 ### Views and performance lock
 
-The master header keeps **GRID**, **TIMELINE**, **RACK** and **LAB** in reach. Use the buttons beside them or the **View** menu to give a performance or an edit more space. The song and live decks keep playing as you switch.
+Look at the top right of the main window. **SESSION**, **CLIP EDITOR**, **TOUCH GRID** and **QUICK MIX** stay together. On narrower screens they move to a second row beneath **GRID**, **TIMELINE**, **RACK** and **LAB**. The song and live decks keep playing as you switch.
 
 | Button | Shortcut | Layout |
 | --- | --- | --- |
-| [**CLIP**](../src/app/assets/clip-view.png) | ⌥⌘1 | Expand the editor for the selected Grid clip or Timeline block. The first pair of arrows changes tracks. The second pair moves between scenes or blocks. Grid clips have launch, stop and scene buttons. |
-| [**SESSION**](../src/app/assets/session-view.png) | ⌥⌘2 | Fill the window with the clip grid, tracks, mixer and scene launchers. |
+| [**SESSION**](../src/app/assets/session-view.png) | ⌥⌘2 | Fill the main window with the clip grid, mixer and scene launchers. This hides the browser and lower editor, even if the editor was maximized. |
+| [**CLIP EDITOR**](../src/app/assets/clip-view.png) | ⌥⌘1 | Expand the selected Grid clip or Timeline block. The first pair of arrows changes tracks. The second pair moves between scenes or blocks. Grid clips have launch, stop and scene buttons. |
+| [**TOUCH GRID**](#touch-grid-and-quick-mix) | ⌃⌘G | Open a separate window of illuminated clip and scene pads. |
+| [**QUICK MIX**](#touch-grid-and-quick-mix) | ⌃⌘M | Open a separate mixer with narrow strips, vertical send sliders and volume faders. |
 | [**DJ**](../src/app/assets/dj.png) | ⌥⌘3 | Show the [decks and library](#dj-decks). |
 | [**STUDIO**](../src/app/assets/grid-desktop.png) | ⌥⌘4 | Return to the previous page with its browser and detail panel settings. |
 | [**CONTROLS**](Controls.md) | ⌥⌘8 | Build four banks of eight controls, play macros, mix tracks and edit steps. |
 | **LOCK** | ⌥⌘L | Hold the current view for a performance. Click the yellow **LOCKED** button or use the shortcut again to change views. |
 
+**View → Session View** and **View → Clip Editor** select the same layouts as their header buttons. The **CLIP** tab below the grid edits the same selection in the lower panel. Use **SESSION** to bring the whole grid back or **STUDIO** to restore your previous workspace.
+
 Lock blocks page changes from the header, shortcuts, controller navigation and dragging over a page. It also blocks browser and detail toggles. You can still edit the project, launch clips, play instruments, operate the mixer and control the decks. The lock belongs to the window and starts off when the app opens.
 
-**Resize the editor** by dragging the divider above its tabs, including in the expanded Clip view. Double-click the divider to switch between **MAX** and **SPLIT**. **MIN** leaves the smallest usable editor, **SPLIT** restores the height you chose for that tab, and **MAX** gives the editor the available space. The window remembers each tab's height as you work. The arrow at the far right closes the panel or returns from Clip to Studio. **LOCK** protects the divider and size buttons too.
+**Resize the editor** by dragging the divider above its tabs, including in the expanded Clip Editor. Double-click the divider to switch between **MAX** and **SPLIT**. **MIN** leaves the smallest usable editor, **SPLIT** restores the height you chose for that tab, and **MAX** gives the editor the available space. The window remembers each tab's height as you work. The arrow at the far right closes the panel or returns from Clip Editor to Studio. **LOCK** protects the divider and size buttons too.
 
 ### Custom controls and macros
 
@@ -266,7 +270,7 @@ Open **Window** in the macOS menu bar. The project windows share playback, recor
 | [**Mixer Window**](#mixer-window) | ⌥⌘5 | Open the large faders, channel EQs, preamps, sends and inserts alongside your clip or arrangement. **Space** starts or stops playback. |
 | [**Emerald**](#emerald-the-sound-analyser) | ⌥⌘Y | See the spectra of your tracks, what the last seconds sounded like, the wave and the stereo image. **Space** starts or stops playback. |
 | [**Stage Display**](../src/app/assets/stage-display.png) | ⌥⌘6 | Give performers a read-only display with timed lyrics, tempo, bar and beat, key and [set-list cues](STAGE.md). It opens on the next screen the first time, if one is connected. |
-| **Main Window** | ⌥⌘7 | Return to the project. Grid, Timeline, Rack, Lab, Clip, Session, DJ, Studio and Controls remain here. |
+| **Main Window** | ⌥⌘7 | Return to the project. Grid, Timeline, Rack, Lab, Clip Editor, Session, DJ, Studio and Controls remain here. |
 | [**FM-1 Studio**](HARDWARE_TOOLS.md) | ⌥⌘9 | Play an instrument, switch encoder banks, compare patches and export a board project. |
 | [**Studio Consoles**](CONSOLES.md) | ⌥⌘I | Check USB inputs, create recording tracks and control a WING Rack from a separate window. |
 
@@ -278,7 +282,7 @@ Open **Window** in the macOS menu bar. The project windows share playback, recor
 
 ### Touch Grid and Quick Mix
 
-Open both from the [desktop grid](../src/app/assets/grid-desktop.png) or the **Window** menu. The two large buttons at the top of either window bring the other view forward while keeping both open. Use **−** and **+** to choose among five sizes in each window. **Launch** changes the shared launch timing.
+Click **TOUCH GRID** (⌃⌘G) for the monome-style launcher or **QUICK MIX** (⌃⌘M) for the compact mixer. Both buttons are beside **CLIP EDITOR** in the [main header](../src/app/assets/grid-desktop.png). You can also use **Window → Touch Grid** and **Window → Quick Mix**. The two large buttons at the top of either window bring the other view forward while keeping both open. Use **−** and **+** to choose among five sizes in each window. **Launch** changes the shared launch timing.
 
 For two displays, put the launcher on one and the mixer on the other with **Window > Move to Next Display**. Choose **Window > Save Window Layout 1** and use **⌃⌘1** to recall the arrangement. On macOS, use a touch driver that sends mouse clicks and drags. The windows follow one pointer at a time.
 
@@ -677,7 +681,7 @@ Nothing here changes the song. To try an idea, use **PREVIEW** on the desk, then
 
 ### Mixer Window
 
-Click **MIXER** in the top bar (**MIX** at narrow widths), choose **OPEN MIXER** in the MIX tab, or press **⌥⌘5**. Leave the window beside the arrangement or drag it to another screen. Scroll across the channels or use **PREV** and **NEXT**. The master fader and the inspector stay put. Clicking a track name selects it in the mixer without moving the clip editor.
+Click **MIXER** in the top bar, choose **OPEN MIXER** in the MIX tab, or press **⌥⌘5**. Leave the window beside the arrangement or drag it to another screen. Scroll across the channels or use **PREV** and **NEXT**. The master fader and the inspector stay put. Clicking a track name selects it in the mixer without moving the clip editor. For narrower performance strips, open [**QUICK MIX**](#touch-grid-and-quick-mix).
 
 ![Mixer Window with channel preamps, four-band EQs, effect strips, sends, long faders and the Tone inspector](../src/app/assets/mixer-window.png)
 
@@ -824,7 +828,7 @@ A clip has four lanes: melody, bass, chords and drums. The sequencer writes the 
 
 Open **NOTES → PADS** in a MIDI clip. **MAX** gives you room to keep the piano roll under the pads. In a short editor, **CLOSE** or **Esc** returns to the roll.
 
-![Three stored voicings and the piano roll in the expanded Clip view](../src/app/assets/chord-pads.png)
+![Three stored voicings and the piano roll in the expanded Clip Editor](../src/app/assets/chord-pads.png)
 
 1. Select a chord on the active lane, click **STORE**, then click one of the eight pads. Each pad keeps up to 16 pitches with their velocities. With nothing selected, **STORE** uses notes sounding at the cursor, including the Chrono chord lane, or the song chord if there are no notes.
 2. Click a pad to audition it. Turn on **LIVE** to hold chords with **A S D F G H J K** while the panel is open or the computer piano is enabled. External MIDI keys **60–67** run chromatically from middle C to G. Hardware pads sending **36–43** work too. **OUT** chooses the instrument lane.
@@ -1330,7 +1334,7 @@ Those from Delphi to Condor, the eight from Hornbill to Lantern, Kelp Forest, th
 
 ![Hornbill in the rack: the voices module, two oscillators, two envelopes, two filters and an amplifier with all their cables](../src/app/assets/polys.png)
 
-Each is a patch of rack modules after one of the designs in [the notes on polysynths](../poly/polymodel.md). **CABLES** shows how it is built. The picture is Hornbill. They were tuned by their tests and by the numbers, and nobody has played them by ear yet.
+Each is a patch of rack modules after one of the designs in [the notes on polysynths](poly/polymodel.md). **CABLES** shows how it is built. The picture is Hornbill. They were tuned by their tests and by the numbers, and nobody has played them by ear yet.
 
 | Instrument | What to try |
 | --- | --- |
@@ -2592,6 +2596,25 @@ Symbiosis for iPad, iPhone and Android is an instrument with a rack and a song o
 
 To connect, open **MIDI**, **NEARBY** on the computer, switch on **NETWORK**, click **CONNECT** beside the tablet and type the code that the tablet shows. It is found over Wi-Fi or on a USB cable. [Tablets](TABLETS.md) explains how to build and install the app.
 
+### Hardware mappings
+
+Choose **View → Mappings** to reveal the manufacturer folders in the left browser. This returns you to Grid and clears the browser search. You can browse with the hardware unplugged. If the window is locked, press **⌥⌘L** first.
+
+| What you want to do | Where to go |
+| --- | --- |
+| Sequence [KOBOL Expander, K-2, Model D or CAT](BEHRINGER_ANALOG.md) | Open **View → Mappings → Behringer**, select the synth, check the MIDI channel and choose **ADD TRACK** or **ADD ALL FOUR**. Enable **NOTES** for the clip and **ON MOVE** for the pitch ribbon. **PATCH SHEET** stores physical settings locally. |
+| Edit a [DeepMind 12 or 12D](DEEPMIND_12.md) | **View → Mappings → Behringer → DeepMind 12**. Match USB-CTRL to NRPN or CC. Choose **ADD TRACK → EDITOR** to see all 64 controls. |
+| Edit a [Korg opsix](OPSIX.md) | **View → Mappings → Korg → opsix → ADD TRACK → EDITOR**. Choose an operator under **FINE EDIT** to adjust its level or ratio one MIDI step at a time. |
+| Compare two edits | Under **Settings → SYNTHS**, choose the instrument and **SOUNDS**. Choose A or B and use **TRACK**, **LOAD** or **READ EDIT**. **APPLY** changes the disarmed track locally. **READ EDIT** requires the DeepMind NRPN panel or a compatible opsix. |
+| Add a [minilogue xd](MINILOGUE_XD_MIDI.md) track | **View → Mappings → Korg → minilogue xd → ADD XD TRACK**. Stop playback and match **CHANNEL** before adding. The panel maps 40 synth controls and six USER parameters. [Editable widget](Widgets/minilogue%20xd.symbiosis-widget). |
+| Browse the [xd oscillator bank](../hardware/minilogue-xd/units/README.md) | Under **View → Mappings → Korg**, choose **USR 02 Tide Pool** through **USR 15 Z1 Chip**. This opens the suggested slot without sending MIDI. Verify the installed slot before clicking **SELECT ON XD**. |
+| Sequence the [SH-4d](SH-4D.md) | **View → Mappings → Roland → SH-4d → MAP 5 PARTS**. Stop playback first. Choose **OPEN** beside Rhythm for drum steps or a Tone part for melodic steps. |
+| Make a [hardware widget](Widgets/README.md) | **View → Mappings → My mappings → Track widget**. Choose **+ MIDI WIDGET** on an empty MIDI track. |
+| Configure connected ports | **View → MIDI Devices** (⌘3) controls notes, clock and mapping input. See [MIDI Learn](MIDI_PROFILES.md) for factory banks and bulk assignments. |
+| Assign one knob or button | **View → MIDI Map** (⌘M) opens [Map mode](#map-mode). Click the target and move the hardware control. |
+
+To revisit a mapped instrument, select its track and choose **CONTROLS → Widget**. **NOTES OFF** switches on the note output. **ARM PAGE** immediately sends all assigned values on the current page, so check the destination, channel and values first.
+
 ### Instruments outside the computer
 
 ![Homing Pigeon on a MIDI track](../src/app/assets/pigeon.png)
@@ -2628,6 +2651,10 @@ Add **MIDI Control** from **MIDI effects** to a MIDI track. For a hardware synth
 | CC 7-bit | 0–119 | One value from 0 to 127 |
 | CC 14-bit | 0–31 | The coarse value on that controller and the fine value 32 controllers higher |
 | NRPN | 0–16383 | Parameter selection on CC 99 and 98, then data on CC 6 and 38 |
+| [BEND](BEHRINGER_ANALOG.md) | No controller number | Channel pitch bend from 0 to 16383, centered at 8192 |
+| [DM NRPN](DEEPMIND_12.md) | Continuous DeepMind addresses such as 39 and 41 | The same four messages with a value limited to 0–255 |
+| [xd 10-bit](MINILOGUE_XD_MIDI.md#ten-bit-knobs-and-custom-mappings) | 43, 44, 54 or 104 | CC 63 carries the low three bits, then Cutoff, Resonance, Shape or Shift Shape carries the upper seven bits |
+| [xd USER](MINILOGUE_XD_MIDI.md#play-an-installed-oscillator) | 1–6 | Output to a USER oscillator parameter in the range 0–100%. Choose the installed oscillator separately. |
 | SysEx | Used by number placeholders | One message from `F0` to `F7` with a fixed manufacturer ID. Use `{v}` for seven bits or `{msb} {lsb}` for fourteen |
 
 For SysEx, click **SYSEX TEMPLATE** and type or paste the message from your instrument’s MIDI implementation chart (up to 96 bytes of text). Check the address and checksum before arming. An invalid edit leaves the previous assignment in place.
@@ -2687,8 +2714,8 @@ If a key and the whole keyboard are pressed, the harder one counts. The other dr
 - The modes of the automation and **RESUME** can be mapped too, and so can every knob in its list.
 - On the timeline, keys can switch **LOOP**, **PUNCH** and **WRITE**, name a place, go from one name to the next, and give the tracks back.
 - A key used by MAP no longer plays an instrument on that input. New assignments use the CoreMIDI input ID when available, with exact input names for devices without stable IDs. A missing named device leaves its mapping inactive. Another controller can use the same channel and CC for a different target. Unnamed legacy mappings without an ID still listen on any MAP input.
-- [Hardware widgets](Widgets/README.md) use ordinary clips and support user-defined layouts, MIDI control pages and audio returns.
-- [Roland SH-4d](SH-4D.md) has its own settings page for 112 controls, rhythm notes, six stereo inputs and playback. Keep the reference window open from **Help** during setup.
+- [Hardware mappings](#hardware-mappings) include the Roland SH-4d and Korg minilogue xd. Their [widgets](Widgets/README.md) use ordinary clips and support user-defined layouts, MIDI control pages and audio returns.
+- On **minilogue xd KBD/KNOB**, the [ten-bit knobs](MINILOGUE_XD_MIDI.md#ten-bit-knobs-and-custom-mappings) use CC 63 for the low bits. Learn the knob itself. An older seven-bit assignment keeps its resolution until you remap it.
 - [Launch Control XL](LAUNCH_CONTROL_XL.md) keeps **A MIX** (Factory 1) and **B DEV** (User 1) separate, even on the same MIDI channel and CC. Select the layer before learning a target. F1 and U1 in MAP show which layer owns it.
 
 - Knobs with 14 bits work too, as pairs of controllers and as numbered parameters (NRPN and RPN).

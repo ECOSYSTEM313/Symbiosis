@@ -10,8 +10,64 @@ const Courier = @This();
 
 pub const count = 8;
 pub const full = 16383;
-pub const Mode = enum { off, cc, pair, nrpn, sysex };
+pub const Mode = enum { off, cc, pair, nrpn, sysex, xd_user, xd_cc, pro800_cc, pro800_switch, dm_nrpn, bend };
 pub const Style = enum { knob, fader, button };
+
+/// Factory PRO-800 continuous CCs. The fine column skips 96–99 and the
+/// coarse column skips 38 (Data Entry LSB). See the QSG, pp. 106–109.
+pub fn pro800Fine(number: u14) ?u7 {
+    return switch (number) {
+        8...23 => @intCast(number + 72),
+        24...37 => @intCast(number + 76),
+        39...42 => @intCast(number + 75),
+        else => null,
+    };
+}
+
+/// The two-position subset of the stock PRO-800 stepped controls.
+/// CC 49 is available for manual assignments despite its ambiguous label.
+pub fn pro800Switch(number: u14) bool {
+    return switch (number) {
+        48...56, 58, 61...63, 65, 72, 74...77, 79 => true,
+        else => false,
+    };
+}
+
+/// Keep automation on the same 14-bit scale as every other knob. Tide Pool
+/// exposes six unipolar percentages. Round to the nearest point both ways.
+pub fn xdValue(percent: u8) u14 {
+    return @intCast((@as(u32, @min(100, percent)) * full + 50) / 100);
+}
+pub fn xdPercent(value: u14) u8 {
+    return @intCast((@as(u32, value) * 100 + full / 2) / full);
+}
+
+/// Repeat the high four bits so that 1023 reaches the end of the knob.
+pub fn xdCCValue(value: u10) u14 {
+    return @as(u14, value) << 4 | (value >> 6);
+}
+pub fn xdCCNumber(number: u14) bool {
+    return switch (number) {
+        43, 44, 54, 104 => true,
+        else => false,
+    };
+}
+
+/// Only continuous 0..255 parameters in the DeepMind 12 NRPN chart.
+/// Enumerations, switches, triggers and arbitrary NRPNs cannot use this scale.
+pub fn dmNumber(n: u14) bool {
+    return switch (n) {
+        0, 1, 6...8, 13, 21, 23...31, 33, 34, 39...45, 47...49, 53...56, 58...60, 62...65, 67...69, 71...74, 76...78, 80...83, 87...91, 95, 98, 101, 104, 107, 110, 113, 116 => true,
+        else => false,
+    };
+}
+pub fn dmRaw(value: u14) u8 {
+    return @intCast((@as(u32, value) * 255 + full / 2) / full);
+}
+pub fn dmValue(value: u8) u14 {
+    return @intCast((@as(u32, value) * full + 127) / 255);
+}
+
 pub const Slot = struct {
     mode: Mode = .off,
     number: u14 = 0,
@@ -93,20 +149,42 @@ pub const Packet = struct {
 const Control = struct {
     mode: Mode = .off,
     number: u14 = 0,
+    fine: u7 = 0,
     /// Changes to unused bits don't consume any bandwidth.
     mask: u14 = full,
     phrase: Phrase = .{},
+
+    /// Compare what the receiving synth can actually distinguish.
+    fn position(c: *const Control, value: u14) u14 {
+        return switch (c.mode) {
+            .xd_user => xdPercent(value),
+            .dm_nrpn => dmRaw(value),
+            else => value & c.mask,
+        };
+    }
 
     fn init(slot: *const Slot) !Control {
         var c = Control{ .mode = slot.mode, .number = slot.number };
         switch (slot.mode) {
             .off, .nrpn => {},
+            .bend => if (slot.number != 0) return error.BadControlNumber,
+            .dm_nrpn => if (!dmNumber(slot.number)) return error.BadControlNumber,
             .cc => {
                 // The last eight numbers are channel mode commands.
                 if (slot.number >= 120) return error.BadControlNumber;
                 c.mask = 0x3f80;
             },
-            .pair => if (slot.number >= 32) return error.BadControlNumber,
+            .pair => c.fine = if (slot.number < 32) @intCast(slot.number + 32) else return error.BadControlNumber,
+            .pro800_cc => c.fine = pro800Fine(slot.number) orelse return error.BadControlNumber,
+            .pro800_switch => {
+                if (!pro800Switch(slot.number)) return error.BadControlNumber;
+                c.mask = 0x2000;
+            },
+            .xd_user => if (slot.number < 1 or slot.number > 6) return error.BadControlNumber,
+            .xd_cc => {
+                if (!xdCCNumber(slot.number)) return error.BadControlNumber;
+                c.mask = 0x3ff0;
+            },
             .sysex => try c.compile(slot.pattern.text()),
         }
         return c;
@@ -147,24 +225,51 @@ const Control = struct {
     /// Every multi-part message goes to the output worker as a single packet.
     fn write(c: *const Control, channel: u4, value: u14, out: *[Phrase.most]u8) []const u8 {
         const status = @as(u8, 0xb0) | channel;
-        const msb: u8 = @intCast(value >> 7);
-        const lsb: u8 = @intCast(value & 127);
+        const wire = if (c.mode == .dm_nrpn) dmRaw(value) else value;
+        const msb: u8 = @intCast(wire >> 7);
+        const lsb: u8 = @intCast(wire & 127);
         switch (c.mode) {
             .off => return out[0..0],
+            .bend => {
+                out[0..3].* = .{ @as(u8, 0xe0) | channel, lsb, msb };
+                return out[0..3];
+            },
             .cc => {
                 out[0..3].* = .{ status, @intCast(c.number), msb };
                 return out[0..3];
             },
-            .pair => {
-                out[0..6].* = .{ status, @intCast(c.number), msb, status, @intCast(c.number + 32), lsb };
+            .pro800_switch => {
+                out[0..3].* = .{ status, @intCast(c.number), msb & 64 };
+                return out[0..3];
+            },
+            .pair, .pro800_cc => {
+                out[0..6].* = .{ status, @intCast(c.number), msb, status, c.fine, lsb };
                 return out[0..6];
             },
-            .nrpn => {
+            .xd_cc => {
+                // minilogue xd MIDI Implementation 1.01, *5-4. The shared
+                // low bits arrive first, followed by the actual knob CC.
+                out[0..6].* = .{ status, 63, lsb >> 4, status, @intCast(c.number), msb };
+                return out[0..6];
+            },
+            .nrpn, .dm_nrpn => {
                 out[0..12].* = .{
                     status, 99, @intCast(c.number >> 7),
                     status, 98, @intCast(c.number & 127),
                     status, 6,  msb,
                     status, 38, lsb,
+                };
+                return out[0..12];
+            },
+            .xd_user => {
+                // minilogue xd MIDI Implementation 1.01, *3-2. USER 1–6 are
+                // NRPN 0x48–0x4d. CC 63 must precede the CC 6 that commits it.
+                const percent = xdPercent(value);
+                out[0..12].* = .{
+                    status, 99, 0,
+                    status, 98, @intCast(0x48 + c.number - 1),
+                    status, 63, percent & 7,
+                    status, 6,  percent >> 3,
                 };
                 return out[0..12];
             },
@@ -187,14 +292,21 @@ const Setup = struct {
     port: ?u8 = null,
     endpoint: u32 = 0,
     live: bool = false,
+    baseline: ?[count]u14 = null,
     channel: u4 = 0,
     controls: [count]Control = @splat(.{}),
 };
+const idle = full + 1;
+const receiving = full + 2;
 
 // Main thread. Only config belongs in projects, presets or history.
 config: Config = .{},
 setup: Setup = .{},
+output_uid: i32 = 0,
 exchange: Exchange(Setup) = .{ .slots = @splat(.{}) },
+// A mapped hardware turn changes the displayed value, but the synth already
+// has that position. An input in progress defers only its own output slot.
+input: [count]std.atomic.Value(u16) = @splat(.init(idle)),
 // Audio thread.
 last: [count]?u14 = @splat(null),
 next: usize = 0,
@@ -306,30 +418,68 @@ pub fn configure(c: *Courier, cfg: Config) !void {
 
 /// A reused port index may now point to entirely different equipment.
 pub fn route(c: *Courier, port: ?u8, endpoint: u32) void {
+    c.routeOutput(port, endpoint, 0);
+}
+/// A MIDI system can recycle both the index and endpoint on a hot swap.
+pub fn routeOutput(c: *Courier, port: ?u8, endpoint: u32, uid: i32) void {
     const to = if (endpoint != 0) port else null;
     const id = if (to == null) 0 else endpoint;
-    if (to == c.setup.port and id == c.setup.endpoint) return;
+    if (to == c.setup.port and id == c.setup.endpoint and uid == c.output_uid) return;
+    c.output_uid = uid;
     c.setup.port = to;
     c.setup.endpoint = id;
     c.setup.live = false;
+    c.setup.baseline = null;
     c.exchange.publish(&c.setup);
 }
 
 pub fn arm(c: *Courier, on: bool) void {
     if (on == c.setup.live or c.setup.port == null) return;
     c.setup.live = on;
+    c.setup.baseline = null;
     c.exchange.publish(&c.setup);
+}
+
+/// Snapshot at the button press, even if the next audio block or the MIDI
+/// port is busy. A movement before the first poll still counts.
+pub fn armChanges(c: *Courier, m: *const Module) void {
+    if (c.setup.live or c.setup.port == null or m.kind != .courier or m.state.courier != c) return;
+    var start: [count]u14 = undefined;
+    for (&start, &c.setup.controls, 0..) |*v, *control, i| {
+        v.* = control.position(@intCast(std.math.clamp(m.nearest(i), 0, full)));
+        c.input[i].store(idle, .release);
+    }
+    c.setup.live = true;
+    c.setup.baseline = start;
+    c.exchange.publish(&c.setup);
+}
+pub fn changesOnly(c: *const Courier) bool {
+    return c.setup.baseline != null;
+}
+/// Main thread. Bracket an absolute update from the matching synth. Only
+/// the latest turn matters, just as for a coalesced automation lane.
+pub fn beginInput(c: *Courier, i: usize) void {
+    if (c.changesOnly()) c.input[i].store(receiving, .release);
+}
+pub fn endInput(c: *Courier, i: usize, value: u14) void {
+    if (c.changesOnly()) c.input[i].store(c.setup.controls[i].position(value), .release);
 }
 pub fn armed(c: *const Courier) bool {
     return c.setup.live;
 }
 pub fn resend(c: *Courier) void {
-    if (c.setup.live) c.exchange.publish(&c.setup);
+    if (!c.setup.live) return;
+    c.setup.baseline = null;
+    c.exchange.publish(&c.setup);
 }
 
 /// Once per rendered block, whether or not the destination has room.
 pub fn advance(c: *Courier, frames: usize) void {
-    if (c.exchange.take() != null) c.last = @splat(null);
+    if (c.exchange.take()) |setup| {
+        if (setup.baseline) |start| {
+            for (&c.last, start) |*last, v| last.* = v;
+        } else c.last = @splat(null);
+    }
     c.wait -|= frames;
 }
 pub fn ready(c: *const Courier) ?u8 {
@@ -345,11 +495,21 @@ pub fn sample(c: *Courier, m: *const Module) ?Packet {
         const i = (c.next + offset) % count;
         const control = &setup.controls[i];
         if (control.mode == .off) continue;
+        if (setup.baseline != null) {
+            const input = c.input[i].load(.acquire);
+            if (input == receiving) continue;
+            if (input != idle) {
+                if (c.input[i].cmpxchgStrong(input, idle, .acq_rel, .acquire) != null) continue;
+                c.last[i] = @intCast(input);
+            }
+        }
         const value: u14 = @intCast(std.math.clamp(m.nearest(i), 0, full));
-        if (c.last[i] == value & control.mask) continue;
+        const sent = control.position(value);
+        if (c.last[i] == sent) continue;
+        if (setup.baseline != null and c.input[i].load(.acquire) != idle) continue;
         var packet = Packet{ .port = setup.port.?, .endpoint = setup.endpoint, .len = 0 };
         packet.len = @intCast(control.write(setup.channel, value, &packet.bytes).len);
-        c.last[i] = value & control.mask;
+        c.last[i] = sent;
         c.next = (i + 1) % count;
         const seconds = @max(@as(f64, 0.004), @as(f64, @floatFromInt(packet.len)) / 3125);
         c.wait = @intFromFloat(@ceil(seconds * m.rate));

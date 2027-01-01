@@ -3,6 +3,7 @@
 const std = @import("std");
 const Ui = @import("../ui.zig");
 const Midi = @import("../midi.zig");
+const Xd = @import("../minilogue.zig");
 const XL = @import("../surface/xl.zig");
 const Session = @import("../session.zig");
 const Remote = @import("../remote.zig");
@@ -105,6 +106,12 @@ fn select(x: *Learn, m: *const Midi, port: ?Port) void {
     x.* = .{ .open = true, .input = port };
     if (Port.get(port, m, .in)) |src| {
         x.opt.profile = Profiles.match(src.name.text());
+        if (Xd.isPort(src.name.text(), .in)) {
+            if (Xd.port(m, .in) != null) if (Xd.port(m, .out)) |i| {
+                x.output = Port.of(m, .out, i);
+            };
+            return;
+        }
         for (m.slots.getPtrConst(.out).items[1..], 1..) |*dest, i| {
             if (dest.endpoint != 0 and std.mem.eql(u8, dest.name.text(), src.name.text())) {
                 x.output = Port.of(m, .out, @intCast(i));
@@ -205,6 +212,11 @@ fn drain(x: *Learn, ui: *Ui, m: *Midi) bool {
                         x.xl_confirmed = true;
                         _ = x.changeLayer(template);
                         Ui.Surfaces.xlObserved(ui, call.port, template);
+                    }
+                }
+                if (call.kind == .control and call.number == 63) {
+                    if (Port.get(x.input, m, .in)) |src| {
+                        if (Xd.isPort(src.name.text(), .in)) continue;
                     }
                 }
                 x.observed.feed(call);
@@ -649,4 +661,49 @@ pub fn draw(ui: *Ui, s: *const Session) void {
     g.text(.small, left + 73, foot + 6, if (x.observed.overflow) style.red else if (plan.problem != null) style.dim else color, style.fit(summary, style.small(width - 343)));
     if (x.created) |id| if (s.patch.find(id)) |m0| button(ui, right - 258, foot, 114, if (m0.kind == .pigeon) "OPEN STACK" else "OPEN DEVICE", style.audio, false, .show);
     button(ui, right - 137, foot, 137, if (plan.mode == .notes) "ADD MUTED LAYER" else if (sends) "ADD MIDI CONTROL" else if (plan.mode == .macros) "ADD MACROS" else "APPLY MAP", color, plan.problem == null, .apply);
+}
+
+/// A library selection can be inspected offline. Never default to an
+/// unrelated first port when the hardware is missing or ambiguous.
+pub fn profilePage(ui: *Ui, s: *Session, p: *const Profiles.Profile) void {
+    const m = ui.midi orelse {
+        ui.status = "MIDI is unavailable.";
+        return;
+    };
+    Ui.Preferences.show(ui, s, .midi);
+    press(ui, s, .{ .open = null });
+    const x = &ui.discovery;
+    var matches: std.enums.EnumArray(Midi.Side, ?Port) = .initFill(null);
+    for (std.enums.values(Midi.Side)) |side| {
+        // Both xd USB port names identify the same profile, but KBD/KNOB
+        // is the input and SOUND the output. Use the same directional
+        // and duplicate checks as the widget and oscillator selector.
+        const Synth = @import("../synth_editor.zig");
+        if (p == Synth.Model.opsix.profile()) {
+            if (Synth.port(.opsix, m, side)) |i| matches.set(side, Port.of(m, side, i));
+            continue;
+        }
+        if (p == Xd.profile()) {
+            if (Xd.port(m, side)) |i| matches.set(side, Port.of(m, side, i));
+            continue;
+        }
+        const slots = m.slots.getPtrConst(side);
+        for (slots.items[0..slots.count], 0..) |*slot, i| {
+            if (i == Midi.own or slot.endpoint == 0 or Profiles.match(slot.name.text()) != p) continue;
+            if (matches.get(side) != null) {
+                matches.set(side, null);
+                break;
+            }
+            matches.set(side, Port.of(m, side, @intCast(i)));
+        }
+    }
+    x.select(m, matches.get(.in));
+    x.output = matches.get(.out);
+    x.manual = true;
+    x.opt.profile = p;
+    x.opt.mode = if (p.bankCount() != 0) .factory else .notes;
+    x.opt.channel = p.channel;
+    x.opt.bank = ui.controls_page.selected.bank;
+    if (x.output == null) ui.status = "Mapping preview. Select a matching output before adding a device.";
+    ui.draw(s);
 }

@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "name": "KOBOL Expander",
+  "output": "KOBOL EXPANDER",
+  "channel": 1,
+  "accent": "#FF9161",
+  "pages": [
+    {
+      "title": "PLAY",
+      "accent": "#FF9161",
+      "controls": [
+        {
+          "name": "Pitch bend",
+          "mode": "bend",
+          "value": 8192
+        }
+      ]
+    }
+  ]
+}

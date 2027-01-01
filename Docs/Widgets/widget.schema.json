@@ -63,9 +63,9 @@
         "name": { "$ref": "#/definitions/label" },
         "style": { "enum": ["knob", "fader", "button"], "default": "knob" },
         "column": { "type": ["integer", "null"], "minimum": 1, "maximum": 8 },
-        "mode": { "enum": ["cc", "pair", "nrpn", "sysex"], "default": "cc" },
+        "mode": { "enum": ["cc", "pair", "nrpn", "sysex", "xd_user", "xd_cc", "pro800_cc", "pro800_switch", "dm_nrpn", "bend"], "default": "cc" },
         "number": { "type": "integer", "minimum": 0, "maximum": 16383, "default": 0 },
-        "value": { "type": "integer", "minimum": 0, "maximum": 16383, "default": 0 },
+        "value": { "type": "integer", "minimum": 0, "maximum": 16383, "description": "Defaults to 8192 for pitch bend and 0 for other modes." },
         "listen": { "type": "boolean", "default": false },
         "pattern": {
           "allOf": [{ "$ref": "#/definitions/optionalLabel" }],
@@ -81,6 +81,63 @@
         {
           "if": { "required": ["mode"], "properties": { "mode": { "const": "pair" } } },
           "then": { "properties": { "number": { "maximum": 31 } } }
+        },
+        {
+          "if": { "required": ["mode"], "properties": { "mode": { "const": "pro800_cc" } } },
+          "then": {
+            "required": ["number"],
+            "properties": {
+              "number": {
+                "description": "Factory PRO-800 coarse CC. Output also sends the matching fine CC. Input follows the coarse CC.",
+                "anyOf": [{ "minimum": 8, "maximum": 37 }, { "minimum": 39, "maximum": 42 }]
+              }
+            }
+          }
+        },
+        {
+          "if": { "required": ["mode"], "properties": { "mode": { "const": "pro800_switch" } } },
+          "then": {
+            "required": ["number"],
+            "properties": {
+              "number": { "enum": [48, 49, 50, 51, 52, 53, 54, 55, 56, 58, 61, 62, 63, 65, 72, 74, 75, 76, 77, 79] },
+              "value": { "enum": [0, 64], "description": "Factory PRO-800 switch. 0 is off and 64 is on." }
+            }
+          }
+        },
+        {
+          "if": { "required": ["mode"], "properties": { "mode": { "const": "bend" } } },
+          "then": { "properties": { "number": { "const": 0 }, "listen": { "const": false } } }
+        },
+        {
+          "if": { "required": ["mode"], "properties": { "mode": { "const": "dm_nrpn" } } },
+          "then": {
+            "required": ["number"],
+            "properties": {
+              "number": { "enum": [0, 1, 6, 7, 8, 13, 21, 23, 24, 25, 26, 27, 28, 29, 30, 31, 33, 34, 39, 40, 41, 42, 43, 44, 45, 47, 48, 49, 53, 54, 55, 56, 58, 59, 60, 62, 63, 64, 65, 67, 68, 69, 71, 72, 73, 74, 76, 77, 78, 80, 81, 82, 83, 87, 88, 89, 90, 91, 95, 98, 101, 104, 107, 110, 113, 116] },
+              "value": { "maximum": 255, "description": "DeepMind continuous parameter in the instrument's native range." }
+            }
+          }
+        },
+        {
+          "if": { "required": ["mode"], "properties": { "mode": { "const": "xd_cc" } } },
+          "then": {
+            "required": ["number"],
+            "properties": {
+              "number": { "enum": [43, 44, 54, 104], "description": "minilogue xd high-resolution CC number." },
+              "value": { "maximum": 1023, "description": "Ten-bit knob position." }
+            }
+          }
+        },
+        {
+          "if": { "required": ["mode"], "properties": { "mode": { "const": "xd_user" } } },
+          "then": {
+            "required": ["number"],
+            "properties": {
+              "number": { "minimum": 1, "maximum": 6, "description": "minilogue xd USER parameter number." },
+              "value": { "maximum": 100, "description": "Unipolar percentage on the selected oscillator." },
+              "listen": { "const": false }
+            }
+          }
         },
         {
           "if": { "required": ["mode"], "properties": { "mode": { "const": "sysex" } } },

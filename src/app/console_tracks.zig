@@ -67,8 +67,33 @@ pub fn add(s: *Session, layout: Layout) !usize {
 /// A contiguous range of mono USB outputs, numbered like the console (1..48).
 pub fn addWing(s: *Session, first: usize, n: usize) !usize {
     if (first == 0 or first > 48 or n == 0 or n > 49 - first) return error.InvalidRange;
-    return install(s, .wing48, first - 1, n);
+    return (WingRange{ .first = first, .last = first + n - 1 }).add(s);
 }
+
+/// Input channels are numbered from one, and both endpoints are inclusive.
+/// Stereo uses the same adjacent odd/even pairs as the rack's audio input.
+pub const WingRange = struct {
+    first: usize,
+    last: usize,
+    stereo: bool = false,
+
+    pub fn tracks(r: WingRange) usize {
+        if (r.first == 0 or r.first > r.last or r.last > 48) return 0;
+        if (r.stereo and (r.first % 2 != 1 or r.last % 2 != 0)) return 0;
+        const channels = r.last - r.first + 1;
+        return if (r.stereo) channels / 2 else channels;
+    }
+
+    pub fn add(r: WingRange, s: *Session) !usize {
+        const n = r.tracks();
+        if (n == 0) return error.InvalidRange;
+        if (r.last > s.inputs) return error.NotEnoughInputs;
+        if (!r.stereo) return install(s, .wing48, r.first - 1, n);
+        var sources: [24]Input = undefined;
+        for (sources[0..n], 0..) |*source, i| source.* = named("WING USB", @intCast(r.first + i * 2), true);
+        return publish(s, sources[0..n]);
+    }
+};
 
 fn install(s: *Session, layout: Layout, offset: usize, n: usize) !usize {
     var sources: [48]Input = undefined;
@@ -200,6 +225,50 @@ test "console tracks WING 48 publishes once, leaves returns and selection intact
     try equal(first + 1, s.strips.items.len);
     try expect(try s.history.redo(s));
     try expectInput(s, first + 47, 48, 48);
+}
+
+test "console tracks WING stereo range survives save and covers the high USB input pairs" {
+    const s = try Session.create(alloc, 48000);
+    defer s.destroy();
+    s.inputs = 48;
+    const all = WingRange{ .first = 1, .last = 48, .stereo = true };
+    try equal(24, all.tracks());
+    const serial = s.engine.serial;
+    try s.history.mark(s);
+    const first = try all.add(s);
+    try equal(serial + 1, s.engine.serial);
+    try equal(first + 24, s.strips.items.len);
+    const data = try Project.write(alloc, s);
+    defer alloc.free(data);
+    const copy = try Project.read(alloc, 48000, data);
+    defer copy.destroy();
+    for (0..24) |i| try expectInput(copy, first + i, @intCast(2 * i + 1), @intCast(2 * i + 2));
+    try std.testing.expectEqualStrings("WING USB 47/48", copy.strips.items[first + 23].name.text());
+    try s.history.mark(s);
+    try expect(try s.history.undo(s));
+    try equal(first, s.strips.items.len);
+}
+
+test "console tracks WING range rejects incomplete pairs and unavailable inputs without changing the session" {
+    const s = try Session.create(alloc, 48000);
+    defer s.destroy();
+    s.inputs = 8;
+    const serial = s.engine.serial;
+    const before = s.strips.items.len;
+    for ([_][2]usize{ .{ 0, 2 }, .{ 7, 4 }, .{ 2, 5 }, .{ 1, 7 }, .{ 47, 49 }, .{ 1, std.math.maxInt(usize) } }) |bounds| {
+        const r = WingRange{ .first = bounds[0], .last = bounds[1], .stereo = true };
+        try equal(0, r.tracks());
+        try std.testing.expectError(error.InvalidRange, r.add(s));
+    }
+    const wider = WingRange{ .first = 5, .last = 10, .stereo = true };
+    try std.testing.expectError(error.NotEnoughInputs, wider.add(s));
+    try equal(before, s.strips.items.len);
+    try equal(serial, s.engine.serial);
+    const custom = WingRange{ .first = 3, .last = 8, .stereo = true };
+    const first = try custom.add(s);
+    try equal(before + 3, s.strips.items.len);
+    try expectInput(s, first, 3, 4);
+    try expectInput(s, first + 2, 7, 8);
 }
 
 test "console tracks Model 24 separates mono, stereo and optional main after saving" {

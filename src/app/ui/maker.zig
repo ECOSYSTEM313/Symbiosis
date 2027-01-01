@@ -679,11 +679,15 @@ fn build(ui: *Ui, s: *Session, what: Add) Model.Trouble!void {
 /// True if it has to be drawn again.
 pub fn tick(ui: *Ui, s: *Session, m: *Midi) bool {
     const x = &ui.maker;
-    var changed = false;
+    const Synth = @import("synth_editor.zig");
+    var changed = @import("pro800.zig").tick(ui, m);
+    if (Synth.tick(ui, m)) changed = true;
     m.watched.store(if (inSight(ui) and x.page == .monitor) x.port orelse Midi.nobody else Midi.nobody, .monotonic);
     while (m.heard.pop()) |h| {
-        var room: [64]u8 = undefined;
+        var room: [@import("../opsix_read.zig").max_frame]u8 = undefined;
         const bytes = if (h.long > 0) m.fetch(&h, &room) else room[0..0];
+        if (h.long > 0 and h.long == bytes.len and Synth.receive(ui, m, h, bytes)) changed = true;
+        if (h.long == @import("../pro800.zig").Snapshot.size and @import("pro800.zig").receive(ui, m, h, bytes)) changed = true;
         // User mode can change without reconnecting the USB port.
         if (bytes.len == 9 and std.mem.eql(u8, bytes[0..7], &.{ 0xf0, 0x47, 0x7f, 0x15, 0x62, 0, 1 }) and bytes[8] == 0xf7) {
             if (ui.surfaces.live[h.port]) |live| if (live.push1()) {
@@ -695,7 +699,7 @@ pub fn tick(ui: *Ui, s: *Session, m: *Midi) bool {
             };
         }
         if (x.port != h.port or !x.open) continue;
-        note(x, if (h.long > 0) bytes else h.message[0..lengthOf(h.message[0])], h.long);
+        note(x, if (h.long > 0) bytes[0..@min(bytes.len, 64)] else h.message[0..lengthOf(h.message[0])], h.long);
         changed = true;
     }
     if (!x.open) return changed;

@@ -1,0 +1,60 @@
+{
+  "version": 1,
+  "name": "opsix",
+  "input": "opsix module",
+  "output": "opsix module",
+  "channel": 1,
+  "accent": "#56dec6",
+  "pages": [
+    {
+      "title": "LEVEL",
+      "accent": "#56dec6",
+      "controls": [
+        {"name": "Op 1 level", "mode": "cc", "number": 102, "style": "fader", "value": 100, "listen": true},
+        {"name": "Op 2 level", "mode": "cc", "number": 103, "style": "fader", "value": 0, "listen": true},
+        {"name": "Op 3 level", "mode": "cc", "number": 104, "style": "fader", "value": 0, "listen": true},
+        {"name": "Op 4 level", "mode": "cc", "number": 105, "style": "fader", "value": 0, "listen": true},
+        {"name": "Op 5 level", "mode": "cc", "number": 106, "style": "fader", "value": 0, "listen": true},
+        {"name": "Op 6 level", "mode": "cc", "number": 107, "style": "fader", "value": 0, "listen": true},
+        {"name": "Cutoff", "mode": "cc", "number": 74, "style": "knob", "value": 64, "listen": true},
+        {"name": "Resonance", "mode": "cc", "number": 71, "style": "knob", "value": 0, "listen": true}
+      ]
+    },
+    {
+      "title": "RATIO",
+      "accent": "#80baff",
+      "controls": [
+        {"name": "Op 1 ratio", "mode": "cc", "number": 108, "style": "knob", "value": 30, "listen": true},
+        {"name": "Op 2 ratio", "mode": "cc", "number": 109, "style": "knob", "value": 30, "listen": true},
+        {"name": "Op 3 ratio", "mode": "cc", "number": 110, "style": "knob", "value": 30, "listen": true},
+        {"name": "Op 4 ratio", "mode": "cc", "number": 111, "style": "knob", "value": 30, "listen": true},
+        {"name": "Op 5 ratio", "mode": "cc", "number": 112, "style": "knob", "value": 30, "listen": true},
+        {"name": "Op 6 ratio", "mode": "cc", "number": 113, "style": "knob", "value": 30, "listen": true}
+      ]
+    },
+    {
+      "title": "MACRO",
+      "accent": "#c4a0ff",
+      "controls": [
+        {"name": "Algorithm", "mode": "cc", "number": 70, "style": "knob", "value": 0, "listen": true},
+        {"name": "Attack", "mode": "cc", "number": 73, "style": "knob", "value": 64, "listen": true},
+        {"name": "Decay/Rel", "mode": "cc", "number": 79, "style": "knob", "value": 64, "listen": true},
+        {"name": "FX 1", "mode": "cc", "number": 81, "style": "fader", "value": 0, "listen": true},
+        {"name": "FX 2", "mode": "cc", "number": 82, "style": "fader", "value": 0, "listen": true},
+        {"name": "FX 3", "mode": "cc", "number": 83, "style": "fader", "value": 0, "listen": true}
+      ]
+    },
+    {
+      "title": "PLAY",
+      "accent": "#ffb464",
+      "controls": [
+        {"name": "Mod wheel", "mode": "cc", "number": 1, "style": "fader", "value": 0, "listen": true},
+        {"name": "Glide time", "mode": "cc", "number": 5, "style": "knob", "value": 0, "listen": true},
+        {"name": "Glide", "mode": "cc", "number": 65, "style": "button", "value": 0, "listen": true},
+        {"name": "Volume", "mode": "cc", "number": 7, "style": "fader", "value": 100},
+        {"name": "Pan", "mode": "cc", "number": 10, "style": "knob", "value": 64},
+        {"name": "Expression", "mode": "cc", "number": 11, "style": "fader", "value": 127}
+      ]
+    }
+  ]
+}

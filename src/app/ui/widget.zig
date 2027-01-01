@@ -6,6 +6,7 @@ const Session = @import("../session.zig");
 const Module = @import("../../rack/module.zig");
 const Track = @import("../../rack/track.zig");
 const Device = @import("../widget.zig");
+const Synth = @import("../synth_editor.zig");
 const Sh = @import("../sh4d.zig");
 const Kit = @import("../sh4d_kit.zig");
 const cap = @import("touch_grid.zig").cap;
@@ -17,6 +18,12 @@ const Console = @import("console.zig");
 
 pub const Press = union(enum) {
     open: u32,
+    pro800,
+    synth,
+    synth_editor,
+    analog: bool,
+    center: u32,
+    ribbon: u32,
     part: u8,
     pad: u7,
     step: u4,
@@ -32,6 +39,7 @@ pub const Press = union(enum) {
     fx,
     effect: enum { echo, reverb, next },
     knob: Ui.Setting,
+    arm: struct { id: u32, changes: bool = false },
     edit: u32,
     blank,
 };
@@ -136,6 +144,8 @@ fn toggleReturn(ui: *Ui, s: *Session, p: *Module) void {
     }
     const pair = p.state.pigeon.widget_pair;
     if (pair == 0) {
+        if (@import("../analog_synth.zig").identify(p.state.pigeon.widget_name.text())) |model|
+            return @import("analog_synth.zig").open(ui, s, model, @intCast(p.get(0)));
         ui.status = "Use ROUTE to select a mono or stereo RETURN on Homing Pigeon.";
         return;
     }
@@ -159,7 +169,7 @@ fn knob(ui: *Ui, s: *Session, k: Ui.Setting, a: Area, x: i32, y: i32, twice: boo
     if (face == .button) {
         ui.dial(s, if (base < 0.5) 1 else 0);
     } else if (twice) {
-        ui.dial(s, m.shareAt(k.index, @floatFromInt(m.begins(k.index))));
+        ui.dial(s, m.shareAt(k.index, if (m.kind == .courier and m.state.courier.config.slots[k.index].mode == .bend) 8192 else @floatFromInt(m.begins(k.index))));
     } else if (fader) {
         ui.dial(s, std.math.clamp(@as(f32, @floatFromInt(a.y + a.h - y)) / @as(f32, @floatFromInt(a.h)), 0, 1));
     }
@@ -184,7 +194,11 @@ fn lane(s: *const Session, p: *const Module) u2 {
 
 pub fn press(ui: *Ui, s: *Session, action: Press, a: Area, x: i32, y: i32, twice: bool) void {
     if (ui.view_locked or ui.map.on) switch (action) {
-        .part, .pad, .octave, .page, .gate, .velocity, .scene, .launch, .bank, .fx, .knob => {},
+        .part, .pad, .octave, .page, .gate, .velocity, .scene, .launch, .bank, .fx, .knob, .ribbon, .center => {},
+        .arm => |cmd| {
+            const page = s.patch.find(cmd.id) orelse return;
+            if (page.kind != .courier or !page.state.courier.armed()) return;
+        },
         else => return,
     };
     switch (action) {
@@ -197,6 +211,45 @@ pub fn press(ui: *Ui, s: *Session, action: Press, a: Area, x: i32, y: i32, twice
     const kit = p.state.pigeon.widget_kit;
     switch (action) {
         .open, .blank => unreachable,
+        .pro800 => {
+            if (ui.preferences.pro.channel != p.get(0)) ui.preferences.pro.clear();
+            ui.preferences.pro.channel = @intCast(p.get(0));
+            ui.preferences.pro.choose(if (std.mem.eql(u8, p.state.pigeon.widget_name.text(), "PRO-8000")) .klaine else .factory);
+            Ui.Preferences.show(ui, s, .pro800);
+        },
+        .analog => |show_sheet| {
+            const model = @import("../analog_synth.zig").identify(p.state.pigeon.widget_name.text()) orelse return;
+            const analog = @import("analog_synth.zig");
+            analog.open(ui, s, model, @intCast(p.get(0)));
+            if (show_sheet) {
+                ui.preferences.synth.analog.tab = .sheet;
+                ui.draw(s);
+            }
+        },
+        .ribbon => |id| {
+            const m = s.patch.find(id) orelse return;
+            if (m.kind != .courier or s.stripOf(m.id) != s.open.strip or m.state.courier.config.slots[0].mode != .bend or a.w <= 32) return;
+            ui.turn(.{ .setting = .{ .id = id, .index = 0 } }, 0.5, a.x + @divTrunc(a.w, 2), y, @floatFromInt(a.w - 32));
+            ui.drag.knob.spring = true;
+            ui.move(s, x, y);
+        },
+        .center => |id| {
+            const m = s.patch.find(id) orelse return;
+            if (m.kind != .courier or s.stripOf(m.id) != s.open.strip or m.state.courier.config.slots[0].mode != .bend) return;
+            const k = Ui.knobOf(.{ .id = id, .index = 0 });
+            @import("../hands.zig").pick(s, k, 8192);
+            ui.owns(s, k);
+            Ui.Automation.touch(ui, s, k);
+        },
+        .synth, .synth_editor => {
+            const model = Synth.identify(p.state.pigeon.widget_name.text()) orelse return;
+            const panel = @import("synth_editor.zig");
+            panel.open(ui, s, model, @intCast(p.get(0)));
+            if (action == .synth_editor) {
+                panel.press(ui, s, .{ .tab = .editor });
+                ui.draw(s);
+            }
+        },
         .part => |part| {
             for (s.strips.items, 0..) |_, i| {
                 const m = host(s, i) orelse continue;
@@ -247,6 +300,12 @@ pub fn press(ui: *Ui, s: *Session, action: Press, a: Area, x: i32, y: i32, twice
             if (s.strip().launched == s.open.scene and s.engine.playing.load(.acquire)) s.stop(s.open.strip) else s.launch(s.open);
         },
         .notes => if (!twice) {
+            if (p.get(7) != 0) if (@import("../analog_synth.zig").identify(p.state.pigeon.widget_name.text())) |model| {
+                if (Session.Pigeons.portOf(s, &p.state.pigeon.name)) |port| if (model.ambiguous(s, port)) {
+                    ui.status = "Multiple matching MIDI outputs. Give each synth a unique name and select one with ROUTE.";
+                    return;
+                };
+            };
             if (p.get(7) != 0 and Session.Pigeons.portOf(s, &p.state.pigeon.name) == null) {
                 ui.status = "Connect the MIDI output or select one with ROUTE.";
                 return;
@@ -270,6 +329,8 @@ pub fn press(ui: *Ui, s: *Session, action: Press, a: Area, x: i32, y: i32, twice
             }
         },
         .knob => |k| knob(ui, s, k, a, x, y, twice),
+        // A double tap on DISARM must never re-arm with a full-page send.
+        .arm => |cmd| if (!twice and s.stripOf(cmd.id) == s.open.strip) CourierPanel.press(ui, s, .{ .id = cmd.id, .what = if (cmd.changes) .changes else .arm }),
         .edit => |id| {
             if (s.stripOf(id) != s.open.strip) return;
             ui.visit(s, .grid);
@@ -362,7 +423,59 @@ fn pads(ui: *Ui, s: *const Session, p: *const Module, c: *const Choice, a: Area,
     meterPair(ui, right - half, edge, half, 32, style.print(&text, "GATE {d}%", .{c.seq.gate}), style.dim, .{ .gate = -5 }, .{ .gate = 5 });
 }
 
-fn control(ui: *Ui, m: *Module, index: usize, a: Area, color: u32) void {
+/// The caller has already matched the physical input to the saved source.
+/// Only factory links for the same device, channel and control qualify.
+/// External controllers, scaled mappings and manual links still send MIDI.
+pub fn directPage(s: *const Session, link: *const Session.Remote.Link, input: []const u8) ?*Module {
+    const from = &link.from;
+    if (link.to != .setting or from.manual or link.way != .absolute or link.low != 0 or link.high != 1) return null;
+    const page = s.patch.find(link.to.setting.id) orelse return null;
+    if (page.kind != .courier or link.to.setting.index >= Module.Courier.count) return null;
+    const cfg = &page.state.courier.config;
+    const slot = &cfg.slots[link.to.setting.index];
+    if (cfg.channel != from.channel or slot.number != from.number) return null;
+    const output = cfg.name.text();
+    const Pro = @import("../pro800.zig");
+    if (from.kind == .control and Pro.matches(output) and Pro.matches(input)) {
+        return switch (slot.mode) {
+            .pro800_cc, .pro800_switch, .cc => page,
+            else => null,
+        };
+    }
+    if (from.input == null) return null;
+    switch (slot.mode) {
+        .cc => if (from.kind != .control) return null,
+        .dm_nrpn => if (from.kind != .nrpn or from.top != 255) return null,
+        else => return null,
+    }
+    const p = host(s, s.stripOf(page.id) orelse return null) orelse return null;
+    if (p.get(0) != cfg.channel or !std.mem.eql(u8, output, p.state.pigeon.name.text())) return null;
+    const model = Synth.identify(p.state.pigeon.widget_name.text()) orelse return null;
+    if ((model == .deepmind_nrpn) != (slot.mode == .dm_nrpn)) return null;
+    if (!Synth.paired(model, input, output)) return null;
+    return page;
+}
+
+/// Show the panel's own units until the physical knob reaches the stored value.
+pub fn pickup(ui: *const Ui, s: *const Session, m: *const Module, index: usize, buf: *[24]u8) ?[]const u8 {
+    const midi = ui.midi orelse return null;
+    if (midi.takeover != .pickup or m.kind != .courier or index >= Module.Courier.count) return null;
+    const slot = &m.state.courier.config.slots[index];
+    if (slot.style == .button) return null;
+    const link = s.remote.find(.{ .setting = .{ .id = m.id, .index = @intCast(index) } }) orelse return null;
+    if (link.caught) return null;
+    const last = link.last orelse return null;
+    const port = midi.inputFor(&link.from) orelse return null;
+    const input = &midi.slots.getPtrConst(.in).items[port];
+    if (directPage(s, link, input.name.text()) != m) return null;
+    const wide = slot.mode == .dm_nrpn;
+    const from: u8 = @intFromFloat(@round(last * @as(f32, if (wide) 255 else 127)));
+    const target: u8 = if (wide) Module.Courier.dmRaw(@intCast(m.baseNearest(index))) else @intCast(m.baseNearest(index) >> 7);
+    if (from == target) return null;
+    return style.print(buf, "{s} {d} → {d}", .{ if (from < target) @as([]const u8, "UP") else "DOWN", from, target });
+}
+
+fn control(ui: *Ui, s: *const Session, m: *Module, index: usize, a: Area, color: u32) void {
     const g = &ui.screen;
     const slot = if (m.kind == .courier) &m.state.courier.config.slots[index] else null;
     const face = if (slot) |f| f.style else Module.Courier.Style.knob;
@@ -381,11 +494,41 @@ fn control(ui: *Ui, m: *Module, index: usize, a: Area, color: u32) void {
         .fader => Ui.Board.fader(ui, .{ .x = box.x, .w = box.w, .y = box.y + 8, .h = box.h - 16 }, fraction, color),
         .button => key(ui, box.x, box.y + 4, box.w, box.h - 8, if (fraction >= 0.5) "ON" else "OFF", color, fraction >= 0.5, action),
     }
-    g.center(.small, x, a.y + a.h - 12, color, value, 0);
+    var tip: [24]u8 = undefined;
+    const hint = pickup(ui, s, m, index, &tip);
+    g.center(.small, x, a.y + a.h - 12, if (hint != null) style.bright else color, hint orelse value, 0);
     if (face != .button) ui.hit(a.x, a.y, a.w, a.h, .{ .board = .{ .widget = action } });
 }
 
-fn controls(ui: *Ui, s: *const Session, c: *Choice, a: Area, color: u32) void {
+fn ribbon(ui: *Ui, m: *Module, a: Area, hue: u32) void {
+    if (a.w < 320 or a.h < 78) return;
+    const g = &ui.screen;
+    const bank = m.state.courier;
+    const mid = a.x + @divTrunc(a.w, 2);
+    const y = a.y + @divTrunc(a.h, 2);
+    const span = a.w - 32;
+    const x = mid + @as(i32, @intFromFloat(@round((m.shareAt(0, m.heard(0)) - 0.5) * @as(f32, @floatFromInt(span)))));
+    var buf: [96]u8 = undefined;
+    g.rect(a.x, a.y, a.w, a.h, style.panel);
+    g.rect(a.x, a.y, a.w, 2, hue);
+    g.text(.small, a.x + 14, a.y + 10, hue, "PITCH RIBBON");
+    const label = style.print(&buf, "{s}    CH {d}", .{ style.fit(bank.config.name.text(), 20), @as(u8, bank.config.channel) + 1 });
+    g.center(.small, a.x + a.w - 112, a.y + 15, style.bright, label, 0);
+    g.rect(a.x + 16, y - 2, span, 4, style.edge);
+    g.rect(@min(mid, x), y - 2, @intCast(@abs(mid - x)), 4, hue);
+    for (0..33) |i| {
+        const px = a.x + 16 + @divTrunc(span * @as(i32, @intCast(i)), 32);
+        const h: i32 = if (i % 8 == 0) 13 else if (i % 2 == 0) 8 else 4;
+        g.rect(px, y - h, 1, h * 2, if (i == 16) style.bright else style.dim);
+    }
+    g.rect(x - 4, y - 14, 9, 28, hue);
+    g.rect(x, y - 11, 1, 22, style.panel);
+    g.center(.small, mid, a.y + a.h - 13, if (bank.armed()) hue else style.dim, if (bank.armed()) "RELEASE TO CENTER" else "ENABLE ON MOVE TO SEND", 0);
+    g.center(.small, a.x + 24, a.y + a.h - 13, hue, "LOW", 0);
+    g.center(.small, a.x + a.w - 24, a.y + a.h - 13, hue, "HIGH", 0);
+    ui.hit(a.x, a.y, a.w, a.h, .{ .board = .{ .widget = .{ .ribbon = m.id } } });
+}
+fn controls(ui: *Ui, s: *const Session, c: *Choice, a: Area, color: u32, on_move: bool) void {
     var room: [Session.longest]u32 = undefined;
     var banks: [Device.max_pages]*Module = undefined;
     var count: usize = 0;
@@ -405,6 +548,9 @@ fn controls(ui: *Ui, s: *const Session, c: *Choice, a: Area, color: u32) void {
         const cfg = &bank.state.courier.config;
         const name = if (cfg.title.len > 0) cfg.title.text() else style.print(&buf, "PAGE {d}", .{i + 1});
         key(ui, at, a.y, w - 4, 31, style.fit(name, style.small(w - 12)), if (cfg.accent != 0) cfg.accent else color, !fx and index == i, .{ .bank = @intCast(i) });
+        if (on_move and bank.state.courier.armed()) {
+            ui.screen.rect(at + 2, a.y + 32, w - 8, 3, if (bank.state.courier.changesOnly()) style.teal else style.red);
+        }
         at += w;
     }
     key(ui, at, a.y, 64, 31, "FX", style.audio, fx, .fx);
@@ -433,14 +579,31 @@ fn controls(ui: *Ui, s: *const Session, c: *Choice, a: Area, color: u32) void {
         m = banks[index];
         const bank = m.state.courier;
         if (bank.config.accent != 0) hue = bank.config.accent;
-        ui.small(right - 180, a.y, 96, 31, if (bank.armed()) "DISARM" else "ARM PAGE", style.red, bank.armed(), .{ .courier = .{ .id = m.id, .what = .arm } });
+        if (bank.config.slots[0].mode == .bend and at + 200 < right - 261)
+            key(ui, at + 70, a.y, 120, 31, "CENTER BEND", hue, false, .{ .center = m.id });
+        if (on_move) {
+            if (!bank.armed() or bank.changesOnly()) {
+                key(ui, right - 196, a.y, 65, 31, "ON MOVE", style.teal, bank.changesOnly(), .{ .arm = .{ .id = m.id, .changes = true } });
+            }
+            key(ui, right - 126, a.y, 69, 31, if (bank.armed()) "DISARM" else "ARM PAGE", style.red, bank.armed(), .{ .arm = .{ .id = m.id } });
+        } else {
+            ui.small(right - 180, a.y, 96, 31, if (bank.armed()) "DISARM" else "ARM PAGE", style.red, bank.armed(), .{ .courier = .{ .id = m.id, .what = .arm } });
+        }
     }
-    key(ui, right - 78, a.y, 78, 31, "EDIT", style.dim, false, .{ .edit = m.id });
+    const edit_w: i32 = if (on_move and !fx) 52 else 78;
+    key(ui, right - edit_w, a.y, edit_w, 31, "EDIT", style.dim, false, .{ .edit = m.id });
+    const order = if (fx) undefined else m.state.courier.config.order();
+    var used: usize = 0;
     for (0..@min(8, m.params.len, m.about.params.len)) |i| {
-        const k = if (fx) i else @as(usize, m.state.courier.config.order()[i]);
+        const k = if (fx) i else @as(usize, order[i]);
         if (!fx and m.state.courier.config.slots[k].mode == .off) continue;
+        used = i + 1;
         const cell = Ui.Board.column(a, i, 8);
-        control(ui, m, k, .{ .x = cell.x, .w = cell.w, .y = top, .h = height }, hue);
+        control(ui, s, m, k, .{ .x = cell.x, .w = cell.w, .y = top, .h = height }, hue);
+    }
+    if (!fx and on_move and used <= 4 and m.state.courier.config.slots[0].mode == .bend) {
+        const start = Ui.Board.column(a, used, 8).x;
+        ribbon(ui, m, .{ .x = start, .w = right - 3 - start, .y = top, .h = height }, hue);
     }
 }
 
@@ -459,6 +622,9 @@ pub fn draw(ui: *Ui, s: *const Session, a: Area) void {
         return;
     };
     const d = p.state.pigeon;
+    const pro = @import("../pro800.zig").matches(d.name.text());
+    const analog = @import("../analog_synth.zig").identify(d.widget_name.text()) != null;
+    const synth = Synth.identify(d.widget_name.text()) != null;
     const c = selected(ui, p);
     const color = if (d.widget_color != 0) d.widget_color else ink;
     const y = a.y;
@@ -468,6 +634,18 @@ pub fn draw(ui: *Ui, s: *const Session, a: Area) void {
             const w = @divTrunc(a.w - 478, 5);
             key(ui, a.x + w * @as(i32, @intCast(i)), y, w - 5, 35, name, Sh.colors[i], d.widget_part == i + 1, .{ .part = @intCast(i + 1) });
         }
+    } else if (analog) {
+        const w = @min(224, a.w - 603);
+        key(ui, a.x, y, w, 35, style.print(&buf, "{s}   /   SETUP", .{d.widget_name.text()}), color, false, .{ .analog = false });
+        key(ui, a.x + w + 6, y, 119, 35, "PATCH SHEET", color, false, .{ .analog = true });
+    } else if (synth) {
+        const w = @min(244, a.w - 574);
+        key(ui, a.x, y, w, 35, style.print(&buf, "{s}   /   SETUP", .{d.widget_name.text()}), color, false, .synth);
+        key(ui, a.x + w + 6, y, 90, 35, "EDITOR", color, false, .synth_editor);
+    } else if (pro) {
+        key(ui, a.x, y, @min(288, a.w - 478), 35, style.print(&buf, "{s}   /   SETUP", .{d.widget_name.text()}), color, false, .pro800);
+    } else if (@import("../minilogue.zig").isPort(d.name.text(), .out)) {
+        ui.small(a.x, y, @min(288, a.w - 478), 35, "minilogue xd   /   OSCILLATORS", color, false, .{ .preferences = .{ .page = .xd } });
     } else {
         g.text(.value, a.x, y + 9, color, style.fit(if (d.widget_name.len != 0) d.widget_name.text() else p.title(), style.body(a.w - 500)));
     }
@@ -479,6 +657,6 @@ pub fn draw(ui: *Ui, s: *const Session, a: Area) void {
     const ph = std.math.clamp(@divTrunc(a.h * 53, 100), 162, @max(162, a.h - 176));
     pads(ui, s, p, c, .{ .x = a.x, .y = y + 46, .w = a.w, .h = ph }, color);
     const bottom = y + ph + 57;
-    controls(ui, s, c, .{ .x = a.x, .y = bottom, .w = a.w, .h = a.y + a.h - bottom }, color);
+    controls(ui, s, c, .{ .x = a.x, .y = bottom, .w = a.w, .h = a.y + a.h - bottom }, color, pro or synth or analog);
     key(ui, right - 261, bottom, 59, 31, "ROUTE", style.dim, false, .{ .edit = p.id });
 }

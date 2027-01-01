@@ -21,7 +21,14 @@ pub fn tend(s: *Session) u32 {
     for (s.patch.modules.items) |m| if (m.kind == .pigeon) {
         const p = m.state.pigeon;
         const port = portOf(s, &p.name);
-        p.port.store(port orelse Pigeon.nobody, .release);
+        var target = port orelse Pigeon.nobody;
+        if (port) |i| if (p.widget_name.len != 0) {
+            if (@import("analog_synth.zig").identify(p.widget_name.text())) |model| {
+                // Keep the original port claimed to prevent general MIDI thru.
+                if (model.ambiguous(s, i)) target = Pigeon.nobody;
+            }
+        };
+        p.port.store(target, .release);
         p.lead.store(saves, .monotonic);
         p.trip.store(if (Pigeon.way(m) == null) 0 else round, .monotonic);
         if (port) |i| all |= @as(u32, 1) << @intCast(i);

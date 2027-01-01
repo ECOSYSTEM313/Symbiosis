@@ -1,6 +1,8 @@
 # Roland SH-4d with Symbiosis
 
-Plug in the synth and open **Settings → SH-4d**. You can use it as an audio input, a stereo output, a five-part MIDI instrument, or all three. The page also opens from the **SH-4d** button on the main MIDI input row. Opening the page leaves your existing routes alone.
+For the complete instrument, plug in the synth, stop playback and choose **View → Mappings → Roland → SH-4d → MAP 5 PARTS**. The **Mappings** folder in the left browser groups devices by manufacturer. You can also open the SH-4d panel from **Settings → SH-4d** or the **SH-4d** button on the main MIDI input row.
+
+Opening the page leaves your existing routes alone. For audio alone, skip **MAP 5 PARTS** and go straight to [recording](#record-the-synth) or [stereo playback](#play-the-daw-through-the-sh-4d).
 
 Keep **Help → SH-4d Quick Reference** open next to the mixer. The window has zoom, fit and print controls. The same [one-page card](SH-4d%20Quick%20Reference.pdf) works away from the DAW.
 

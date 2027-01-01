@@ -1,0 +1,122 @@
+{
+  "version": 1,
+  "name": "DeepMind 12",
+  "input": "DeepMind12",
+  "output": "DeepMind12",
+  "channel": 1,
+  "accent": "#52dfc6",
+  "pages": [
+    {
+      "title": "TONE",
+      "accent": "#52dfc6",
+      "controls": [
+        {"name": "Cutoff", "mode": "cc", "number": 29, "style": "knob", "value": 80, "listen": true},
+        {"name": "Resonance", "mode": "cc", "number": 30, "style": "knob", "value": 12, "listen": true},
+        {"name": "Filter env", "mode": "cc", "number": 31, "style": "knob", "value": 40, "listen": true},
+        {"name": "Filter LFO", "mode": "cc", "number": 33, "style": "knob", "value": 0, "listen": true},
+        {"name": "Key track", "mode": "cc", "number": 34, "style": "fader", "value": 32, "listen": true},
+        {"name": "High pass", "mode": "cc", "number": 35, "style": "fader", "value": 0, "listen": true},
+        {"name": "Noise", "mode": "cc", "number": 27, "style": "fader", "value": 0, "listen": true},
+        {"name": "Amp level", "mode": "cc", "number": 36, "style": "fader", "value": 80, "listen": true}
+      ]
+    },
+    {
+      "title": "OSC",
+      "accent": "#ffc267",
+      "controls": [
+        {"name": "Pitch mod 1", "mode": "cc", "number": 20, "style": "knob", "value": 0, "listen": true},
+        {"name": "PWM depth", "mode": "cc", "number": 21, "style": "knob", "value": 64, "listen": true},
+        {"name": "Pitch mod 2", "mode": "cc", "number": 23, "style": "knob", "value": 0, "listen": true},
+        {"name": "Tone mod 2", "mode": "cc", "number": 24, "style": "knob", "value": 64, "listen": true},
+        {"name": "Osc 2 pitch", "mode": "cc", "number": 25, "style": "fader", "value": 64, "listen": true},
+        {"name": "Osc 2 level", "mode": "cc", "number": 26, "style": "fader", "value": 32, "listen": true},
+        {"name": "Detune", "mode": "cc", "number": 28, "style": "fader", "value": 0, "listen": true},
+        {"name": "Glide", "mode": "cc", "number": 5, "style": "fader", "value": 0, "listen": true}
+      ]
+    },
+    {
+      "title": "LFO+XYZ",
+      "accent": "#a995ff",
+      "controls": [
+        {"name": "LFO 1 rate", "mode": "cc", "number": 16, "style": "knob", "value": 32, "listen": true},
+        {"name": "LFO 1 delay", "mode": "cc", "number": 17, "style": "knob", "value": 0, "listen": true},
+        {"name": "LFO 2 rate", "mode": "cc", "number": 18, "style": "knob", "value": 16, "listen": true},
+        {"name": "LFO 2 delay", "mode": "cc", "number": 19, "style": "knob", "value": 0, "listen": true},
+        {"name": "Mod wheel", "mode": "cc", "number": 1, "style": "fader", "value": 0, "listen": true},
+        {"name": "3D X", "mode": "cc", "number": 115, "style": "fader", "value": 64, "listen": true},
+        {"name": "3D Y", "mode": "cc", "number": 116, "style": "fader", "value": 64, "listen": true},
+        {"name": "3D Z", "mode": "cc", "number": 117, "style": "fader", "value": 64, "listen": true}
+      ]
+    },
+    {
+      "title": "AMP ENV",
+      "accent": "#80bcff",
+      "controls": [
+        {"name": "Attack", "mode": "cc", "number": 37, "style": "fader", "value": 1, "listen": true},
+        {"name": "Decay", "mode": "cc", "number": 39, "style": "fader", "value": 40, "listen": true},
+        {"name": "Sustain", "mode": "cc", "number": 40, "style": "fader", "value": 96, "listen": true},
+        {"name": "Release", "mode": "cc", "number": 41, "style": "fader", "value": 36, "listen": true},
+        {"name": "A curve", "mode": "cc", "number": 50, "style": "knob", "value": 64, "listen": true},
+        {"name": "D curve", "mode": "cc", "number": 51, "style": "knob", "value": 64, "listen": true},
+        {"name": "S curve", "mode": "cc", "number": 52, "style": "knob", "value": 64, "listen": true},
+        {"name": "R curve", "mode": "cc", "number": 53, "style": "knob", "value": 64, "listen": true}
+      ]
+    },
+    {
+      "title": "VCF/ARP",
+      "accent": "#52dfc6",
+      "controls": [
+        {"name": "VCF attack", "mode": "cc", "number": 42, "style": "fader", "value": 0, "listen": true},
+        {"name": "VCF decay", "mode": "cc", "number": 43, "style": "fader", "value": 36, "listen": true},
+        {"name": "VCF release", "mode": "cc", "number": 45, "style": "fader", "value": 32, "listen": true},
+        {"name": "A curve", "mode": "cc", "number": 54, "style": "knob", "value": 64, "listen": true},
+        {"name": "D curve", "mode": "cc", "number": 55, "style": "knob", "value": 64, "listen": true},
+        {"name": "R curve", "mode": "cc", "number": 57, "style": "knob", "value": 64, "listen": true},
+        {"name": "Arp rate", "mode": "cc", "number": 12, "style": "knob", "value": 64, "listen": true},
+        {"name": "Arp gate", "mode": "cc", "number": 13, "style": "knob", "value": 64, "listen": true}
+      ]
+    },
+    {
+      "title": "MOD ENV",
+      "accent": "#eb89c8",
+      "controls": [
+        {"name": "Attack", "mode": "cc", "number": 46, "style": "fader", "value": 0, "listen": true},
+        {"name": "Decay", "mode": "cc", "number": 47, "style": "fader", "value": 48, "listen": true},
+        {"name": "Sustain", "mode": "cc", "number": 48, "style": "fader", "value": 64, "listen": true},
+        {"name": "Release", "mode": "cc", "number": 49, "style": "fader", "value": 32, "listen": true},
+        {"name": "A curve", "mode": "cc", "number": 58, "style": "knob", "value": 64, "listen": true},
+        {"name": "D curve", "mode": "cc", "number": 59, "style": "knob", "value": 64, "listen": true},
+        {"name": "S curve", "mode": "cc", "number": 60, "style": "knob", "value": 64, "listen": true},
+        {"name": "R curve", "mode": "cc", "number": 61, "style": "knob", "value": 64, "listen": true}
+      ]
+    },
+    {
+      "title": "FX 1+2",
+      "accent": "#6cddf4",
+      "controls": [
+        {"name": "FX 1 param 1", "mode": "cc", "number": 62, "style": "knob", "value": 32, "listen": true},
+        {"name": "FX 1 param 2", "mode": "cc", "number": 63, "style": "knob", "value": 32, "listen": true},
+        {"name": "FX 1 param 3", "mode": "cc", "number": 65, "style": "knob", "value": 32, "listen": true},
+        {"name": "FX 1 param 4", "mode": "cc", "number": 66, "style": "knob", "value": 32, "listen": true},
+        {"name": "FX 2 param 1", "mode": "cc", "number": 75, "style": "knob", "value": 32, "listen": true},
+        {"name": "FX 2 param 2", "mode": "cc", "number": 76, "style": "knob", "value": 32, "listen": true},
+        {"name": "FX 2 param 3", "mode": "cc", "number": 77, "style": "knob", "value": 32, "listen": true},
+        {"name": "FX 2 param 4", "mode": "cc", "number": 78, "style": "knob", "value": 32, "listen": true}
+      ]
+    },
+    {
+      "title": "FX MIX",
+      "accent": "#ffc267",
+      "controls": [
+        {"name": "FX 3 param 1", "mode": "cc", "number": 87, "style": "knob", "value": 32, "listen": true},
+        {"name": "FX 3 param 2", "mode": "cc", "number": 88, "style": "knob", "value": 32, "listen": true},
+        {"name": "FX 3 param 3", "mode": "cc", "number": 89, "style": "knob", "value": 32, "listen": true},
+        {"name": "FX 3 param 4", "mode": "cc", "number": 90, "style": "knob", "value": 32, "listen": true},
+        {"name": "FX 1 gain", "mode": "cc", "number": 109, "style": "fader", "value": 40, "listen": true},
+        {"name": "FX 2 gain", "mode": "cc", "number": 110, "style": "fader", "value": 40, "listen": true},
+        {"name": "FX 3 gain", "mode": "cc", "number": 111, "style": "fader", "value": 40, "listen": true},
+        {"name": "FX 4 gain", "mode": "cc", "number": 112, "style": "fader", "value": 40, "listen": true}
+      ]
+    }
+  ]
+}

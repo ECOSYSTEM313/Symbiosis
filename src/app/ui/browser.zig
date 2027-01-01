@@ -18,10 +18,12 @@ const Screen = @import("../screen.zig");
 const Plugin = Module.Plugin;
 const Area = style.Area;
 const Browser = @This();
+const Mappings = @import("mappings.zig");
 pub const line = 19;
 
 /// The folders for what is built in, and those of the first level.
 pub const Shelf = enum {
+    mappings,
     instruments,
     drums,
     drum_samples,
@@ -55,6 +57,7 @@ pub const Shelf = enum {
     cabinets,
     pub fn name(x: Shelf) []const u8 {
         return switch (x) {
+            .mappings => "Mappings",
             .instruments => "Instruments",
             .drums => "Drums",
             .drum_samples => "Drum samples",
@@ -91,7 +94,7 @@ pub const Shelf = enum {
     /// The folder that this one is in.
     pub fn above(x: Shelf) ?Shelf {
         return switch (x) {
-            .instruments, .drums, .drum_samples, .midi, .effects, .modules, .premade, .proteins, .plugins, .sounds, .songs => null,
+            .mappings, .instruments, .drums, .drum_samples, .midi, .effects, .modules, .premade, .proteins, .plugins, .sounds, .songs => null,
             .dynamics, .tone, .drive, .motion, .space, .pitch, .voice, .strips => .effects,
             .celestial, .cabinets => .instruments,
             .sources, .filters, .vintage, .control, .tools, .generators, .nature, .chaos, .life, .processors => .modules,
@@ -128,10 +131,11 @@ pub fn shelfOf(kind: Module.Kind) ?Shelf {
     };
 }
 /// What a click opens and closes.
-pub const Fold = union(enum) { shelf: Shelf, maker: u32, folder: *Files.Folder };
+pub const Fold = union(enum) { shelf: Shelf, company: Mappings.Company, maker: u32, folder: *Files.Folder };
 /// What can be dragged out.
 pub const Pick = union(enum) { item: Session.Item, file: *const Files.File, protein: *const Shape, kept: *const Bundles.Kept };
 
+companies: std.enums.EnumSet(Mappings.Company) = .empty,
 open: std.enums.EnumSet(Shelf) = .initMany(&.{ .instruments, .effects }),
 /// Those of the plug-ins, by the names of their makers.
 makers: std.AutoHashMapUnmanaged(u32, void) = .empty,
@@ -200,9 +204,11 @@ pub fn turn(ui: *Ui, s: *const Session, what: Fold) !void {
     switch (what) {
         .shelf => |x| {
             b.open.toggle(x);
+            if (x == .mappings) try ui.surfaces.shelf.read(s.engine.alloc, ui.io);
             if (x == .proteins) try ui.lab.shapes.read(s.engine.alloc, ui.io);
             if (x == .plugins) try b.plugins.find(s.engine.alloc);
         },
+        .company => |c| b.companies.toggle(c),
         .maker => |k| if (!b.makers.remove(k)) try b.makers.put(s.engine.alloc, k, {}),
         .folder => |f| {
             f.open = !f.open;
@@ -367,6 +373,19 @@ const Walk = struct {
         w.ui.screen.text(.body, w.left() + 14, y + 2, style.teal, title_);
         w.ui.hit(w.area.x, y, w.area.w, line, action);
     }
+    fn mapping(w: *Walk, c: Mappings.Company, label: []const u8, also: []const u8, to: Mappings.Target) void {
+        if (w.words.len != 0 and !matches(&.{ "Mappings", c.name(), label, also }, w.words)) return;
+        const y = w.next() orelse return;
+        const x = w.left();
+        const color: u32 = switch (to) {
+            .surface => style.cv,
+            .oscillator => style.audio,
+            else => style.teal,
+        };
+        w.ui.screen.rect(x + 2, y + 3, 3, line - 7, color);
+        w.ui.screen.text(.body, x + 12, y + 2, style.bright, style.fit(label, style.body(w.area.x + w.area.w - x - 20)));
+        w.ui.hit(w.area.x, y, w.area.w, line, .{ .mapping = to });
+    }
     fn shelf(w: *Walk, x: Shelf) void {
         const b = &w.ui.browser;
         if (!w.fold(.{ .shelf = x }, x.name(), b.open.contains(x))) return;
@@ -375,6 +394,17 @@ const Walk = struct {
         for (std.enums.values(Shelf)) |y| if (y.above() == x) w.shelf(y);
         for (std.enums.values(Module.Kind)) |k| if (shelfOf(k) == x) w.item(.{ .item = .{ .kind = k } }, x.name());
         switch (x) {
+            .mappings => for (std.enums.values(Mappings.Company)) |c| {
+                if (!w.fold(.{ .company = c }, c.name(), b.companies.contains(c))) continue;
+                w.depth += 1;
+                for (&Mappings.items) |*mapping_item| if (mapping_item.company == c) w.mapping(c, mapping_item.name, mapping_item.also, mapping_item.target);
+                if (c == .custom) {
+                    for (w.ui.surfaces.shelf.all.items, 0..) |entry, i| {
+                        if (entry.own) w.mapping(c, entry.model.name.text(), "custom control surface", .{ .surface = @intCast(i) });
+                    }
+                }
+                w.depth -= 1;
+            },
             .cabinets => for (voice.cabinets) |k| w.item(.{ .item = .{ .ready = k } }, Shelf.instruments.name()),
             .celestial => for (voice.celestial) |k| w.item(.{ .item = .{ .ready = k } }, Shelf.instruments.name()),
             // Whole synthesizers, and each oscillator, ready to play.

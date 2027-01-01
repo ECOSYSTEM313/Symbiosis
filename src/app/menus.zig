@@ -33,8 +33,8 @@ pub const cards = blk: {
 pub const Menu = struct { title: [:0]const u8, items: []const Item };
 pub const consoles_window = Item{ .title = "Studio Consoles", .window = .consoles, .key = "i", .with = option, .also = "WING Rack Behringer Tascam Model 24 multitrack USB patch remote OSC" };
 pub const mixer_window = Item{ .title = "Mixer Window", .window = .mixer, .key = "5", .with = option, .also = "faders second console inserts preamp channel EQ" };
-pub const touch_grid = Item{ .title = "Touch Grid", .window = .touch_grid, .key = "g", .with = control, .also = "touchscreen live performance clip launcher pads scenes" };
-pub const quick_mix = Item{ .title = "Quick Mix", .window = .quick_mix, .key = "m", .with = control, .also = "touchscreen live performance mixer sends volume faders" };
+pub const touch_grid = Item{ .title = "Touch Grid", .window = .touch_grid, .key = "g", .with = control, .also = "monome touchscreen live performance clip launcher pads scenes" };
+pub const quick_mix = Item{ .title = "Quick Mix", .window = .quick_mix, .key = "m", .with = control, .also = "condensed touchscreen live performance mixer sends volume faders" };
 pub const groovebox_export = Item{ .title = "Export Drums to a Groovebox…", .action = "exportGroovebox:", .also = "behringer kick kickPrj standalone pads samples project" };
 const line: Item = .{ .title = null };
 pub const all = [_]Menu{
@@ -127,7 +127,7 @@ pub const all = [_]Menu{
         .{ .title = "Network for Watershed…", .what = .network, .also = "stems separation model" },
     } },
     .{ .title = "View", .items = &.{
-        .{ .title = "Clip View", .key = "1", .with = option, .what = .clip_view },
+        .{ .title = "Clip Editor", .key = "1", .with = option, .what = .clip_view, .also = "clip view expand focused" },
         .{ .title = "Session View", .key = "2", .with = option, .what = .session_view, .also = "grid clips" },
         .{ .title = "DJ View", .key = "3", .with = option, .what = .dj_view, .also = "decks mix" },
         .{ .title = "Studio View", .key = "4", .with = option, .what = .studio_view },
@@ -135,7 +135,7 @@ pub const all = [_]Menu{
         .{ .title = "Look and Skins…", .key = "k", .with = option, .what = .look, .also = "theme color dark light pastel contrast knobs appearance skin" },
         .{ .title = "Lock or Unlock View", .key = "l", .with = option, .what = .view_lock, .also = "show live" },
         line,
-        .{ .title = "Grid or Timeline", .key = "1", .what = .page, .also = "session arrangement" },
+        .{ .title = "Grid or Timeline", .key = "1", .what = .page, .also = "desktop arrangement" },
         .{ .title = "Rack", .key = "6", .what = .rack, .also = "modular modules cables patch" },
         .{ .title = "Lab", .key = "7", .what = .lab, .also = "protein code build device" },
         .{ .title = "Clip or Devices", .key = "2", .what = .tab, .also = "detail lower" },
@@ -160,6 +160,7 @@ pub const all = [_]Menu{
         .{ .title = "Metronome", .key = "k", .with = shift, .what = .click, .also = "click" },
         .{ .title = "Computer Keys Play Notes", .key = "k", .what = .keyboard, .also = "keyboard typing" },
         .{ .title = "MIDI Map", .key = "m", .what = .map, .also = "learn controller mapping" },
+        .{ .title = "Mappings", .what = .mappings, .also = "controller hardware profiles by company manufacturer" },
         .{ .title = "MIDI Devices", .key = "3", .what = .midi, .also = "inputs outputs ports sync" },
         .{ .title = "Follow a MIDI Clock", .what = .follow, .also = "sync external slave" },
         line,

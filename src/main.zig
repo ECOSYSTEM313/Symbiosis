@@ -39,7 +39,7 @@ const usage = Fm1.help ++
     \\                                   file. Without bars or options these are 8 bars, 2
     \\                                   seconds more, and 16 bits. "saved" takes the
     \\                                   options that the project was exported with.
-    \\Symbiosis picture FILE.bmp [BEAT] [grid|timeline|rack|rack-3u|rack-core|rack-strips|rack-zoom=PERCENT|patch-bay|cables|lab|studio|clip-view|session|dj|controls|controls-mixer|controls-steps|set-list|preflight|reference=SONG|touch-grid|quick-mix|touch-size=0..4|clip-style=NAME|mixer-window|stage-display|fm1-panel|wing-setup|wing-remote|wing-patch|model24] [locked] [clip|notes|chord-pads|chrono|chrono-tracks|players|canyon|canyon-pads|groovebox|tracker|score|automation|chords|chord-sheet|tuning|tuning=NAME|lyrics|devices|mix|hardware-stack|midi|audio|cv|cv-in|cv-tune|settings-audio|settings-midi|settings-dj|settings-plugins|settings-drums|settings-look|skin=NAME|export|versions] [WIDTHxHEIGHT] [PROJECT.symbiosis]
+    \\Symbiosis picture FILE.bmp [BEAT] [grid|timeline|rack|rack-3u|rack-core|rack-strips|rack-zoom=PERCENT|patch-bay|cables|lab|studio|clip-view|session|dj|controls|controls-mixer|controls-steps|set-list|preflight|reference=SONG|touch-grid|quick-mix|touch-size=0..4|clip-style=NAME|mixer-window|stage-display|fm1-panel|wing-setup|wing-remote|wing-patch|model24] [locked] [clip|notes|chord-pads|chrono|chrono-tracks|players|canyon|canyon-pads|groovebox|tracker|score|automation|chords|chord-sheet|tuning|tuning=NAME|lyrics|devices|mix|hardware-stack|midi|audio|cv|cv-in|cv-tune|settings-audio|settings-midi|settings-sh4d|settings-xd|settings-pro800|pro800-widget|pro8000-widget|pro8000-capture|pro800-library|pro800-morph|analog-setup|analog-kobol|analog-cat|analog-k2|analog-model-d|analog-widget|analog-library|analog-settings|wing-daw|deepmind-setup|deepmind-editor|deepmind-widget|opsix-editor|opsix-widget|opsix-motion|synth-sounds|pro800-motion|pro800-voices|mappings|xd-widget|settings-dj|settings-plugins|settings-drums|settings-look|skin=NAME|export|versions] [WIDTHxHEIGHT] [PROJECT.symbiosis]
     \\                                   draw the window without opening it
     \\Symbiosis save PROJECT.symbiosis   write the song that the window opens with
     \\Symbiosis modules                  list all modules with their jacks and settings
@@ -546,6 +546,16 @@ fn picture(init: std.process.Init, alloc: std.mem.Allocator, path: []const u8, h
             console.inputs.book.saved[0] = group;
             continue;
         }
+        if (std.mem.eql(u8, x, "wing-daw")) {
+            companion = .consoles;
+            console.profile = .wing;
+            console.page = .usb;
+            midi.settle(.in, &.{ .{ .endpoint = 2, .unique = 2, .name = .from("WING-Rack Port 1") }, .{ .endpoint = 3, .unique = 3, .name = .from("WING-Rack Port 2") } });
+            midi.settle(.out, &.{ .{ .endpoint = 4, .unique = 4, .name = .from("WING-Rack Port 1") }, .{ .endpoint = 5, .unique = 5, .name = .from("WING-Rack Port 2") } });
+            midi.outs(&s.goals);
+            console.say("Simulated WING Rack. No physical MIDI or audio connection.", .{});
+            continue;
+        }
         if (std.mem.eql(u8, x, "wing-setup") or std.mem.eql(u8, x, "wing-remote") or std.mem.eql(u8, x, "wing-patch") or std.mem.eql(u8, x, "model24")) {
             companion = .consoles;
             console.profile = if (std.mem.eql(u8, x, "model24")) .model else .wing;
@@ -627,6 +637,127 @@ fn picture(init: std.process.Init, alloc: std.mem.Allocator, path: []const u8, h
         }
         if (std.mem.eql(u8, x, "stage-display")) {
             companion = .stage;
+            continue;
+        }
+        if (std.mem.eql(u8, x, "mappings")) {
+            ui.side = true;
+            ui.browser.open.insert(.mappings);
+            ui.browser.companies.insert(.korg);
+            ui.browser.companies.insert(.roland);
+            ui.low = false;
+            continue;
+        }
+        if (std.mem.startsWith(u8, x, "analog-")) {
+            const Analog = @import("app/analog_synth.zig");
+            const model: Analog.Model = if (std.mem.eql(u8, x, "analog-kobol")) .kobol else if (std.mem.eql(u8, x, "analog-cat")) .cat else if (std.mem.eql(u8, x, "analog-k2")) .k2 else .model_d;
+            var outputs: [4]Midi.Found = undefined;
+            for (&outputs, [_][]const u8{ "KOBOL EXPANDER", "K-2", "MODEL D", "CAT" }, 0..) |*o, title, n| o.* = .{ .name = .from(title), .endpoint = @intCast(n + 2), .unique = @intCast(n + 2) };
+            midi.settle(.out, &outputs);
+            midi.outs(&s.goals);
+            if (std.mem.eql(u8, x, "analog-widget")) {
+                const d = try Analog.panel(midi, model, 0);
+                try @import("app/ui/widget.zig").install(ui, s, &d, null);
+            } else {
+                ui.preferences.current = .synth;
+                ui.preferences.synth.show_analog = true;
+                const st = &ui.preferences.synth.analog;
+                st.model = model;
+                st.tab = if (std.mem.eql(u8, x, "analog-settings")) .settings else if (std.mem.eql(u8, x, "analog-setup")) .setup else if (std.mem.eql(u8, x, "analog-library")) .library else .sheet;
+                if (st.tab == .library) {
+                    st.sheet().cables[0] = .from("LFO triangle to filter cutoff");
+                    try st.library.names.append(s.engine.alloc, .from("Slow drift"));
+                }
+                ui.status = "";
+            }
+            continue;
+        }
+        const motion_preview = std.mem.eql(u8, x, "pro800-motion");
+        const library_preview = std.mem.eql(u8, x, "pro800-library");
+        const morph_preview = std.mem.eql(u8, x, "pro800-morph");
+        const voices_preview = std.mem.eql(u8, x, "pro800-voices");
+        const capture_preview = std.mem.eql(u8, x, "pro8000-capture") or library_preview or morph_preview or voices_preview;
+        if (std.mem.eql(u8, x, "deepmind-setup") or std.mem.eql(u8, x, "deepmind-editor") or std.mem.eql(u8, x, "deepmind-widget") or std.mem.eql(u8, x, "opsix-editor") or std.mem.eql(u8, x, "opsix-widget") or std.mem.eql(u8, x, "opsix-motion") or std.mem.eql(u8, x, "synth-sounds")) {
+            const Synth = @import("app/synth_editor.zig");
+            const model: Synth.Model = if (std.mem.startsWith(u8, x, "opsix")) .opsix else .deepmind_nrpn;
+            const name: []const u8 = if (model == .opsix) "opsix module" else "DeepMind12D(4)";
+            midi.settle(.in, &.{.{ .endpoint = 2, .unique = 2, .name = .from(name) }});
+            midi.settle(.out, &.{.{ .endpoint = 3, .unique = 3, .name = .from(name) }});
+            midi.outs(&s.goals);
+            if (!std.mem.endsWith(u8, x, "-setup")) {
+                const panel = try Synth.panel(alloc, midi, 0, model);
+                try @import("app/ui/widget.zig").install(ui, s, &panel, null);
+            }
+            if (!std.mem.endsWith(u8, x, "-widget")) {
+                ui.preferences.current = .synth;
+                const state = &ui.preferences.synth;
+                state.model = model;
+                if (std.mem.endsWith(u8, x, "-editor")) state.tab = .editor;
+                if (std.mem.endsWith(u8, x, "-motion")) state.tab = .motion;
+                if (std.mem.eql(u8, x, "synth-sounds")) {
+                    state.tab = .sounds;
+                    const a = try Synth.Sound.track(s, Synth.existing(s, 0, model).?, model);
+                    var b = a;
+                    b.values[39] = 16383;
+                    state.bank = .{ a, b };
+                    state.names = .{ .from("Brass"), .from("Sunlight") };
+                    state.amount = 50;
+                    for ([_][]const u8{ "Brass", "Evening", "Sunlight" }) |title| try state.library.names.append(s.engine.alloc, .from(title));
+                }
+                ui.status = "";
+            }
+            continue;
+        } else if (motion_preview or capture_preview or std.mem.eql(u8, x, "pro800-widget") or std.mem.eql(u8, x, "pro8000-widget") or std.mem.eql(u8, x, "settings-pro800")) {
+            const pro = @import("app/pro800.zig");
+            midi.settle(.in, &.{.{ .endpoint = 2, .unique = 2, .name = .from("PRO 800") }});
+            midi.settle(.out, &.{.{ .endpoint = 3, .unique = 3, .name = .from("PRO 800") }});
+            midi.outs(&s.goals);
+            if (capture_preview or std.mem.eql(u8, x, "settings-pro800")) {
+                ui.preferences.current = .pro800;
+                if (capture_preview) {
+                    const state = &ui.preferences.pro;
+                    state.choose(.klaine);
+                    state.ports = pro.Ports.find(midi);
+                    const a = pro.Snapshot.read(@embedFile("app/ui/pro800_snapshot.bin"), 42).?;
+                    var b = a;
+                    for (&b.knobs) |*layer| layer[24] = 4095;
+                    state.store(0, .{ .klaine = a }, "USB capture");
+                    state.store(1, .{ .klaine = b }, "USB capture");
+                    state.blend = 50;
+                    if (library_preview or morph_preview) {
+                        // A synthetic library for screenshots. Never scan the user's saved sounds.
+                        state.names = .{ .from("Ember"), .from("Glasshouse") };
+                        for ([_][]const u8{ "Blue hour", "Ember", "Glasshouse", "Lake effect", "North end", "Slow bloom", "Transit" }) |title| try state.library.names.append(s.engine.alloc, .from(title));
+                        state.tab = if (library_preview) .library else .morph;
+                        if (morph_preview) {
+                            state.mask.layers[0] = 0;
+                            state.mask.shared = false;
+                        }
+                    }
+                    if (voices_preview) {
+                        state.tab = .voices;
+                        state.voices.verified = true;
+                        state.voices.amount = .{ 35, 30 };
+                    }
+                }
+            } else {
+                const pro_panel = try pro.panel(alloc, midi, 0, if (std.mem.eql(u8, x, "pro8000-widget")) .klaine else .factory);
+                try @import("app/ui/widget.zig").install(ui, s, &pro_panel, null);
+                if (motion_preview) {
+                    ui.preferences.current = .pro800;
+                    ui.preferences.pro.tab = .motion;
+                }
+            }
+            ui.status = "Simulated PRO 800. No hardware is connected to this preview.";
+            continue;
+        }
+        if (std.mem.eql(u8, x, "xd-widget")) {
+            const xd = @import("app/minilogue.zig");
+            midi.settle(.in, &.{.{ .endpoint = 2, .unique = 2, .name = .from(xd.input) }});
+            midi.settle(.out, &.{.{ .endpoint = 3, .unique = 3, .name = .from(xd.output) }});
+            midi.outs(&s.goals);
+            const xd_panel = try xd.panel(midi, ui.preferences.xd_channel);
+            try @import("app/ui/widget.zig").install(ui, s, &xd_panel, null);
+            ui.status = "Simulated minilogue xd. No hardware is connected to this preview.";
             continue;
         }
         if (std.mem.eql(u8, x, "midi-learn") or std.mem.eql(u8, x, "midi-learn-tab")) {

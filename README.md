@@ -64,12 +64,14 @@ The app opens with a small song. **Space** plays and stops it. **File > New** gi
 
 The [user manual](Docs/USER_MANUAL.md) goes on from here.
 
-For performance, open [**Touch Grid** (⌃⌘G) and **Quick Mix** (⌃⌘M)](Docs/GUIDE.md#touch-grid-and-quick-mix) from the **Window** menu on macOS. Launch clips on one display and mix on another. Both windows share the song and have independent sizing and scrolling.
+In the top right of the main window, **SESSION** (⌥⌘2) fills the window with clips, scene launchers and the mixer. **CLIP EDITOR** (⌥⌘1) expands the selected clip or Timeline block. **STUDIO** (⌥⌘4) restores your working layout.
+
+Beside them, [**TOUCH GRID** (⌃⌘G) and **QUICK MIX** (⌃⌘M)](Docs/GUIDE.md#touch-grid-and-quick-mix) open separate performance windows. Launch clips on illuminated pads on one display and mix on compact strips on another. Each window has its own size and scroll position. Both are also in the macOS **Window** menu.
 
 | Part of the window | What is there |
 | --- | --- |
 | Top | Play, record, tempo, metronome, map mode, the views and the lock |
-| Browser, left | Instruments, drums, samples, MIDI and audio effects, modules, plug-ins, your sounds and songs |
+| Browser, left | [Mappings by manufacturer](Docs/MIDI_PROFILES.md), instruments, drums, samples, MIDI and audio effects, modules, plug-ins, your sounds and songs |
 | Middle | The grid, the timeline, the rack, the lab or the DJ decks |
 | Lower part | The open clip, the devices of the track, and tabs for chords, lyrics, mix, MIDI, audio, export and versions |
 
@@ -81,6 +83,12 @@ Drag from the browser to where a sound should play, or double-click it. **⌘P**
 | --- | --- |
 | Audio | Input and output, buffer, sample rate, main and cue outputs, recording channels, CV |
 | MIDI | What each port plays, controls or syncs, timing offsets, takeover, controller surfaces |
+| [SH-4d](Docs/SH-4D.md) | Four Tone tracks, Rhythm, audio inputs and stereo output |
+| [Behringer analog desktops](Docs/BEHRINGER_ANALOG.md) | KOBOL Expander, K-2, Model D and CAT with four USB MIDI tracks, pitch ribbons and patch sheets |
+| [Behringer DeepMind 12 and 12D](Docs/DEEPMIND_12.md) | Two 64-control layouts for NRPN and CC, edit-buffer reads, sound blending and clip automation |
+| [Korg opsix](Docs/OPSIX.md) | Six operator pairs with fine adjustment, filter and FX controls, MIDI-CI reads and clip automation |
+| [Behringer PRO-800](Docs/PRO-800.md) | Factory and PRO-8000 mappings, sound library, selective morphing and clip modulation |
+| [minilogue xd](Docs/MINILOGUE_XD_MIDI.md) | Korg USB MIDI, track mapping and the [oscillator library](hardware/minilogue-xd/units/README.md) |
 | DJ Music | Folders with your music |
 | Plug-ins | Extra folders with VST3 or CLAP bundles that you trust |
 | Drum Canyon | Folders with kits and samples |
@@ -263,10 +271,16 @@ Your own modules, presets (the arrow in a device's head) and whole device chains
 
 ## Controllers, sync and hardware
 
+Choose **View → Mappings** to open the manufacturer folders in the left browser. **View → MIDI Devices** (⌘3) shows the ports. Stop playback before adding hardware tracks.
+
+- **[KOBOL Expander, K-2, Model D and CAT](Docs/BEHRINGER_ANALOG.md)** open under **View → Mappings → Behringer**. Choose **ADD ALL FOUR** to create separate tracks or open the [offline starter](Docs/Analog%20Desktops.symbiosis). Each track has a step sequencer, pitch ribbon, mono audio return and manual patch sheet.
+- **[DeepMind 12 / 12D](Docs/DEEPMIND_12.md)** and **[opsix](Docs/OPSIX.md)** have dedicated panels under **View → Mappings → Behringer** and **View → Mappings → Korg**. Stop playback, match the channel, then choose **ADD TRACK → EDITOR**. **Settings → SYNTHS** also opens the editors. Start with **ON MOVE** on a single row for live edits.
+- **[Behringer PRO-800](Docs/PRO-800.md)** opens from **View → Mappings → Behringer**. Choose **PRO-800** for the factory firmware or **PRO-8000** for Klaine 0.10+. Match the channel, click **ADD TRACK** and use **ROUTE** for the synth's analog output. **ON MOVE** arms silently. Under **SETUP**, save and blend local sounds or write a pattern to an empty automation lane. The [Symbiosis firmware branch](hardware/pro-8000/README.md) adds two-layer USB reads and oscillator and filter offsets per voice.
+- **[Korg minilogue xd](Docs/MINILOGUE_XD_MIDI.md)** opens from **View → Mappings → Korg → minilogue xd → ADD XD TRACK**. Match the channel first. The track includes 40 panel links, six USER controls, a sequencer and an audio return. [Edit the widget](Docs/Widgets/minilogue%20xd.symbiosis-widget) or [browse the 14 oscillators](hardware/minilogue-xd/units/README.md). [Listen offline](Docs/Widgets/Minilogue%20xd.html) in a browser.
+- **[Roland SH-4d](Docs/SH-4D.md)** opens from **View → Mappings → Roland → SH-4d → MAP 5 PARTS**. Play four Tone parts and a Rhythm track with 112 mapped controls. Route six stereo USB inputs and stereo playback in the same panel. Find the printable reference under **Help**.
 - **MIDI.** In the **MIDI** tab, choose what each device may do: play, follow or lead the clock, control knobs, show the state. **Map mode** (**⌘M**) ties any control on screen to a knob or key.
 - **[Grids and mixers](Docs/CONTROLLER_PROFILES.md)** include Launchpads, APCs, Push, Korg nanos, Midi Fighters, DJ controllers and a DIY USB MIDI template. [Build your own surface](Docs/GUIDE.md#build-your-own).
 - **[Hardware widgets](Docs/Widgets/README.md)** put MIDI messages, a pad sequencer and audio returns on a track. Edit JSON to design your own controls.
-- **[Roland SH-4d](Docs/SH-4D.md)** adds five MIDI parts, 112 mapped controls, six stereo USB inputs and stereo playback in **Settings → SH-4d**. Find printable controller cards under **Help**.
 - **[Launch Control XL](Docs/LAUNCH_CONTROL_XL.md)** gives you A Mix and B Device. Both layers can learn their own targets. MIDI maps stay with the source input even when multiple controllers send the same CC. [Open the XL starter](Docs/Open%20Launch%20Control%20XL.command).
 - **[Akai APC64](Docs/APC64.md)** uses its DAW port for Session, steps, touch strips and OLED. **[monome Grid and Arc](Docs/MONOME.md)** use a macOS serialosc bridge. Both integrations have simulated tests and await hardware checks. [Open the controller build](Docs/Open%20Controllers.command).
 - **[Push 1](Docs/PUSH_1.md)** launches clips, pages through eight scenes with Octave −/+, and sequences melodic MIDI or Drum Canyon. **Shift + Note** splits the melodic grid into 32 steps and 32 playing pads. [Eight-track session](Docs/Push%201%20Session.symbiosis) · [Printable control map](Docs/Push%201%20Quick%20Reference.pdf).
