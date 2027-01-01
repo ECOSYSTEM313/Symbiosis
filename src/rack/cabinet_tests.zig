@@ -812,3 +812,40 @@ test "Polyfusion panel targets cover every control and direct selector" {
         for (m.about.params, 0..) |p, j| try equal(@as(usize, if (p.labels == null) 1 else if (m.kind == .pf2040) 3 else if (m.kind == .pf2004 and j == 0) 6 else 2), seen[j]);
     }
 }
+
+test "Vulcan1 opens fully patched, responds to the wheel and releases six voice lanes" {
+    const s = try blank();
+    defer s.destroy();
+    const i = try s.addTrack(.midi);
+    _ = try s.load(i, .{ .ready = .vulcan1 }, null);
+    try s.newClip(.{ .strip = i, .scene = 0 });
+    s.opened().?.name = .from("Vulcan1");
+    s.pick(i);
+    const text = try Project.write(alloc, s);
+    defer alloc.free(text);
+    const copy = try Project.read(alloc, 48000, text);
+    defer copy.destroy();
+    try check(copy, i, .vulcan1);
+    const a = try alloc.alloc(Pair, 32000);
+    defer alloc.free(a);
+    const b = try alloc.alloc(Pair, a.len);
+    defer alloc.free(b);
+    try play(copy, 110, false, a);
+    try play(s, 110, true, b);
+    var delta: f32 = 0;
+    var stereo: f32 = 0;
+    for (a, b) |x, y| {
+        delta += @reduce(.Max, @abs(x - y));
+        stereo += @abs(x[0] - x[1]);
+    }
+    try expect(delta > 1 and stereo > 1);
+    try expect(copy.engine.inbox.push(.{ .time = 0, .on = false, .pitch = 57 }));
+    for (0..6) |_| copy.engine.render(a);
+    try expect(try peak(a) < 0.0001);
+    const write = std.testing.environ.getAlloc(alloc, "SYMBIOSIS_WRITE_VULCAN") catch |e| switch (e) {
+        error.EnvironmentVariableMissing => return,
+        else => return e,
+    };
+    defer alloc.free(write);
+    if (std.mem.eql(u8, write, "1")) try Project.save(std.testing.io, alloc, "CL1/Vulcan1.symbiosis", text);
+}

@@ -3,7 +3,7 @@
 const Voice = @import("voice.zig");
 const Part = Voice.Part;
 pub const patch = Voice.About{
-    .name = "Pacific 200",
+    .name = "Pales3",
     .what = "West Coast cabinet",
     .words = "buchla 200 200e easel 259 258 281 292 west coast bongo experimental spectral sequencer",
     .patch = Voice.build(.{

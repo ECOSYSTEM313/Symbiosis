@@ -451,13 +451,18 @@ pub fn run(x: *Vst3, frames: usize) bool {
     const beat = d.beat.load(.monotonic);
     const tempo = d.tempo.load(.monotonic);
     const C = abi.Context;
+    const music = d.musical.get();
     const song = C{
-        .state = C.has_beats | C.has_tempo | C.has_bar | C.has_signature | C.has_continuous | (if (d.playing.load(.monotonic)) @as(u32, C.playing) else 0),
+        .state = C.has_beats | C.has_tempo | C.has_bar | C.has_signature | C.has_continuous | (if (music.end > music.start) @as(u32, C.has_cycle | C.cycle_active) else 0) | (if (music.recording) @as(u32, C.recording) else 0) | (if (d.playing.load(.monotonic)) @as(u32, C.playing) else 0),
         .rate = d.rate,
         .samples = @intFromFloat(@round(d.second.load(.monotonic) * d.rate)),
         .continuous = x.sample,
         .beats = beat,
-        .bar = @floor(beat / 4) * 4,
+        .bar = music.bar,
+        .signature_n = music.upper,
+        .signature_d = music.lower,
+        .start = music.start,
+        .end = music.end,
         .tempo = tempo,
     };
     var data = abi.Process{

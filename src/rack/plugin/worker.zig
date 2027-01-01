@@ -62,6 +62,7 @@ const Block = struct {
     frames: usize,
     from: usize,
     to: usize,
+    musical: common.Musical,
     tempo: f64,
     place: f64,
     seconds: f64,
@@ -176,6 +177,7 @@ fn exchange(w: *Worker, m: *Module, in: *const Module.Inputs, ctx: *const sig.Co
         .frames = ctx.frames,
         .from = from,
         .to = to,
+        .musical = common.Musical.from(ctx),
         .tempo = ctx.tempo,
         .place = ctx.place(),
         .seconds = ctx.secondsTo(ctx.position),
@@ -305,6 +307,7 @@ fn play(alloc: Alloc, link: Link, m: *Module) !void {
         }
         elapsed += b.to - b.from;
         p.worker_second = b.seconds;
+        p.worker_music = b.musical;
         const ctx = sig.Context{ .rate = m.rate, .tempo = b.tempo, .playing = b.playing, .jump = b.jump, .position = b.place, .increment = 0, .frames = b.frames };
         p.process(m, in, &ctx, b.from, b.to);
         response.latency = p.behind();

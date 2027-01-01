@@ -34,6 +34,11 @@ pub const Page = enum {
     }
 };
 pub const Press = union(enum) {
+    latency,
+    parallel_bounce,
+    mode: bool,
+    direct: u32,
+    budget: u32,
     open,
     consoles,
     close,
@@ -52,6 +57,8 @@ pub const Press = union(enum) {
 };
 pub const FolderRequest = union(enum) { add: Kind, reveal: struct { kind: Kind, index: usize } };
 
+latency: bool = false,
+latency_top: i32 = 0,
 locations: Locations = .{},
 current: ?Page = null,
 last: Page = .audio,
@@ -157,6 +164,7 @@ fn stopTest(ui: *Ui) void {
 pub fn show(ui: *Ui, s: *Session, page: Page) void {
     if (ui.navigationBlocked()) return;
     const p = &ui.preferences;
+    p.latency = false;
     if (page != .midi) Ui.Discovery.stop(ui);
     if (p.current != page) stopTest(ui);
     ui.finish(s, true);
@@ -201,6 +209,31 @@ pub fn selectDevice(ui: *Ui, s: *Session, side: Interface.Side, id: u32) void {
 pub fn press(ui: *Ui, s: *Session, action: Press, twice: bool) void {
     const p = &ui.preferences;
     switch (action) {
+        .parallel_bounce => {
+            if (p.current == .audio and p.latency and !twice) {
+                s.engine.parallel_bounce = !s.engine.parallel_bounce;
+                ui.draw(s);
+            }
+            return;
+        },
+        .latency, .mode, .direct, .budget => {
+            if (p.current != .audio or twice) return;
+            defer ui.draw(s);
+            var policy = s.engine.policy;
+            switch (action) {
+                .latency => {
+                    p.latency = !p.latency;
+                    p.latency_top = 0;
+                    return;
+                },
+                .mode => |live| policy.live = live,
+                .direct => |id| policy.direct = if (policy.direct == id) 0 else id,
+                .budget => |ms| policy.budget_ms = ms,
+                else => unreachable,
+            }
+            s.engine.monitor(&s.patch, policy) catch return;
+            return;
+        },
         .open => return show(ui, s, p.last),
         .consoles => {
             if (p.current == .audio and !twice and ui.wants == null) {
@@ -262,6 +295,10 @@ fn scrollFolders(p: *Preferences, ui: *const Ui, k: Kind, by: i32) void {
 pub fn wheel(ui: *Ui, x: i32, y: i32, dx: i32, dy: i32) void {
     const p = &ui.preferences;
     const page = p.current orelse return;
+    if (page == .audio and p.latency) {
+        p.latency_top = @max(0, p.latency_top + dy);
+        return;
+    }
     if (page == .audio and y < detail(ui).y + detail(ui).h) return Ui.Wires.wheel(ui, dx, dy);
     if (page == .sh4d or page == .xd or page == .pro800 or page == .synth) return;
     if (page == .look) return Ui.Dresser.wheel(ui, x, dy);
@@ -312,9 +349,12 @@ pub fn draw(ui: *Ui, s: *const Session) void {
     switch (page) {
         .audio => {
             button(ui, w - 202, 60, 182, "STUDIO CONSOLES", style.teal, false, .consoles);
-            g.text(.small, 20, 116, style.audio, "AUDIO DEVICE AND ROUTING");
-            Ui.Wires.draw(ui, s);
-            devices(ui);
+            button(ui, w - 320, 11, 110, "LATENCY", style.audio, ui.preferences.latency, .latency);
+            if (ui.preferences.latency) latencyView(ui, s) else {
+                g.text(.small, 20, 116, style.audio, "AUDIO DEVICE AND ROUTING");
+                Ui.Wires.draw(ui, s);
+                devices(ui);
+            }
         },
         .midi => {
             g.text(.small, 20, 116, style.audio, "MIDI PORTS AND CLOCK");
@@ -331,7 +371,7 @@ pub fn draw(ui: *Ui, s: *const Session) void {
     }
     g.rect(0, g.h - 40, w, 40, style.panel);
     const hint = switch (page) {
-        .audio => if (ui.wires.cv_panel) Ui.Wires.hint(ui) else "Choose devices below. OUT routes tracks to output pairs. IN sets recording channels. CV opens voltage setup.",
+        .audio => if (ui.preferences.latency) "Select one master feed. LIVE removes its final wait for all audio including clips. Budget warns only. Offline bounces use Studio." else if (ui.wires.cv_panel) Ui.Wires.hint(ui) else "Choose devices below. OUT routes tracks to output pairs. IN sets recording channels. CV opens voltage setup.",
         .midi => if (ui.discovery.open) Ui.Discovery.hint else if (ui.maker.open) Ui.Maker.hint(ui) else if (ui.nearby.open) Ui.Nearby.hint else "NOTES plays instruments. SYNC follows clock or time code, CLOCK and MTC send them. MAP enables control messages. Drag LATER BY to adjust timing.",
         .dj => "Removing a folder stops future scans. Songs, cue points and crates stay in the DJ library.",
         .plugins => "Only add folders you trust. Removing a location leaves its files on disk. Running plug-ins stay loaded.",
@@ -489,4 +529,74 @@ test {
     _ = @import("synth_editor_tests.zig");
     _ = @import("pro800_motion.zig");
     _ = @import("../xd_upload.zig");
+}
+
+// Read immutable timing fields from the latest publication on the UI thread.
+// Delay buffers, read heads and the active audio-thread pointer stay private.
+fn latencyView(ui: *Ui, s: *const Session) void {
+    const g = &ui.screen;
+    const plan = s.engine.plans.getLastOrNull() orelse return;
+    const policy = plan.policy;
+    if (@import("builtin").os.tag == .macos) button(ui, g.w - 545, 11, 214, "PARALLEL BOUNCE (BETA)", style.audio, s.engine.parallel_bounce, .parallel_bounce);
+    var buf: [256]u8 = undefined;
+    button(ui, 20, 114, 80, "STUDIO", style.teal, !policy.live, .{ .mode = false });
+    button(ui, 106, 114, 65, "LIVE", style.audio, policy.live, .{ .mode = true });
+    button(ui, 188, 114, 144, style.print(&buf, "BUDGET {d} ms", .{policy.budget_ms}), style.dim, false, .{ .budget = switch (policy.budget_ms) {
+        5 => 10,
+        10 => 20,
+        else => 5,
+    } });
+    var route_count: i32 = 0;
+    var selected: ?u32 = null;
+    for (plan.groups) |group| for (group.nodes) |n| {
+        var found = false;
+        for (n.edges) |e| if (e.from.out[e.output] == .audio) {
+            found = true;
+            route_count += 1;
+            if (n.module.kind == .out and e.input == 0 and e.from.id == policy.direct) selected = n.ready - e.saved;
+        };
+        if (!found and n.ready > n.late) route_count += 1;
+    };
+    const scale = 1000.0 / plan.rate;
+    const device = if (ui.interface) |it| it.delay() else 0;
+    const ms = @as(f64, @floatFromInt(selected orelse plan.late)) * scale + device;
+    const warning = ms > @as(f64, @floatFromInt(policy.budget_ms));
+    g.text(.body, 350, 120, if (warning) style.audio else style.bright, style.print(&buf, "{s} {d:.2} ms   (output {d:.2} ms)   {s}", .{ if (selected != null) "Feed + output" else "Master + output", ms, device, if (warning) "OVER BUDGET" else "" }));
+    g.text(.small, 20, 158, style.audio, if (s.engine.stale) "PUBLISH FAILED   Showing the last valid plan" else style.print(&buf, "Master {d} frames / {d:.2} ms    Values in frames    Input hardware excluded    {s}", .{ plan.late, @as(f64, @floatFromInt(plan.late)) * scale, if (selected == null) "No feed selected" else "One master feed selected" }));
+    const x = g.w - 498;
+    g.text(.small, 20, 191, style.dim, "FEED");
+    g.text(.small, 118, 191, style.dim, "SOURCE  >  DESTINATION");
+    for ([_][]const u8{ "ARRIVE", "WAIT", "DEVICE", "WORKER", "THRU", "SAVED" }, 0..) |title, i| g.text(.small, x + 80 * @as(i32, @intCast(i)), 191, style.dim, title);
+    const top = &ui.preferences.latency_top;
+    top.* = @min(top.*, @max(0, route_count * 32 - (g.h - 256)));
+    var y: i32 = 213 - top.*;
+    for ([_]bool{ true, false }) |master| for (plan.groups) |group| for (group.nodes) |n| {
+        if ((n.module.kind == .out) != master) continue;
+        var found = false;
+        for (0..n.edges.len + 1) |i| {
+            const edge = if (i < n.edges.len) &n.edges[i] else null;
+            if (edge) |e| {
+                if (e.from.out[e.output] != .audio) continue;
+                found = true;
+            } else if (found or n.ready == n.late) continue;
+            defer y += 32;
+            if (y < 210) continue;
+            if (y + 27 > g.h - 40) return;
+            const wait: u32 = if (edge) |e| if (e.line) |l| @intCast(l.wait) else 0 else 0;
+            const saved = if (edge) |e| e.saved else 0;
+            if (edge) |e| if (n.module.kind == .out and e.input == 0) {
+                button(ui, 20, y, 82, if (policy.direct == e.from.id) "SELECTED" else "SELECT", style.teal, policy.direct == e.from.id, .{ .direct = e.from.id });
+            };
+            var name: [@import("../../rack/label.zig").room + 8]u8 = undefined;
+            const source = if (edge) |e| blk: {
+                if (master) for (s.strips.items, 0..) |strip, j| {
+                    if (strip.channel == e.from) break :blk s.title(j, &name);
+                };
+                break :blk e.from.title();
+            } else "";
+            const label = if (edge) |e| style.print(&buf, "{d} {s}  >  {d} {s}", .{ e.from.id, style.fit(source, 20), n.module.id, n.module.title() }) else n.module.title();
+            g.text(.small, 118, y + 7, style.bright, style.fit(label, style.small(x - 130)));
+            for ([_]u32{ n.late -| wait -| saved, wait, n.ready - n.late - n.worker_frames, n.worker_frames, n.ready - saved, saved }, 0..) |v, j| g.text(.small, x + 80 * @as(i32, @intCast(j)), y + 7, if (v > 0) style.teal else style.dim, style.print(&buf, "{d}", .{v}));
+        }
+    };
 }

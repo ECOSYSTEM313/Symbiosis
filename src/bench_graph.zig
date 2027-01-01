@@ -13,7 +13,7 @@ const Patch = @import("rack/patch.zig");
 const sig = @import("rack/signal.zig");
 const alloc = std.heap.smp_allocator;
 const Writer = std.Io.Writer;
-const Mode = enum { all, decks, graph, tracks };
+const Mode = enum { all, decks, graph, tracks, pdc };
 
 const Options = struct {
     rate: usize = 48000,
@@ -50,12 +50,13 @@ const Options = struct {
 pub fn main(init: std.process.Init) !void {
     const args = try init.minimal.args.toSlice(init.arena.allocator());
     const o = Options.parse(args[1..]) catch |err| {
-        std.debug.print("Usage: bench-graph [mode=all|decks|graph|tracks] [tracks=128] [midi=0] [rate=48000] [frames=64] [blocks=1000] [warmup=128]\n", .{});
+        std.debug.print("Usage: bench-graph [mode=all|decks|graph|tracks|pdc] [tracks=128] [midi=0] [rate=48000] [frames=64] [blocks=1000] [warmup=128]\n", .{});
         return err;
     };
     var buf: [4096]u8 = undefined;
     var stdout = std.Io.File.stdout().writerStreaming(init.io, &buf);
     const w = &stdout.interface;
+    if (o.mode == .pdc) return comparePdc(init.io, w, o);
     if (o.mode == .tracks) return trackLoad(init.io, w, o);
     if (o.mode != .graph) {
         try decks(init.io, w, o, false);
@@ -243,4 +244,54 @@ fn trackLoad(io: std.Io, w: *Writer, o: Options) !void {
         .overruns = overruns,
         .master_peak = maximum,
     });
+}
+
+// One random source feeds two independent filters. The limiter on just
+// one branch forces the other to wait at the master. Same seed in each run.
+fn comparePdc(io: std.Io, w: *Writer, o: Options) !void {
+    const Engine = @import("rack/engine.zig");
+    const times = try alloc.alloc(u64, o.blocks);
+    defer alloc.free(times);
+    const audio = try alloc.alloc(sig.Pair, o.frames);
+    defer alloc.free(audio);
+    var reference: ?u64 = null;
+    for ([_]bool{ false, true }) |offline| {
+        if (offline and builtin.os.tag != .macos) break;
+        var patch = Patch{ .alloc = alloc, .rate = @floatFromInt(o.rate), .offline = true };
+        defer patch.deinit();
+        var engine = Engine{ .alloc = alloc, .rate = @floatFromInt(o.rate) };
+        defer engine.deinit();
+        const source = try patch.add(.pf2002);
+        const a = try patch.add(.pf2020);
+        const b = try patch.add(.pf2020);
+        const late = try patch.add(.limiter);
+        const out = try patch.add(.out);
+        try patch.connect(source, 0, a, 0);
+        try patch.connect(source, 0, b, 0);
+        try patch.connect(a, 0, out, 0);
+        try patch.connect(b, 0, late, 0);
+        try patch.connect(late, 0, out, 0);
+        try engine.publish(&patch);
+        const plan = engine.plans.getLast();
+        if (offline) {
+            plan.prepareBounce();
+            if (plan.spare_inputs == null) return error.MissingPair;
+        }
+        var fingerprint = std.hash.Wyhash.init(0);
+        var maximum: f32 = 0;
+        for (0..o.warmup) |_| engine.render(audio);
+        for (times) |*elapsed| {
+            const start = now(io);
+            engine.render(audio);
+            elapsed.* = @intCast(now(io) - start);
+            maximum = @max(maximum, try peak(audio));
+            fingerprint.update(std.mem.sliceAsBytes(audio));
+        }
+        if (maximum == 0) return error.SilentOutput;
+        const hash = fingerprint.final();
+        if (reference) |serial| if (serial != hash) return error.OutputChanged;
+        reference = hash;
+        std.mem.sort(u64, times, {}, std.sort.asc(u64));
+        try report(w, .{ .kind = "pdc", .paired = offline, .rate = o.rate, .frames = o.frames, .blocks = o.blocks, .late = plan.late, .median_ns = percentile(times, 500), .p99_ns = percentile(times, 990), .worst_ns = times[times.len - 1], .peak = maximum, .hash = hash });
+    }
 }

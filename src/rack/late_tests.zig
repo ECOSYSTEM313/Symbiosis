@@ -421,14 +421,27 @@ test "a sound that waits for longer or shorter than before goes on with what it 
         try equal(wait, r.plan().late);
         var buf: [3000]Pair = undefined;
         r.render(&buf);
-        // A block more than it waited is all that is still known.
-        const missing = if (before == 0) wait else wait -| (before + sig.block);
-        for (buf[missing..], at + missing..) |x, i| if (i >= wait) {
+        // Check every frame including the previously missing 152 samples.
+        for (buf, at..) |x, i| if (i >= wait) {
             errdefer std.debug.print("from {d} to {d}, frame {d}\n", .{ before, wait, i - at });
-            try expect(@reduce(.Max, @abs(x - want[i - wait])) < 0.0000001);
+            const target = want[i - wait];
+            const mix_old = if (before != 0 and i - at < 64) @as(f32, @floatFromInt(64 - (i - at))) / 64 else 0;
+            const expected = target + (want[i - before] - target) * both(mix_old);
+            try expect(@reduce(.Max, @abs(x - expected)) < 0.0000001);
         };
         at += buf.len;
     }
+    try expect(m.setNamed("LOOK", 2));
+    try r.engine.publish(&r.patch);
+    var short: [13]Pair = undefined;
+    r.render(&short);
+    try expect(m.setNamed("LOOK", 1));
+    try r.engine.publish(&r.patch);
+    var next: [80]Pair = undefined;
+    r.render(&next);
+    try expect(@reduce(.Max, @abs(short[12])) > 0.0001);
+    try expect(@reduce(.Max, @abs(next[0] - short[12])) < 0.000001);
+    try expect(@reduce(.Max, @abs(next[64] - want[at + 13 + 64 - 143])) < 0.000001);
 }
 test "an audio track is in time whatever leads to it, and records all of that together" {
     var r: Rig = undefined;
@@ -628,4 +641,59 @@ test "keys count from what was heard, and notes go out to be heard together with
     try expect(sent[0].items.len > 50);
     try equal(sent[0].items.len, sent[1].items.len);
     for (sent[0].items, sent[1].items) |a, b| try equal(a, b);
+}
+
+test "PDC Live frees one master input and offline always uses Studio" {
+    var r: Rig = undefined;
+    try r.init();
+    defer r.deinit();
+    const direct = try r.noise(2);
+    const other = try r.noise(3);
+    const limiter = try r.add(.limiter);
+    try r.join(other, 0, limiter, 0);
+    for ([_]*Module{ direct, other, limiter }) |m| try r.join(m, 0, r.out, 0);
+    try r.engine.publish(&r.patch);
+    const late = r.plan().late;
+    try expect(late > 0);
+    try equal(2, r.plan().lines.len);
+    try r.engine.monitor(&r.patch, .{ .live = true, .direct = direct.id });
+    try equal(late, r.plan().late);
+    try equal(1, r.plan().lines.len);
+    var saved: u32 = 0;
+    for (r.plan().groups) |g| for (g.nodes) |n| for (n.edges) |e| {
+        if (e.from != direct) try equal(0, e.saved);
+        saved += e.saved;
+    };
+    try equal(late, saved);
+    r.patch.offline = true;
+    try r.engine.publish(&r.patch);
+    try equal(2, r.plan().lines.len);
+    try expect(!r.plan().policy.live);
+}
+
+test "PDC independent offline groups sum exactly like the serial renderer" {
+    if (@import("builtin").os.tag != .macos) return error.SkipZigTest;
+    var reference: [7680]Pair = undefined;
+    var parallel: [reference.len]Pair = undefined;
+    for ([_]bool{ false, true }) |use_pairs| {
+        var r: Rig = undefined;
+        try r.init();
+        defer r.deinit();
+        r.patch.offline = true;
+        const source = try r.noise(57);
+        const a = try r.add(.pf2020);
+        const b = try r.add(.pf2020);
+        b.set(0, 61);
+        for ([_]*Module{ a, b }) |m| {
+            try r.join(source, 0, m, 0);
+            try r.join(m, 0, r.out, 0);
+        }
+        try r.engine.publish(&r.patch);
+        const plan = r.engine.plans.getLast();
+        if (use_pairs) plan.prepareBounce();
+        try equal(use_pairs, plan.spare_inputs != null);
+        r.render(if (use_pairs) &parallel else &reference);
+    }
+    try expect(std.mem.allEqual(u8, std.mem.asBytes(&reference), 0) == false);
+    try std.testing.expectEqualSlices(u8, std.mem.asBytes(&reference), std.mem.asBytes(&parallel));
 }

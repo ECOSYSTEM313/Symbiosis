@@ -49,7 +49,7 @@ pub fn draw(ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32, w: i32
     g.rect(x + 1, y + 23, w - 2, 356, plate);
     g.rect(x + 6, y + 263, w - 12, 1, ink);
     g.rect(x + 6, y + 356, w - 12, 1, ink);
-    g.center(.small, x + @divTrunc(w, 2), y + 367, ink, "P A C I F I C   2 0 0", 0);
+    g.center(.small, x + @divTrunc(w, 2), y + 367, ink, "P A L E S   3", 0);
     for ([_]i32{ x + 10, x + w - 10 }) |a| {
         g.disc(px(a), px(y + 367), 9, 0x727a80, 1);
         g.disc(px(a), px(y + 367), 7, steel, 1);

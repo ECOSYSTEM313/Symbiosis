@@ -197,6 +197,9 @@ pub const Context = struct {
     shift: i64 = 0,
     /// The timeline goes on elsewhere from the first frame on.
     leap: bool = false,
+    cycle_from: u32 = 0,
+    cycle_to: u32 = 0,
+    history_offset: u32 = 0,
     /// What the grid plays is written down for the timeline.
     writes: bool = false,
     /// Whoever records takes along what comes in now.
@@ -232,9 +235,16 @@ pub const Context = struct {
     /// Where the song is with a frame of this block, or where it was so many frames
     /// before it.
     pub fn at(c: *const Context, frame: f64) f64 {
-        if (frame < 0 and c.playing) if (c.past) |p| return p.ago(-frame).position;
+        if (frame < 0 and c.playing) if (c.past) |p| return p.ago(@as(f64, @floatFromInt(c.history_offset)) - frame).position;
         if (c.slope != 0 and frame >= 0) return c.position + c.span().ticks(frame / c.rate);
         return c.position + frame * c.increment;
+    }
+    pub fn localAt(c: *const Context, frame: f64) f64 {
+        if (frame < 0 and c.playing) if (c.past) |p| {
+            const spot = p.ago(@as(f64, @floatFromInt(c.history_offset)) - frame);
+            return spot.position - @as(f64, @floatFromInt(spot.timeline.shift));
+        };
+        return c.at(frame) - @as(f64, @floatFromInt(c.shift));
     }
     pub fn span(c: *const Context) Tempo.Span {
         return .{ .bpm = c.tempo, .slope = c.slope };

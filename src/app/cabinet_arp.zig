@@ -8,7 +8,7 @@ const build = Voice.build;
 // the fourth mixer input. The AR holds the body while the ADSR opens the
 // ladder and adds a second, sharper accent through the exponential VCA.
 pub const enceladus = Voice.About{
-    .name = "Enceladus",
+    .name = "Cardea6 Brass",
     .what = "Three-VCO brass",
     .words = "cabinets arp 2600 modular vintage analog brass mono lead bass glide saw pulse triangle noise ladder pwm",
     .patch = build(.{
@@ -50,7 +50,7 @@ pub const enceladus = Voice.About{
 // partials. A short burst of the dry triangle speaks before the reed swells.
 // The wheel changes the upper oscillator from triangle to saw.
 pub const miranda = Voice.About{
-    .name = "Miranda",
+    .name = "Cardea6 Reed",
     .what = "Ring-mod reed",
     .words = "cabinets arp 2600 modular vintage analog ring mod reed woodwind clarinet poly keys one shot",
     .patch = build(.{
@@ -86,7 +86,7 @@ pub const miranda = Voice.About{
 // Each key starts its own repeating sweep. At the bottom of each sweep the
 // end pulse samples a fresh voltage for the next pulse width and pan position.
 pub const nereid = Voice.About{
-    .name = "Nereid",
+    .name = "Cardea6 Tide",
     .what = "Tidal pulse pad",
     .words = "cabinets arp 2600 modular vintage analog poly pad pulse pwm sample and hold noise cycling stereo motion",
     .patch = build(.{

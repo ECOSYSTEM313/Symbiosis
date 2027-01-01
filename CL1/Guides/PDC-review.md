@@ -1,5 +1,7 @@
 # Symbiosis plug-in delay compensation review
 
+**Historical review.** The measurements below precede the changes. See [current behavior and limits](PDC.md).
+
 **Recommendation.** Keep the existing graph compiler. Fix delayed transport and latency transitions before adding a live policy or parallel rendering. This review leaves the production PDC code unchanged.
 
 ## Reproduced failures

@@ -1,5 +1,7 @@
 # CL1 for Symbiosis
 
+[Studio and Live monitoring · latency inspector](Guides/PDC.md)
+
 [Open Polyfusion 2000](Open%20Polyfusion%202000.command) · [Module guide](Guides/Polyfusion.md) · [Panels](Preview/Polyfusion-Panels.png) · [Listen](Preview/Polyfusion-A3.wav)
 
 [Open Putney](Open%20Putney.command) · [VCS3 pinboard guide](Guides/Putney.md) · [See the panel](Preview/Putney.png) · [Hear four patches](Preview/Putney-A3.wav)

@@ -1194,7 +1194,8 @@ test "the rack waits for a plug-in, and tells the next one which part of the son
         try equal(0, second.beat);
         try equal(0, first.beat);
         s.engine.render(buf[64..]);
-        const last: f64 = 4000 - (4000 - 64) % 64;
+        // A new processing block begins when the second clock reaches zero.
+        const last: f64 = 4000 - (4000 - 500) % 64;
         try near(last / 24000, first.beat, 0.000001);
         try near((last - 500) / 24000, second.beat, 0.000001);
         const check = struct {
@@ -2111,4 +2112,56 @@ test "a CLAP that says neither who made it nor what it is for is found all the s
     try same("", list[0].maker.text());
     try equal(.effect, list[0].sort);
     try same("bare.one", list[0].id.clap.text());
+}
+
+test "PDC delayed loop and tempo boundaries reach the host on the exact frame" {
+    for (formats) |f| for ([_]bool{ true, false }) |wrap| {
+        try fake.reset();
+        var e = Engine{ .alloc = alloc, .rate = 48000 };
+        defer e.deinit();
+        var patch = Patch{ .alloc = alloc, .rate = 48000 };
+        defer patch.deinit();
+        const source = try patch.add(.delay);
+        const lim = try patch.add(.limiter);
+        const plugin = try patch.add(.plugin);
+        const out = try patch.add(.out);
+        try plugin.state.plugin.load(plugin, &fake.entry(f, .effect));
+        try patch.connect(source, 0, lim, 0);
+        try patch.connect(lim, 0, plugin, 0);
+        try patch.connect(plugin, 0, out, 0);
+        e.tempo.store(120, .monotonic);
+        if (wrap) e.loop.store(@bitCast(Engine.Loop{ .from = 0, .to = 960 }), .release) else try e.chart(&.{.{ .at = 960, .bpm = 60 }});
+        try e.publish(&patch);
+        e.playing.store(true, .release);
+        var buf: [64]Pair = undefined;
+        for (0..378) |j| {
+            e.render(&buf);
+            const b = fake.body(0);
+            if (j == 375) {
+                try near(@as(f64, 23929.0 / 24000.0), b.beat, 0.000001);
+                try equal(@as(f64, 120), b.tempo);
+            }
+            if (j == 376) {
+                try near(@as(f64, if (wrap) 0 else 1), b.beat, 0.000001);
+                try equal(@as(f64, if (wrap) 120 else 60), b.tempo);
+                try equal(@as(u32, 71), e.behind());
+            }
+        }
+        try fair(fake.body(0));
+    };
+}
+
+test "PDC the host reads a 6/8 change and cycle in local song time" {
+    var meters = @import("../meter.zig"){};
+    try meters.set(3840, 4);
+    var ctx = sig.Context{ .rate = 48000, .tempo = 120, .playing = true, .jump = false, .position = 11519, .shift = 7680, .increment = 0.04, .frames = 64, .meters = &meters, .cycle_from = 3840, .cycle_to = 6720 };
+    try equal(4, common.Musical.from(&ctx).upper);
+    ctx.position += 1;
+    const info = common.Musical.from(&ctx);
+    try equal(6, info.upper);
+    try equal(8, info.lower);
+    try equal(1, info.number);
+    try near(@as(f64, 4), info.bar, 0.000001);
+    try near(@as(f64, 2), info.start_seconds, 0.000001);
+    try near(@as(f64, 3.5), info.end_seconds, 0.000001);
 }

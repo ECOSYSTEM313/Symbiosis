@@ -164,6 +164,8 @@ Requires **Zig 0.17.1** (and Apple Command Line Tools on macOS). On the first ma
 
 ## Settings
 
+**Audio → Latency** shows where each route waits. Select a dedicated master feed and choose Live to remove its final wait. This advances all audio on that feed. [Read the monitoring guide](../CL1/Guides/PDC.md).
+
 Press **⌘,** or choose **Symbiosis > Settings…**. You can also click **SETTINGS** at the bottom of the window. **Done** or **Esc** returns to the workspace you were using. Unlock the view first if the performance lock is on.
 
 ![Preferences showing simulated audio devices, track outputs and the six settings pages](../src/app/assets/preferences.png)

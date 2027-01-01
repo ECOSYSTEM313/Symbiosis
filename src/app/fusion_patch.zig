@@ -2,7 +2,7 @@
 const Voice = @import("voice.zig");
 const Part = Voice.Part;
 pub const patch = Voice.About{
-    .name = "Polyfusion 2000",
+    .name = "Consus7",
     .what = "Modular cabinet",
     .words = "polyfusion system 2000 series 2004 analog formant 2040",
     .patch = Voice.build(.{

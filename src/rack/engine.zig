@@ -84,6 +84,10 @@ backup: Atomic(u64) = .init(0),
 alloc: std.mem.Allocator,
 rate: f64,
 // Main thread.
+policy: Patch.Policy = .{},
+// Main-thread choice for the next private export only.
+parallel_bounce: bool = false,
+stale: bool = false,
 plans: std.ArrayList(*Plan) = .empty,
 serial: u64 = 0,
 /// How late the modules were when the last plan was made.
@@ -236,9 +240,17 @@ pub fn deinit(e: *Engine) void {
     e.voice.deinit();
 }
 /// Main thread: the audio thread changes over at its next block.
+pub fn monitor(e: *Engine, patch: *const Patch, policy: Patch.Policy) !void {
+    const old = e.policy;
+    errdefer e.policy = old;
+    e.policy = policy;
+    try e.publish(patch);
+}
 pub fn publish(e: *Engine, patch: *const Patch) !void {
+    errdefer e.stale = true;
     try e.plans.ensureUnusedCapacity(e.alloc, 1);
-    const plan = try patch.compile();
+    const plan = try patch.compileWith(e.policy);
+    e.stale = false;
     e.serial += 1;
     plan.serial = e.serial;
     e.lateness = patch.lateness();
@@ -505,10 +517,6 @@ fn play(e: *Engine, out: []sig.Pair, samples: []const f32, channels: usize) void
         e.transport.block(e, &ctx, done, playing);
         ctx.performance = e.performance;
         e.performance += ctx.increment * @as(f64, @floatFromInt(ctx.frames));
-        if (ctx.playing) {
-            const initial = if (ctx.slope == 0) ctx.increment else ctx.tempo * Tempo.unit / ctx.rate;
-            e.past.record(ctx.jump, ctx.position, initial, ctx.span());
-        }
         defer e.past.pass(ctx.frames);
         // Before the song begins, somebody may want to hear some beats of it.
         const counted = e.transport.ahead();

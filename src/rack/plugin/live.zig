@@ -52,6 +52,7 @@ const Changes = struct {
 const Block = struct {
     due: usize,
     frames: usize,
+    musical: common.Musical,
     beat: f64,
     tempo: f64,
     second: f64,
@@ -402,6 +403,7 @@ pub fn run(x: *Live, frames: usize) bool {
     const b = &s.blocks[w % slots];
     b.due = x.cursor + x.lookahead;
     b.frames = frames;
+    b.musical = d.musical.get();
     b.beat = d.beat.load(.monotonic);
     b.tempo = d.tempo.load(.monotonic);
     b.second = d.second.load(.monotonic);
@@ -645,6 +647,7 @@ const Server = struct {
     }
     fn process(self: *Server, b: *Block, x: anytype) void {
         const d = &self.m.state.plugin.desk;
+        d.musical.set(b.musical);
         d.tempo.store(b.tempo, .monotonic);
         d.beat.store(b.beat, .monotonic);
         d.second.store(b.second, .monotonic);

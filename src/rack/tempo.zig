@@ -191,7 +191,15 @@ pub const Map = struct {
 /// the rest and still has to keep time with it. Only the audio thread is here.
 pub const Past = struct {
     const room = 512;
+    pub const Timeline = struct {
+        shift: i64 = 0,
+        leap: bool = false,
+        cycle_from: u32 = 0,
+        cycle_to: u32 = 0,
+        meter: u3 = 0,
+    };
     pub const Spot = struct {
+        timeline: Timeline = .{},
         frame: u64 = 0,
         position: f64 = 0,
         increment: f64 = 0,
@@ -200,6 +208,7 @@ pub const Past = struct {
 
         fn shifted(s: Spot, frames: f64) Spot {
             var r = s;
+            if (frames != 0) r.timeline.leap = false;
             if (s.slope == 0 or frames <= 0) {
                 r.position += frames * s.increment;
             } else {
@@ -224,17 +233,41 @@ pub const Past = struct {
         p.record(jump, position, increment, .{ .bpm = tempo });
     }
     pub fn record(p: *Past, jump: bool, position: f64, increment: f64, span: Span) void {
+        p.stamp(jump, position, increment, span, .{});
+    }
+    pub fn stamp(p: *Past, jump: bool, position: f64, increment: f64, span: Span, timeline: Timeline) void {
         if (jump) p.count = 0;
         if (p.count > 0) {
             const s = &p.spots[p.last];
-            if (s.slope == span.slope) {
+            if (!timeline.leap and s.timeline.shift == timeline.shift and s.timeline.cycle_from == timeline.cycle_from and s.timeline.cycle_to == timeline.cycle_to and s.timeline.meter == timeline.meter and s.slope == span.slope) {
                 const next = s.shifted(fl(p.now - s.frame));
                 if (@abs(next.position - position) < epsilon and @abs(next.tempo - span.bpm) < 1e-9 and @abs(next.increment - increment) < 1e-12) return;
             }
         }
         p.last = (p.last + 1) % room;
         p.count = @min(room, p.count + 1);
-        p.spots[p.last] = .{ .frame = p.now, .position = position, .increment = increment, .tempo = span.bpm, .slope = span.slope };
+        p.spots[p.last] = .{ .timeline = timeline, .frame = p.now, .position = position, .increment = increment, .tempo = span.bpm, .slope = span.slope };
+    }
+    /// For every previous boundary, find its next arrival in the sorted
+    /// set of input latencies. Split the whole graph before that sample.
+    pub fn limit(p: *const Past, waits: []const u32, frames: usize) usize {
+        if (waits.len == 0) return frames;
+        var end = frames;
+        var j = p.last;
+        for (0..p.count) |_| {
+            const age = p.now - p.spots[j].frame;
+            if (age >= waits[waits.len - 1]) break;
+            var lo: usize = 0;
+            var hi = waits.len;
+            while (lo < hi) {
+                const mid = (lo + hi) / 2;
+                if (waits[mid] <= age) lo = mid + 1 else hi = mid;
+            }
+            end = @min(end, @as(usize, @intCast(waits[lo] - age)));
+            if (end == 1) break;
+            j = (j + room - 1) % room;
+        }
+        return end;
     }
     pub fn pass(p: *Past, frames: usize) void {
         p.now += frames;

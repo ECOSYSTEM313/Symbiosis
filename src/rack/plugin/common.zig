@@ -88,12 +88,56 @@ pub fn latency(frames: f64, rate: f64) u32 {
     return if (frames >= 0 and frames <= 2 * rate) @intFromFloat(@round(frames)) else 0;
 }
 
+/// Pointer-free musical context, also used across both worker transports.
+pub const Musical = struct {
+    bar: f64 = 0,
+    number: i32 = 0,
+    upper: u16 = 4,
+    lower: u16 = 4,
+    start: f64 = 0,
+    end: f64 = 0,
+    start_seconds: f64 = 0,
+    end_seconds: f64 = 0,
+    delta: f64 = 0,
+    recording: bool = false,
+    pub fn from(ctx: *const sig.Context) Musical {
+        const local_tick = @max(0, ctx.place());
+        const bar = ctx.meters.at(@intFromFloat(@floor(local_tick + 0.000001)));
+        const meter = @import("../meter.zig").choices[bar.meter];
+        const start: f64 = @floatFromInt(ctx.cycle_from);
+        const end: f64 = @floatFromInt(ctx.cycle_to);
+        const shift: f64 = @floatFromInt(ctx.shift);
+        return .{ .bar = @as(f64, @floatFromInt(bar.start)) / 960, .number = std.math.cast(i32, bar.number) orelse std.math.maxInt(i32), .upper = meter.beats, .lower = meter.unit, .delta = ctx.slope * ctx.increment, .recording = ctx.playing and ctx.writes and ctx.takes, .start = start / 960, .end = end / 960, .start_seconds = if (end > start) ctx.secondsTo(start + shift) else 0, .end_seconds = if (end > start) ctx.secondsTo(end + shift) else 0 };
+    }
+};
+/// AU can query these values from its own thread.
+const Clock = struct {
+    bar: Atomic(f64) = .init(0),
+    number: Atomic(i32) = .init(0),
+    upper: Atomic(u16) = .init(4),
+    lower: Atomic(u16) = .init(4),
+    start: Atomic(f64) = .init(0),
+    end: Atomic(f64) = .init(0),
+    start_seconds: Atomic(f64) = .init(0),
+    end_seconds: Atomic(f64) = .init(0),
+    delta: Atomic(f64) = .init(0),
+    recording: Atomic(bool) = .init(false),
+    pub fn set(c: *Clock, m: Musical) void {
+        inline for (comptime std.meta.fieldNames(Musical)) |f| @field(c, f).store(@field(m, f), .monotonic);
+    }
+    pub fn get(c: *const Clock) Musical {
+        var m: Musical = undefined;
+        inline for (comptime std.meta.fieldNames(Musical)) |f| @field(m, f) = @field(c, f).load(.monotonic);
+        return m;
+    }
+};
 /// What the module and the plug-in share while they play.
 pub const Desk = struct {
     rate: f64 = 48000,
     /// It may take its time, because it plays for a file.
     offline: bool = false,
     // Audio thread. Some units ask from threads of their own.
+    musical: Clock = .{},
     beat: Atomic(f64) = .init(0),
     tempo: Atomic(f64) = .init(120),
     /// How long the song has been going by then.

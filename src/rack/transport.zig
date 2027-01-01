@@ -132,7 +132,13 @@ pub fn block(x: *Transport, e: *Engine, ctx: *sig.Context, done: usize, requeste
     ctx.slope = 0;
     ctx.meters = e.meters.current();
     ctx.arrangement = if (e.lanes.current().count == 0) null else e.lanes.current();
-    if (e.host) |h| return hosted(h, e, ctx, done, playing);
+    ctx.cycle_from = 0;
+    ctx.cycle_to = 0;
+    if (e.host) |h| {
+        hosted(h, e, ctx, done, playing);
+        if (ctx.playing) recordTime(e, ctx);
+        return;
+    }
     const clock = e.tempo.state.load(.acquire);
     ctx.course = .{ .base = Tempo.clean(clock.current), .steps = if (e.steps.now) |m| m.steps else &.{} };
     ctx.harmony = if (e.harmony.current().on()) e.harmony.current() else null;
@@ -324,6 +330,12 @@ fn wind(x: *Transport, e: *Engine, ctx: *sig.Context, clock: Tempo.Clock.State) 
         ctx.increment = span.bpm * Tempo.unit / e.rate;
         next = c.after(ctx.position - shift);
     }
+    ctx.shift = e.shift;
+    if (loop.on() and !x.section.stop) {
+        ctx.cycle_from = loop.from;
+        ctx.cycle_to = loop.to;
+    }
+    recordTime(e, ctx);
     const here = ctx.position - fl(e.shift);
     var end = fl(ctx.frames);
     // Events use the exact frame offset. Keep the linear approximation for
@@ -331,6 +343,10 @@ fn wind(x: *Transport, e: *Engine, ctx: *sig.Context, clock: Tempo.Clock.State) 
     if (ctx.slope != 0) end = @min(end, @max(1, @floor(@sqrt(0.25 * e.rate / (Tempo.unit * @abs(ctx.slope))))));
     const boundary = Boundary{ .ctx = ctx, .here = here, .next = next };
     if (next) |at| end = @min(end, boundary.frame(fl(at)));
+    if (ctx.meters.len != 0) {
+        const bar = ctx.meters.at(@intFromFloat(@floor(here + epsilon)));
+        if (ctx.meters.has(bar.end)) end = @min(end, boundary.frame(fl(bar.end)));
+    }
     // Recording begins and ends with the first frame of a block.
     const punch: Engine.Loop = @bitCast(e.punch.load(.monotonic));
     if (punch.on()) {
@@ -359,6 +375,12 @@ fn wind(x: *Transport, e: *Engine, ctx: *sig.Context, clock: Tempo.Clock.State) 
     if (ctx.slope != 0) ctx.increment = ctx.span().ticks(fl(ctx.frames) / e.rate) / fl(ctx.frames);
 }
 
+// Schedule arrivals before committing punch, loop or launch decisions.
+fn recordTime(e: *Engine, ctx: *sig.Context) void {
+    const bar = ctx.meters.at(@intFromFloat(@floor(ctx.place() + epsilon)));
+    e.past.stamp(ctx.jump, ctx.position, ctx.increment, ctx.span(), .{ .shift = ctx.shift, .leap = ctx.leap, .cycle_from = ctx.cycle_from, .cycle_to = ctx.cycle_to, .meter = bar.meter });
+    if (e.plan) |plan| ctx.frames = e.past.limit(plan.arrivals, ctx.frames);
+}
 const Boundary = struct {
     ctx: *const sig.Context,
     here: f64,

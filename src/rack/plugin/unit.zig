@@ -460,10 +460,14 @@ fn tellBeat(x: *Unit, beat: ?*f64, tempo: ?*f64) callconv(.c) i32 {
 }
 fn tellBar(x: *Unit, next: ?*u32, upper: ?*f32, lower: ?*u32, start: ?*f64) callconv(.c) i32 {
     const beat = x.desk.beat.load(.monotonic);
-    if (next) |to| to.* = 0;
-    if (upper) |to| to.* = 4;
-    if (lower) |to| to.* = 4;
-    if (start) |to| to.* = @floor(beat / 4) * 4;
+    const music = x.desk.musical.get();
+    if (next) |to| {
+        const bpm = @max(1, x.desk.tempo.load(.monotonic));
+        to.* = @intFromFloat(@round((@ceil(beat) - beat) * 60 * x.desk.rate / bpm));
+    }
+    if (upper) |to| to.* = @floatFromInt(music.upper);
+    if (lower) |to| to.* = music.lower;
+    if (start) |to| to.* = music.bar;
     return 0;
 }
 fn tellTransport(x: *Unit, playing: ?*u8, changed: ?*u8, sample: ?*f64, cycling: ?*u8, start: ?*f64, end: ?*f64) callconv(.c) i32 {
@@ -472,11 +476,12 @@ fn tellTransport(x: *Unit, playing: ?*u8, changed: ?*u8, sample: ?*f64, cycling:
 fn tellTransport2(x: *Unit, playing: ?*u8, recording: ?*u8, changed: ?*u8, sample: ?*f64, cycling: ?*u8, start: ?*f64, end: ?*f64) callconv(.c) i32 {
     const d = x.desk;
     if (playing) |to| to.* = @intFromBool(d.playing.load(.monotonic));
-    if (recording) |to| to.* = 0;
+    const music = d.musical.get();
+    if (recording) |to| to.* = @intFromBool(music.recording);
     if (changed) |to| to.* = @intFromBool(d.changed.load(.monotonic));
     if (sample) |to| to.* = d.second.load(.monotonic) * d.rate;
-    if (cycling) |to| to.* = 0;
-    if (start) |to| to.* = 0;
-    if (end) |to| to.* = 0;
+    if (cycling) |to| to.* = @intFromBool(music.end > music.start);
+    if (start) |to| to.* = music.start;
+    if (end) |to| to.* = music.end;
     return 0;
 }

@@ -10,13 +10,13 @@ const clamp = std.math.clamp;
 const Self = @This();
 
 pub const about = Module.Descriptor{
-    .name = "Meridian 25/26",
+    .name = "Cardea6",
     .what = "Twin analog systems",
     .words = "arp 2500 2600 1004 1047 4012 4072 analog matrix modular",
     .in = &.{ cv("Pitch"), cv("Gate"), cv("Velo"), cv("Wheel"), cv("Press"), audio("Ext"), cv("B FM"), cv("PWM"), cv("Sweep"), cv("Q"), cv("Clock"), cv("Trigger") },
     .out = &.{ audio("Out"), audio("A"), audio("B"), audio("C"), audio("Ring"), audio("Filter"), cv("Env"), cv("LFO"), cv("Hold"), cv("Amp") },
     .params = &.{
-        v.choice("SYSTEM", &.{ "2500", "2600" }, 0),
+        v.choice("SYSTEM", &.{ "Matrix", "Wire" }, 0),
         v.range("A TUNE", -36, 36, 0),
         v.range("A FINE", -100, 100, 0),
         v.choice("A WAVE", &.{ "Saw", "Pulse", "Tri", "Sine", "Stack" }, 0),
@@ -42,7 +42,7 @@ pub const about = Module.Descriptor{
         v.range("TRACK", -100, 100, 55),
         v.range("ENV AMT", -100, 100, 46),
         v.choice("1047", &.{ "Low", "Band", "High", "Notch" }, 0),
-        v.choice("2600 VCF", &.{ "4012", "4072" }, 0),
+        v.choice("2600 VCF", &.{ "Amber", "Silver" }, 0),
         v.knob("PING", 18),
         v.knob("END Q", 17),
         v.knob("DRIFT", 24),

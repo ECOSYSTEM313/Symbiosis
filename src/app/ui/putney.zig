@@ -167,7 +167,7 @@ pub fn draw(ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32, w: i32
             knob(ui, s, m, k, x + 54 + num(col) * 80, top, 78);
         }
     }
-    strip(g, x + 340, y + 212, 309, "P U T N E Y    /    V C S   3");
+    strip(g, x + 340, y + 212, 309, "F O N S 4    /    P I N S");
     g.center(.small, x + 495, y + 243, black, "VOLTAGE CONTROLLED STUDIO", 2);
     g.rect(x + 14, y + 267, 641, 1, black);
     for (0..6) |j| knob(ui, s, m, 38 + j, x + 337 + num(j) * 57, y + 277, 56);

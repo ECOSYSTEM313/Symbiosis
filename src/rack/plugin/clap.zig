@@ -460,13 +460,21 @@ pub fn run(x: *Clap, frames: usize) bool {
     @memset(&x.silence, 0);
     const beat = fixed(d.beat.load(.monotonic));
     // Of what it gets to see. Just before a bar line that may be the line itself.
-    const bar = @divFloor(beat, 4 * abi.Transport.factor);
+    const music = d.musical.get();
     const song = abi.Transport{
-        .flags = abi.Transport.has_tempo | abi.Transport.has_beats | 1 << 3 | (if (d.playing.load(.monotonic)) @as(u32, abi.Transport.playing) else 0),
+        .flags = abi.Transport.has_tempo | abi.Transport.has_beats | 1 << 2 | 1 << 3 | (if (music.end > music.start) @as(u32, 1 << 6) else 0) | (if (music.recording) @as(u32, 1 << 5) else 0) | (if (d.playing.load(.monotonic)) @as(u32, abi.Transport.playing) else 0),
         .beats = beat,
         .tempo = d.tempo.load(.monotonic),
-        .bar_start = bar * 4 * abi.Transport.factor,
-        .bar_number = @intCast(bar),
+        .bar_start = fixed(music.bar),
+        .bar_number = music.number,
+        .seconds = fixed(d.second.load(.monotonic)),
+        .tempo_inc = music.delta,
+        .loop_start = fixed(music.start),
+        .loop_end = fixed(music.end),
+        .loop_start_seconds = fixed(music.start_seconds),
+        .loop_end_seconds = fixed(music.end_seconds),
+        .numerator = music.upper,
+        .denominator = music.lower,
     };
     const from = abi.Input{ .ctx = x, .size = &countEvents, .get = &getEvent };
     const to = abi.Output{ .ctx = x, .push = &hear };

@@ -7,7 +7,7 @@ const build = Voice.build;
 // the two pulses in opposite directions. Overlap notes to keep the
 // contours open, then lean into a note for vibrato and a brighter ladder.
 pub const pleiades = Voice.About{
-    .name = "Pleiades",
+    .name = "Vesta1 Flare",
     .what = "Three-rank brass",
     .words = "cabinets moog modular system 55 vintage analog 921a 921b 904a 911 brass mono lead glide legato pwm ladder",
     .patch = build(.{
@@ -50,7 +50,7 @@ pub const pleiades = Voice.About{
 // Pressure sustains the octave modulation. The wheel introduces a second
 // modulator at the third harmonic, independent of the hammer's decay.
 pub const rigel = Voice.About{
-    .name = "Rigel",
+    .name = "Vesta1 Tine",
     .what = "Linear FM tines",
     .words = "cabinets moog modular 921 911 vintage analog linear fm poly keys electric piano tines hammer bell mallet",
     .patch = build(.{
@@ -95,7 +95,7 @@ pub const rigel = Voice.About{
 // A held chord brings in a high flute above the gap on a separate VCA.
 // The wheel narrows the gap and speeds the pulse movement.
 pub const hyperion = Voice.About{
-    .name = "Hyperion",
+    .name = "Vesta1 Choir",
     .what = "Reeds and flute",
     .words = "cabinets moog modular 921 904c 911a vintage analog poly pad choir ensemble notch band reject pwm reeds flute swell",
     .patch = build(.{
@@ -139,7 +139,7 @@ pub const hyperion = Voice.About{
 // A short strike opens the ladder immediately. A held key adds two slower
 // contours, first brightening the voice, then drawing the cutoff back down.
 pub const atlas55 = Voice.About{
-    .name = "Atlas 55",
+    .name = "Vesta1 Brass",
     .what = "Three-stage brass pad",
     .words = "cabinet moog modular system 55 921A 921B 904A 911 911A 992 902 CP3 ladder brass strings pad",
     .patch = build(.{
@@ -192,7 +192,7 @@ pub const atlas55 = Voice.About{
 
 // Two oscillator banks share one ladder per voice. The tank returns in parallel.
 pub const atlas_six = Voice.About{
-    .name = "Atlas Six",
+    .name = "Vesta1 Orbit",
     .what = "Six-oscillator tide",
     .words = "cabinet moog modular system 55 921A 921B 904A 911 911A 992 902 CP3 960 962 914 spring sequence ladder brass strings pad",
     .patch = build(.{

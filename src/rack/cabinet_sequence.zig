@@ -20,7 +20,7 @@ const controls = blk: {
     break :blk p;
 };
 pub const sequencer = Module.Descriptor{
-    .name = "Mesa 960",
+    .name = "Vesta1 Steps",
     .what = "Three rows × eight",
     .words = "cabinet moog modular step sequencer voltages clock trigger",
     .in = &.{ cv("Run"), cv("Clock"), cv("Reset") },
@@ -28,7 +28,7 @@ pub const sequencer = Module.Descriptor{
     .params = &controls,
 };
 pub const router = Module.Descriptor{
-    .name = "Relay 962",
+    .name = "Vesta1 Relay",
     .what = "Sequential CV switch",
     .words = "cabinet moog modular three way switch selector multiplexer",
     .in = &.{ cv("A"), cv("B"), cv("C"), cv("Step"), cv("Reset"), cv("Send") },

@@ -313,3 +313,27 @@ test "preferences discard old folder results on tab change, removal, close and p
     try expect(p.current == null);
     try equal(.unknown, p.checks.rows[0]);
 }
+
+test "PDC preferences change the budget and return to Studio" {
+    const t = try Test.init();
+    defer t.deinit();
+    t.ui.screen.resize(1000, 640);
+    try prefs(t, .open);
+    try prefs(t, .latency);
+    if (@import("builtin").os.tag == .macos) {
+        try expect(!t.s.engine.parallel_bounce);
+        try prefs(t, .parallel_bounce);
+        try expect(t.s.engine.parallel_bounce);
+    }
+    const feed = t.s.strips.items[0].channel.id;
+    try prefs(t, .{ .direct = feed });
+    try equal(feed, t.s.engine.policy.direct);
+    try prefs(t, .{ .budget = 20 });
+    try prefs(t, .{ .mode = true });
+    try expect(t.s.engine.policy.live);
+    try equal(20, t.s.engine.policy.budget_ms);
+    try prefs(t, .{ .mode = false });
+    try expect(!t.s.engine.policy.live);
+    try prefs(t, .latency);
+    try expect(!t.ui.preferences.latency);
+}

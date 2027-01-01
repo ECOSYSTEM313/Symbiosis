@@ -89,7 +89,7 @@ pub fn draw(ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32, w: i32
         else => m.about.what,
     };
     g.center(.small, center, y + 37, cream, title, 0);
-    g.center(.small, center, y + 366, cream, "POLYFUSION", 2);
+    g.center(.small, center, y + 366, cream, "CONSUS7", 2);
     const lights = m.state.fusion.lights.load(.monotonic);
     switch (m.kind) {
         .pf2004 => {

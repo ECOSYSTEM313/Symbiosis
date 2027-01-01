@@ -312,6 +312,7 @@ core: ?Core = null,
 worker: ?*Worker = null,
 /// Seconds computed from the parent timeline before an offline transfer.
 worker_second: ?f64 = null,
+worker_music: ?common.Musical = null,
 /// What it is, even if it is missing.
 entry: ?Entry = null,
 parameters: []Parameter = &.{},
@@ -1285,6 +1286,7 @@ pub fn process(p: *Plugin, m: *Module, in: *const Module.Inputs, ctx: *const sig
     defer if (p.turn.load(.acquire) == .waits and !d.offline and !p.awake) p.yield();
     if (from == 0) {
         // Not every plug-in knows that there is a time before the song.
+        d.musical.set(p.worker_music orelse common.Musical.from(ctx));
         d.beat.store(@max(0, ctx.place() / 960), .monotonic);
         d.tempo.store(ctx.tempo, .monotonic);
         d.second.store(@max(0, p.worker_second orelse ctx.secondsTo(ctx.position)), .monotonic);

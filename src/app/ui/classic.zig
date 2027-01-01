@@ -19,28 +19,28 @@ pub const Skin = enum {
     atlas,
     fn title(self: Skin) []const u8 {
         return switch (self) {
-            .system1 => "SYSTEM-1",
-            .system100 => "SYSTEM 100",
-            .sh1 => "SH-1",
-            .sh2 => "SH-2",
-            .sh5 => "SH-5",
-            .sh101 => "SH-101",
-            .juno => "JUNO",
-            .acid => "TB-303",
-            .atlas => "ATLAS",
+            .system1 => "GLASS",
+            .system100 => "WIRE",
+            .sh1 => "REED",
+            .sh2 => "WEIGHT",
+            .sh5 => "EMBER",
+            .sh101 => "FLICK",
+            .juno => "AURORA",
+            .acid => "ACID",
+            .atlas => "VESTA1",
         };
     }
     fn inks(self: Skin) Palette {
         return switch (self) {
-            .system1 => .{ .face = 0x171821, .ink = 0xf2f5f8, .rule = 0x63707b, .accent = 0x2eebb0 },
-            .system100 => .{ .face = 0x859693, .ink = 0x111b1d, .rule = 0x394947, .accent = 0x77321d },
-            .sh1 => .{ .face = 0x252630, .ink = 0xf2f1e7, .rule = 0xaaaab3, .accent = 0xf2eee0 },
-            .sh2 => .{ .face = 0x221f21, .ink = 0xf4ebda, .rule = 0xb89775, .accent = 0xe8ba8f },
-            .sh5 => .{ .face = 0xaab8bc, .ink = 0x152329, .rule = 0x526568, .accent = 0x173849 },
-            .sh101 => .{ .face = 0x929ba3, .ink = 0x121923, .rule = 0x586169, .accent = 0x222d3a },
-            .juno => .{ .face = 0x252937, .ink = 0xf2f0e5, .rule = 0x8d939c, .accent = 0xe96c55 },
-            .acid => .{ .face = 0xc6c7c9, .ink = 0x242529, .rule = 0x83858a, .accent = 0x8e2123 },
-            .atlas => .{ .face = 0x1d1e20, .ink = 0xf6f3e8, .rule = 0xb6b6ac, .accent = 0xf5f2e9 },
+            .system1 => .{ .face = 0x173648, .ink = 0xfff4de, .rule = 0x547588, .accent = 0x64e5d6 },
+            .system100 => .{ .face = 0x27404b, .ink = 0xfff4de, .rule = 0x547588, .accent = 0xb1dfe3 },
+            .sh1 => .{ .face = 0x263349, .ink = 0xfff4de, .rule = 0x547588, .accent = 0xffb78d },
+            .sh2 => .{ .face = 0x193348, .ink = 0xfff4de, .rule = 0x547588, .accent = 0xe5c685 },
+            .sh5 => .{ .face = 0x1c4145, .ink = 0xfff4de, .rule = 0x547588, .accent = 0x79e5c2 },
+            .sh101 => .{ .face = 0x233c52, .ink = 0xfff4de, .rule = 0x547588, .accent = 0x92d4ff },
+            .juno => .{ .face = 0x25324b, .ink = 0xfff4de, .rule = 0x547588, .accent = 0xd4adff },
+            .acid => .{ .face = 0x334453, .ink = 0xfff4de, .rule = 0x547588, .accent = 0xf0c678 },
+            .atlas => .{ .face = 0x42312b, .ink = 0xfff4de, .rule = 0x946f55, .accent = 0xffc082 },
         };
     }
 };
@@ -90,24 +90,6 @@ pub fn skin(s: *const Session, m: *const Module) ?Skin {
     };
 }
 
-fn code(kind: Module.Kind) []const u8 {
-    return switch (kind) {
-        .moog921 => "921",
-        .trident => "921A",
-        .moog904 => "904",
-        .moog911 => "911",
-        .twin_lag => "911A",
-        .spillway => "CP3",
-        .prism_cv => "992",
-        .headwaters => "902",
-        .mesa960 => "960",
-        .relay962 => "962",
-        .filter_bank => "914",
-        .model_d, .ladder => "MODEL D",
-        .hot_spring => "905",
-        else => "ATLAS",
-    };
-}
 fn heading(m: *const Module) []const u8 {
     return switch (m.kind) {
         .moog921, .r_vco, .model_d => "VOLTAGE CONTROLLED OSCILLATOR",
@@ -140,8 +122,8 @@ fn columns(m: *const Module) i32 {
         .filter_bank => 7,
         .moog921 => 6,
         .moog911 => 4,
-        .r_vco => 8,
-        .r_vcf => 7,
+        .r_vco => 6,
+        .r_vcf => 5,
         .sh101 => 12,
         else => if (n <= 5) n else if (n <= 10) frac(n, 2) else frac(n, 3),
     };
@@ -261,36 +243,32 @@ fn cell(m: *const Module, b: Box, i: usize) Box {
         if (i < 3) return .{ .x = b.x, .y = b.y + j * 68, .w = cw, .h = 68 };
         return .{ .x = b.x + cw * (1 + @mod(j - 3, 8)), .y = b.y + @divTrunc(j - 3, 8) * 51, .w = cw, .h = 51 };
     }
-    // A pair of large frequency controls above the smaller modulation and mix controls.
-    if (m.kind == .moog921) {
-        if (i < 2) return .{ .x = b.x + @divTrunc(b.w, 2) * j, .y = b.y, .w = @divTrunc(b.w, 2), .h = 84 };
-        const cw = @divTrunc(b.w, 6);
-        return .{ .x = b.x + cw * @mod(j - 2, 6), .y = b.y + 84 + 60 * @divTrunc(j - 2, 6), .w = cw, .h = 60 };
+    // Pitch and cutoff occupy a vertical spine. Modulation fills the right bank.
+    if (m.kind == .moog921 or m.kind == .moog904) {
+        const spine = @divTrunc(b.w, 4);
+        if (j < 2) return .{ .x = b.x, .y = b.y + 102 * j, .w = spine, .h = 102 };
+        const count = frac(n - 2, 3);
+        const cw = @divTrunc(b.w - spine, count);
+        return .{ .x = b.x + spine + cw * @mod(j - 2, count), .y = b.y + 68 * @divTrunc(j - 2, count), .w = cw, .h = 68 };
     }
-    if (m.kind == .moog904) {
-        // Mode, cutoff and resonance above two rows of modulation controls.
-        const cw = @divTrunc(b.w, 3);
-        return .{ .x = b.x + cw * @mod(j, 3), .y = b.y + (if (j < 3) @as(i32, 0) else 84 + 60 * @divTrunc(j - 3, 3)), .w = cw, .h = if (j < 3) 84 else 60 };
-    }
+    // The four envelope times run left to right along the crown.
     if (m.kind == .moog911) {
-        // Preserve the original vertical attack, decay, sustain and release order.
-        const main = @divTrunc(b.w, 4);
-        const adsr: ?i32 = switch (i) {
+        const slot: i32 = switch (i) {
             1 => 0,
             3 => 1,
             4 => 2,
             5 => 3,
-            else => null,
+            0 => 4,
+            2 => 5,
+            else => j,
         };
-        if (adsr) |pos| return .{ .x = b.x, .y = b.y + 51 * pos, .w = main, .h = 51 };
-        const extra: i32 = switch (i) {
-            0 => 0,
-            2 => 1,
-            else => j - 4,
-        };
-        const row = @divTrunc(extra, 2);
-        const cw = if (row == 3) b.w - main else @divTrunc(b.w - main, 2);
-        return .{ .x = b.x + main + @mod(extra, 2) * cw, .y = b.y + 51 * row, .w = cw, .h = 51 };
+        const cw = @divTrunc(b.w, 4);
+        return .{ .x = b.x + cw * @mod(slot, 4), .y = b.y + 68 * @divTrunc(slot, 4), .w = cw, .h = 68 };
+    }
+    if (model) {
+        const cw = @divTrunc(b.w, cols);
+        const h = @divTrunc(b.h, rows);
+        return .{ .x = b.x + cw * @divTrunc(j, rows), .y = b.y + h * @mod(j, rows), .w = cw, .h = h };
     }
     const row = @divTrunc(j, cols);
     const count = @min(cols, n - row * cols);
@@ -313,12 +291,13 @@ pub fn draw(ui: *Ui, s: *const Session, m: *const Module, face: Skin, x: i32, y:
     const model = m.kind == .r_vco or m.kind == .r_vcf;
     g.rect(x + 1, y + 23, w - 2, 356, p.face);
     g.rect(x + 3, y + 23, w - 6, 2, p.rule);
-    if (face == .juno) {
-        g.rect(x + 3, y + 23, w - 6, 3, 0xd94a36);
-        g.rect(x + 4, y + 261, w - 8, 5, 0x396ea9);
-    }
+    // Shallow brushed ridges, inlaid rails and a contrasting identity tab.
+    for (0..71) |j| g.rect(x + 4, y + 24 + @as(i32, @intCast(j)) * 5, w - 8, 1, p.face + 0x030303);
+    g.rect(x + 3, y + 23, 3, 331, p.accent);
+    g.rect(x + 6, y + 24, w - 10, 1, p.rule);
+    g.rect(x + 7, y + 261, w - 12, 2, p.accent);
     if (!atlas) {
-        g.rect(x + 4, y + 26, w - 8, 22, if (face == .sh101) 0x68747f else p.face);
+        g.rect(x + 4, y + 26, w - 8, 22, p.face);
         g.text(.small, x + 10, y + 32, if (face == .sh101) 0xffffff else p.ink, style.fit(heading(m), style.small(w - 118)));
         if (model) {
             g.rect(x + w - 108, y + 28, 100, 18, p.ink);
@@ -377,7 +356,7 @@ pub fn draw(ui: *Ui, s: *const Session, m: *const Module, face: Skin, x: i32, y:
     g.rect(x + 5, y + 311, w - 10, 1, p.rule);
     g.rect(x + 5, y + 354, w - 10, 1, p.rule);
     if (atlas) {
-        g.center(.body, center, y + 366, p.ink, code(m.kind), 1);
+        g.center(.body, center, y + 366, p.accent, "V E S T A 1", 1);
         for ([_]i32{ x + 11, x + w - 11 }) |a| {
             g.disc(px(a), px(y + 367), 9, 0x08090a, 1);
             g.disc(px(a), px(y + 367), 6, 0x747579, 1);
@@ -387,6 +366,6 @@ pub fn draw(ui: *Ui, s: *const Session, m: *const Module, face: Skin, x: i32, y:
         g.rect(x + 5, y + 359, 4, 13, p.accent);
         g.rect(x + 11, y + 359, 2, 13, p.accent);
         g.text(.small, x + 19, y + 361, p.ink, style.fit(m.title(), style.small(w - 112)));
-        g.center(.small, x + w - 53, y + 366, p.accent, face.title(), 1);
+        g.center(.small, x + w - 53, y + 366, p.accent, "PLUTO1", 1);
     }
 }

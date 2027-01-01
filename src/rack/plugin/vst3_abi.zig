@@ -104,6 +104,9 @@ pub const Process = extern struct {
 };
 pub const Context = extern struct {
     pub const playing = 1 << 1;
+    pub const cycle_active = 1 << 2;
+    pub const recording = 1 << 3;
+    pub const has_cycle = 1 << 12;
     pub const has_beats = 1 << 9;
     pub const has_tempo = 1 << 10;
     pub const has_bar = 1 << 11;

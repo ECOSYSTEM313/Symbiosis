@@ -193,7 +193,13 @@ pub fn disconnect(p: *Patch, cable: Cable) void {
 }
 
 /// `inside` a loop. `late` if it closes one.
+pub const Policy = struct {
+    live: bool = false,
+    direct: u32 = 0,
+    budget_ms: u32 = 10,
+};
 pub const Edge = struct {
+    saved: u32 = 0,
     from: *Module,
     output: u8,
     input: u8,
@@ -214,6 +220,8 @@ pub const Edge = struct {
 const Way = struct { output: u8, to: *Node, input: u8, held: bool };
 /// Holds the sound of a cable back.
 const Line = struct {
+    const reserve = 2048;
+    const fade = 64;
     /// Both plans retain their modules. Numbers alone can repeat in a new song.
     from: *const Module,
     to: *const Module,
@@ -227,13 +235,24 @@ const Line = struct {
     /// Where the next block goes, and how long the last one was.
     at: usize = 0,
     last: usize = 0,
+    // A single writer feeds both read positions during a transition.
+    filled: usize = 0,
+    old_wait: usize = 0,
+    left: usize = 0,
+    before: usize = 0,
+    held: [sig.voices]sig.Pair = @splat(@splat(0)),
+    hold_left: usize = 0,
+    hold_before: usize = 0,
 
     fn init(a: std.mem.Allocator, to: *const Module, e: *const Edge, wait: usize) !*Line {
         const l = try a.create(Line);
-        const many = Module.poly(e.from.kind) or e.from.kind == .voices or e.from.kind == .confluence;
+        const many = multi(e);
         const voices: usize = if (many) sig.voices else 1;
         l.* = .{ .from = e.from, .output = e.output, .to = to, .input = e.input, .wait = wait, .voices = voices };
         return l;
+    }
+    fn multi(e: *const Edge) bool {
+        return Module.poly(e.from.kind) or e.from.kind == .voices or e.from.kind == .confluence;
     }
     fn less(_: void, x: *const Line, y: *const Line) bool {
         if (x.from != y.from) return @intFromPtr(x.from) < @intFromPtr(y.from);
@@ -249,6 +268,12 @@ const Line = struct {
         for (0..l.voices) |v| for (0..frames) |i| {
             l.data[v * n + (l.at + i) % n] = if (v < from.count()) from.at(v, i) else sig.both(0);
         };
+        l.hold_before = l.hold_left;
+        l.hold_left -|= frames;
+        const warming = l.wait -| l.filled;
+        l.before = l.left + if (l.left > 0) warming else 0;
+        l.left -|= frames -| warming;
+        l.filled = @min(n, l.filled + frames);
         l.at = (l.at + frames) % n;
         l.last = frames;
     }
@@ -256,13 +281,22 @@ const Line = struct {
     fn get(l: *const Line, voice: usize, i: usize) sig.Pair {
         if (voice >= l.voices) return sig.both(0);
         const n = l.size();
-        return l.data[voice * n + (l.at + 2 * n - l.last - l.wait + i) % n];
+        const at = l.at + 2 * n - l.last + i;
+        const sample = l.data[voice * n + (at - l.wait) % n];
+        if (i >= l.before) return sample;
+        var previous = l.data[voice * n + (at - l.old_wait) % n];
+        if (i < l.hold_before) {
+            const blend: f32 = @floatFromInt(l.hold_before - i);
+            previous += (l.held[voice] - previous) * sig.both(blend / fade);
+        }
+        const remain: f32 = @floatFromInt(@min(fade, l.before - i));
+        return sample + (previous - sample) * sig.both(remain / fade);
     }
     /// A new line, which has not been used yet, takes over from an old one.
     fn follow(l: *Line, old: *const Line) void {
         const n = l.size();
         const m = old.size();
-        const both = @min(n, m);
+        const both = @min(n, m, reserve + sig.block);
         const from = (old.at + m - both) % m;
         const first = @min(both, m - from);
         for (0..@min(l.voices, old.voices)) |v| {
@@ -273,6 +307,7 @@ const Line = struct {
     }
 };
 pub const Node = struct {
+    worker_frames: u32 = 0,
     module: *Module,
     edges: []Edge,
     /// Number of edges going to native jacks. The rest go to settings.
@@ -322,7 +357,36 @@ pub const Node = struct {
         for (n.edges[n.native..]) |e| n.module.modulate(e.input - Module.cv_base, 0);
     }
 };
-pub const Group = struct { nodes: []Node, loop: bool };
+pub const Group = struct {
+    nodes: []Node,
+    loop: bool,
+    paired: bool = false,
+    fn independent(g: Group) bool {
+        if (g.loop or g.nodes.len != 1) return false;
+        const n = g.nodes[0];
+        if (n.module.parent != 0 or Module.heavy(n.module.kind)) return false;
+        // No shared destinations, transport writes, demand traversal or host calls.
+        return switch (n.module.kind) {
+            .pf2020, .pf2030, .pf2012, .pf2010, .limiter, .delay => true,
+            else => false,
+        };
+    }
+};
+extern fn dispatch_apply_f(n: usize, queue: ?*anyopaque, ctx: ?*anyopaque, work: *const fn (?*anyopaque, usize) callconv(.c) void) void;
+const PairWork = struct {
+    plan: *Plan,
+    context: *const sig.Context,
+    first: usize,
+    fn run(raw: ?*anyopaque, index: usize) callconv(.c) void {
+        const job: *const PairWork = @ptrCast(@alignCast(raw.?));
+        const p = job.plan;
+        const n = &p.groups[job.first + index].nodes[0];
+        const inputs = if (index == 0) &p.inputs else p.spare_inputs.?;
+        inputs.voices = 1;
+        for (n.edges[0..n.native]) |e| inputs.voices = @max(inputs.voices, e.from.out[e.output].count());
+        p.stepWith(n, job.context, 0, job.context.frames, inputs);
+    }
+};
 /// An audio track and what leads to it, which is so many frames behind the song.
 const Tap = struct { tape: *Module, edges: []Edge, late: u32 = 0 };
 /// A MIDI track and the notes that lead to it, with how far each is behind the song.
@@ -333,6 +397,7 @@ const Seat = struct { module: *Module, late: u32 };
 /// A rein with both of its ends, and where the macro was in the last block.
 const Pull = struct { rein: Rein, from: *Module, to: *Module, last: f32 = std.math.nan(f32) };
 pub const Plan = struct {
+    policy: Policy = .{},
     arena: std.heap.ArenaAllocator,
     serial: u64 = 0,
     groups: []Group = &.{},
@@ -346,22 +411,45 @@ pub const Plan = struct {
     /// All tracks that play clips, and all modules. Both by their numbers.
     players: []*Module = &.{},
     seats: []Seat = &.{},
+    arrivals: []const u32 = &.{},
     pulls: []Pull = &.{},
     lines: []*Line = &.{},
+    // Includes zero-delay inputs retained for a future lookahead change.
+    storage: []*Line = &.{},
     rate: f32 = 0,
     /// How many frames the output is behind the song.
     late: u32 = 0,
     inputs: Module.Inputs = undefined,
+    spare_inputs: ?*Module.Inputs = null,
     block: u64 = 0,
 
+    /// Only on a private bounce copy, before its first render. Synchronous
+    /// dispatch joins both jobs before the serial fan-in reads their outputs.
+    pub fn prepareBounce(p: *Plan) void {
+        if (@import("builtin").os.tag != .macos or p.spare_inputs != null) return;
+        var i = p.tracks.len;
+        while (i + 1 < p.groups.len) : (i += 1) {
+            const a = &p.groups[i];
+            const b = p.groups[i + 1];
+            if (!a.independent() or !b.independent()) continue;
+            // Groups are topologically sorted. Include modulation cables.
+            for (b.nodes[0].edges) |edge| {
+                if (edge.from == a.nodes[0].module) break;
+            } else {
+                if (p.spare_inputs == null) p.spare_inputs = p.arena.allocator().create(Module.Inputs) catch return;
+                a.paired = true;
+                i += 1;
+            }
+        }
+    }
     /// Keep the rings outside the arena so ownership can move between plans.
     /// Only this index is sorted. Signal summation follows the original edges.
     fn prepareLines(p: *Plan) !void {
         const parent = p.arena.child_allocator;
-        std.mem.sort(*Line, p.lines, {}, Line.less);
-        for (p.lines, 0..) |l, i| {
-            l.data = parent.alloc(sig.Pair, l.voices * (l.wait + sig.block)) catch |err| {
-                for (p.lines[0..i]) |ready| parent.free(ready.data);
+        std.mem.sort(*Line, p.storage, {}, Line.less);
+        for (p.storage, 0..) |l, i| {
+            l.data = parent.alloc(sig.Pair, l.voices * (@max(l.wait, Line.reserve) + sig.block)) catch |err| {
+                for (p.storage[0..i]) |ready| parent.free(ready.data);
                 return err;
             };
             @memset(l.data, sig.both(0));
@@ -371,7 +459,7 @@ pub const Plan = struct {
     pub fn destroy(p: *Plan) void {
         for (p.groups) |g| for (g.nodes) |n| n.module.release();
         const parent = p.arena.child_allocator;
-        for (p.lines) |l| parent.free(l.data);
+        for (p.storage) |l| parent.free(l.data);
         p.arena.deinit();
         parent.destroy(p);
     }
@@ -395,7 +483,12 @@ pub const Plan = struct {
         const ctx = &local;
         p.block += 1;
         for (p.taps) |*x| x.tape.state.tape.look(ctx);
+        var completed = false;
         for (p.groups, 0..) |g, k| {
+            if (completed) {
+                completed = false;
+                continue;
+            }
             // The tracks come first, so it is known what they play in this block.
             if (k == p.tracks.len) {
                 p.lead(ctx);
@@ -403,6 +496,12 @@ pub const Plan = struct {
                     for (&local.vca, 1..) |*v, i| v.* = m.heard(i);
                     break;
                 };
+            }
+            if (@import("builtin").os.tag == .macos and g.paired) {
+                var job = PairWork{ .plan = p, .context = ctx, .first = k };
+                dispatch_apply_f(2, null, &job, PairWork.run);
+                completed = true;
+                continue;
             }
             // The rack runs what stands on its pads.
             if (g.nodes[0].module.parent != 0) continue;
@@ -474,7 +573,7 @@ pub const Plan = struct {
                     continue;
                 }
                 if (ctx.jump) _ = r.hand.cmpxchgStrong(.was, .away, .monotonic, .monotonic);
-                const at = ctx.at(fl(ctx.frames - 1) - fl(x.late)) - fl(ctx.shift) + epsilon;
+                const at = ctx.localAt(fl(ctx.frames - 1) - fl(x.late)) + epsilon;
                 x.module.ride(k.index, Curves.shareOf(Curves.at(curve, @max(0, at))), p.block, 0);
             }
         }
@@ -560,18 +659,43 @@ pub const Plan = struct {
         const b = old.arena.child_allocator;
         const movable = a.ptr == b.ptr and a.vtable == b.vtable;
         var i: usize = 0;
-        for (p.lines) |l| {
-            while (i < old.lines.len and Line.less({}, old.lines[i], l)) i += 1;
-            if (i == old.lines.len) break;
-            const prior = old.lines[i];
+        for (p.storage) |l| {
+            // If a newly delayed branch has no history, play it straight
+            // through while the ring warms, then join at the new read head.
+            if (l.wait != 0 and old.contains(l.from) and old.contains(l.to)) l.left = Line.fade;
+            while (i < old.storage.len and Line.less({}, old.storage[i], l)) i += 1;
+            if (i == old.storage.len) continue;
+            const prior = old.storage[i];
             if (Line.less({}, l, prior)) continue;
             i += 1;
             if (l.voices != prior.voices) continue;
-            if (movable and l.wait == prior.wait) {
+            const swap = movable and l.size() == prior.size();
+            const available = if (swap) prior.filled else @min(prior.filled, l.size(), Line.reserve + sig.block);
+            // Capture the last emitted sample BEFORE swapping storage. For
+            // rapid edits or a very long old tap, decay to the direct signal
+            // over one block while the new ring fills.
+            if (prior.wait != l.wait and (prior.left != 0 or prior.wait + sig.block > l.size() or prior.wait > available) and prior.last > 0) {
+                l.hold_left = Line.fade;
+                for (0..l.voices) |v| l.held[v] = prior.get(v, prior.last - 1);
+            }
+            if (swap) {
                 std.mem.swap([]sig.Pair, &l.data, &prior.data);
                 l.at = prior.at;
                 l.last = prior.last;
-            } else l.follow(prior);
+                l.filled = prior.filled;
+            } else {
+                l.follow(prior);
+                l.filled = @min(prior.filled, l.size(), Line.reserve + sig.block);
+            }
+            if (prior.wait == l.wait) {
+                l.left = prior.left;
+                l.old_wait = prior.old_wait;
+                l.hold_left = prior.hold_left;
+                l.held = prior.held;
+            } else {
+                l.left = Line.fade;
+                l.old_wait = if (l.hold_left > 0) 0 else prior.wait;
+            }
         }
     }
     /// Audio thread, once before the first `run`. A module can come back after
@@ -658,14 +782,16 @@ pub const Plan = struct {
         var sources: [8]*const sig.Signal = undefined;
         var n: usize = 0;
         for (amp.edges[0..amp.native]) |e| if (e.input == jack) {
-            if (n == sources.len or e.order >= now or e.line != null) return 0xff;
+            if (n == sources.len or e.order >= now or (e.line != null and e.line.?.wait != 0)) return 0xff;
             sources[n] = &e.from.out[e.output];
             n += 1;
         };
         return amp.module.opens(sources[0..n]);
     }
     fn step(p: *Plan, n: *Node, ctx: *const sig.Context, from: usize, to: usize) void {
-        const in = &p.inputs;
+        p.stepWith(n, ctx, from, to, &p.inputs);
+    }
+    fn stepWith(p: *Plan, n: *Node, ctx: *const sig.Context, from: usize, to: usize, in: *Module.Inputs) void {
         const poly = Module.poly(n.module.kind);
         in.rewired = n.module.wiring != n.wiring;
         n.module.wiring = n.wiring;
@@ -721,7 +847,13 @@ pub const Plan = struct {
         if (ctx.playing and ctx.past != null) {
             const was = ctx.past.?.ago(fl(n.late));
             own.position = was.position;
-            own.increment = was.increment;
+            own.shift = was.timeline.shift;
+            own.leap = was.timeline.leap;
+            own.cycle_from = was.timeline.cycle_from;
+            own.cycle_to = was.timeline.cycle_to;
+            own.round = if (own.cycle_to > own.cycle_from and own.place() >= fl(own.cycle_from) and own.place() < fl(own.cycle_to)) own.cycle_from else null;
+            own.history_offset = n.late;
+            own.increment = if (was.slope == 0) was.increment else (@import("tempo.zig").Span{ .bpm = was.tempo, .slope = was.slope }).ticks(fl(ctx.frames) / ctx.rate) / fl(ctx.frames);
             own.tempo = was.tempo;
             own.slope = was.slope;
         } else own.position = ctx.at(-fl(n.late));
@@ -862,6 +994,9 @@ const Walk = struct {
 
 /// Main thread. The result is independent of later edits to the patch.
 pub fn compile(p: *const Patch) !*Plan {
+    return p.compileWith(.{});
+}
+pub fn compileWith(p: *const Patch, policy: Policy) !*Plan {
     const cold = for (p.modules.items) |m| {
         if (m.cold) break true;
     } else false;
@@ -879,7 +1014,7 @@ pub fn compile(p: *const Patch) !*Plan {
         for (p.cables.items) |c| if (!c.muted) try active.cables.append(scratch, c);
     }
     if (cold) active = try active.awake(scratch);
-    const plan = try build(&active, scratch);
+    const plan = try build(&active, scratch, if (p.offline) .{} else policy);
     // Swaps, slices and undo can change pad membership without setPad.
     // Refresh only after a successful build, including frozen kits omitted
     // from the audio plan. Only old projects use this editor-side mask.
@@ -920,7 +1055,7 @@ fn awake(p: *const Patch, a: std.mem.Allocator) !Patch {
     q.reindex(0);
     return q;
 }
-fn build(p: *const Patch, scratch: std.mem.Allocator) !*Plan {
+fn build(p: *const Patch, scratch: std.mem.Allocator, policy: Policy) !*Plan {
     const items = p.modules.items;
     const routing = try Routing.init(scratch, p);
     // Each recorder return is cut in cable order. Validate all MIDI returns
@@ -946,7 +1081,7 @@ fn build(p: *const Patch, scratch: std.mem.Allocator) !*Plan {
     }
     const plan = try p.alloc.create(Plan);
     errdefer p.alloc.destroy(plan);
-    plan.* = .{ .arena = .init(p.alloc), .rate = p.rate };
+    plan.* = .{ .policy = policy, .arena = .init(p.alloc), .rate = p.rate };
     errdefer plan.arena.deinit();
     const a = plan.arena.allocator();
     const groups = try a.alloc(Group, w.groups);
@@ -1054,7 +1189,7 @@ pub fn lateness(p: *const Patch) u64 {
 /// Works out how far behind the song everything is, and holds back what would
 /// be too early where several sounds meet. The groups come in order of flow.
 fn hold(a: std.mem.Allocator, scratch: std.mem.Allocator, plan: *Plan, groups: []const Group) !void {
-    var h = Hold{ .a = a };
+    var h = Hold{ .a = a, .policy = plan.policy };
     // What leaves by another output comes last, for it waits for the master.
     for ([_]bool{ false, true }) |last| for (groups) |g| {
         if (last != ends(groups, g)) continue;
@@ -1072,7 +1207,13 @@ fn hold(a: std.mem.Allocator, scratch: std.mem.Allocator, plan: *Plan, groups: [
             };
             const block: u32 = if (g.loop and n.module.kind == .plugin) sig.block else 0;
             n.ready = n.late + n.module.late() + block;
+            if (n.module.kind == .plugin) {
+                if (n.module.state.plugin.core) |core| if (core == .live) {
+                    n.worker_frames = @min(n.ready - n.late - block, core.live.lookahead);
+                };
+            }
             try h.late.put(scratch, n.module, n.ready);
+            if (n.ready > n.late or n.module.kind == .plugin or n.module.kind == .limiter or h.changes(n.edges)) try h.adjustable.put(scratch, n.module, {});
             if (n.module.kind == .out) plan.late = @max(plan.late, n.ready);
         }
     };
@@ -1084,6 +1225,7 @@ fn hold(a: std.mem.Allocator, scratch: std.mem.Allocator, plan: *Plan, groups: [
         y.* = h.late.get(e.from).?;
     };
     plan.lines = h.lines.items;
+    plan.storage = h.storage.items;
 }
 /// It goes to the outputs of the device, and nothing in the rack comes after it.
 fn ends(groups: []const Group, g: Group) bool {
@@ -1094,10 +1236,19 @@ fn ends(groups: []const Group, g: Group) bool {
     return true;
 }
 const Hold = struct {
+    policy: Policy,
     a: std.mem.Allocator,
     /// How many frames the output of each module is behind.
     late: std.AutoHashMapUnmanaged(*const Module, u32) = .empty,
     lines: std.ArrayList(*Line) = .empty,
+    storage: std.ArrayList(*Line) = .empty,
+    // Only retain spare inputs on sums downstream of an adjustable path.
+    adjustable: std.AutoHashMapUnmanaged(*const Module, void) = .empty,
+    spare: usize = 16 * 1024 * 1024,
+    fn changes(h: *const Hold, edges: []const Edge) bool {
+        for (edges) |e| if (!e.inside and h.adjustable.contains(e.from)) return true;
+        return false;
+    }
     fn latest(h: *const Hold, edges: []const Edge) u32 {
         var most: u32 = 0;
         for (edges) |*e| if (waits(e)) {
@@ -1106,9 +1257,22 @@ const Hold = struct {
         return most;
     }
     fn wait(h: *Hold, to: *const Module, edges: []Edge, until: u32) !void {
-        for (edges) |*e| if (waits(e) and h.late.get(e.from).? < until) {
-            e.line = try .init(h.a, to, e, until - h.late.get(e.from).?);
-            try h.lines.append(h.a, e.line.?);
+        const warm = edges.len > 1 and h.changes(edges);
+        for (edges) |*e| if (waits(e)) {
+            // Live only affects the final sum. All upstream devices, taps,
+            // parallel effects and sidechains retain their Studio timing.
+            const full = until - h.late.get(e.from).?;
+            if (h.policy.live and h.policy.direct != 0 and to.kind == .out and e.input == 0 and e.from.id == h.policy.direct and e.from.out[e.output] == .audio) e.saved = full;
+            const delay = full - e.saved;
+            if (delay == 0) {
+                if (!warm or e.from.out[e.output] != .audio) continue;
+                const cost = (Line.reserve + sig.block) * @sizeOf(sig.Pair) * @as(usize, if (Line.multi(e)) sig.voices else 1);
+                if (cost > h.spare) continue;
+                h.spare -= cost;
+            }
+            e.line = try .init(h.a, to, e, delay);
+            try h.storage.append(h.a, e.line.?);
+            if (delay != 0) try h.lines.append(h.a, e.line.?);
         };
     }
 };
@@ -1134,6 +1298,19 @@ fn seatAll(a: std.mem.Allocator, plan: *Plan, groups: []const Group) !void {
             return x.id < y.id;
         }
     }.before);
+    var arrivals: std.ArrayList(u32) = .empty;
+    for (seats.items) |seat| if (seat.late > 0) {
+        try arrivals.append(a, seat.late);
+    };
+    std.mem.sort(u32, arrivals.items, {}, std.sort.asc(u32));
+    var count: usize = 0;
+    for (arrivals.items) |d| {
+        if (count == 0 or arrivals.items[count - 1] != d) {
+            arrivals.items[count] = d;
+            count += 1;
+        }
+    }
+    plan.arrivals = arrivals.items[0..count];
     plan.seats = seats.items;
     plan.players = players.items;
     // What stands on a pad hears the same as its rack.
@@ -1191,7 +1368,7 @@ fn arrange(a: std.mem.Allocator, scratch: std.mem.Allocator, groups: []Group) !v
     // Preserve each source's destination order, including intra-loop edges.
     for (groups) |g| for (g.nodes) |*n| for (n.edges) |*e| {
         const from = info.getPtr(e.from).?;
-        from.node.ways[from.count] = .{ .output = e.output, .to = n, .input = e.input, .held = e.line != null };
+        from.node.ways[from.count] = .{ .output = e.output, .to = n, .input = e.input, .held = e.line != null and e.line.?.wait != 0 };
         from.count += 1;
     };
 

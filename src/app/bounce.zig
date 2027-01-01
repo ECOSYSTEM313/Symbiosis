@@ -297,6 +297,9 @@ pub fn create(io: std.Io, alloc: std.mem.Allocator, s: *Session, place: Place) !
     if (what != .live) {
         j.copy = try Project.fork(alloc, s, @floatFromInt(j.how.rate()));
         j.engine = &j.copy.?.engine;
+        if (s.engine.parallel_bounce) {
+            if (j.engine.plans.getLastOrNull()) |plan_copy| plan_copy.prepareBounce();
+        }
     }
     errdefer if (j.copy) |c| c.destroy();
     const from = j.copy orelse s;

@@ -130,8 +130,8 @@ pub fn draw(ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32, w: i32
     const accent: u32 = if (modular) 0x70412c else orange;
     g.rect(x + 1, y + 23, w - 2, 356, if (modular) silver else black);
     g.rect(x + 2, y + 23, w - 4, 4, accent);
-    g.text(.body, x + 12, y + 32, ink, "M E R I D I A N");
-    for ([_][]const u8{ "2500", "2600" }, 0..) |label, i| {
+    g.text(.body, x + 12, y + 32, ink, "C A R D E A 6");
+    for ([_][]const u8{ "Matrix", "Wire" }, 0..) |label, i| {
         const left = x + 150 + @as(i32, @intCast(i)) * 74;
         const v: i32 = @intCast(i);
         g.rect(left, y + 30, 72, 19, if (v == m.nearest(0)) accent else 0x42464a);
@@ -139,7 +139,7 @@ pub fn draw(ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32, w: i32
         select(ui, m, 0, left, y + 28, 74, 23, v);
     }
     panel.dot(ui, s, m, 0, x + 145, y + 39);
-    g.text(.small, x + 316, y + 34, ink, if (modular) "1004   OSCILLATORS     /     1047   MULTIMODE RESONATOR     /     KEYBOARD PERCUSSION" else "VCO 1 + 2 + 3      /      RING MODULATOR      /      LOW PASS VCF      /      VCA");
+    g.text(.small, x + 316, y + 34, ink, if (modular) "OSCILLATORS     /     MULTIMODE RESONATOR     /     KEYBOARD PERCUSSION" else "VCO 1 + 2 + 3      /      RING MODULATOR      /      LOW PASS VCF      /      VCA");
     g.text(.small, x + w - 325, y + 34, ink, if (modular) "SELECT A ROW TO ROUTE   /   EXT OVERRIDES" else "PATCH A CV INPUT TO BREAK ITS NORMAL");
     const left = x + 6;
     const span = w - 366;
@@ -161,7 +161,11 @@ pub fn draw(ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32, w: i32
         g.center(.small, @divTrunc(start + end, 2), top + 8, accent, group.title, 1);
         if (!modular) wire(g, start + 7, top + 8, 33, orange);
         for (group.start..group.start + group.n, 0..) |idx, k| {
-            const name = m.about.params[idx].name;
+            const name = switch (idx) {
+                25 => "MODE",
+                26 => "WIRE VCF",
+                else => m.about.params[idx].name,
+            };
             const label = if (idx <= 15 or (idx >= 31 and idx <= 38)) name[2..] else name;
             const cell = @divTrunc(end - start - 2, @as(i32, @intCast(group.n)));
             control(ui, s, m, modular, idx, start + 1 + cell * @as(i32, @intCast(k)), top + 16, cell, 52, label);
@@ -174,7 +178,7 @@ pub fn draw(ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32, w: i32
     g.text(.small, x + 16, y + 332, ink, "OUTPUTS");
     wire(g, x + 79, y + 337, 64, accent);
     g.text(.small, x + 638, y + 280, ink, "INPUTS");
-    g.center(.small, x + @divTrunc(w, 2), y + 365, ink, if (modular) "M O D U L A R     /     2 5 0 0" else "S E M I   M O D U L A R     /     2 6 0 0", 1);
+    g.center(.small, x + @divTrunc(w, 2), y + 365, ink, if (modular) "M O D U L A R     /     M A T R I X" else "S E M I   M O D U L A R     /     W I R E", 1);
     g.rect(x + 2, y + 374, w - 4, 5, accent);
 }
 pub fn jack(ui: *Ui, m: *const Module, j: Ui.Jack, at: [2]i32, name: []const u8, fits: bool) void {
