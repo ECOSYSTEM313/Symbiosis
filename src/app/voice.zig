@@ -129,7 +129,7 @@ fn recipe(osc: Module.Kind) Recipe {
             .envelope = .{ .kind = .rc_envelope, .set = &.{ .{ "ATTACK", 12 }, .{ "DECAY", 900 }, .{ "SUSTAIN", 45 }, .{ "RELEASE", 300 } } },
             .amp = .{ .kind = .ba662, .set = &.{.{ "LEVEL", 40 }} },
         },
-        .rm_saw, .rm_string, .mn_core, .vu_core, .vu_phase, .vu_wave, .consus7_vco, .consus7_random => .{
+        .rm_saw, .rm_string, .mn_core, .pr_core, .ap_core, .vu_core, .vu_phase, .vu_wave, .consus7_vco, .consus7_random => .{
             .envelope = .{ .kind = .rc_envelope },
             .amp = .{ .kind = .ba662, .set = &.{.{ "LEVEL", 45 }} },
         },
@@ -362,6 +362,8 @@ pub const Ready = enum {
     minerva1,
     romulus1,
     romulus1_strings,
+    primo1,
+    apollo1,
     vulcan1,
 };
 pub const pluto1_patches = &[_]Ready{ .pluto1_glass, .pluto1_wire, .pluto1_reed, .pluto1_weight, .pluto1_ember, .pluto1_flick };
@@ -411,7 +413,7 @@ const catalog = blk: {
             .neptune => "66",
             .europa => "67",
             .vega => "68",
-            .kepler_16b, .slide_m3, .drift_v8, .vesta1_brass, .vesta1_orbit, .pluto1_glass, .pluto1_wire, .pluto1_reed, .pluto1_weight, .pluto1_ember, .pluto1_flick, .pales3, .cardea6, .fons4, .consus7, .minerva1, .romulus1, .romulus1_strings, .vulcan1 => continue,
+            .kepler_16b, .slide_m3, .drift_v8, .vesta1_brass, .vesta1_orbit, .pluto1_glass, .pluto1_wire, .pluto1_reed, .pluto1_weight, .pluto1_ember, .pluto1_flick, .pales3, .cardea6, .fons4, .consus7, .minerva1, .romulus1, .romulus1_strings, .primo1, .apollo1, .vulcan1 => continue,
             .oberon => "70",
             .helix => "71",
             .andromeda => "72",
@@ -531,6 +533,8 @@ const ready = blk: {
         .minerva1 = @import("../rack/devices/minerva1/patches.zig").patch,
         .romulus1_strings = @import("../rack/devices/romulus1/strings.zig").patch,
         .romulus1 = @import("../rack/devices/romulus1/patches.zig").patch,
+        .primo1 = @import("../rack/devices/primo1/patches.zig").patch,
+        .apollo1 = @import("../rack/devices/apollo1/patches.zig").patch,
         .vulcan1 = @import("../rack/devices/vulcan1/patches.zig").patch,
         .consus7 = @import("../rack/devices/consus7/patches.zig").patch,
         .fons4 = @import("../rack/devices/fons4/patches.zig").patch,

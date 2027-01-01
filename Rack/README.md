@@ -2,6 +2,10 @@
 
 Follow the [macOS setup](../README.md) for Zig 0.17.1. Build from the Symbiosis repository root with `zig build install`. Open a family below and double-click its **Open** launcher, or open a `.symbiosis` file directly. Select **Rack → 3U** to use the panels.
 
+[Open Apollo1](Apollo1/Open%20Apollo1.command) · [Two-layer pressure synth](Apollo1/README.md) · [Panel](Apollo1/Preview/Apollo1.png)
+
+[Open Primo1](Primo1/Open%20Primo1.command) · [Capacitor oscillators and stereo filter](Primo1/README.md) · [Panel](Primo1/Preview/Primo1.png)
+
 [Open Minerva1](Minerva1/Open%20Minerva1.command) · [Triangle cores, relay, stepped voltage and multimode filter](Minerva1/README.md)
 
 [Open Romulus1](Romulus1/Open%20Romulus1.command) · [Analog voice and modulation matrix](Romulus1/README.md) · [Paired strings and soundboard](Romulus1/Strings.md)

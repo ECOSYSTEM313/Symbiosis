@@ -1005,3 +1005,64 @@ test "Romulus1 Strings starter reopens with the two force paths intact" {
     defer alloc.free(buf);
     try play(s, 97, false, buf);
 }
+
+test "Primo1 opens fully patched, responds to the wheel and releases the voice lanes" {
+    try checkStarter(.primo1, "Primo1", "SYMBIOSIS_WRITE_PRIMO1");
+}
+test "Primo1 panel controls have independent hit targets" {
+    try checkEightControls(.primo1, @import("primo1/panel.zig"), @import("../module.zig").primo1Of);
+}
+
+test "Apollo1 opens fully patched, responds to the wheel and releases the voice lanes" {
+    try checkStarter(.apollo1, "Apollo1", "SYMBIOSIS_WRITE_APOLLO1");
+}
+test "Apollo1 panel controls have independent hit targets" {
+    try checkEightControls(.apollo1, @import("apollo1/panel.zig"), @import("../module.zig").apollo1Of);
+}
+test "Primo1 variations play four voices at three rates" {
+    try checkVariations(.primo1, "Primo1", .{ "Solder", "Copper Rain", "Moss" });
+}
+test "Apollo1 variations play four voices at three rates" {
+    try checkVariations(.apollo1, "Apollo1", .{ "Sun Dogs", "Parallax", "Blue Hour" });
+}
+
+test "Apollo1 key pressure opens only the addressed note" {
+    const a = try alloc.alloc(Pair, 8192);
+    defer alloc.free(a);
+    const b = try alloc.alloc(Pair, a.len);
+    defer alloc.free(b);
+    for ([_]?u7{ null, 58, 57 }) |pitch| {
+        const s = try Project.load(std.testing.io, alloc, 48000, "Rack/Apollo1/Apollo1.symbiosis");
+        defer s.destroy();
+        try play(s, 96, false, b);
+        if (pitch) |key| {
+            try expect(s.engine.inbox.push(.{ .time = 0, .move = .{ .number = @import("midi").pressure, .pitch = key, .value = 1 } }));
+            s.engine.render(b);
+            try expect(try peak(b) < 1);
+            try equal(key == 57, differs(a, b));
+        } else s.engine.render(a);
+    }
+}
+
+test "Apollo1 eighth voice responds to touch with seven keys held" {
+    const a = try alloc.alloc(Pair, 12000);
+    defer alloc.free(a);
+    const b = try alloc.alloc(Pair, a.len);
+    defer alloc.free(b);
+    for ([_]bool{ false, true }) |press| {
+        const s = try Project.load(std.testing.io, alloc, 48000, "Rack/Apollo1/Apollo1.symbiosis");
+        defer s.destroy();
+        for ([_]u7{ 40, 47, 52, 55, 59, 62, 66, 71 }) |key| {
+            try expect(s.engine.inbox.push(.{ .time = 0, .on = true, .pitch = key, .velocity = 99 }));
+        }
+        s.engine.render(b);
+        try expect(try peak(b) < 1);
+        if (press) try expect(s.engine.inbox.push(.{ .time = 0, .move = .{ .number = @import("midi").pressure, .pitch = 71, .value = 1 } }));
+        const buf = if (press) b else a;
+        s.engine.render(buf);
+        const level = try peak(buf);
+        errdefer std.debug.print("Apollo1 eight-note peak {d}\n", .{level});
+        try expect(level > 0.001 and level < 1);
+    }
+    try expect(differs(a, b));
+}

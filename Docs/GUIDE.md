@@ -1377,6 +1377,10 @@ To try them side by side, open [Celestial](Celestial.symbiosis). Each track has 
 
 ### Vulcan1
 
+Open **Instruments → [Apollo1](../Rack/Apollo1/README.md)** for two pressure-sensitive layers per note. Adjust Meridian's sine returns to keep the low end steady through filter sweeps.
+
+Open **Instruments → [Primo1](../Rack/Primo1/README.md)** for dual capacitor oscillators. Switch Flint to Raw and adjust Reset to hear discharge time affect the upper register.
+
 Open **Instruments → [Minerva1](../Rack/Minerva1/README.md)** to play two triangle-core oscillators through a timed switch and a continuously variable filter. In **Rack → 3U**, change the two dwell times on Relay. The wheel brings in the ring product.
 
 Open **Instruments → [Romulus1](../Rack/Romulus1/README.md)** for a dual-oscillator cabinet with parallel filters. Use Cell to blend them, or patch either filter output directly. Choose **[Romulus1 Strings](../Rack/Romulus1/Strings.md)** for the experimental string cabinet. Reduce Driver on both strings to hear their natural decay. Move the wheel to emphasize the six body resonances. Choose Wood, Brass or Clay on Body.
