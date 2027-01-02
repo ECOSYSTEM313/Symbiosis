@@ -6,7 +6,7 @@ const Cem3340 = @import("cem3340.zig");
 const Ir3109 = @import("ir3109.zig");
 const ba662 = @import("ba662.zig");
 const Half = @import("decimate.zig").Half;
-const Sh101 = @import("sh101.zig");
+const Vela08 = @import("vela08.zig");
 const tau = std.math.tau;
 const even = Ir3109.Parts{ .share = m.all(0.0081017) };
 
@@ -94,7 +94,7 @@ test "the filter follows its equations when it is overdriven" {
     const rate = 192000.0;
     const fine = 200;
     const hz = 3000.0;
-    const loop = Sh101.Loop.init(0.9);
+    const loop = Vela08.Loop.init(0.9);
     const a = even.share / m.all(2 * m.thermal);
     var f = Ir3109{};
     const g = Ir3109.tune(hz, rate);
@@ -102,7 +102,7 @@ test "the filter follows its equations when it is overdriven" {
     var worst: f64 = 0;
     const w = g * 2 * rate;
     const law = struct {
-        fn slopes(v: m.V4, x: f64, l: Sh101.Loop, s: m.V4, speed: f64) m.V4 {
+        fn slopes(v: m.V4, x: f64, l: Vela08.Loop, s: m.V4, speed: f64) m.V4 {
             const from = m.V4{ x - l.at(v[3]).volts, v[0], v[1], v[2] };
             return m.all(speed) * m.tanh(s * (from - v)) / s;
         }
@@ -133,29 +133,29 @@ test "nothing makes the filter blow up" {
     for (0..200000) |i| {
         const x = if (i / 5000 % 2 == 0) r.bipolar() * 60 else if (i / 40 % 2 == 0) @as(f64, 30) else -30;
         const g = Ir3109.tune(@exp2(9.6 + 5.3 * r.bipolar()), 192000);
-        const y = f.tick(&even, x, g, Sh101.Loop.init(@abs(r.bipolar()) * 1.2));
+        const y = f.tick(&even, x, g, Vela08.Loop.init(@abs(r.bipolar()) * 1.2));
         try testing.expect(@abs(y) < 70);
         most = @max(most, f.rounds);
     }
     try testing.expect(most < Ir3109.most);
-    _ = f.tick(&even, std.math.nan(f64), 0.1, Sh101.Loop.init(1));
-    for (0..100000) |_| _ = f.tick(&even, 0, 0.1, Sh101.Loop.init(0));
+    _ = f.tick(&even, std.math.nan(f64), 0.1, Vela08.Loop.init(1));
+    for (0..100000) |_| _ = f.tick(&even, 0, 0.1, Vela08.Loop.init(0));
     try testing.expect(@abs(f.y[3]) < 1e-3);
 }
 test "the diodes meet Kirchhoff's law" {
     var y: f64 = -5;
     while (y < 5) : (y += 0.0137) {
-        const p = Sh101.Loop.init(0.8).at(y);
+        const p = Vela08.Loop.init(0.8).at(y);
         const v = p.volts * 15.0 / 68;
         const through = 2 * 2.52e-9 * std.math.sinh(v / (1.752 * m.thermal));
         // In microamperes.
         try near(0, 1e6 * ((y * 1.28 - v) / 5.6e3 - v / 15e3 - through), 0.01);
         const e = 1e-6;
-        const slope = (Sh101.Loop.init(0.8).at(y + e).volts - Sh101.Loop.init(0.8).at(y - e).volts) / (2 * e);
+        const slope = (Vela08.Loop.init(0.8).at(y + e).volts - Vela08.Loop.init(0.8).at(y - e).volts) / (2 * e);
         try near(slope, p.slope, 1e-3);
     }
     // Small sounds go around with 5.28 times the slider.
-    try near(5.28 * 0.8, Sh101.Loop.init(0.8).at(0.001).volts / 0.001, 0.01);
+    try near(5.28 * 0.8, Vela08.Loop.init(0.8).at(0.001).volts / 0.001, 0.01);
 }
 test "the oscillator is in tune, and its partials are those of a sawtooth" {
     const rate = 192000.0;
@@ -235,7 +235,7 @@ test "the envelope takes the times of the service notes" {
     const rate = 48000.0;
     const sound = struct {
         /// Frames until the amplifier's control passes this value.
-        fn until(s: *Sh101, over: bool) f64 {
+        fn until(s: *Vela08, over: bool) f64 {
             for (0..48000 * 14) |i| {
                 _ = s.tick(0, 0);
                 const e = s.envelope.voltage;
@@ -245,7 +245,7 @@ test "the envelope takes the times of the service notes" {
         }
     }.until;
     for ([_][3]f64{ .{ 0.0015, 0.002, 0.002 }, .{ 0.2, 0.5, 0.3 }, .{ 4, 10, 10 } }) |t| {
-        var s = Sh101.init(rate, 1);
+        var s = Vela08.init(rate, 1);
         s.set(&.{ .attack = t[0], .decay = t[1], .sustain = 0, .release = t[2] });
         s.on(60, 1);
         try near(1, sound(&s, true) / t[0], 0.02);
@@ -279,7 +279,7 @@ test "the instrument plays in tune at every rate" {
     const x = try testing.allocator.alloc(f32, 48000);
     defer testing.allocator.free(x);
     for ([_]f64{ 44100, 48000, 96000 }) |rate| for ([_]u7{ 33, 69, 93 }) |key| {
-        var s = Sh101.init(rate, 5);
+        var s = Vela08.init(rate, 5);
         s.set(&.{ .cutoff = 900, .sustain = 1, .keys = 0 });
         s.on(key, 1);
         for (0..9000) |_| _ = s.tick(0, 0);
@@ -292,7 +292,7 @@ test "the resonance whistles from three quarters of the slider on" {
     const T = struct {
         /// Level and pitch of the filter alone.
         fn run(resonance: f64, cutoff: f64) !struct { peak: f64, hz: f64 } {
-            var s = Sh101.init(48000, 1);
+            var s = Vela08.init(48000, 1);
             s.set(&.{ .saw = 0, .cutoff = cutoff, .resonance = resonance, .sustain = 1 });
             s.on(60, 1);
             // Something has to start it, as noise does in the real one.
@@ -318,8 +318,8 @@ test "the resonance whistles from three quarters of the slider on" {
     for ([_]f64{ 200, 1000, 5000 }) |hz| try near(1, (try T.run(1, hz)).hz / hz, 0.03);
 }
 test "the switch decides which key sounds and what starts the envelope" {
-    var s = Sh101.init(48000, 1);
-    var p = Sh101.Params{ .decay = 0.05, .sustain = 0.2, .release = 0.05 };
+    var s = Vela08.init(48000, 1);
+    var p = Vela08.Params{ .decay = 0.05, .sustain = 0.2, .release = 0.05 };
     s.set(&p);
     s.on(60, 1);
     s.on(64, 1);
@@ -361,8 +361,8 @@ test "the switch decides which key sounds and what starts the envelope" {
     try testing.expectEqual(4, starts);
 }
 test "the portamento glides always, only from held keys, or never" {
-    for ([_]Sh101.Slide{ .off, .auto, .on }) |slide| for ([_]bool{ false, true }) |legato| {
-        var s = Sh101.init(48000, 1);
+    for ([_]Vela08.Slide{ .off, .auto, .on }) |slide| for ([_]bool{ false, true }) |legato| {
+        var s = Vela08.init(48000, 1);
         s.set(&.{ .slide = slide, .glide = 0.3 });
         s.on(48, 1);
         for (0..48000) |_| _ = s.tick(0, 0);
@@ -385,7 +385,7 @@ test "every setting keeps the level in bounds, and a released key falls silent" 
                 return std.math.clamp(q.bipolar() * 0.8 + 0.5, 0, 1);
             }
         }.any;
-        var s = Sh101.init(48000, @intCast(round));
+        var s = Vela08.init(48000, @intCast(round));
         s.set(&.{
             .rate = 0.1 * @exp2(f(&r) * 8.2),
             .shape = @fromBackingInt(@intCast(r.next() % 4)),

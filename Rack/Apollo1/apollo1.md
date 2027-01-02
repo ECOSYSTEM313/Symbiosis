@@ -1,15 +1,15 @@
-# Relay • The Conservatory
-## A 16-note modular synthesizer imagined from Yamaha’s analog CS family
+# Apollo1 • Stereo voice circuit notebook
+## A 16-note reference model with two independent filter windows per key
 
 **Design study and executable DSP notebook · Zig 0.14.1 · Stereo · 4× voice rate**
 
 The central instrument is a moving spectral window. One hand sets a high-pass edge and a low-pass edge. Each finger can move the center of that window, widen it, and bring a separate sine component back under the filtered sound. A second layer has its own oscillator, window, contours and tuning. Cross-patching the two layers turns each key into a small feedback instrument.
 
-This is an artistic extension of vintage designs. Three kinds of evidence have different roles here. The CS-20M service manual supplies circuit operating principles. The CS-80 owner’s manual supplies performance behavior and signal routing. The CS-30 supplies the precedent for rerouting and sequencing. The 16-card rack, component choices, control coefficients and stereo effects are original design decisions. A chip number below identifies the source of a principle. It does not imply a transistor-for-transistor replica or that every CS model used an identical circuit.
+The [circuit references](#circuit-references) cover oscillator and filter operating principles, pressure and velocity response, and sequence routing. The 16-card rack, control coefficients, component values and stereo effects are design decisions for this experiment. Chip numbers identify the principles studied. For the eight-note live implementation and its differences from this 16-note reference, see the [Apollo1 rack guide](README.md).
 
 ### Reading the notebook
 
-Concatenate the seven **Zig** fences in order into one file named conservatory.zig. Run  `zig test conservatory.zig` and `zig test conservatory.zig -O ReleaseFast`. All declarations share one namespace. Only the Zig standard library is required. Equations use $F_h$ for the host rate, $F_s=4F_h$ for the voice rate and $\Delta t=1/F_s$. Voltages, amperes, seconds and farads are SI unless marked normalized.
+Concatenate the first seven **Zig** fences in order, ending at section 7, into one file named `conservatory.zig`. The later circuit experiments are separate sketches. Run `zig test conservatory.zig` and `zig test conservatory.zig -O ReleaseFast` with the notebook’s original Zig version. All declarations in the reference voice share one namespace. Only the Zig standard library is required. Equations use $F_h$ for the host rate, $F_s=4F_h$ for the voice rate and $\Delta t=1/F_s$. Voltages, amperes, seconds and farads are SI unless marked normalized.
 
 | Resource | Per key | Whole rack |
 |---|---:|---:|
@@ -29,7 +29,7 @@ The model gives each active key its own nonlinear signal path. A shared ring sta
 
 ### 1.1 From pitch to current
 
-The CS-20M service description of IG00153 specifies a saw oscillator whose frequency scales with key voltage, a register switching network, and a comparator-controlled timing capacitor. Use a linear frequency command inside the circuit. The exponential belongs at the conversion from musical intervals to that command.
+The service description of IG00153 specifies a saw oscillator whose frequency scales with key voltage, a register switching network, and a comparator-controlled timing capacitor. Use a linear frequency command inside the circuit. The exponential belongs at the conversion from musical intervals to that command.
 
 $$
 f_* = 440\frac{8}{L}2^{(m-69+c/100)/12},\qquad
@@ -130,7 +130,7 @@ $$
 V_{n+1}=V_\infty+(V_n-V_\infty)e^{-1/(F_sRC)}.
 $$
 
-The CS-20M demultiplexer discussion gives a useful example of 80 μs control pulses every 5 ms. The optional Hold block uses chosen values 330 Ω, 47 nF and 100 MΩ. The acquisition constant is 15.51 μs. A single 80 μs acquisition covers about 99.42% of a step. After 4.92 ms open, voltage retains 99.895% of its value. On a linear pitch line that is roughly −1.81 cents. Use the block on selected control lines only. It is exposed separately so a pristine and scanned path can be compared.
+The demultiplexer timing reference gives a useful example of 80 μs control pulses every 5 ms. The optional Hold block uses chosen values 330 Ω, 47 nF and 100 MΩ. The acquisition constant is 15.51 μs. A single 80 μs acquisition covers about 99.42% of a step. After 4.92 ms open, voltage retains 99.895% of its value. On a linear pitch line that is roughly −1.81 cents. Use the block on selected control lines only. It is exposed separately so a pristine and scanned path can be compared.
 
 ```zig
 const std = @import("std");
@@ -196,7 +196,7 @@ pub const Ramp = struct {
 
 ### 2.1 Ramp, triangle, comparator and clamp
 
-The CS-20M wave-shape converter discussion describes converting a saw into other waveforms, including a comparator and clamp for pulse generation. The CS-80 manual places the sine level at the VCA mixing point. Preserve all outputs simultaneously with the same phase.
+The wave converter uses a comparator and clamp to derive a pulse from a saw. The performance manual routes the sine separately to the VCA mixing point. Preserve all outputs simultaneously with the same phase.
 
 $$
 s=2p-1,\qquad t=1-4|p-\tfrac12|,\qquad
@@ -294,7 +294,7 @@ pub const Noise = struct {
 
 ### 3.1 Physical scaling and mismatch
 
-The CS-20M service manual’s F-2 through F-4 diagrams describe a state-variable arrangement with two integration stages and voltage-controlled conductance. Its IG00151 discussion gives $g_m=K I_\mathrm{control}$ and $R_\mathrm{eq}=1/g_m$. For a capacitor driven by transconductance,
+The service manual’s F-2 through F-4 diagrams describe a state-variable arrangement with two integration stages and voltage-controlled conductance. Its IG00151 discussion gives $g_m=K I_\mathrm{control}$ and $R_\mathrm{eq}=1/g_m$. For a capacitor driven by transconductance,
 
 $$
 C\dot v_o=g_m v_i,\qquad \omega=g_m/C,\qquad
@@ -408,7 +408,7 @@ pub const Dual = struct {
 
 ### 4.1 Two voltage trajectories
 
-The CS-80 filter envelope has an initial level below the steady setting and an attack level above it. The sustain reference is the panel cutoff. This makes the contours musically different even with identical timing capacitors.
+The signed filter envelope has an initial level below the steady setting and an attack level above it. The sustain reference is the panel cutoff. This makes the contours musically different even with identical timing capacitors.
 
 | Event | Filter, octaves relative to panel | Amplifier, normalized |
 |---|---|---|
@@ -437,7 +437,7 @@ For a concrete example, a 200 Hz HP and 2 kHz LP with $I_L=1$, $A_L=1.5$ and oth
 
 ### 4.2 Initial touch and aftertouch
 
-Separate strike velocity $v$ and pressure $P$. Velocity excites a short voltage pulse. Pressure is an independent low-pass state for each card. The CS-80 manual describes initial touch acting on brilliance and level. Our time constants and scaling are design choices.
+Separate strike velocity $v$ and pressure $P$. Velocity excites a short voltage pulse. Pressure is an independent low-pass state for each card. The performance manual describes initial touch acting on brilliance and level. Our time constants and scaling are design choices.
 
 $$
 A_n=\begin{cases}\mathrm{clip}(v,0,1)&\text{gate rises}\\
@@ -704,7 +704,7 @@ pub const Panel = struct {
 
 ### 6.1 Eight-stage control lane
 
-The CS-30 inspires the eight adjustable stages. In this design each stage emits an arbitrary normalized voltage. Advance the counter at $r$ stages per second:
+The sequencer has eight adjustable stages. Each stage emits an arbitrary normalized voltage. Advance the counter at $r$ stages per second.
 
 $$
 s_{n+1}=(s_n+r/F_s)\bmod 8,\qquad S_8[n]=V_{\lfloor s_{n+1}\rfloor}.
@@ -714,7 +714,7 @@ The Global Panel defaults to eight zero values. These are control values for tim
 
 ### 6.2 A ring carrier whose pitch follows a contour
 
-Yamaha’s account of the CS ring effect emphasizes the attack and decay controls that sweep the **modulation speed**. Do not confuse a carrier-frequency sweep with simply fading a fixed ring signal in and out.
+The attack and decay controls sweep the **modulation speed**. Hold the ring level constant while testing this contour to hear the carrier frequency change.
 
 $$
 f_R=f_\mathrm{base}2^{d_R E_R(t)},\qquad
@@ -973,18 +973,18 @@ test "stereo rack 16 gates, feedback, external, wet return, release" {
 
 ## Circuit references
 
-- [Yamaha CS-20M service manual](https://www.polynominal.com/sample-packs/yamaha-cs20m/Yamaha-CS-20m-service-Manual.pdf), especially the demultiplexer discussion, VCO operating principle on pp. 47–48, W-series wave converter figures, F-series VCF figures and IG00151 transconductance description. These sections anchor the charge model, diode slopes and filter arrangement.
-- [Yamaha CS-80 owner’s manual](https://synthfool.com/docs/Yamaha/CS_Series/Yamaha%20CS-80%20Owners%20Manual.pdf), programming controls 23–36 and the keyboard and touch response discussion. These anchor the two cutoff controls, signed envelope and separate sine level.
-- [Yamaha CS-30 owner’s manual](https://synthfool.com/docs/Yamaha/CS_Series/Yamaha%20CS-30%20Owners%20Manual.pdf), sequence controls and block diagram. The matrix in this notebook extends the routing concept.
-- [Yamaha’s account of the CS ring modulator](https://uk.yamaha.com/en/musical-instruments/keyboards/explore/montage-portal/essentials/cs.html), especially carrier speed versus attack and decay. The exponential pitch range here is a design parameter.
+- [Oscillator, wave converter and filter service manual](https://www.polynominal.com/sample-packs/yamaha-cs20m/Yamaha-CS-20m-service-Manual.pdf), especially the demultiplexer discussion, VCO operating principle on pp. 47–48, W-series wave converter figures, F-series VCF figures and IG00151 transconductance description. These sections anchor the charge model, diode slopes and filter arrangement.
+- [Dual-layer instrument owner’s manual](https://synthfool.com/docs/Yamaha/CS_Series/Yamaha%20CS-80%20Owners%20Manual.pdf), programming controls 23–36 and the keyboard and touch response discussion. These anchor the two cutoff controls, signed envelope and separate sine level.
+- [Sequencer and routing owner’s manual](https://synthfool.com/docs/Yamaha/CS_Series/Yamaha%20CS-30%20Owners%20Manual.pdf), sequence controls and block diagram. The matrix in this notebook extends the routing concept.
+- [Ring modulator operating notes](https://uk.yamaha.com/en/musical-instruments/keyboards/explore/montage-portal/essentials/cs.html), especially carrier speed versus attack and decay. The exponential pitch range here is a design parameter.
 
-The Conservatory notebook is already an unusually deep piece of work—its charge-balance VCO derivation, BLEP waveform converter, and implicit transconductance filter solver are well beyond typical synth documentation. But an audit reveals that several circuit blocks are either idealized, omitted, or not modelled at the component level: the **IG00156’s frequency-dependent Q and non-self-oscillating damping**, the **zener-based noise generator**, the **portamento RC network**, the **keyboard scanning/demultiplexer**, and the **LFO core**. It also does not distinguish the **CS-5’s switchable HPF/BPF/LPF mode** from the **CS-1’s 4-pole cascade**, both of which reuse the same IG chips found in the larger CS models.
+## Additional circuit experiments
 
-Below is an audit, followed by deeper models for the missed circuits and explicit CS-1 and CS-5 configurations.
+The reference model combines a charge-balance oscillator, a BLEP waveform converter and an implicit transconductance filter. The following experiments explore the effects of damping, noise limiting, glide and keyboard scanning. Two single-oscillator variations compare a selectable filter tap with a four-pole cascade.
 
 ---
 
-## Audit: What the Notebook Gets Right
+### Reference voice and remaining questions
 
 | Area | Strength | Remaining gap |
 |---|---|---|
@@ -995,7 +995,7 @@ Below is an audit, followed by deeper models for the missed circuits and explici
 | **Envelopes and touch** | Signed IL/AL contour, velocity/pressure separation, and key-state persistence. | No **LFO waveshaping** or **portamento** time-constant model. |
 | **Global functions** | Ring carrier sweep, bucket-delay ensemble, and decimation FIR. | Keyboard **ternary scanning** and **sample-and-hold acquisition** are only implicitly present in the Hold cell. |
 
-The two most consequential omissions for a CS-family model are the **IG00156 damping behaviour** and the **noise generator’s zener source**, because both change the character of the sound rather than just the numerical accuracy.
+To separate two audible contributions, measure the resonance peak at several cutoff frequencies, then compare the noise spectrum with and without the limiter.
 
 ---
 
@@ -1086,7 +1086,7 @@ This model no longer permits the resonant state to diverge because \(k \ge k_0 >
 
 ## 2. Zener Noise Generator
 
-The CS-50/CS-60 service manual describes the noise source as a **reverse-biased zener diode** that produces irregular current, followed by a pickup amplifier and a limiter that brings the noise to a constant amplitude. The notebook’s `Noise` struct is a digital PRNG; it has the right spectral flatness but not the **amplitude-limiting** behaviour or the **zener breakdown** character.
+A physical noise source can use a **reverse-biased zener diode**, a pickup amplifier and a limiter. The reference `Noise` struct supplies pseudorandom samples. The experiment below adds bandwidth limiting and amplitude compression to that source.
 
 ### 2.1 Physical model
 
@@ -1117,13 +1117,13 @@ pub const ZenerNoise = struct {
 };
 ```
 
-The output is no longer pure white noise; it has the slight high-frequency roll-off of the zener and the constant-amplitude character of the limiter. This is a closer match to the CS noise source than a bare PRNG.
+Measure spectral slope and crest factor at the output. The limiter can reduce peaks, but the resulting level still depends on bandwidth and drive.
 
 ---
 
 ## 3. Portamento/Glide Network
 
-The CS-20M hardware manual describes the portamento circuit as an **RC time constant with a variable resistor**, buffered by a high-impedance FET stage. The notebook has no explicit portamento state; pitch changes are instantaneous unless the host smooths them.
+For portamento, model a variable resistor and capacitor feeding a high-impedance FET buffer. The reference voice otherwise changes pitch immediately unless the host smooths it.
 
 ### 3.1 Physical model
 
@@ -1153,11 +1153,11 @@ In the notebook’s `Layer.tick`, the pitch command should be passed through thi
 
 ## 4. Keyboard Scanning and Ternary Logic
 
-The CS-70M servicing guide contains a **keyboard scanning circuit** and **switching matrix**; the CS-80 uses **ternary logic** (−6.5 V to 0 V and 0 V to +8.5 V) for key detection. The notebook already includes a `Hold` cell that models the 80 µs acquisition and 5 ms droop, but it does not model the **scanning matrix** or the **ternary comparator** that determines whether a key is on.
+The `Hold` cell models an 80 µs acquisition in a 5 ms scan period. To model a scanned keyboard, add a switching matrix and a three-state comparator. The research notes give example voltage ranges of −6.5 V to 0 V and 0 V to +8.5 V. Check the thresholds and reference voltages before comparing with hardware.
 
 ### 4.1 Simplified scanner model
 
-A scanned keyboard can be modelled as a matrix of switches with diodes. Each key closure connects a row line to a column line, and the scanner injects a current into the row and detects the column voltage. In the ternary CS scheme, the column voltage is compared against two thresholds to produce three states: off, half-on, and full-on. A minimal behavioural model is:
+A scanned keyboard can be modelled as a matrix of switches with diodes. Each key closure connects a row line to a column line, and the scanner injects a current into the row and detects the column voltage. In this ternary scheme, the column voltage is compared against two thresholds to produce three states: off, half-on, and full-on. A minimal behavioural model is:
 
 - For each key, maintain a `raw` state in \(\{0, 0.5, 1\}\).
 - The scanner acquires the key voltage for 80 µs every 5 ms.
@@ -1173,15 +1173,15 @@ pub fn ternary(v: f64, low: f64, high: f64) f64 {
 }
 ```
 
-This is sufficient for a behavioural model of the CS key scanner; a full diode-matrix simulation would require modelling the row/column impedances and is not necessary for audio-rate synthesis.
+This comparator represents key state only. Modeling the switching transients would also require the row and column impedances.
 
 ---
 
-## 5. CS-5 Model: Switchable HPF/BPF/LPF with IG00156 and IG00151
+## 5. Selectable two-pole filter with IG00156 and IG00151
 
-The CS-5 is a single-oscillator monophonic synth using the **IG00156 VCF** and **IG00151 VCA**. Its filter is **switchable between high-pass, band-pass, and low-pass**, with a 12 dB/oct slope. The notebook’s `Dual` filter already models a state-variable cell, but it does not expose the **mode switch** or the **single-chip** nature of the CS-5.
+A single-oscillator voice can route one **IG00156 VCF** into an **IG00151 VCA**. A switch selects the high-pass, band-pass or low-pass tap. The low-pass and high-pass responses approach 12 dB/octave on the rejected side. The band-pass response falls at 6 dB/octave on either side.
 
-### 5.1 CS-5 voice architecture
+### 5.1 Single-oscillator voice
 
 ```
 VCO (IG00153) → Mixer (saw/square/noise/ext)
@@ -1190,11 +1190,11 @@ VCO (IG00153) → Mixer (saw/square/noise/ext)
               → Output
 ```
 
-The IG00156 is a single 2-pole SVF that provides all three outputs simultaneously; the mode switch selects which output is routed to the VCA. The resonance is set by the damping current, which in the CS-5 is controlled by the panel and envelope.
+The two-pole cell computes all three outputs simultaneously. The switch selects one tap for the VCA. Use the panel control and envelope to vary the damping current.
 
 ### 5.2 Zig configuration
 
-The following struct configures the notebook’s `IG00156Cell` for CS-5 use and adds the mode switch:
+The following sketch adds a mode switch to `IG00156Cell`.
 
 ```zig
 pub const CS5Filter = struct {
@@ -1212,13 +1212,13 @@ pub const CS5Filter = struct {
 };
 ```
 
-The CS-5’s VCA is the same IG00151 model already present in the notebook; no change is required beyond ensuring the filter output feeds the `ampCell`. The CS-5’s envelope is a standard ADSR, which the notebook’s `Env` already covers.
+Route the selected tap into `ampCell` and use the existing `Env` for a standard ADSR contour.
 
 ---
 
-## 6. CS-1 Model: 4-Pole Filter Cascade
+## 6. Four-pole low-pass cascade
 
-The CS-1 is described as a **single-oscillator monophonic synth with a 4-pole resonant filter**. Service-manual coverage is scarce, but the chip set is consistent with the CS family: an **IG00153 VCO**, a **4-pole VCF** implemented as **two IG00156 cells in cascade**, and an **IG00151 VCA**. The second filter cell is typically set to a lower resonance or used as a fixed low-pass to achieve 24 dB/oct.
+A second experiment places two IG00156 cells in series between an IG00153 VCO and an IG00151 VCA. Reduce resonance on the second filter or hold its cutoff fixed. This is a design hypothesis for obtaining a 24 dB/octave asymptote.
 
 ### 6.1 Cascade topology
 
@@ -1241,7 +1241,7 @@ pub const CS1Filter = struct {
 };
 ```
 
-This model assumes the CS-1 uses two IG00156 cells. If the actual CS-1 uses a different 4-pole topology (for example, a single 4-pole chip), the same cascade can be parameterized with different corner frequencies for the two cells. The important circuit-level detail is that **each IG00156 cell still has the damping floor**, so the cascade cannot self-oscillate, matching the CS family’s known behaviour.
+Treat the two corners as independent parameters. A positive damping floor limits each cell’s small-signal resonance. Test the cascade for residual ringing after removing the input, including at high drive and with modulated cutoff.
 
 ---
 
@@ -1252,8 +1252,8 @@ This model assumes the CS-1 uses two IG00156 cells. If the actual CS-1 uses a di
 | **IG00156 damping** | Frequency-dependent \(k(f_c)\) with floor \(k_0\) and optional extra pole \(f_p\) | Prevents self-oscillation; reproduces frequency-dependent Q. |
 | **Zener noise** | PRNG → 20 kHz low-pass → `tanh` limiter | Constant-amplitude white noise from reverse-biased zener. |
 | **Portamento** | First-order RC low-pass with variable \(\tau\) | Variable resistor and FET buffer. |
-| **Keyboard scanning** | `ternary` quantiser on the `Hold` cell | Three-state key detection from CS-80/CS-70M scanner. |
-| **CS-5 filter** | Mode-switchable IG00156 cell | HP/BP/LP selection from one chip. |
-| **CS-1 filter** | Two IG00156 cells in cascade | 4-pole 24 dB/oct response. |
+| **Keyboard scanning** | `ternary` quantiser on the `Hold` cell | Three-state detection for scanned keys. |
+| **Selectable filter** | Mode-switchable IG00156 cell | HP/BP/LP selection from one chip. |
+| **Cascaded filter** | Two IG00156 cells in series | Four-pole, 24 dB/octave asymptote. |
 
-These additions stay within the notebook’s existing numerical framework—implicit solves, bounded transconductance, and phase-domain oscillators—so they integrate without changing the overall architecture. The IG00156 damping model is the most important: it turns the filter from an ideal SVF into a circuit that behaves like the Yamaha chip, with a resonance that cannot run away and a high-frequency character that matches the service-manual descriptions.
+For a repeatable damping test, send a short low-level pulse into each configuration. Record the peak frequency, peak level and time to decay by 40 dB. Repeat across the cutoff range, keeping the input level and sample rate fixed. Compare the results with the original state-variable cell before introducing any external feedback.

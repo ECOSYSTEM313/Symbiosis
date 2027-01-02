@@ -18,6 +18,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 - [Modulation](#modulation)
 - [Delay and reverb](#delay-and-reverb)
 - [Pitch and resonance](#pitch-and-resonance)
+- [80s FX](#80s-fx)
 - [Voice](#voice)
 - [Whole chains](#whole-chains)
 - [Oscillators](#oscillators)
@@ -1197,7 +1198,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | LFO VOWEL | 0 to 100, 18 |
 | CHORUS | 0 to 100, 55 |
 | SHIMMER | 0 to 100, 32 |
-| COLOR | Clean, Triode*, 1073 Class-A, Vari-Mu, Germanium |
+| COLOR | Clean, Triode*, 3-Stage A, Tube Bias, Germanium |
 | SPREAD | 0 to 100, 75 |
 | BEND | 0 to 24, 2 |
 | PRESS | 0 to 100, 45 |
@@ -2010,7 +2011,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | --- | --- |
 | VOICES | 1 to 16, 16 |
 | ASSIGN | Poly*, Quad, Dual, Chord, Solo, Unison |
-| ENGINE | Curtis, State*, Ladder |
+| ENGINE | 4-Pole, State*, Ladder |
 | GLIDE | 0 to 2000, 0 |
 | STEPS | Smooth*, Gliss |
 | DETUNE | 0 to 100, 18 |
@@ -3820,7 +3821,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | HARM | Clean, Second*, Third, Both |
 | KEY BAND | Off*, On |
 | COLOR | 0 to 100, 30 |
-| CIRCUIT | Own*, Clean, Triode, Pentode, Class A, Germanium, JFET, Op-amp, Push-pull, Class AB, Discrete, Cascode, 1073 Class-A, 2520 DOA, Vari-Mu Tube |
+| CIRCUIT | Own*, Clean, Triode, Pentode, Class A, Germanium, JFET, Op-amp, Push-pull, Class AB, Discrete, Cascode, 3-Stage A, Bipolar OA, Tube Bias |
 | IRON | Own*, Off, Nickel, Steel |
 | KEY CUT | 20 to 500, 60 |
 | LINK | 0 to 100, 100 |
@@ -3843,7 +3844,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | ATTACK | 0 to 100, 40 |
 | RELEASE | 0 to 100, 30 |
 | COLOR | 0 to 100, 30 |
-| CIRCUIT | Own*, Clean, Triode, Pentode, Class A, Germanium, JFET, Op-amp, Push-pull, Class AB, Discrete, Cascode, 1073 Class-A, 2520 DOA, Vari-Mu Tube |
+| CIRCUIT | Own*, Clean, Triode, Pentode, Class A, Germanium, JFET, Op-amp, Push-pull, Class AB, Discrete, Cascode, 3-Stage A, Bipolar OA, Tube Bias |
 | IRON | Own*, Off, Nickel, Steel |
 | KEY CUT | 20 to 500, 20 |
 | LINK | 0 to 100, 100 |
@@ -3866,7 +3867,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | ATTACK | 0.1 ms, 0.3 ms, 1 ms, 3 ms, 10 ms*, 30 ms |
 | RELEASE | 0.1 s, 0.3 s, 0.6 s, 1.2 s, Auto* |
 | COLOR | 0 to 100, 30 |
-| CIRCUIT | Own*, Clean, Triode, Pentode, Class A, Germanium, JFET, Op-amp, Push-pull, Class AB, Discrete, Cascode, 1073 Class-A, 2520 DOA, Vari-Mu Tube |
+| CIRCUIT | Own*, Clean, Triode, Pentode, Class A, Germanium, JFET, Op-amp, Push-pull, Class AB, Discrete, Cascode, 3-Stage A, Bipolar OA, Tube Bias |
 | IRON | Own*, Off, Nickel, Steel |
 | KEY CUT | 20 to 500, 90 |
 | LINK | 0 to 100, 100 |
@@ -3892,7 +3893,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | KEY TILT | Flat, Half*, Full |
 | KNEE | Hard, Middle*, Soft |
 | COLOR | 0 to 100, 30 |
-| CIRCUIT | Own*, Clean, Triode, Pentode, Class A, Germanium, JFET, Op-amp, Push-pull, Class AB, Discrete, Cascode, 1073 Class-A, 2520 DOA, Vari-Mu Tube |
+| CIRCUIT | Own*, Clean, Triode, Pentode, Class A, Germanium, JFET, Op-amp, Push-pull, Class AB, Discrete, Cascode, 3-Stage A, Bipolar OA, Tube Bias |
 | IRON | Own*, Off, Nickel, Steel |
 | KEY CUT | 20 to 500, 60 |
 | LINK | 0 to 100, 75 |
@@ -3916,7 +3917,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | RELEASE | 0 to 100, 25 |
 | KEY TOP | 0 to 100, 0 |
 | COLOR | 0 to 100, 30 |
-| CIRCUIT | Own*, Clean, Triode, Pentode, Class A, Germanium, JFET, Op-amp, Push-pull, Class AB, Discrete, Cascode, 1073 Class-A, 2520 DOA, Vari-Mu Tube |
+| CIRCUIT | Own*, Clean, Triode, Pentode, Class A, Germanium, JFET, Op-amp, Push-pull, Class AB, Discrete, Cascode, 3-Stage A, Bipolar OA, Tube Bias |
 | IRON | Own*, Off, Nickel, Steel |
 | KEY CUT | 20 to 500, 20 |
 | LINK | 0 to 100, 100 |
@@ -3940,7 +3941,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | RELEASE | 0 to 100, 43 |
 | KNEE | Hard*, Wide |
 | COLOR | 0 to 100, 30 |
-| CIRCUIT | Own*, Clean, Triode, Pentode, Class A, Germanium, JFET, Op-amp, Push-pull, Class AB, Discrete, Cascode, 1073 Class-A, 2520 DOA, Vari-Mu Tube |
+| CIRCUIT | Own*, Clean, Triode, Pentode, Class A, Germanium, JFET, Op-amp, Push-pull, Class AB, Discrete, Cascode, 3-Stage A, Bipolar OA, Tube Bias |
 | IRON | Own*, Off, Nickel, Steel |
 | KEY CUT | 20 to 500, 20 |
 | LINK | 0 to 100, 100 |
@@ -3991,7 +3992,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | TUBE | Remote*, Between, Sharp, Pentode |
 | UNEVEN | 0 to 100, 5 |
 | COLOR | 0 to 100, 30 |
-| CIRCUIT | Own*, Clean, Triode, Pentode, Class A, Germanium, JFET, Op-amp, Push-pull, Class AB, Discrete, Cascode, 1073 Class-A, 2520 DOA, Vari-Mu Tube |
+| CIRCUIT | Own*, Clean, Triode, Pentode, Class A, Germanium, JFET, Op-amp, Push-pull, Class AB, Discrete, Cascode, 3-Stage A, Bipolar OA, Tube Bias |
 | IRON | Own*, Off, Nickel, Steel |
 | KEY CUT | 20 to 500, 20 |
 | LINK | 0 to 100, 100 |
@@ -4015,7 +4016,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | RELEASE | 0 to 100, 30 |
 | AUTO | Off*, On |
 | COLOR | 0 to 100, 30 |
-| CIRCUIT | Own*, Clean, Triode, Pentode, Class A, Germanium, JFET, Op-amp, Push-pull, Class AB, Discrete, Cascode, 1073 Class-A, 2520 DOA, Vari-Mu Tube |
+| CIRCUIT | Own*, Clean, Triode, Pentode, Class A, Germanium, JFET, Op-amp, Push-pull, Class AB, Discrete, Cascode, 3-Stage A, Bipolar OA, Tube Bias |
 | IRON | Own*, Off, Nickel, Steel |
 | KEY CUT | 20 to 500, 20 |
 | LINK | 0 to 100, 100 |
@@ -4040,7 +4041,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | SAG | 0 to 100, 60 |
 | AUTO | Off*, On |
 | COLOR | 0 to 100, 30 |
-| CIRCUIT | Own*, Clean, Triode, Pentode, Class A, Germanium, JFET, Op-amp, Push-pull, Class AB, Discrete, Cascode, 1073 Class-A, 2520 DOA, Vari-Mu Tube |
+| CIRCUIT | Own*, Clean, Triode, Pentode, Class A, Germanium, JFET, Op-amp, Push-pull, Class AB, Discrete, Cascode, 3-Stage A, Bipolar OA, Tube Bias |
 | IRON | Own*, Off, Nickel, Steel |
 | KEY CUT | 20 to 500, 20 |
 | LINK | 0 to 100, 100 |
@@ -4063,7 +4064,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | ATTACK | 0 to 100, 40 |
 | RELEASE | 0 to 100, 30 |
 | COLOR | 0 to 100, 30 |
-| CIRCUIT | Own*, Clean, Triode, Pentode, Class A, Germanium, JFET, Op-amp, Push-pull, Class AB, Discrete, Cascode, 1073 Class-A, 2520 DOA, Vari-Mu Tube |
+| CIRCUIT | Own*, Clean, Triode, Pentode, Class A, Germanium, JFET, Op-amp, Push-pull, Class AB, Discrete, Cascode, 3-Stage A, Bipolar OA, Tube Bias |
 | IRON | Own*, Off, Nickel, Steel |
 | KEY CUT | 20 to 500, 20 |
 | LINK | 0 to 100, 100 |
@@ -4086,7 +4087,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | ATTACK | 0 to 100, 40 |
 | RELEASE | 0 to 100, 30 |
 | COLOR | 0 to 100, 30 |
-| CIRCUIT | Own*, Clean, Triode, Pentode, Class A, Germanium, JFET, Op-amp, Push-pull, Class AB, Discrete, Cascode, 1073 Class-A, 2520 DOA, Vari-Mu Tube |
+| CIRCUIT | Own*, Clean, Triode, Pentode, Class A, Germanium, JFET, Op-amp, Push-pull, Class AB, Discrete, Cascode, 3-Stage A, Bipolar OA, Tube Bias |
 | IRON | Own*, Off, Nickel, Steel |
 | KEY CUT | 20 to 500, 20 |
 | LINK | 0 to 100, 100 |
@@ -4112,7 +4113,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | BODY | -100 to 100, 0 |
 | TIGHT | -100 to 100, 0 |
 | COLOR | -100 to 100, 0 |
-| CIRCUIT | Own*, Clean, Triode, Pentode, Class A, Germanium, JFET, Op-amp, Push-pull, Class AB, Discrete, Cascode, 1073 Class-A, 2520 DOA, Vari-Mu Tube |
+| CIRCUIT | Own*, Clean, Triode, Pentode, Class A, Germanium, JFET, Op-amp, Push-pull, Class AB, Discrete, Cascode, 3-Stage A, Bipolar OA, Tube Bias |
 | IRON | Own*, Off, Nickel, Steel |
 | KEY CUT | -100 to 100, 0 |
 | LEVEL | Follows*, Fixed |
@@ -4146,7 +4147,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | BODY | -100 to 100, 0 |
 | TIGHT | -100 to 100, 0 |
 | COLOR | -100 to 100, 0 |
-| CIRCUIT | Own*, Clean, Triode, Pentode, Class A, Germanium, JFET, Op-amp, Push-pull, Class AB, Discrete, Cascode, 1073 Class-A, 2520 DOA, Vari-Mu Tube |
+| CIRCUIT | Own*, Clean, Triode, Pentode, Class A, Germanium, JFET, Op-amp, Push-pull, Class AB, Discrete, Cascode, 3-Stage A, Bipolar OA, Tube Bias |
 | IRON | Own*, Off, Nickel, Steel |
 | KEY CUT | -100 to 100, 0 |
 | LEVEL | Follows*, Fixed |
@@ -4337,14 +4338,14 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | Setting | Values |
 | --- | --- |
 | INPUT DB | -24 to 36, 0 |
-| RATIO | 1:1, 2:1, 3:1, 4:1*, 6:1, 10 Opto, 20:1, Nuke |
+| RATIO | 1:1, 2:1, 3:1, 4:1*, 6:1, 10:1 Slow, 20:1, 100:1 |
 | ATTACK MS | 0.05 to 30, 10 |
 | RELEASE MS | 50 to 3500, 200 |
 | DETECTOR | Forward, Feedback* |
 | KEY HP | Off*, On |
 | KEY BAND | Off*, On |
 | LINK | Off, On* |
-| HARMONICS | Clean*, Dist 2, Dist 3 |
+| HARMONICS | Clean*, Second, Third |
 | COLOR | 0 to 100, 50 |
 | AUDIO HP | Off*, On |
 | MATCH | Off*, On |
@@ -4727,7 +4728,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 | Setting | Values |
 | --- | --- |
-| CIRCUIT | Triode, Pentode, Class A*, Germanium, JFET, Op-amp, Push-pull, Class AB, Discrete, Cascode, 1073 Class-A, 2520 DOA, Vari-Mu Tube |
+| CIRCUIT | Triode, Pentode, Class A*, Germanium, JFET, Op-amp, Push-pull, Class AB, Discrete, Cascode, 3-Stage A, Bipolar OA, Tube Bias |
 | DRIVE DB | -12 to 48, 6 |
 | BIAS | -100 to 100, 0 |
 | IRON IN | Off, Nickel*, Steel |
@@ -5256,8 +5257,8 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 | Setting | Values |
 | --- | --- |
-| MODEL A | Tape TZ*, A/DA 1024, Mistress, MXR 117, SBF-325 |
-| MODEL B | Tape TZ, A/DA 1024*, Mistress, MXR 117, SBF-325 |
+| MODEL A | Tape TZ*, Long BBD, Dark BBD, Mid BBD, Wide Rack |
+| MODEL B | Tape TZ, Long BBD*, Dark BBD, Mid BBD, Wide Rack |
 | ROUTING | Series*, Parallel, Split L/R, Cross FB |
 | LFO SHAPE | Triangle*, Sine, Log, Random |
 | RATE A | 0.05 to 12, 0.32 |
@@ -5271,7 +5272,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | PHASE B | 0 to 360, 180 |
 | CROSS FB | -90 to 90, 20 |
 | ENV MOD | -100 to 100, 15 |
-| COLOR | Clean, JFET A/DA*, 1073 Class-A, Triode, Germanium |
+| COLOR | Clean, JFET*, 3-Stage A, Triode, Germanium |
 | SYNC A | Off*, 1/32, 1/16T, 1/16, 1/8T, 1/16., 1/8, 1/4T, 1/8., 1/4, 1/4., 1/2, 1/2., 1 bar, 2 bars, 4 bars, 8 bars |
 | SYNC B | Off*, 1/32, 1/16T, 1/16, 1/8T, 1/16., 1/8, 1/4T, 1/8., 1/4, 1/4., 1/2, 1/2., 1 bar, 2 bars, 4 bars, 8 bars |
 | BALANCE | 0 to 100, 50 |
@@ -5530,32 +5531,6 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | CV AMT | -100 to 100, 50 |
 | MIX | 0 to 100, 40 |
 
-### Horizon T14, 80s & modern delay
-
-[View full panel](EffectPanels.md#horizon80)
-
-**In:** In (audio), Time (cv)<br>
-**Out:** Out (audio)
-
-| Setting | Values |
-| --- | --- |
-| MODE | BBD DM-2, PCM 42*, SDE 3000, TC 2290, H3000 Micro |
-| ERA | 1981, 1983*, 1985, Modern |
-| BITS | Float, 24-bit, 16-bit*, 14-bit, 12-bit, 10-bit, 8-bit |
-| COLOR | Clean, 1073 Class-A*, 2520 DOA, Triode, Vari-Mu, Germanium, 80s Op-Amp |
-| SYNC | Off*, 1/32, 1/16T, 1/16, 1/8T, 1/16., 1/8, 1/4T, 1/8., 1/4, 1/4., 1/2, 1/2., 1 bar, 2 bars, 4 bars, 8 bars |
-| TIME MS | 10 to 2000, 340 |
-| FEEDBACK | 0 to 115, 52 |
-| MOD HZ | 0.05 to 6, 0.45 |
-| MOD DEPTH | 0 to 100, 25 |
-| TONE | 0 to 100, 65 |
-| DUCK | 0 to 100, 35 |
-| INVERT | Off*, On |
-| HOLD | Off*, On |
-| DRIVE | 0 to 100, 25 |
-| CV AMT | -100 to 100, 50 |
-| MIX | 0 to 100, 35 |
-
 ### Cricket T05, Multitap echo
 
 [View full panel](EffectPanels.md#cricket)
@@ -5776,7 +5751,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 | Setting | Values |
 | --- | --- |
-| ROOM | Capitol*, Abbey, Gold Star, Stairwell |
+| ROOM | Large Tile*, Mid Tile, Small Tile, Stairwell |
 | DECAY MS | 300 to 6000, 1800 |
 | DISTANCE | 0 to 100, 55 |
 | DAMP | 0 to 100, 40 |
@@ -5787,30 +5762,6 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | WIDTH | 0 to 100, 80 |
 | CV AMT | -100 to 100, 50 |
 | MIX | 0 to 100, 30 |
-
-### Vesper R12, 80s & modern reverb
-
-[View full panel](EffectPanels.md#vesper80)
-
-**In:** In (audio), Decay (cv)<br>
-**Out:** Out (audio)
-
-| Setting | Values |
-| --- | --- |
-| MODE | Hall 480*, Plate 250, Gated RMX, Bloom II, Sanctuary |
-| ERA | 1978, 1984*, 1988, Modern |
-| BITS | Float, 24-bit, 16-bit*, 14-bit, 12-bit, 10-bit, 8-bit |
-| COLOR | Clean, 1073 Class-A*, 2520 DOA, Triode, Vari-Mu, Germanium, 80s Op-Amp |
-| DECAY MS | 150 to 12000, 2600 |
-| PRE DELAY | 0 to 200, 24 |
-| SIZE | 0 to 100, 65 |
-| DIFFUSE | 0 to 100, 72 |
-| MOD | 0 to 100, 48 |
-| DAMP | 0 to 100, 42 |
-| BASS MULT | 50 to 200, 120 |
-| DRIVE | 0 to 100, 25 |
-| CV AMT | -100 to 100, 50 |
-| MIX | 0 to 100, 35 |
 
 ### Fossil R07, Convolution
 
@@ -6304,6 +6255,266 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | INPUT | Auto*, Left, Right, Mid |
 | OUTPUT | Through*, Mute |
 
+## 80s FX
+
+### Horizon T14, 80s & modern delay
+
+[View full panel](EffectPanels.md#horizon80)
+
+**In:** In (audio), Time (cv)<br>
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| MODE | Bucket, Clock Sweep*, Emphasis, Duck Echo, Detune |
+| ERA | 1981, 1983*, 1985, Modern |
+| BITS | Float, 24-bit, 16-bit*, 14-bit, 12-bit, 10-bit, 8-bit |
+| COLOR | Clean, 3-Stage A*, Bipolar OA, Triode, Tube Bias, Germanium, Fast IC |
+| SYNC | Off*, 1/32, 1/16T, 1/16, 1/8T, 1/16., 1/8, 1/4T, 1/8., 1/4, 1/4., 1/2, 1/2., 1 bar, 2 bars, 4 bars, 8 bars |
+| TIME MS | 10 to 2000, 340 |
+| FEEDBACK | 0 to 115, 52 |
+| MOD HZ | 0.05 to 6, 0.45 |
+| MOD DEPTH | 0 to 100, 25 |
+| TONE | 0 to 100, 65 |
+| DUCK | 0 to 100, 35 |
+| INVERT | Off*, On |
+| HOLD | Off*, On |
+| DRIVE | 0 to 100, 25 |
+| CV AMT | -100 to 100, 50 |
+| MIX | 0 to 100, 35 |
+
+### Vesper R12, 80s & modern reverb
+
+[View full panel](EffectPanels.md#vesper80)
+
+**In:** In (audio), Decay (cv)<br>
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| MODE | Grand Hall*, Foil Plate, Cut Room, Bloom, Sanctuary |
+| ERA | 1978, 1984*, 1988, Modern |
+| BITS | Float, 24-bit, 16-bit*, 14-bit, 12-bit, 10-bit, 8-bit |
+| COLOR | Clean, 3-Stage A*, Bipolar OA, Triode, Tube Bias, Germanium, Fast IC |
+| DECAY MS | 150 to 12000, 2600 |
+| PRE DELAY | 0 to 200, 24 |
+| SIZE | 0 to 100, 65 |
+| DIFFUSE | 0 to 100, 72 |
+| MOD | 0 to 100, 48 |
+| DAMP | 0 to 100, 42 |
+| BASS MULT | 50 to 200, 120 |
+| DRIVE | 0 to 100, 25 |
+| CV AMT | -100 to 100, 50 |
+| MIX | 0 to 100, 35 |
+
+### ECOFX 4, Four-block FX
+
+[View full panel](EffectPanels.md#ecofx4)
+
+**In:** In (audio), Aux (audio), Motion (cv)<br>
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| PATCH | Glass Works*, Return Path, Folded Room, Moving Walls, Sixteen Bands, Quad Desk, Reverse Field, Paired Sends, Infinite Glass, Twin Mono, Computer Voice, Split Drums, Bench Hall, Stereo Control |
+| MOTION | 0 to 100, 50 |
+| FEEDBACK | 0 to 100, 50 |
+| BALANCE | 0 to 100, 50 |
+| A MIX | 0 to 100, 50 |
+| B MIX | 0 to 100, 50 |
+| C MIX | 0 to 100, 50 |
+| D MIX | 0 to 100, 50 |
+| TIME | 0 to 100, 50 |
+| RATE | 0 to 100, 50 |
+| DEPTH | 0 to 100, 50 |
+| DECAY | 0 to 100, 50 |
+| TONE | 0 to 100, 50 |
+| DRIVE | 0 to 100, 50 |
+| AUX | 0 to 100, 50 |
+| OUTPUT | 0 to 100, 50 |
+| CV AMT | -100 to 100, 50 |
+| MIX | 0 to 100, 100 |
+
+### Harmonize 80, Dual pitch shift
+
+[View full panel](EffectPanels.md#harmonize80)
+
+**In:** In (audio), Shift (cv)<br>
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| MODE | Micro*, Parallel, Reverse, Cascade |
+| SHIFT L | -24 to 24, 7 |
+| SHIFT R | -24 to 24, 12 |
+| FINE L | -100 to 100, -8 |
+| FINE R | -100 to 100, 8 |
+| DELAY L | 0 to 750, 7 |
+| DELAY R | 0 to 750, 12 |
+| WINDOW | 12 to 160, 40 |
+| FEEDBACK | 0 to 95, 12 |
+| CROSS | 0 to 100, 25 |
+| TONE | 300 to 20000, 11500 |
+| WIDTH | 0 to 150, 100 |
+| RATE | 0.01 to 8, 0.23 |
+| DEPTH | 0 to 100, 2 |
+| COLOR | Clean, Digital*, Analog |
+| DRIVE | 0 to 100, 20 |
+| CV AMT | -100 to 100, 50 |
+| MIX | 0 to 100, 32 |
+
+### Copper Air 80, Stereo BBD
+
+[View full panel](EffectPanels.md#copper_air80)
+
+**In:** In (audio), Clock (cv)<br>
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| MODE | Silk, Float*, Wide, Rush |
+| SPEED | 25 to 300, 100 |
+| DEPTH | 0 to 100, 55 |
+| WIDTH | 0 to 180, 110 |
+| CROSS | 0 to 100, 40 |
+| BASS HZ | 30 to 900, 140 |
+| DRIVE DB | -12 to 18, 0 |
+| COMPAND | 0 to 100, 45 |
+| NOISE | 0 to 100, 0 |
+| CV AMT | -100 to 100, 50 |
+| MIX | 0 to 100, 40 |
+
+### Cut Bloom 80, Gated ambience
+
+[View full panel](EffectPanels.md#cut_bloom80)
+
+**In:** In (audio), Shape (cv)<br>
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| SHAPE | Gate*, Reverse, Bloom, Decay, Ambience, Reverse 2 |
+| LENGTH MS | 60 to 1200, 385 |
+| PRE MS | 0 to 140, 12 |
+| DENSITY | 0 to 100, 85 |
+| CONTOUR | 0 to 100, 68 |
+| TONE | 600 to 18000, 9200 |
+| WIDTH | 0 to 180, 108 |
+| DRIVE | 0 to 100, 18 |
+| ATTACK MS | 0 to 80, 4 |
+| PLATEAU | 0 to 100, 90 |
+| RELEASE MS | 0 to 300, 32 |
+| DIFFUSION | 0 to 100, 74 |
+| IMAGE | 0 to 100, 78 |
+| SKEW | -100 to 100, 30 |
+| SYNC | Free*, 1/16, 1/8T, 1/8, 1/8D, 1/4, 1/2 |
+| WORD | Float*, Range 12, Fixed 28 |
+| CV AMT | -100 to 100, 50 |
+| MIX | 0 to 100, 35 |
+
+### Dusk Choir 80, Digital ensemble
+
+[View full panel](EffectPanels.md#dusk_choir80)
+
+**In:** In (audio), Depth (cv)<br>
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| MODE | Glass, Strings*, Cloud, Rotor |
+| RATE HZ | 0.03 to 6, 0.43 |
+| DEPTH | 0 to 100, 54 |
+| DELAY MS | 4 to 65, 17 |
+| WANDER | 0 to 100, 32 |
+| ROOM | 0 to 100, 36 |
+| TONE | 1000 to 20000, 12400 |
+| WIDTH | 0 to 180, 115 |
+| CV AMT | -100 to 100, 50 |
+| MIX | 0 to 100, 45 |
+
+### Reel Mist 80, Time sampler
+
+[View full panel](EffectPanels.md#reel_mist80)
+
+**In:** In (audio), Speed (cv)<br>
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| STATE | Roll*, Hold |
+| PLAY | Reverse*, Half, Double, Tape |
+| LENGTH MS | 60 to 2000, 360 |
+| PITCH | -12 to 12, 0 |
+| OFFSET | 0 to 100, 0 |
+| TAPS | 0 to 100, 45 |
+| FEEDBACK | 0 to 100, 22 |
+| TONE | 400 to 18000, 9600 |
+| WIDTH | 0 to 160, 110 |
+| CV AMT | -100 to 100, 50 |
+| MIX | 0 to 100, 52 |
+
+### Glass Nave 80, Moving reverb
+
+[View full panel](EffectPanels.md#glass_nave80)
+
+**In:** In (audio), Decay (cv)<br>
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| MODE | Random Hall*, Concert, Ambience, Plate, Chords |
+| PRE MS | 0 to 200, 18 |
+| DECAY MS | 150 to 18000, 3200 |
+| SIZE | 0 to 100, 60 |
+| DIFFUSE | 0 to 100, 72 |
+| BUILD | 0 to 100, 32 |
+| EARLY | 0 to 100, 34 |
+| LATE | 0 to 100, 78 |
+| BASS MULT | 50 to 200, 125 |
+| DAMP | 0 to 100, 42 |
+| MOTION | 0 to 100, 56 |
+| WANDER | 0 to 100, 45 |
+| WIDTH | 0 to 180, 115 |
+| COLOR | 0 to 100, 20 |
+| ROOT | 24 to 84, 48 |
+| CHORD | Minor 9*, Major 7, Suspended, Fifths, Open 6 |
+| RESONATE | 0 to 100, 65 |
+| HOLD | Off*, On |
+| CONVERTER | Studio*, Float 12, SAR 16 |
+| CV AMT | -100 to 100, 50 |
+| MIX | 0 to 100, 35 |
+
+### Canal Loop 80, Delay sampler
+
+[View full panel](EffectPanels.md#canal_loop80)
+
+**In:** In (audio), Pitch (cv)<br>
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| MODE | Delay*, Loop, One Shot, Stretch |
+| TIME MS | 20 to 2000, 375 |
+| OFFSET MS | -100 to 100, 0 |
+| FEEDBACK | 0 to 98, 42 |
+| CROSS | 0 to 100, 55 |
+| TONE | 300 to 20000, 9500 |
+| DRIVE | 0 to 100, 15 |
+| RATE HZ | 0.05 to 6, 0.35 |
+| DEPTH | 0 to 100, 12 |
+| PITCH | -12 to 12, 0 |
+| DURATION | 50 to 200, 100 |
+| REVERSE | Off*, On |
+| START | 0 to 95, 0 |
+| END | 5 to 100, 100 |
+| FADE MS | 0 to 60, 6 |
+| GRAB | Off*, On |
+| RETRIG | Off*, On |
+| TRIGGER DB | -60 to 0, 0 |
+| OVERDUB | 0 to 100, 0 |
+| CV AMT | -100 to 100, 50 |
+| MIX | 0 to 100, 40 |
+
 ## Voice
 
 ### Larynx P05, Vocoder
@@ -6344,7 +6555,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | SPREAD | 0 to 100, 65 |
 | ENSEMBLE | 0 to 100, 45 |
 | HOLD | Off*, On |
-| COLOR | Clean, Class A*, Triode, Vari-mu, Germanium |
+| COLOR | Clean, Class A*, Triode, Tube Bias, Germanium |
 | OUT DB | -24 to 24, 3 |
 | CHORD | Carrier*, One note, Octave, Fifth, Major, Minor, Fourth, Major 7, Minor 7, Minor 9, Song |
 | PATCH | Straight*, Two up, Two down, Mirror, Pairs, Halves |
@@ -7304,7 +7515,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | LIN AMT | 0 to 100, 0 |
 | SYNC | Off, Hard*, Soft |
 
-### Castor 43 VCO, Bright CEM3340
+### Castor 43 VCO, Bright ramp core
 
 **In:** Pitch (cv), Sync (audio), FM (cv), PWM (cv), Lin FM (audio)<br>
 **Out:** Out (audio), Saw (audio), Pulse (audio), Triangle (audio), Sub (audio)
@@ -7326,7 +7537,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | LIN AMT | 0 to 100, 0 |
 | SYNC | Off, Hard*, Soft, Turn |
 
-### Pollux 44 VCO, Raw SSM2030
+### Pollux 44 VCO, Raw saw core
 
 **In:** Pitch (cv), Sync (audio), FM (cv), PWM (cv), Lin FM (audio)<br>
 **Out:** Out (audio), Saw (audio), Pulse (audio), Triangle (audio)
@@ -7422,7 +7633,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | CURVE | 0 to 100, 15 |
 | AGE | 0 to 100, 40 |
 
-### Nix 49, Glassy CEM3394
+### Nix 49, Glassy voice IC
 
 **In:** Pitch (cv), FM (cv), PWM (cv), Cutoff (cv), Volume (cv), In (audio)<br>
 **Out:** Out (audio), Osc (audio)
@@ -7483,7 +7694,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | WIDTH CV | -100 to 100, 50 |
 | AGE | 0 to 100, 25 |
 
-### Pollux F44, Open SSM2040
+### Pollux F44, Open four-pole
 
 **In:** In (audio), Cutoff (cv), Pitch (cv), Reso (cv)<br>
 **Out:** Out (audio)
@@ -7499,7 +7710,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | BASS | 0 to 100, 0 |
 | AGE | 0 to 100, 25 |
 
-### Castor F43, Smooth CEM3320
+### Castor F43, Smooth four-pole
 
 **In:** In (audio), Cutoff (cv), Pitch (cv), Reso (cv)<br>
 **Out:** Out (audio)
@@ -7515,7 +7726,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | BASS | 0 to 100, 0 |
 | AGE | 0 to 100, 25 |
 
-### Mira F45, Airy CA3080 SVF
+### Mira F45, Airy OTA filter
 
 **In:** In (audio), Cutoff (cv), Pitch (cv), Reso (cv), Morph (cv)<br>
 **Out:** Out (audio), Low (audio), Band (audio), High (audio)
@@ -7583,7 +7794,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | KEY | 0 to 100, 30 |
 | DRIVE DB | -24 to 24, 0 |
 
-### Rhea F48, Screaming Korg35
+### Rhea F48, Sharp two-pole
 
 **In:** In (audio), Cutoff (cv), Pitch (cv), Reso (cv)<br>
 **Out:** Out (audio)
@@ -7613,7 +7824,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | RELEASE | 1 to 10000, 250 |
 | VELO | 0 to 100, 0 |
 
-### Castor A43, Snappy CEM3310
+### Castor A43, Snappy ADSR
 
 **In:** Gate (cv), Trigger (cv), Velo (cv), Time (cv), Pitch (cv)<br>
 **Out:** Env (cv), Inverse (cv)
@@ -7678,7 +7889,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | VELO | 0 to 100, 60 |
 | DRIVE DB | -24 to 24, 0 |
 
-### Castor A44, Clean CEM3360
+### Castor A44, Clean stereo VCA
 
 **In:** In (audio), CV (cv), Velo (cv), Pan (cv)<br>
 **Out:** Out (audio)
@@ -7819,7 +8030,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | PAN | -100 to 100, 0 |
 | PAN AMT | 0 to 100, 100 |
 
-### Zorya F51, Howling KR140UD12
+### Zorya F51, Howling op-amp
 
 **In:** In (audio), Cutoff (cv), Pitch (cv), Reso (cv)<br>
 **Out:** Out (audio)
@@ -7834,7 +8045,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | DRIVE DB | -24 to 24, 0 |
 | AGE | 0 to 100, 25 |
 
-### Mimosa F52, Dirty CD4069
+### Mimosa F52, Dirty logic gates
 
 **In:** In (audio), Cutoff (cv), Pitch (cv), Reso (cv)<br>
 **Out:** Out (audio)

@@ -296,7 +296,7 @@ test "CL1 Signal Chain saves S5 C4 and D1 and loads the factory patches" {
         for (0..m.params.len) |i| try T.expectEqual(m.get(i), restored.get(i));
         var id = restored.id;
         const c4 = [_][]const u8{ "Soft Iron", "Valve Bloom", "Side Light", "Diode Punch", "Broken Glass" };
-        const d1 = [_][]const u8{ "Soft Clamp", "Drum Snap", "Opto Hold", "Parallel Nuke", "Color Only", "Key Focus" };
+        const d1 = [_][]const u8{ "Soft Clamp", "Drum Snap", "Opto Hold", "Parallel Limit", "Color Only", "Key Focus" };
         const names: []const []const u8 = if (kind == .c4_forge) &c4 else &d1;
         for (names) |name| {
             var buf: [128]u8 = undefined;

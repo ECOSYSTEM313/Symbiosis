@@ -1,9 +1,6 @@
-//! Dandelion: random voltages, after the Source of Uncertainty that Don Buchla
-//! built and the random samplers that came after it. At each tick of its clock
-//! it has a new value, in steps and also gliding, it wanders all the time, and
-//! it lets ticks through or holds them back. It can keep a stretch of what it
-//! made and go round it, changing a little at a time. The same seed always
-//! gives the same numbers.
+//! Dandelion generates stepped and gliding voltages on clock ticks,
+//! a continuous random walk and probabilistic gates. It can loop a
+//! sequence and gradually change it. The same seed repeats the sequence.
 const std = @import("std");
 const m = @import("math.zig");
 const Uncertainty = @This();

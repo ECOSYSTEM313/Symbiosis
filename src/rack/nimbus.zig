@@ -1,10 +1,8 @@
-//! Nimbus: giant 8-voice polyphonic ambient pad synthesizer.
-//! Combines 4-corner 2D Vector & WaveScan synthesis with automated Lissajous
-//! orbit, Hydrasynth-style phase-difference comb warp, SOMA Lyra-8 cross-FM,
-//! Prophet-6 per-voice analog drift, MPE / polyphonic aftertouch expression,
-//! a ZDF 4-pole analog ladder filter, a 3-bandpass A-E-I-O-U vowel formant
-//! morph filter, Juno-style stereo BBD ensemble chorus, ambient shimmer bloom,
-//! and physically modelled analog circuitry color flavors.
+//! Nimbus is an eight-voice pad synth with four-corner vector mixing,
+//! wavetable scanning and a Lissajous orbit. Cross-FM, phase-difference
+//! comb shaping, per-voice drift, MPE and polyphonic aftertouch feed a
+//! four-pole ZDF ladder and a three-band vowel filter. The stereo return
+//! combines bucket-brigade chorus, shimmer and selectable output circuits.
 const std = @import("std");
 const midi = @import("midi");
 const fx = @import("fx");

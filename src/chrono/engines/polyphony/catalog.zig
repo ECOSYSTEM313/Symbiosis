@@ -6,7 +6,7 @@ pub const instruments = [_]o.Instrument{
     .{ .id = "electric_piano", .name = "Electric piano", .family = .keys, .program = 4, .low = 28, .high = 103, .preferred_low = 43, .preferred_high = 79 },
     .{ .id = "fm_piano", .name = "FM-style electric piano", .family = .keys, .program = 5, .low = 28, .high = 103, .preferred_low = 48, .preferred_high = 79 },
     .{ .id = "harpsichord", .name = "Harpsichord", .family = .keys, .program = 6, .low = 29, .high = 89, .preferred_low = 45, .preferred_high = 77 },
-    .{ .id = "clavinet", .name = "Clavinet", .family = .keys, .program = 7, .low = 36, .high = 96, .preferred_low = 45, .preferred_high = 77 },
+    .{ .id = "clavinet", .name = "Clav Keys", .family = .keys, .program = 7, .low = 36, .high = 96, .preferred_low = 45, .preferred_high = 77 },
     .{ .id = "celesta", .name = "Celesta", .family = .mallet, .program = 8, .low = 48, .high = 108, .preferred_low = 60, .preferred_high = 96 },
     .{ .id = "glockenspiel", .name = "Glockenspiel", .family = .mallet, .program = 9, .low = 67, .high = 108, .preferred_low = 72, .preferred_high = 96 },
     .{ .id = "music_box", .name = "Music box", .family = .mallet, .program = 10, .low = 48, .high = 96, .preferred_low = 60, .preferred_high = 88 },

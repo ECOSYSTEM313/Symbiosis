@@ -17,7 +17,7 @@ In **Devices** and **Rack**, the highlighted number is the current note count. I
 
 Press **⌘F** and type a name, number or sound type. A model number identifies a design. For instance, **Coral Reef 12** has twelve top oscillators and can play a whole keyboard in **ALL** mode. Related parts share a number, so **Castor 43 VCO**, **Castor F43** and **Castor A43** work as a starting point for a subtractive patch.
 
-Older names are search aliases. Existing project identifiers and plug-in IDs stay the same. The preset menu shows presets from former directories under **Legacy**. Saving a new voice limit on Vela 08, Coral Reef 12 or Grain 24 requires project format 26, chain format 4 or device preset format 3. Keep a separate copy for older readers.
+Use the current family name or a sound description. Try **cabinet cardea6**, **cabinet vesta1** or **cabinets flare**. The browser uses native names. Preset lookup can still read former device directories.
 
 ## Integrated instruments
 
@@ -82,12 +82,19 @@ Older names are search aliases. Existing project identifiers and plug-in IDs sta
 
 | Model | Type |
 | --- | --- |
-| Enceladus 81 | Three-VCO brass |
-| Miranda 82 | Ring-mod reed |
-| Nereid 83 | Tidal pulse pad |
-| Pleiades 84 | Three-rank brass |
-| Rigel 85 | Linear FM tines |
-| Hyperion 86 | Reeds and flute |
+| Cardea6 Brass | Three-VCO brass |
+| Cardea6 Reed | Ring-mod reed |
+| Cardea6 Tide | Tidal pulse pad |
+| Vesta1 Flare | Three-rank brass |
+| Vesta1 Tine | Linear FM tines |
+| Vesta1 Choir | Reeds and flute |
+| Vesta1 Brass | Staggered brass pad |
+| Vesta1 Orbit | Sequenced six-oscillator pad |
+
+## Other instruments
+
+| Model | Type |
+| --- | --- |
 | Vostok 87 | Howling duo lead |
 | Mimas 88 | Dirty logic bass |
 | Umbriel 89 | Undertone choir |
@@ -119,13 +126,13 @@ Older names are search aliases. Existing project identifiers and plug-in IDs sta
 | Bulrush 19 | Blown pipe |
 | Chameleon 20 | 18 sound engines |
 | Protein osc 21 | Build it yourself |
-| Hydra 41 VCO | Transistor core |
-| Hydra 42 VCO | Modular ramp core |
+| Vesta1 Drift | Transistor core |
+| Vesta1 VCO | Modular ramp core |
 | Castor 43 VCO | Precision ramp |
 | Pollux 44 VCO | Analog ramp |
 | Mira 45 VCO | Variable wave |
-| Lyra 46 DCO | Clocked pulse |
-| Ion 47 VCO | Acid bass |
+| Pluto1 DCO | Clocked pulse |
+| Pluto1 Acid | Acid bass |
 | Rhea 48 VCO | Discrete core |
 | Nix 49 | Chip synth |
 | Kraz 54 osc | Buzzing gas tubes |
@@ -139,13 +146,13 @@ Older names are search aliases. Existing project identifiers and plug-in IDs sta
 | Protein F03 | Build it yourself |
 | Dragonfly F04 | Six-way filter |
 | Tied VCF F05 | Two tied filters |
-| Hydra F41 | Ladder VCF |
-| Hydra F42 | Dual ladder VCF |
+| Vesta1 Ladder | Ladder VCF |
+| Vesta1 VCF | Dual ladder VCF |
 | Castor F43 | Four-pole VCF |
 | Pollux F44 | Four-pole VCF |
 | Mira F45 | Morphing VCF |
-| Lyra F46 | OTA filter |
-| Ion F47 | Diode ladder |
+| Pluto1 OTA | OTA filter |
+| Pluto1 Diode | Diode ladder |
 | Rhea F48 | Dual-mode VCF |
 | Mira F49 | Pole mixer |
 | Zorya F51 | Howling KR140UD12 |
@@ -163,11 +170,11 @@ Older names are search aliases. Existing project identifiers and plug-in IDs sta
 
 | Model | Type |
 | --- | --- |
-| Hydra A42 | Loop envelope |
+| Vesta1 Env | Loop envelope |
 | Castor A43 | Analog ADSR |
 | Castor A44 | Panning VCA |
 | Phase A45 | Voice modulation |
-| Lyra A46 | OTA amplifier |
+| Pluto1 Amp | OTA amplifier |
 | Swoop A50 | Dip envelope |
 
 ## N · MIDI effects
@@ -286,6 +293,10 @@ They have numbers of their own, written with a line, and are not part of the X s
 | Maple M06 | Turning speaker |
 | Steps M07 | Drawn steps |
 | Warble M10 | Tape transport |
+
+## 80s FX
+
+Browse the [ten native processors](../src/fx/80s/README.md) by sound and compare [wide and 3U panels](EffectPanels.md#80s-fx). For modulation start with Copper Air 80 or Dusk Choir 80. For sampling try Canal Loop 80 or Reel Mist 80. For moving spaces compare Cut Bloom 80, Glass Nave 80 and Vesper R12. Horizon T14 handles echoes, Harmonize 80 adds two pitch voices and ECOFX 4 combines several stages.
 
 ## T · Delay and time effects
 

@@ -1,5 +1,4 @@
-//! Moog's circuits in the rack: what each new module does, and what stays as it
-//! was.
+//! Vesta1 waveform, range and coupling tests.
 const std = @import("std");
 const sig = @import("../../signal.zig");
 const Module = @import("../../module.zig");
@@ -153,7 +152,7 @@ fn listen(b: Bench, jack: usize, to: []f32) void {
         for (b.m.out[jack].audio.data[0], to[n..][0..64]) |x, *y| y.* = x[0];
     }
 }
-test "each wave of the Model D is the one that its panel shows" {
+test "each wave of the Vesta1 oscillator is the one that its panel shows" {
     const x = try alloc.create([9600]f32);
     defer alloc.destroy(x);
     for (Vesta.waves, 0..) |wave, i| {
@@ -196,7 +195,7 @@ test "each wave of the Model D is the one that its panel shows" {
         try expect(std.mem.max(f32, x) > 0.95 and std.mem.min(f32, x) < -0.95);
     }
 }
-test "Moog's oscillators go down as far as a slow vibrato" {
+test "Vesta1 oscillators go down as far as a slow vibrato" {
     for ([_]Module.Kind{ .model_d, .vesta1_vco }) |kind| {
         const b = try Bench.init(kind);
         defer b.deinit();

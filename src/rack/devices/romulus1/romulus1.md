@@ -1,11 +1,15 @@
-The **E-mu 2000 VCA** and **2350 Dual Delayed Transient Generator** round out the core voice architecture:
+# Romulus1 • Oscillator, filter and contour circuits
 
-* **2000 VCA:** Supports both **Linear** (ideal for audio-rate AM/ring-like modulation and CV scaling) and **Exponential** (80 dB musical gain curve for amplitude shaping) responses, with a subtle SSM2020-style OTA soft-clipper on the audio input and a 1-pole CV smoother to eliminate zipper noise.
-* **2350 Dual Delayed Transient Generator:** Two independent **DADSR** (Delay, Attack, Decay, Sustain, Release) envelopes per module. Rather than linear ramps, analog transient generators charge and discharge an RC capacitor—using an overshoot target (`1.2`) on Attack gives the punchy, concave-down E-mu transient while guaranteeing finite-time completion.
+The [rack guide](../../../../Rack/Romulus1/README.md) covers the playable device. This notebook collects independent Zig experiments in synchronous gating, oversampled feedback, modulation and gain control. The examples retain their original source identifiers and use local imports. They describe circuit behavior and have no hardware calibration.
+
+## Amplitude and envelopes
+
+* **OTA gain control** has a linear response for audio-rate modulation and CV scaling, plus an exponential response spanning 80 dB for amplitude shaping. A soft clipper approximates the SSM2020 input stage. A one-pole smoother reduces control steps.
+* **Dual delayed contours** give each path its own delay, attack, decay, sustain and release settings. During attack the RC model approaches `1.2`, crossing the target level of `1.0` in finite time. Adjust the delay independently for a second transient.
 
 ---
 
-### Native Zero-Allocation Zig Implementation (`emu_vca_env.zig`)
+### Gain and contour implementation
 
 ```zig
 const std = @import("std");
@@ -17,7 +21,7 @@ inline fn fastTanh(x: f64) f64 {
 }
 
 // ============================================================================
-// 1. E-mu 2000 VCA (Linear & Exponential Modes + OTA Saturation)
+// 1. OTA VCA (Linear & Exponential Modes + OTA Saturation)
 // ============================================================================
 
 pub const VcaMode = enum(u8) {
@@ -64,7 +68,7 @@ pub const Vca2000 = struct {
 };
 
 // ============================================================================
-// 2. E-mu 2350 Dual Delayed Transient Generator (DADSR)
+// 2. Dual delayed envelope generator (DADSR)
 // ============================================================================
 
 pub const EnvStage = enum(u8) {
@@ -165,7 +169,7 @@ pub const TransientGen = struct {
     }
 };
 
-/// Complete E-mu 2350 Dual Delayed Transient Generator module
+/// Complete Dual delayed envelope generator module
 pub const Emu2350 = struct {
     env_a: TransientGen = .{},
     env_b: TransientGen = .{},
@@ -175,7 +179,7 @@ pub const Emu2350 = struct {
 // Unit Tests
 // ============================================================================
 
-test "2350 DADSR transitions cleanly through Delay -> Attack -> Decay -> Sustain -> Release" {
+test "DADSR transitions cleanly through Delay -> Attack -> Decay -> Sustain -> Release" {
     var env = TransientGen{};
     const sr: f64 = 48000.0;
     const inv_sr = 1.0 / sr;
@@ -209,7 +213,7 @@ test "2350 DADSR transitions cleanly through Delay -> Attack -> Decay -> Sustain
     try std.testing.expectEqual(@as(f64, 0.0), env.level);
 }
 
-test "2000 VCA linear vs exponential response" {
+test "OTA VCA linear vs exponential response" {
     var vca_lin = Vca2000{};
     var vca_exp = Vca2000{};
     const inv_sr = 1.0 / 48000.0;
@@ -229,11 +233,13 @@ test "2000 VCA linear vs exponential response" {
 
 ```
 
-### Integration Tip for Your Zig DAW
+### Audio block integration
 
-For maximum speed on the audio thread, hoist the `rcCoeff()` `@exp(...)` calls out of `tick()` into a `prepareBlock(p: EnvParams, inv_sr: f64)` helper called once per 64-sample audio block—eliminating per-sample transcendental math while keeping sample-accurate stage transitions.
+When envelope times remain fixed within an audio block, compute the `rcCoeff()` values once in a preparation step. Recompute on parameter changes and keep state transitions sample accurate.
 
-Here is a complete, zero-allocation **E-mu Modular Voice** (`emu_voice.zig`) that wires dual `Vco2200` oscillators, the `Emu2350` dual DADSR, the 2x-oversampled `Vcf2100Os2x` SSM2040 filter, and the `Vca2000` into a 16-slot bipolar modulation matrix—supporting both control-rate envelopes and audio-rate FM/PWM.
+## Two-oscillator voice
+
+Two oscillators feed a 2× oversampled SSM2040 filter model and a final gain stage. A 16-slot bipolar matrix carries both control-rate envelopes and audio-rate FM and PWM. The example imports the circuit sketches as local modules.
 
 ```zig
 const std = @import("std");
@@ -322,7 +328,7 @@ pub const OscMix = struct {
     pw: f32 = 0.5,
     semi_offset: f32 = 0.0, // Semitones relative to note pitch
     detune_cents: f32 = 0.0,
-    sync_gate: bool = false, // Enable E-mu 2200 synchronous gating
+    sync_gate: bool = false, // Enable synchronous gating
 };
 
 pub const VoiceParams = struct {
@@ -344,7 +350,7 @@ pub const VoiceParams = struct {
 };
 
 // ============================================================================
-// 3. Complete E-mu Modular Synth Voice
+// 3. Complete Romulus1 voice
 // ============================================================================
 
 pub const EmuVoice = struct {
@@ -389,7 +395,7 @@ pub const EmuVoice = struct {
         mod_wheel: f32,
         inv_sr: f64,
     ) f32 {
-        // 1. Tick E-mu 2350 Dual DADSR
+        // 1. Tick Dual DADSR
         const env_a = self.env.env_a.tick(self.gate, p.env_a, inv_sr);
         const env_b = self.env.env_b.tick(self.gate, p.env_b, inv_sr);
 
@@ -429,7 +435,7 @@ pub const EmuVoice = struct {
         self.prev_vco2_tri = o2.tri;
         self.prev_vco2_saw = o2.saw;
 
-        // 4. Mix VCO1 + VCO2 into E-mu 2100 SSM2040 2x-Oversampled VCF
+        // 4. Mix VCO1 + VCO2 into SSM2040 2x-Oversampled VCF
         const mix1 = o1.saw * p.vco1.saw + o1.pulse * p.vco1.pulse + o1.tri * p.vco1.tri + o1.sine * p.vco1.sine;
         const mix2 = (o2.saw * p.vco2.saw + o2.pulse * p.vco2.pulse + o2.tri * p.vco2.tri + o2.sine * p.vco2.sine) * p.vco2_level;
         const vcf_in = (mix1 + mix2) * 0.5;
@@ -439,7 +445,7 @@ pub const EmuVoice = struct {
         const res = p.vcf_res + @as(f64, mod[@intFromEnum(ModDest.vcf_res)]);
         const vcf_out = self.vcf.tick(vcf_in, cutoff_hz, res, inv_sr);
 
-        // 5. Shape amplitude through E-mu 2000 VCA
+        // 5. Shape amplitude through OTA VCA
         // Env A is hard-normalled to VCA CV (scaled by velocity), plus matrix additive CV
         self.vca.drive = p.vca_drive;
         const vca_cv = env_a * @as(f64, self.velocity) + @as(f64, mod[@intFromEnum(ModDest.vca_gain)]);
@@ -462,7 +468,7 @@ pub const EmuVoice = struct {
 };
 
 // ============================================================================
-// Unit Test: Classic E-mu Bass Patch (Env B -> Cutoff, VCO2 Tri -> VCO1 PWM)
+// Unit Test: Romulus1 bass patch (Env B -> Cutoff, VCO2 Tri -> VCO1 PWM)
 // ============================================================================
 
 test "EmuVoice renders finite audio and idles cleanly after noteOff" {
@@ -498,10 +504,10 @@ test "EmuVoice renders finite audio and idles cleanly after noteOff" {
 
 ### Architecture Highlights
 
-* **Audio-Rate Modulation Built-In:** Caching `prev_vco1_sine`, `prev_vco2_tri`, and `prev_vco2_saw` lets you patch VCO2 into VCO1's pitch (exponential FM), VCO1's pulse width (audio-rate PWM), or the 2100 VCF cutoff (filter FM) through the exact same `ModMatrix` as envelopes and keytracking.
-* **Polyphony-Ready:** `VoiceParams` is read-only and shared across all voices, while `EmuVoice.processBlockAccum` skips idle voices and sums active voices directly into your DAW's track bus buffer.
+* **Audio-Rate Modulation Built-In:** Caching `prev_vco1_sine`, `prev_vco2_tri`, and `prev_vco2_saw` lets you patch VCO2 into VCO1's pitch (exponential FM), VCO1's pulse width (audio-rate PWM), or the low-pass cutoff (filter FM) through the exact same `ModMatrix` as envelopes and keytracking.
+* **Polyphony** uses shared parameters. `VoiceParams` is read-only and shared across all voices, while the block renderer skips idle voices and sums active voices directly into your DAW's track bus buffer.
 
-To get exact, pitch-stable self-oscillation out of a 4-pole SSM2040 OTA ladder without the pitch droop or instability of unit-delay feedback, solve the entire 4-stage nonlinear cascade as a **1D root-finding problem** on the feedback output $y_4$, wrapped in a **2x polyphase IIR half-band oversampler**.
+To reduce the pitch error introduced by a unit delay in the feedback loop, solve the four-stage nonlinear OTA cascade as a scalar root-finding problem on the output $y_4$. Run it inside a 2× polyphase IIR half-band oversampler. Check the residual and frequency of any sustained oscillation across the cutoff range.
 
 ### Why 1D Newton-Raphson Works So Well Here
 
@@ -519,7 +525,7 @@ Since $k \ge 0$, $G \in (0, 1)$, and $1 - t_i^2 \ge 0$, the Jacobian is **strict
 
 ---
 
-### Native Zig Implementation (`vcf2100_os2x.zig`)
+### Oversampled implementation
 
 ```zig
 const std = @import("std");
@@ -581,7 +587,7 @@ pub const HalfBand2x = struct {
 };
 
 // ============================================================================
-// 2. E-mu 2100 / SSM2040 Nonlinear ZDF Core (2-Iteration Newton-Raphson)
+// 2. SSM2040 Nonlinear ZDF Core (2-Iteration Newton-Raphson)
 // ============================================================================
 
 pub const Vcf2100Core = struct {
@@ -648,7 +654,7 @@ pub const Vcf2100Core = struct {
 };
 
 // ============================================================================
-// 3. 2x Oversampled E-mu 2100 Wrapper (Drop-in Replacement)
+// 3. 2x oversampled OTA wrapper
 // ============================================================================
 
 pub const Vcf2100Os2x = struct {
@@ -692,54 +698,58 @@ test "Vcf2100Os2x self-oscillates cleanly at k = 4.0 without diverging" {
 * **Why the Final Pass Matters:** Updating `self.s[i] = 2.0 * y[i] - self.s[i]` using the converged `y4` (rather than the pre-update `y` from iteration 2) prevents tiny energy leaks that otherwise cause self-oscillation to decay or drift flat at high frequencies.
 * **PDC Reporting:** The 4th-order polyphase half-band pair introduces roughly **1.5 samples** of group delay at low frequencies—negligible for a synth voice, or reportable as `self_latency = 2` in your `PdcSolver` if used as a parallel insert effect.
 
-The **E-mu Systems Modular** (1972–1980), designed by Dave Rossum and Scott Wedge, is architecturally distinct from Moog and ARP systems of the era. Later revisions became the testbed for Rossum’s **SSM (Solid State Micro Technology)** integrated circuits—most famously the **SSM2040** 4-pole OTA filter and **SSM2020** dual VCA.
+## Oscillator and filter design studies
 
-To model it faithfully in native Zig, focus on three signature modules and their specific circuit behaviors:
+These studies draw on the modular circuit work of Dave Rossum and Scott Wedge in the 1970s. The active devices of interest are the **SSM2040** four-pole OTA filter and **SSM2020** dual VCA. Their part numbers identify the circuit concepts used in the models.
 
-| E-mu Module | Core Hardware Architecture | Key Behavioral Quirks to Model |
+Check timing and saturation separately before bringing the blocks into the complete voice.
+
+| Block | Circuit | Behavior to check |
 | --- | --- | --- |
-| **2200 VCO** | Sawtooth-core (`1200` submodule) + Wave Converter | Pulse rises on sawtooth reset, falls at PWM threshold. **Synchronous Gating**: when gated off, it finishes the current cycle before halting; when gated on, it fires a rising edge immediately. |
-| **2100 VCF LP** | 24 dB/oct 4-pole OTA lowpass (later SSM2040) | Unlike a Moog transistor ladder, each OTA stage saturates independently via a differential pair ($\tanh$), giving smoother self-oscillation and a distinct midrange bite. |
-| **2140 Resonant Filter** | 2-pole State Variable Filter (SSM2020-based) | Simultaneous LP, BP, and HP outputs routed into an onboard 3-channel mixer, allowing continuous morphing into notch, allpass, or custom 2-pole curves. |
+| **Synchronous oscillator** | Sawtooth timing core and wave converter | The pulse rises at saw reset and falls at the PWM threshold. Releasing the gate lets the current cycle finish. Restarting from rest produces a rising edge. |
+| **Four-pole low-pass** | SSM2040 OTA cascade, 24 dB/octave | Model the differential pair in each stage with $\tanh$. Compare the full nonlinear solver with the reduced input and feedback saturation model below. |
+| **Two-pole resonant filter** | SSM2020 state-variable model | Route simultaneous LP, BP and HP taps through bipolar gains. Check notch cancellation and all-pass response with a swept sine. |
 
 ---
 
 ### Core Math & Discretization
 
-1. **2200 VCO (Anti-Aliased Saw-Core + Sync Gate):**
+1. **Saw core and synchronous gate**
 * Use a phase accumulator $\phi \in [0, 1)$ with **PolyBLEP** residual correction at the sawtooth reset ($\phi = 0$) and the pulse falling edge ($\phi = \text{pw}$).
-* Derive Triangle by folding the sawtooth ($2\vert{}2\phi - 1\vert{} - 1$) and Sine by passing the triangle through a smooth odd-harmonic shaper approximating the 2200's diode/transistor wave converter:
+* Derive Triangle by folding the sawtooth ($2\vert{}2\phi - 1\vert{} - 1$) and Sine by passing the triangle through a smooth odd-harmonic shaper approximating a diode and transistor wave converter:
 
 $$y_{\text{sine}} = \frac{3}{2}x - \frac{1}{2}x^3 \quad (\text{or } \sin(\tfrac{\pi}{2}x) \text{ with soft-clip trim})$$
 
 
 
 
-2. **2100 VCF (ZDF 4-Pole OTA Ladder):**
+2. **Four-pole OTA cascade with implicit feedback**
 * Using the **Trapezoidal (TPT / Zero-Delay Feedback)** integrator with $g = \tan(\pi f_c / f_s)$ and $G = \frac{g}{1 + g}$:
 
 $$u = \frac{x - k \cdot S}{1 + k \cdot G^4}$$
 
 
 
-where $S = G^3 s_1 + G^2 s_2 + G s_3 + s_4$ is the combined state of the four 1-pole stages, and $k \in [0, 4]$ is the resonance feedback gain. Applying fast `tanh` saturation at the input and feedback path captures the SSM2040's OTA clipping without requiring heavy Newton-Raphson loops.
+where $S = G^3 s_1 + G^2 s_2 + G s_3 + s_4$ is the combined state of the four 1-pole stages, and $k \in [0, 4]$ is the resonance feedback gain. Applying fast `tanh` saturation at the input and feedback path approximates OTA clipping in the reduced model. The full solver above accounts for per-stage nonlinearities.
 
 
-3. **2140 Resonant Filter (Cytomic ZDF SVF + Mixer):**
+3. **Two-pole state-variable filter and mixer**
+
+The state-variable update follows the Cytomic zero-delay feedback formulation.
 * With $g = \tan(\pi f_c / f_s)$, damping $k = 1/Q$:
 
 $$a_1 = \frac{1}{1 + g(g + k)}, \quad a_2 = g a_1, \quad a_3 = g a_2$$
 
 
-* Yields phase-coherent `lp`, `bp`, and `hp` taps in a single pass, which sum through the 2140's bipolar mixer weights (`mix_lp`, `mix_bp`, `mix_hp`).
+* Yields phase-coherent `lp`, `bp`, and `hp` taps in a single pass, which sum through the bipolar mixer weights (`mix_lp`, `mix_bp`, `mix_hp`).
 
 
 
 ---
 
-### Native Zero-Allocation Zig Prototype (`emu_modular.zig`)
+### Oscillator and filter sketches
 
-This prototype uses `f64` internal filter states for rock-solid high-Q stability at audio-rate modulation and zero heap allocations:
+These experiments keep filter histories in `f64` and use fixed storage. At high Q, check peak output and finiteness while sweeping the cutoff.
 
 ```zig
 const std = @import("std");
@@ -763,7 +773,7 @@ inline fn polyBlep(t: f64, dt: f64) f64 {
 }
 
 // ============================================================================
-// 1. E-mu 2200 VCO (Saw-Core + Wave Converter + Synchronous Gating)
+// 1. Synchronous oscillator (Saw-Core + Wave Converter + Synchronous Gating)
 // ============================================================================
 
 pub const Vco2200Out = struct {
@@ -797,7 +807,7 @@ pub const Vco2200 = struct {
         const dt = std.math.clamp(freq_hz * inv_sr, 0.0, 0.45);
         const clamped_pw = std.math.clamp(pw, 0.02, 0.98);
 
-        // E-mu 2200 phase relationship:
+        // Oscillator phase relationship:
         // Sawtooth ramps down (+1 -> -1) or resets at 0; pulse rises as saw resets,
         // and falls at `clamped_pw`.
         var saw = 1.0 - 2.0 * self.phase;
@@ -831,7 +841,7 @@ pub const Vco2200 = struct {
 };
 
 // ============================================================================
-// 2. E-mu 2100 24dB/oct Lowpass VCF (SSM2040-Style ZDF 4-Pole OTA Ladder)
+// 2. 24dB/oct Lowpass VCF (SSM2040-Style ZDF 4-Pole OTA Ladder)
 // ============================================================================
 
 pub const Vcf2100 = struct {
@@ -871,7 +881,7 @@ pub const Vcf2100 = struct {
 };
 
 // ============================================================================
-// 3. E-mu 2140 Resonant Filter (SSM2020-Style ZDF 2-Pole SVF + Output Mixer)
+// 3. Resonant filter (SSM2020-Style ZDF 2-Pole SVF + Output Mixer)
 // ============================================================================
 
 pub const Vcf2140 = struct {
@@ -907,7 +917,7 @@ pub const Vcf2140 = struct {
         const bp = v1;
         const hp = v0 - k * v1 - v2;
 
-        // E-mu 2140 onboard 3-tap mixer (e.g. lp=1, hp=1 -> Notch; lp=1, bp=-2k, hp=1 -> Allpass)
+        // State-variable three-tap mixer (e.g. lp=1, hp=1 -> Notch; lp=1, bp=-2k, hp=1 -> Allpass)
         const out = lp * mix.lp + bp * mix.bp + hp * mix.hp;
         return @floatCast(out);
     }
@@ -917,7 +927,7 @@ pub const Vcf2140 = struct {
 // Unit Tests
 // ============================================================================
 
-test "E-mu 2200 synchronous gating halts only at cycle boundary" {
+test "Synchronous gating halts only at cycle boundary" {
     var vco = Vco2200{};
     const inv_sr = 1.0 / 48000.0;
 
@@ -934,7 +944,7 @@ test "E-mu 2200 synchronous gating halts only at cycle boundary" {
     try std.testing.expect(!vco.running);
 }
 
-test "E-mu 2100 and 2140 remain finite under high Q" {
+test "Both filters remain finite under high Q" {
     var vcf2100 = Vcf2100{};
     var vcf2140 = Vcf2140{};
     const inv_sr = 1.0 / 48000.0;
@@ -952,5 +962,5 @@ test "E-mu 2100 and 2140 remain finite under high Q" {
 
 ### Next Steps for Production Quality
 
-* **2x–4x Oversampling:** Both the 2100 OTA ladder and 2140 SVF benefit from 2x oversampling when driven hard or swept at audio rate (FM), which also eliminates warping near Nyquist from the $\tan(\pi f_c / f_s)$ bilinear transform.
-* **SIMD Voice Packing:** Since all three structs are flat, branch-minimal, and `f64`/`f32` native, you can easily widen `Vco2200` and `Vcf2100` to `@Vector(4, f64)` to run 4-voice polyphony in a single instruction stream.
+* **Compare oversampling rates** for the OTA cascade and state-variable filter at 1×, 2× and 4× under identical drive and modulation. Match levels and compensate the resampler latency before checking alias energy.
+* For **SIMD voice packing**, group independent voices in vector lanes, keep persistent state per lane and compare against the scalar version at gate transitions.

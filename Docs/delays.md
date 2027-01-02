@@ -2,13 +2,11 @@
 
 [View the native delay panels in Symbiosis](EffectPanels.md#delays)
 
-Our next major DSP development project is a complete **delay, echo, chorus, flanger, phaser and pitch-shifting feedback suite**.
+This engineering notebook studies how delay lines become echoes, chorus, flanging, pitch shifts and resonators. The MEGA names, factory patch ideas, folder layout and inline Zig examples are design proposals. For the devices you can play today, use the panel links below.
 
-We should approach delays the same way we approached our Roland, Korg and Sequential synthesizer libraries: model the underlying technologies as independent, reusable components rather than building dozens of unrelated plugins.
+Start with [Valley T01](EffectPanels.md#echo). Switch from Stereo to Ping pong and compare the repeat positions. Then raise `DUCK` and listen for the repeats to emerge as the input falls. For a different kind of movement, change the time on [Canyon T04](EffectPanels.md#echo_canyon) with `INERTIA` raised.
 
-The objective is to combine the versatility of Soundtoys EchoBoy, the modulation capabilities of FabFilter Timeless, the experimental architectures of ValhallaDelay and the distinctive characteristics of vintage Roland, Korg, Eventide, Lexicon and Electro-Harmonix hardware.
-
-Combined with MEGA Tape, MEGA Space, MEGA Grain and MEGA Spectral, this could become an exceptionally powerful programmable delay environment.
+The same three decisions recur throughout the notebook. Where does the read head move? Which signal returns to the write head? Which filters and nonlinear stages does each repeat pass through?
 
 # **Part I — Master delay collection**
 
@@ -35,7 +33,7 @@ Combined with MEGA Tape, MEGA Space, MEGA Grain and MEGA Spectral, this could be
 | MEGA Ensemble        | Vintage string ensemble effects        |
 | MEGA Flanger         | Short modulated comb filtering         |
 | MEGA Phaser          | Cascaded allpass modulation            |
-| MEGA Dimension       | Stereo spatial modulation              |
+| MEGA Stereo Width    | Stereo spatial modulation              |
 | MEGA Frequency Shift | Single-sideband modulation             |
 | MEGA Resonant Echo   | Tuned feedback and physical resonators |
 | MEGA Infinite Echo   | Sustained experimental feedback        |
@@ -43,147 +41,77 @@ Combined with MEGA Tape, MEGA Space, MEGA Grain and MEGA Spectral, this could be
 
 The same underlying delay engine should power all twenty-four modules.
 
-# **Part II — Commercial plugin research targets**
+# **Part II — Delay architecture studies**
 
-## **2. Leading delay plugins**
+## **2. Delay signal paths**
 
-| Plugin                           | Engineering direction                          |
-| -------------------------------- | ---------------------------------------------- |
-| Soundtoys EchoBoy                | Extensive delay coloration and rhythmic styles |
-| Soundtoys EchoBoy Jr.            | Simplified vintage delay architectures         |
-| ValhallaDelay                    | Tape, BBD, digital and experimental delay      |
-| ValhallaSupermassive             | Large interconnected feedback networks         |
-| ValhallaFutureVerb               | Integrated echo and reverberation              |
-| FabFilter Timeless 3             | Advanced filtering and modulation              |
-| u-he Colour Copy                 | BBD-inspired delay                             |
-| D16 Repeater                     | Vintage delay character collection             |
-| D16 Sigmund 2                    | Multiple independently configured delay lines  |
-| Audio Damage Dubstation 2        | Analog-inspired dub feedback                   |
-| Audio Damage Other Desert Cities | Experimental delay algorithms                  |
-| Eventide H3000 Factory Mk II     | Modular pitch and delay processing             |
-| Eventide UltraTap                | Rhythmic multitap processing                   |
-| Eventide Crystals                | Reverse pitch-shifting delays                  |
-| Waves H-Delay                    | Hybrid analog and digital delay                |
-| Unfiltered Audio Sandman Pro     | Experimental memory manipulation               |
-| Glitchmachines Hysteresis        | Stutter and nonlinear feedback                 |
-| AAS Objeq Delay                  | Acoustic resonators inside delay networks      |
-| Baby Audio Comeback Kid          | Creative delay processing                      |
-| Native Instruments Replika XT    | Multiple delay and diffusion modes             |
-| PSP 85                           | Modulated vintage-style digital delay          |
-| Arturia Delay TAPE-201           | Space Echo-inspired processing                 |
-| Arturia Delay MEMORY-BRIGADE     | Analog BBD delay                               |
-| Arturia Delay ETERNITY           | Modern creative digital delay                  |
+Use a short isolated hit to separate the direct signal, first repeat and feedback path. For modulation, follow with a steady tone. Keep the return level matched as you compare devices.
 
-This is an engineering reference inventory, not a sales ranking.
+| Study | Native starting point | Listen for |
+|---|---|---|
+| Stereo matrix | [Binary T02](EffectPanels.md#twin_delay) | Set different left and right times. Increase `CROSS` to hear repeats move between lines. |
+| Rhythmic taps | [Cricket T05](EffectPanels.md#cricket) | Compare the displayed tap positions with the accents in one bar. |
+| Pitch feedback | [Harmonize 80](EffectPanels.md#harmonize80) | Compare Parallel and Cascade to hear whether the next repeat inherits a shift. |
+| Grain timing | [Pollen T03](EffectPanels.md#pollen) | Raise `SPRAY` before changing `DENSITY` to separate timing variation from overlap. |
+| Spectral delay | [Rainfall T12](EffectPanels.md#rainfall) | Compare Rising and Falling. The band order determines which frequencies arrive first. |
+| Recording and playback | [Canal Loop 80](EffectPanels.md#canal_loop80) | Capture recent input by switching from Delay to Loop. In Stretch, change duration while leaving pitch fixed. |
 
-## **3. Commercial features worth adopting**
+## **3. Proposed controls and tests**
 
-The official documentation for EchoBoy and Timeless 3 provides particularly useful specifications for our initial architecture.
+| Control | Design target | Check |
+|---|---|---|
+| Character | Switch the input, feedback and output stages independently | Match the first repeat, then compare the spectral change per pass. |
+| Rhythm | Up to 64 taps with per-tap gain, pan and groove | Verify each arrival against a tempo grid over multiple bars. |
+| Feedback | Stereo matrix with optional saturation and filtering | Excite one side and measure both channels, including polarity. |
+| Diffusion | Allpass chain or feedback delay network | Count isolated peaks before a dense tail develops. |
+| Time changes | Moving head, crossfade, waveform similarity overlap-add or grains | Sweep delay on sustained and percussive input. Check pitch, clicks and timing. |
+| Pitch | Transpose independently or inside the loop | Compare one-pass intervals with cumulative transposition. |
+| Freeze | Close the input and retain the buffer or sustain a feedback network | Check for drift, residual input and a clean release. |
+| Space | Mid/side, multichannel and Ambisonic routing | Inspect mono compatibility, channel order and gain. |
 
-| Feature                       | EchoBoy         | Timeless 3              | Proposed MEGA Echo            |
-| ----------------------------- | --------------- | ----------------------- | ----------------------------- |
-| Delay character               | 30 styles       | Configurable processing | 40+ model targets             |
-| Rhythmic taps                 | 16              | 16                      | 64                            |
-| Stereo feedback               | Yes             | Yes                     | Programmable matrix           |
-| Saturation                    | Yes             | Yes                     | Native circuit models         |
-| Diffusion                     | Yes             | Yes                     | Allpass and FDN               |
-| Groove control                | Yes             | Tempo modulation        | Full groove engine            |
-| Pitch-preserving time changes | —               | Yes                     | WSOLA and granular            |
-| Feedback filters              | Style-dependent | Up to 6                 | Modular filter graph          |
-| Pitch shifting                | —               | Yes                     | Multiple algorithms           |
-| Freeze                        | —               | Yes                     | Multiple freeze architectures |
-| Spectral processing           | —               | —                       | Independent spectral delays   |
-| Spatial processing            | Stereo          | Stereo/M/S              | Ambisonics and multichannel   |
-
-Sources: [EchoBoy specifications](https://www.soundtoys.com/product/echoboy/?utm_source=chatgpt.com), [Timeless 3 specifications](https://www.fabfilter.com/products/timeless-3-delay-plug-in?utm_source=chatgpt.com), and [Timeless delay architecture](https://www.fabfilter.com/help/timeless/using/delaycontrols?utm_source=chatgpt.com).&#x20;
-
-[image](https://www.google.com/s2/favicons?domain=https://www.soundtoys.com\&sz=32)
-
-Soundtoys+3
-
-
-
-A dash indicates a feature not established by the documentation reviewed, rather than confirmed absence. The MEGA Echo column represents proposed development targets.
+Further reading on control designs — [Delay coloration and rhythm](https://www.soundtoys.com/product/echoboy/) · [Filtering and modulation](https://www.fabfilter.com/products/timeless-3-delay-plug-in) · [Delay controls](https://www.fabfilter.com/help/timeless/using/delaycontrols).
 
 # **Part III — Vintage hardware modeling**
 
-## **4. Master hardware emulation inventory**
+## **4. Signal paths to model**
 
 ### **Magnetic echo machines**
 
-| Hardware                  | Technology                | Native model     |
-| ------------------------- | ------------------------- | ---------------- |
-| Roland RE-201 Space Echo  | Multitap tape and spring  | Magnetic 201     |
-| Roland RE-301 Chorus Echo | Tape, chorus and spring   | Magnetic 301     |
-| Roland RE-501             | Tape echo and modulation  | Magnetic 501     |
-| Maestro Echoplex EP-2     | Tube tape echo            | Tube Echo        |
-| Maestro Echoplex EP-3     | Solid-state tape echo     | Transistor Echo  |
-| Binson Echorec            | Magnetic rotating drum    | Magnetic Drum    |
-| Watkins Copicat           | Multitap tape echo        | British Tape     |
-| Korg Stage Echo SE-500    | Tape echo                 | Magnetic 500     |
-| Fulltone Tube Tape Echo   | Tube electronics and tape | Studio Tube      |
-| Dynacord Echocord         | Vintage tape echo         | Magnetic Vintage |
+| Mechanism | Circuit or transport model | Experiment |
+|---|---|---|
+| Multihead tape | Record amplifier, tape saturation, fixed playback heads, playback EQ | Use head spacing and speed to predict each repeat. Change speed and observe pitch during the transition. |
+| Biased valve input | Asymmetric gain stage and coupling capacitor before recording | Sweep level and compare even harmonics before and after feedback. |
+| Transistor input | Finite headroom and frequency-dependent loading | Compare a hard transient with a sustained tone at the same peak level. |
+| Rotating drum | One write head and several angularly spaced read heads | Change rotation rate while retaining the ratios of the head delays. |
+| Echo and spring | Send the playback sum to a dispersive tank | Compare a parallel tank return with a tank inside the echo loop. |
 
 ### **Analog BBD delay machines**
 
-| Hardware                           | Technology                | Native model   |
-| ---------------------------------- | ------------------------- | -------------- |
-| Boss DM-2                          | BBD delay                 | Analog 2       |
-| Boss DM-3                          | BBD delay                 | Analog 3       |
-| Electro-Harmonix Deluxe Memory Man | BBD delay and modulation  | Memory Deluxe  |
-| Electro-Harmonix Memory Boy        | Modulated BBD             | Memory Compact |
-| MXR Carbon Copy                    | Analog BBD                | Carbon Echo    |
-| Ibanez AD-9                        | Analog delay              | Analog 9       |
-| Maxon AD-900                       | Long analog delay         | Analog 900     |
-| Moog MF-104                        | Analog delay and feedback | Ladder Echo    |
-| Yamaha E1010                       | Rackmount analog delay    | Analog 1010    |
-| DOD FX90                           | Analog delay              | Analog 90      |
+A two-phase clock transfers charge between storage capacitors. A compressor before the line and an expander after it can reduce the audibility of noise. Keep the input anti-alias filter separate from the output reconstruction filter. Compare short and long clock periods while measuring bandwidth, clock leakage and noise during release.
+
+For a modulated line, vary the clock itself and compare the result with a moving digital read head. A clock change affects the transfer rate as well as the nominal delay. A second line with opposite modulation gives a stereo experiment. Check both channels and their mono sum.
 
 ### **Vintage digital delay machines**
 
-| Hardware           | Research direction              |
-| ------------------ | ------------------------------- |
-| Roland SDE-3000    | Digital delay and modulation    |
-| Roland SDE-2000    | Vintage digital coloration      |
-| Korg SDD-3000      | Analog preamp and digital delay |
-| Korg SDD-2000      | Digital sampling and delay      |
-| Lexicon PCM42      | Modulated digital delay         |
-| Lexicon PCM41      | Early digital delay             |
-| TC Electronic 2290 | Dynamic delay                   |
-| AMS DMX 15-80S     | Pitch shifting and delay        |
-| Eventide H910      | Early digital harmonization     |
-| Eventide H949      | Pitch and time manipulation     |
-| Eventide H3000     | Modular digital effects         |
-| Yamaha D1500       | Vintage digital echo            |
-| Yamaha SPX90       | Modulation and pitch effects    |
-| Boss DD-2          | Early compact digital delay     |
-| Boss DD-3          | Classic digital delay           |
-| Ibanez DML10       | Modulated digital delay         |
+| Path | Design variable | Check |
+|---|---|---|
+| Preamp → converter → memory → output filter | Input drive, bandwidth and quantization | Compare a one-pass impulse with a recirculating one to locate the coloration. |
+| Modulated address | Interpolation order and clock trajectory | Measure pitch excursion and high-frequency loss at fractional delays. |
+| Ducking echo | Envelope-controlled output gain | Compare gain recovery after a held sound with a short burst. |
+| Capture and pitch | Loop boundaries and overlapping playback heads | Check seams, alignment and sustained-tone pitch. |
+| Parallel or nested processing | Routing of feedback and dry sound | Switch the junction feeding the second slot. See the [ECOFX 4 feedback experiment](../src/fx/80s/ECOFX4/ECOFX4_Research.md). |
 
 ### **Chorus, flanger and phaser hardware**
 
-| Hardware                                  | Modeling target               |
-| ----------------------------------------- | ----------------------------- |
-| Roland SDD-320 Dimension D                | Spatial stereo chorus         |
-| Boss DC-2 Dimension C                     | Compact spatial chorus        |
-| Roland CE-1                               | Vintage BBD chorus            |
-| Boss CE-2                                 | Classic chorus                |
-| Roland Juno-60                            | Dual BBD chorus               |
-| Roland Juno-106                           | Integrated synthesizer chorus |
-| Roland RS-505                             | String ensemble               |
-| ARP Solina                                | Triple-delay ensemble         |
-| Korg Polysix                              | Chorus, phaser and ensemble   |
-| Electro-Harmonix Electric Mistress        | Analog flanger                |
-| Electro-Harmonix Deluxe Electric Mistress | Modulated comb filtering      |
-| MXR M117                                  | Analog flanger                |
-| ADA Flanger                               | Wide-range flanging           |
-| MXR Phase 90                              | Four-stage phaser             |
-| MXR Phase 100                             | Multistage phaser             |
-| Electro-Harmonix Small Stone              | OTA phaser                    |
-| Mu-Tron Bi-Phase                          | Dual phaser                   |
-| Uni-Vibe                                  | Optical modulation            |
+| Mechanism | Parameters to vary | Measurement |
+|---|---|---|
+| One or two clocked delay lines | Base delay, phase offset and modulation rate | Sidebands, channel correlation and mono cancellation |
+| Three-line ensemble | Slow and fast modulation with staggered phases | Residual pitch motion in the combined signal |
+| Regenerative flanger | Short delay, sweep depth and polarity | Comb notch spacing and peak gain |
+| Cascaded allpasses | Stage count, transistor resistance or transconductance | Moving notch positions and resonance |
+| Optical phaser | Lamp response and photoresistor attack and release | Different sweep shapes as illumination rises and falls |
 
-These are preliminary hardware targets. Exact circuit revisions, component values, clock frequencies and converter specifications must be researched before claiming faithful emulation.
+These are topology experiments. A physical build requires a specific schematic, component values, supply and clock limits, and measured responses.
 
 # **Part IV — Fundamental delay mathematics**
 
@@ -221,29 +149,7 @@ The time required for repeats to decay by 60 dB is:
 
 ## **7. Delay feedback laboratory**
 
-Delay time
-
-375 ms
-
-Feedback
-
-65%
-
-Tempo
-
-128 BPM
-
-RT60 estimate
-
-# **6.01 s**
-
-Loss per repeat
-
-# **-3.74 dB**
-
-QuarterEighthDotted eighthTriplet eighth
-
-Ideal linear feedback model, without filtering or saturation.
+At a fixed delay of 375 ms and feedback of 0.65, each repeat loses 3.74 dB. The ideal linear decay reaches −60 dB in approximately **6.01 s**. At 128 BPM a quarter note lasts 468.75 ms, so this example uses free time. Filtering or saturation changes the measured decay.
 
 # **Part V — Universal fractional delay engine**
 
@@ -718,42 +624,22 @@ For a BBD with \\(N\\) stages, using the conventional two-phase clock frequency 
 
 Simplified conceptual charge-transfer chain, not a transistor-level BBD schematic.
 
-## **15. BBD chip modeling inventory**
+## **15. BBD stage counts and configurations**
 
-| Chip family | Stages   | Modeling application   |
-| ----------- | -------- | ---------------------- |
-| MN3004      | 512      | Short modulation       |
-| MN3007      | 1,024    | Chorus and short delay |
-| MN3008      | 2,048    | Analog delay           |
-| MN3005      | 4,096    | Long analog delay      |
-| MN3207      | 1,024    | Low-voltage chorus     |
-| MN3208      | 2,048    | Low-voltage delay      |
-| MN3205      | 4,096    | Low-voltage long delay |
-| SAD1024     | Dual 512 | Vintage flanging       |
-| TDA1022     | 512      | Vintage modulation     |
-| MN3011      | Multitap | Analog reverberation   |
+| Storage | Circuit configuration | Modeling application |
+|---|---|---|
+| 512 stages | Short line | Flanging and fast modulation |
+| 1,024 stages | Single line | Chorus and short echo |
+| 2,048 stages | Single line | Medium echo |
+| 4,096 stages | Long line | Longer analog delay |
+| Two 512-stage lines | Independent or cascaded clocks | Stereo motion or extended delay |
+| Multiple read taps | Shared clock and several pickup points | Closely spaced reflections |
 
-The stage counts are initial reference specifications; electrical behavior must be calibrated against the relevant manufacturer datasheets.
+To study low-voltage operation, vary the bias and available signal swing at a fixed stage count. Treat transfer efficiency, clock limits, noise and headroom as separate calibration parameters.
 
 ## **16. BBD delay calculator**
 
-BBD stage count
-
-5121024204840968192
-
-Clock frequency
-
-20 kHz
-
-Nominal delay time
-
-# **102.40 ms**
-
-Stage transfer rate
-
-# **40 kHz**
-
-Mathematical delay estimate. Not all clock frequencies shown are within the operating specifications of every BBD chip.
+For 4,096 stages and a 20 kHz two-phase clock, the transfer rate is 40,000 stages per second. The nominal delay is **102.40 ms**. At the same clock rate, 512, 1,024 and 2,048 stages give 12.80, 25.60 and 51.20 ms. Check the chosen device’s clock range before using these examples on a bench.
 
 ## **17. BBD circuit signal chain**
 
@@ -931,7 +817,7 @@ This is one of the characteristics worth preserving in our analog chorus and fla
 
 # **Part X — Analog compander modeling**
 
-## **21. NE570/NE571-inspired dynamics**
+## **21. Envelope-controlled compression and expansion**
 
 Many analog delay circuits use companding to improve their effective noise performance.
 
@@ -1013,7 +899,7 @@ pub const Compander = struct {
 
 Use independent compressor and expander states on opposite sides of the delay memory.
 
-This is a functional envelope-based compander approximation, not a calibrated NE570 or NE571 circuit.
+This approximation models the gain envelope. Bench calibration would also need the detector timing, control currents, bias, headroom and noise of the chosen gain cell.
 
 # **Part XI — Magnetic tape echo**
 
@@ -1152,7 +1038,7 @@ The most important detail is that feedback repeats pass through the magnetic rec
 
 # **Part XII — Magnetic drum echo**
 
-## **27. Binson-inspired rotating drum**
+## **27. Rotating drum with fixed heads**
 
 Unlike a conventional tape echo, a magnetic drum rotates beneath fixed recording and playback heads.
 
@@ -1263,25 +1149,7 @@ For production, precompute the panning coefficients and smooth parameter changes
 
 ### **MEGA MultiTap — rhythm designer**
 
-Tap count
-
-8
-
-Total duration
-
-1000 ms
-
-Amplitude decay
-
-0.70
-
-Stereo spread
-
-80%
-
-EvenAccelerateDecelerate
-
-Export multitap preset JSON
+Spread eight taps over 1,000 ms with a gain multiplier of 0.70 per tap and 80% stereo spread. Compare evenly spaced taps with accelerating and decelerating patterns. Keep the last tap and overall return level fixed.
 
 ## **31. Procedural tap distributions**
 
@@ -1377,19 +1245,17 @@ MEGA Dub should provide an explicit oscillation mode, DC removal, output protect
 ## **34. Analog filter choices**
 
 Reuse our existing circuit-inspired filter libraries.
-
-| Feedback filter | Character                          |
-| --------------- | ---------------------------------- |
-| Roland IR3109   | Smooth four-pole filtering         |
-| Korg35          | Aggressive nonlinear resonance     |
-| MS-20 OTA       | High-pass and low-pass combination |
-| SSM2040         | Vintage polyphonic character       |
-| CEM3320         | Flexible filter configurations     |
-| Moog ladder     | Transistor saturation              |
-| SEM             | State-variable response            |
-| Diode ladder    | Acid-like nonlinear behavior       |
-| Passive RC      | Simple vintage bandwidth           |
-| Parametric EQ   | Precision feedback shaping         |
+| Feedback filter | What changes over successive repeats |
+|---|---|
+| Four cascaded OTA low-pass stages | Steep treble loss with adjustable resonance |
+| Two-pole filter with diode-limited feedback | Level-dependent peaks close to cutoff |
+| High-pass into low-pass | Low and high frequencies decay faster than the middle |
+| Four independent transconductance cells | Change the slope by selecting the output stage |
+| Transistor ladder | Input saturation and resonant filtering interact |
+| State-variable filter | Compare low-pass, band-pass and high-pass returns |
+| Diode ladder | Nonlinear resonance changes with the feedback level |
+| Passive RC | Smooth first-order bandwidth reduction |
+| Parametric EQ | Emphasize or suppress one frequency region |
 
 The user should be able to change filter order, cutoff and drive inside the feedback loop.
 
@@ -1668,7 +1534,7 @@ This produces a wet-only mono-to-stereo chorus. The production engine should inc
 
 # **Part XVIII — Vintage ensemble synthesis**
 
-## **42. Solina-inspired ensemble architecture**
+## **42. Dual-rate string ensemble architecture**
 
 String ensemble instruments often achieve their characteristic movement through multiple modulated delay lines and more than one modulation rate.
 
@@ -1717,9 +1583,9 @@ pub fn ensembleDelay(
 | Model             | Architecture                        |
 | ----------------- | ----------------------------------- |
 | String Ensemble   | Three dual-rate modulated delays    |
-| Juno Chorus       | Dual BBD modulation                 |
-| Polysix Ensemble  | Multivoice modulation               |
-| Dimension         | Stereo decorrelation                |
+| Twin Clock        | Dual BBD modulation                 |
+| Layered Ensemble  | Multivoice modulation               |
+| Stereo Width      | Stereo decorrelation                |
 | Triple Chorus     | Three independent modulation phases |
 | Super Ensemble    | Eight or more voices                |
 | Analog Swarm      | Stochastic delay modulation         |
@@ -1948,7 +1814,7 @@ The prototype includes a one-sample feedback delay. Hardware-specific phasers ma
 | JFET       | Voltage-controlled channel resistance           |
 | OTA        | Bias-current-controlled transconductance        |
 | Optical    | LED/lamp and photoresistor dynamics             |
-| Vactrol    | Asymmetric response and memory                  |
+| Optocoupler | Asymmetric response and memory                  |
 | Digital    | Allpass coefficients and quantization           |
 | Hybrid     | Analog nonlinear stages with digital modulation |
 
@@ -1964,7 +1830,7 @@ For accurate phaser emulation, solve the relevant circuit nodes rather than trea
 
 # **Part XXI — Optical modulation**
 
-## **51. Uni-Vibe-inspired optical response**
+## **51. Lamp and photoresistor response**
 
 Optical modulation has a characteristic lag between control voltage and resistance.
 
@@ -2049,7 +1915,7 @@ A +7 semitone feedback interval produces successive echoes shifted by +7, +14, +
 | Octave Down | Dark bass echoes                 |
 | Fifth       | Harmonic ascending echoes        |
 | Fourth      | Quartal textures                 |
-| MicroPitch  | Small stereo detuning            |
+| Microdetune | Small stereo detuning            |
 | Dual Pitch  | Independent left/right intervals |
 | Chord       | Multiple harmonized taps         |
 | Scale       | Pitch-aware feedback             |
@@ -2338,51 +2204,16 @@ For orthogonal FDN matrices, use the more appropriate energy-norm analysis. Filt
 
 ### **MEGA Echo Lab — four-line feedback matrix**
 
-1 → 10.50
+Each row feeds one delay input. For example, line 1 receives half of its own output and one fifth of line 2.
 
-2 → 10.20
+| To / from | 1 | 2 | 3 | 4 |
+|---|---:|---:|---:|---:|
+| 1 | 0.50 | 0.20 | 0 | 0 |
+| 2 | 0 | 0.50 | 0.20 | 0 |
+| 3 | 0 | 0 | 0.50 | 0.20 |
+| 4 | 0.20 | 0 | 0 | 0.50 |
 
-3 → 10.00
-
-4 → 10.00
-
-1 → 20.00
-
-2 → 20.50
-
-3 → 20.20
-
-4 → 20.00
-
-1 → 30.00
-
-2 → 30.00
-
-3 → 30.50
-
-4 → 30.20
-
-1 → 40.20
-
-2 → 40.00
-
-3 → 40.00
-
-4 → 40.50
-
-Tap a coefficient to increase it by 0.1, wrapping from +1 to −1.
-
-Maximum absolute row sum
-
-### **0.700**
-
-Passes the conservative static matrix bound.
-
-IndependentCircularNormalize
-
-Export feedback matrixMatrix configuration prototype. This does not simulate the complete audio feedback network.
-
-This matrix architecture could become the core of our experimental delay and reverberation laboratory.
+The maximum absolute row sum is **0.700**, below the conservative bound for this static matrix. Compare the circular route with an independent one by zeroing the off-diagonal entries. Recheck gain after adding any other processor to the loop.
 
 # **Part XXVII — Modulation architecture**
 
@@ -2597,12 +2428,12 @@ For polyphonic audio, this requires more advanced pitch tracking or partial-base
 | --------------------- | ---------------------------------- |
 | Detroit Dub           | Tape echo, resonant filter, spring |
 | Warehouse Repeat      | Dark stereo digital delay          |
-| Acid Feedback         | Korg35 nonlinear feedback          |
-| 303 Space Echo        | Multihead magnetic echo            |
-| 909 Clap Chamber      | Diffused multitap delay            |
+| Acid Feedback         | Diode-limited filter resonance     |
+| Acid Head Stack       | Multihead magnetic echo            |
+| Clap Chamber          | Diffused multitap delay            |
 | Electro Robot         | Frequency-shifting feedback        |
 | Motor City Chorus     | Dual BBD chorus                    |
-| Underground Dimension | Stereo spatial chorus              |
+| Underground Width     | Stereo spatial chorus              |
 | Dub Techno Chords     | Tape saturation and FDN diffusion  |
 | Endless Warehouse     | Long modulated feedback            |
 | Broken Cassette       | Tape dropout and reverse           |
@@ -2631,7 +2462,7 @@ For polyphonic audio, this requires more advanced pitch tracking or partial-base
 For producing deep, evolving techno chords:
 
 ```plaintext
-Juno / Prophet chord
+Sustained polysynth chord
          │
          ▼
 MEGA Analog Filter
@@ -2771,41 +2602,13 @@ packages/
     └── benchmarks/
 ```
 
-The BBD engine should also be shared with our Roland, Korg, Sequential and future Oberheim synthesizer libraries.
+Share the BBD engine between the rack and synthesizer chorus sections. Each instance needs its own clock phase, charge history and filter state.
 
 # **Part XXXIII — Performance engineering**
 
 ## **71. Delay memory calculator**
 
-Independent mono delay lines
-
-8
-
-Maximum delay per line
-
-4 s
-
-Sample rate
-
-44.1k48k96k192k
-
-Storage precision
-
-f32f64
-
-Instances
-
-4
-
-Total delay memory
-
-# **23.44 MiB**
-
-Delay updates / second
-
-# **1.54M**
-
-Storage and update estimates exclude interpolation, filtering, modulation and other DSP state.
+Four instances, each with eight mono lines of four seconds at 48 kHz, store 6,144,000 samples. At four bytes per `f32` this is **23.44 MiB**, with **1.536 million line updates per second**. Using `f64` doubles the storage. These estimates exclude interpolation, filtering, modulation and other DSP state.
 
 ## **72. Optimization strategy**
 
@@ -2950,19 +2753,19 @@ The measured results can then be used to optimize our circuit parameters or trai
 
 | Resource                                                                                               | Application                          |
 | ------------------------------------------------------------------------------------------------------ | ------------------------------------ |
-| [Physical Audio Signal Processing](https://www.dsprelated.com/freebooks/pasp/?utm_source=chatgpt.com)  | Delay and waveguide mathematics      |
-| [DAFx](https://www.dafx.de/?utm_source=chatgpt.com)                                                    | Audio DSP research papers            |
-| [ChowDSP](https://github.com/Chowdhury-DSP/chowdsp_utils?utm_source=chatgpt.com)                       | Modern DSP utilities                 |
-| [Chow Tape Model](https://github.com/jatinchowdhury18/AnalogTapeModel?utm_source=chatgpt.com)          | Magnetic tape simulation             |
-| [Airwindows](https://github.com/airwindows/airwindows?utm_source=chatgpt.com)                          | Creative delay and coloration        |
-| [DaisySP](https://github.com/electro-smith/DaisySP?utm_source=chatgpt.com)                             | Embedded delay processing            |
-| [Signalsmith DSP](https://github.com/Signalsmith-Audio/dsp?utm_source=chatgpt.com)                     | Interpolation and DSP infrastructure |
-| [Signalsmith Stretch](https://github.com/Signalsmith-Audio/signalsmith-stretch?utm_source=chatgpt.com) | Pitch-preserving transformations     |
-| [Mutable Instruments](https://github.com/pichenettes/eurorack?utm_source=chatgpt.com)                  | Granular and physical modeling       |
-| [Surge XT](https://github.com/surge-synthesizer/surge?utm_source=chatgpt.com)                          | Modulation effects                   |
-| [FAUST](https://faust.grame.fr/?utm_source=chatgpt.com)                                                | Mathematical DSP prototyping         |
-| [ngspice](https://ngspice.sourceforge.io/?utm_source=chatgpt.com)                                      | Offline analog circuit validation    |
-| [CLAP](https://github.com/free-audio/clap?utm_source=chatgpt.com)                                      | Plugin interoperability              |
+| [Physical Audio Signal Processing](https://www.dsprelated.com/freebooks/pasp/)  | Delay and waveguide mathematics      |
+| [DAFx](https://www.dafx.de/)                                                    | Audio DSP research papers            |
+| [DSP utility library](https://github.com/Chowdhury-DSP/chowdsp_utils)                       | Modern DSP utilities                 |
+| [Magnetic tape model](https://github.com/jatinchowdhury18/AnalogTapeModel)          | Magnetic tape simulation             |
+| [Audio effects source](https://github.com/airwindows/airwindows)                          | Creative delay and coloration        |
+| [Embedded DSP library](https://github.com/electro-smith/DaisySP)                             | Embedded delay processing            |
+| [Interpolation library](https://github.com/Signalsmith-Audio/dsp)                     | Interpolation and DSP infrastructure |
+| [Time stretching library](https://github.com/Signalsmith-Audio/signalsmith-stretch) | Pitch-preserving transformations     |
+| [Modular synthesis firmware](https://github.com/pichenettes/eurorack)                  | Granular and physical modeling       |
+| [Open synthesizer source](https://github.com/surge-synthesizer/surge)                          | Modulation effects                   |
+| [FAUST](https://faust.grame.fr/)                                                | Mathematical DSP prototyping         |
+| [ngspice](https://ngspice.sourceforge.io/)                                      | Offline analog circuit validation    |
+| [CLAP](https://github.com/free-audio/clap)                                      | Plugin interoperability              |
 
 Review licenses and current repository status before incorporating source code.
 
@@ -2998,8 +2801,8 @@ Review licenses and current repository status before incorporating source code.
 | **MEGA Echo Studio**   | Digital, stereo, dynamic and multitap           |
 | **MEGA Echo Vintage**  | Tape, magnetic drum, BBD and vintage digital    |
 | **MEGA Dub**           | Nonlinear analog feedback and spring reverb     |
-| **MEGA Motion FX**     | Chorus, ensemble, flanger, phaser and Dimension |
-| **MEGA Pitch Echo**    | Harmonizer, MicroPitch and frequency shifting   |
+| **MEGA Motion FX**     | Chorus, ensemble, flanger, phaser and stereo width |
+| **MEGA Pitch Echo**    | Harmony, stereo detune and frequency shifting   |
 | **MEGA Echo Infinity** | Diffusion, granular and ambient feedback        |
 | **MEGA Harmonic Echo** | Tuned delays and chord-aware processing         |
 | **MEGA Echo Lab**      | Programmable modular delay matrices             |
@@ -3024,7 +2827,7 @@ The greatest architectural advantage is that our delay suite is not isolated fro
 
 # **Next project — MEGA Wave**
 
-Our next major synthesizer research project should be advanced wavetable and hybrid digital synthesis, drawing inspiration from Serum, Vital, Pigments, Zebra, Phase Plant and Massive.
+A related study could pair a wavetable oscillator with a hybrid digital and analog filter path.
 
 The engineering focus would include FFT-generated band-limited wavetables, spectral warping, oscillator morphing, differential unison, vector synthesis, phase distortion, audio-to-wavetable conversion, procedural waveform generation and hybrid analog filtering.
 

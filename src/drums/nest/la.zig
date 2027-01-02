@@ -1,4 +1,4 @@
-//! A bass drum, snare, hi-hat and cymbal in the manner of the 808, on a power supply that sags.
+//! A bass drum, snare, hi-hat and cymbal sharing a supply that sags under load.
 const math = @import("math.zig");
 const parts = @import("parts.zig");
 const Random = math.Random;

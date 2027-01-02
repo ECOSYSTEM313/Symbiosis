@@ -6,9 +6,115 @@ Choose a family, then select a panel to open its full-resolution image. To see t
 
 | [Compressors](#compressors) | [Preamps](#preamps) | [Delays](#delays) | [Reverbs](#reverbs) |
 | :---: | :---: | :---: | :---: |
-| <a href="#compressors"><img src="EffectPanels/sirius.png" width="192" alt="Compressors"></a> | <a href="#preamps"><img src="EffectPanels/preamp-1073.png" width="192" alt="Preamps"></a> | <a href="#delays"><img src="EffectPanels/cricket.png" width="192" alt="Delays"></a> | <a href="#reverbs"><img src="EffectPanels/frozen_lake.png" width="192" alt="Reverbs"></a> |
+| <a href="#compressors"><img src="EffectPanels/sirius.png" width="192" alt="Compressors"></a> | <a href="#preamps"><img src="EffectPanels/preamp-three-stage.png" width="192" alt="Preamps"></a> | <a href="#delays"><img src="EffectPanels/cricket.png" width="192" alt="Delays"></a> | <a href="#reverbs"><img src="EffectPanels/frozen_lake.png" width="192" alt="Reverbs"></a> |
 
-These screenshots show 67 native devices. The rack views are cropped to the panel edges. A test note drives the meters, so the readings and selected settings are examples. For exact ranges, defaults and jack types, see the [device reference](DEVICE_REFERENCE.md).
+These screenshots show 75 native devices in the running interface. Settings and meter readings are examples. [Open the 80s FX collection](#80s-fx) to compare wide and 3U panels. For exact ranges, defaults and jack types, see the [device reference](DEVICE_REFERENCE.md).
+
+## 80s FX
+
+[Collection guide](../src/fx/80s/README.md) · [25 listening studies](../src/fx/80s/Research.md)
+
+Find these under **Audio effects → 80s FX**. Select the picture for the wide view or **3U panel** for the tall rack layout. Click the little triangle beside the power switch for device presets. The illuminated digits follow the first selector.
+
+<a id="glass_nave80"></a>
+
+#### Glass Nave 80
+
+Load **Detroit Cathedral**, play a chord and switch **HOLD** on as the sound decays. For a pitched return, choose Chords and set **ROOT** to the MIDI note you want.
+
+[3U panel](EffectPanels/glass_nave80-3u.png) · [Device guide](../src/fx/80s/Space80/GlassNave.md)
+
+[![Glass Nave 80 wide rack panel](EffectPanels/glass_nave80.png)](EffectPanels/glass_nave80.png)
+
+<a id="cut_bloom80"></a>
+
+#### Cut Bloom 80
+
+**Motor City Snare** gives each hit its own 180 ms field. Compare the stereo balance of Reverse and Reverse 2, then set **SYNC** to 1/8 for a tempo-following swell.
+
+[3U panel](EffectPanels/cut_bloom80-3u.png) · [Device guide](../src/fx/80s/CutBloom80/README.md)
+
+[![Cut Bloom 80 wide rack panel](EffectPanels/cut_bloom80.png)](EffectPanels/cut_bloom80.png)
+
+<a id="canal_loop80"></a>
+
+#### Canal Loop 80
+
+In Delay, set **TIME MS** to 500. Switch to Loop after the sound you want. Use **GRAB** for another take, or switch to Stretch for independent pitch and duration.
+
+[3U panel](EffectPanels/canal_loop80-3u.png) · [Device guide](../src/fx/80s/CutBloom80/CanalLoop.md)
+
+[![Canal Loop 80 wide rack panel](EffectPanels/canal_loop80.png)](EffectPanels/canal_loop80.png)
+
+<a id="dusk_choir80"></a>
+
+#### Dusk Choir 80
+
+Choose Strings on a pad. Sweep **WANDER** and listen to the four stereo pairs drift. **ROOM** brings in the early reflections.
+
+[3U panel](EffectPanels/dusk_choir80-3u.png) · [Device guide](../src/fx/80s/DuskChoir80/README.md)
+
+[![Dusk Choir 80 wide rack panel](EffectPanels/dusk_choir80.png)](EffectPanels/dusk_choir80.png)
+
+<a id="copper_air80"></a>
+
+#### Copper Air 80
+
+Choose Float on electric piano. Raise **BASS HZ** to narrow the low end while leaving the upper notes wide.
+
+[3U panel](EffectPanels/copper_air80-3u.png) · [Device guide](../src/fx/80s/CopperAir80/README.md)
+
+[![Copper Air 80 wide rack panel](EffectPanels/copper_air80.png)](EffectPanels/copper_air80.png)
+
+<a id="harmonize80"></a>
+
+#### Harmonize 80
+
+Use Micro for small offsets in cents. Switch to Parallel for left and right intervals, or Cascade for pitch changes that build across repeats.
+
+[3U panel](EffectPanels/harmonize80-3u.png) · [Device guide](../src/fx/80s/Harmonize80/README.md)
+
+[![Harmonize 80 wide rack panel](EffectPanels/harmonize80.png)](EffectPanels/harmonize80.png)
+
+<a id="reel_mist80"></a>
+
+#### Reel Mist 80
+
+Set **STATE** to Hold on a short sound. Change **PLAY** between Reverse, Half, Double and Tape without changing the original recording.
+
+[3U panel](EffectPanels/reel_mist80-3u.png) · [Device guide](../src/fx/80s/ReelMist80/README.md)
+
+[![Reel Mist 80 wide rack panel](EffectPanels/reel_mist80.png)](EffectPanels/reel_mist80.png)
+
+<a id="ecofx4"></a>
+
+#### ECOFX 4
+
+Use **PATCH** to browse fourteen programs. Start with Glass Works, the macro knobs centered and **MIX** at 100. The Aux jack supplies a second signal for programs that use it.
+
+[3U panel](EffectPanels/ecofx4-3u.png) · [Device guide](../src/fx/80s/ECOFX4/README.md)
+
+[![ECOFX 4 wide rack panel](EffectPanels/ecofx4.png)](EffectPanels/ecofx4.png)
+
+<a id="horizon80"></a>
+
+#### Horizon T14
+
+The pictured setup uses Clock Sweep, the 1983 era, 16-bit resolution and 3-Stage A color. Switch to Duck Echo for a return that leaves more space for the direct sound.
+
+[3U panel](EffectPanels/horizon80-3u.png) · [Device guide](../src/fx/80s/Dynamic80/README.md)
+
+[![Horizon T14 wide rack panel](EffectPanels/horizon80.png)](EffectPanels/horizon80.png)
+
+<a id="vesper80"></a>
+
+#### Vesper R12
+
+The pictured Grand Hall setting combines the 1984 era with 16-bit resolution and 3-Stage A color. Try Cut Room for a shorter envelope or Bloom for stronger diffusion.
+
+[3U panel](EffectPanels/vesper80-3u.png) · [Device guide](../src/fx/80s/Space80/README.md)
+
+[![Vesper R12 wide rack panel](EffectPanels/vesper80.png)](EffectPanels/vesper80.png)
 
 ## Compressors
 
@@ -42,7 +148,7 @@ Start with Transistor on A and Optical on B. Switch `ROUTE` from A into B to Sid
 
 #### D1 Pressure
 
-The 10 Opto example uses feedback detection, a high-pass filter in the detector and Dist 2 harmonics. `AUDIO HP` filters the signal you hear separately.
+The 10:1 Slow example uses feedback detection, a high-pass filter in the detector and Second harmonics. `AUDIO HP` filters the signal you hear separately.
 
 [![D1 Pressure rack panel](EffectPanels/d1_pressure.png)](EffectPanels/d1_pressure.png)
 
@@ -300,7 +406,7 @@ Open `LINKS` to assign several parameters to one knob. The lower row sets the de
 
 Open **Audio effects → Drive** for the full Glowworm device. In the mixer, select a track and open **Tone** for the channel preamp, input drive and transformer. The screenshot shows six channels with different preamps and EQs.
 
-[![Mixer with six channel preamps and the selected 1073 Class-A Tone panel](EffectPanels/mixer.png)](EffectPanels/mixer.png)
+[![Mixer with six channel preamps and the selected 3-Stage A Tone panel](EffectPanels/mixer.png)](EffectPanels/mixer.png)
 
 <a id="preamp"></a>
 
@@ -312,31 +418,31 @@ The `CIRCUIT` selector holds thirteen models. All thirteen captures use one stag
 
 The plots show a modeled test waveform and its harmonics. Yellow bars are even harmonics and teal bars are odd harmonics. Some long circuit names are shortened on the rack. Select a circuit to inspect its settings.
 
-[1073 Class-A](#preamp-1073) · [2520 DOA](#preamp-2520) · [Vari-Mu Tube](#preamp-vari-mu) · [Triode](#preamp-triode) · [Pentode](#preamp-pentode) · [Germanium](#preamp-germanium) · [JFET](#preamp-jfet) · [Op-amp](#preamp-op-amp) · [Push-pull](#preamp-push-pull) · [Class AB](#preamp-class-ab) · [Discrete](#preamp-discrete) · [Cascode](#preamp-cascode)
+[3-Stage A](#preamp-three-stage) · [Bipolar OA](#preamp-bipolar) · [Tube Bias](#preamp-tube-bias) · [Triode](#preamp-triode) · [Pentode](#preamp-pentode) · [Germanium](#preamp-germanium) · [JFET](#preamp-jfet) · [Op-amp](#preamp-op-amp) · [Push-pull](#preamp-push-pull) · [Class AB](#preamp-class-ab) · [Discrete](#preamp-discrete) · [Cascode](#preamp-cascode)
 
-<a id="preamp-1073"></a>
+<a id="preamp-three-stage"></a>
 
-##### 1073 Class-A
+##### 3-Stage A
 
 Three-stage Class A transistor amplifier.
 
-[![Glowworm 1073 Class-A](EffectPanels/preamp-1073.png)](EffectPanels/preamp-1073.png)
+[![Glowworm 3-Stage A](EffectPanels/preamp-three-stage.png)](EffectPanels/preamp-three-stage.png)
 
-<a id="preamp-2520"></a>
+<a id="preamp-bipolar"></a>
 
-##### 2520 DOA
+##### Bipolar OA
 
 Discrete op-amp with a bipolar differential pair.
 
-[![Glowworm 2520 DOA](EffectPanels/preamp-2520.png)](EffectPanels/preamp-2520.png)
+[![Glowworm Bipolar OA](EffectPanels/preamp-bipolar.png)](EffectPanels/preamp-bipolar.png)
 
-<a id="preamp-vari-mu"></a>
+<a id="preamp-tube-bias"></a>
 
-##### Vari-Mu Tube
+##### Tube Bias
 
 Remote-cutoff tube pair.
 
-[![Glowworm Vari-Mu Tube](EffectPanels/preamp-vari-mu.png)](EffectPanels/preamp-vari-mu.png)
+[![Glowworm Tube Bias](EffectPanels/preamp-tube-bias.png)](EffectPanels/preamp-tube-bias.png)
 
 <a id="preamp-triode"></a>
 
@@ -436,13 +542,7 @@ Find these in **Audio effects → Delay and reverb**. For an echo you can play i
 
 ### Echo and taps
 
-<a id="horizon80"></a>
-
-#### Horizon T14
-
-The pictured setup uses PCM 42, the 1983 era, 16-bit resolution and 2520 DOA color. Change `MODE` first, then compare the same delay time at different bit depths.
-
-[![Horizon T14 rack panel](EffectPanels/horizon80.png)](EffectPanels/horizon80.png)
+For [Horizon T14](#horizon80), open **Audio effects → 80s FX**.
 
 <a id="echo_canyon"></a>
 
@@ -594,13 +694,7 @@ These devices share **Audio effects → Delay and reverb**. For a room you can b
 
 ### Rooms and halls
 
-<a id="vesper80"></a>
-
-#### Vesper R12
-
-The pictured Hall 480 setting combines the 1984 era with 16-bit resolution and Vari-Mu color. Try Gated RMX for a shorter envelope or Bloom II for stronger diffusion.
-
-[![Vesper R12 rack panel](EffectPanels/vesper80.png)](EffectPanels/vesper80.png)
+For [Vesper R12](#vesper80), open **Audio effects → 80s FX**.
 
 <a id="rev"></a>
 

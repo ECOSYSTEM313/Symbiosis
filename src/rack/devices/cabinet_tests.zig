@@ -24,14 +24,14 @@ test "cabinet folder closes and double clicking a search result replaces the ins
     try t.click(folder);
     try t.gone(lead);
     try t.click(.search);
-    t.type_("cabinets 921a");
+    t.type_("cabinets flare");
     try t.press(lead, 2);
     try equal(.pleiades, t.s.strip().made.?.ready);
 }
 
-test "cabinet searches separate the three ARP and five Moog instruments" {
+test "cabinet searches separate the three Cardea6 and five Vesta1 instruments" {
     try std.testing.expectEqualSlices(voice.Ready, &.{ .enceladus, .miranda, .nereid, .pleiades, .rigel, .hyperion, .vesta1_brass, .vesta1_orbit }, voice.cabinets);
-    for ([_][]const u8{ "cabinet arp 2600", "cabinet moog" }, 0..) |query, family| {
+    for ([_][]const u8{ "cabinet cardea6", "cabinet vesta1" }, 0..) |query, family| {
         const t = try Test.init();
         defer t.deinit();
         t.ui.low = false;

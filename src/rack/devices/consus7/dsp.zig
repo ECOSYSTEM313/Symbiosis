@@ -1,4 +1,4 @@
-//! Polyfusion-inspired Series 2000. Per-voice state survives block boundaries.
+//! Consus7 preserves the state of each voice across block boundaries.
 const std = @import("std");
 const Module = @import("../../module.zig");
 const sig = @import("../../signal.zig");

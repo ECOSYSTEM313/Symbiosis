@@ -1,4 +1,4 @@
-//! Roland's IR3109: four transconductance amplifiers in a row. Each one charges
+//! IR3109 uses four transconductance amplifiers in a row. Each one charges
 //! a capacitor with a current that follows the difference between its input and
 //! that capacitor, but never exceeds what the converter for the cutoff grants.
 //! The instrument around it supplies the feedback that makes it resonate.

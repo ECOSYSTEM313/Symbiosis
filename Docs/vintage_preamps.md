@@ -1,22 +1,12 @@
-# **MEGA Master & MEGA Preamp — Vintage Studio Electronics in Native Zig**
+# Symbiosis preamps and studio electronics in native Zig
 
-[View the native preamp panels in Symbiosis](EffectPanels.md#preamps)
+[View the native preamp panels in Symbiosis](EffectPanels.md#preamps) · [Compressor circuits](compressors.md)
 
-We should now build the recording, mixing and mastering electronics that complement our synthesizer collection. This means going beyond conventional saturation plugins and modeling the actual behavior of transformers, vacuum tubes, discrete transistor amplifiers, inductive equalizers, gain stages, mixing consoles and mastering processors.
+Use **Glowworm X02** for a rack preamp or select **Tone** in the mixer for the channel stage. Both use the circuit families in [studio.zig](../src/fx/studio.zig). The rack adds a separate input and output transformer, configurable stage count and feedback. The mixer puts a simpler gain stage ahead of the [channel EQ](../src/rack/desk_eq.zig).
 
-The goal is to recreate the engineering principles behind classic recording studios while developing a modern, precision mastering environment inside our native Zig DAW.
+This notebook separates the thirteen native choices in section 3 from proposed experiments in calibration, equalization, dynamics and mastering. The Zig fragments illustrate individual calculations. They have not been checked as standalone programs. Component designations identify engineering examples. All circuit responses should be treated as model predictions until measured against a calibrated source.
 
-I would divide this into three interconnected product families:
-
-| Engine           | Purpose                                                         |
-| ---------------- | --------------------------------------------------------------- |
-| **MEGA Preamp**  | Vintage microphone, instrument and line-level amplification     |
-| **MEGA Console** | Recording consoles, channel strips, summing and bus electronics |
-| **MEGA Master**  | Analog-inspired and modern precision mastering                  |
-
-All three should consume the shared `dsp-electronics`, `dsp-physical`, `dsp-circuit`, MEGA Dynamics, MEGA EQ and MEGA Tape libraries we have been designing.
-
-The emphasis in this development run will be component behavior, circuit mathematics, nonlinear signal processing and reusable Zig kernels rather than simply creating presets that imitate vintage equipment.
+For an audible comparison, choose one stage, set **DRIVE DB** to +9, set **IRON IN** to Nickel and **IRON OUT** to Steel, then match output levels. Compare **3-Stage A**, **Bipolar OA** and **Tube Bias**. Repeat with both transformers off to isolate the active stages.
 
 # **Part I — Historical recording electronics**
 
@@ -38,127 +28,65 @@ There are several fundamentally different amplifier architectures worth preservi
 | Magnetic amplifier             | Saturable magnetic core behavior                                 |
 | Passive line amplifier         | Transformer and impedance coloration without active gain         |
 
-A major engineering requirement is that these architectures remain genuinely different. We should not implement every preamplifier using the same `tanh()` function with different drive settings.
+To compare these architectures, hold the input voltage, source impedance and load constant. At each gain setting, check the small-signal slope, the onset of clipping, the recovery after a burst and the second-to-third harmonic ratio.
 
 ## **2. Master vintage preamplifier research inventory**
 
-### **1930s–1960s: Tube and broadcast electronics**
+### Tube and broadcast electronics
 
-These designs are particularly interesting because many were built for radio broadcasting, recording studios, film production and professional telecommunications before modern recording consoles became standardized.
+| Circuit to study | Relevant behavior | Controlled experiment |
+| --- | --- | --- |
+| Input transformer, pentode, stepped feedback | A gain switch can change both attenuation and feedback. | Compare the input pad alone with a feedback change at matched output. Plot noise, bandwidth and headroom. |
+| Common-cathode triode with a bypassed cathode resistor | The bypass network changes local feedback with frequency. | Sweep a low-level tone, then repeat near grid conduction. Check gain and recovery after a burst. |
+| Cascaded high-gain stages | Charge stored in coupling capacitors can shift the next stage’s bias. | Follow a loud low-frequency burst with a quiet probe and measure recovery. |
+| Balanced push-pull line output | Even-order cancellation depends on matching, bias and load. | Change one branch’s bias while measuring the residual second harmonic. |
+| Recording and playback amplifier | Loading and frequency compensation alter the transfer before magnetic storage. | Measure the electronics path separately from a record/playback pass. |
 
-| Hardware reference   | Component modeling targets                           |
-| -------------------- | ---------------------------------------------------- |
-| Telefunken V72       | Pentode amplification, transformers, feedback        |
-| Telefunken V76       | Variable feedback, switched gain, tube amplification |
-| Telefunken V77       | Broadcast tube amplification                         |
-| Telefunken V78       | High-gain tube electronics                           |
-| RCA BA-2             | Transformer-coupled tube amplification               |
-| RCA BA-21A           | Broadcast microphone amplification                   |
-| RCA OP-6             | Portable high-gain tube preamplification             |
-| Western Electric 106 | Early vacuum-tube amplification                      |
-| Western Electric 124 | Transformer-coupled amplifier research               |
-| Altec 1566A          | Tube microphone amplification                        |
-| Altec 1567A          | Tube mixing and summing                              |
-| Universal Audio 610  | Tube gain stages and passive equalization            |
-| EMI REDD.47          | Tube console amplification                           |
-| EMI REDD.37          | Vintage console signal paths                         |
-| Ampex 350            | Tape recording amplifier electronics                 |
-| Ampex 351            | Tube recording and playback amplification            |
-| Collins 356A         | Broadcast amplifier architecture                     |
+### Discrete and integrated electronics
 
-The V76 is an especially valuable research target because its gain switching combines input attenuation with changes to amplifier feedback. This is more sophisticated than simply increasing the signal before a fixed saturation stage.&#x20;
+| Circuit to study | Relevant behavior | Controlled experiment |
+| --- | --- | --- |
+| Three single-ended transistor stages with iron coupling | Cascaded asymmetric transfer and limited rail voltage | Compare equal overall gains with different gain distributions. |
+| Bipolar differential pair, voltage gain and complementary output | Feedback and available drive current affect transients. | Vary source level and load separately. Check slew, crossover and recovery. |
+| Discrete stage with a tapped inductive equalizer | Switch positions alter resonant frequency, insertion loss and loading. | Compare the amplifier bypass, flat network and boosted band at equal loudness. |
+| Transformer-coupled line receiver | Turns ratio changes the impedance presented to the source. | Sweep source resistance with a fixed secondary termination. |
+| Integrated channel strip and summing bus | Several channels can load the same summing node. | Compare one channel with several correlated channels after matching the summed voltage. |
 
-[image](https://www.google.com/s2/favicons?domain=https://www.atomheartstudio.com\&sz=32)
+### Precision and hybrid electronics
 
-atomheartstudio.com
+| Circuit to study | Measurement target |
+| --- | --- |
+| Germanium input pair with variable feedback | Estimate bias drift, leakage, asymmetry and the change in headroom with temperature. |
+| Transformerless differential input | Check noise, common-mode rejection and high-frequency stability at several source impedances. |
+| Tube gain stage with a solid-state buffer | Separate the voltage swing limit of the first stage from output current limiting. |
+| Parallel nonlinear channel | Align the direct and processed paths, then measure cancellation, clipping and harmonic balance at several blends. |
+| Stereo line amplifier with switchable iron | Compare channel matching and low-frequency phase with identical test signals in both channels. |
 
-
-
-### **1960s–1980s: Discrete transistor electronics**
-
-| Hardware reference | Engineering targets                                    |
-| ------------------ | ------------------------------------------------------ |
-| Neve 1073          | Discrete transistor stages, transformers, inductive EQ |
-| Neve 1081          | Multiband equalization and discrete amplification      |
-| Neve 1272          | Line amplification and transformer loading             |
-| Neve 1066          | Vintage channel amplification                          |
-| Neve 1084          | Expanded equalizer topology                            |
-| API 312            | 2520 discrete op-amp and transformers                  |
-| API 512            | Discrete microphone amplification                      |
-| API 2520           | Discrete operational amplifier                         |
-| EMI TG12345        | Transistor console electronics                         |
-| Helios Type 69     | Discrete amplification and equalization                |
-| Trident A-Range    | Discrete console and EQ architecture                   |
-| Trident Series 80  | Channel-strip amplification                            |
-| Quad Eight AM-10   | Discrete operational amplification                     |
-| Electrodyne 610    | Discrete amplifier and inductive EQ                    |
-| Langevin AM-16     | Vintage transistor amplification                       |
-| Spectra Sonics 101 | Discrete studio amplifier                              |
-| Harrison 32C       | Console filtering and amplification                    |
-| MCI JH-400         | Analog console electronics                             |
-| SSL 4000 E         | Integrated channel-strip architecture                  |
-| SSL 4000 G         | Console summing and bus dynamics                       |
-| Studer 169         | Broadcast console electronics                          |
-| Studer 961         | Precision analog mixing                                |
-
-The original Neve 1073 documentation includes separate microphone and line-input transformers, sensitivity switching and discrete amplifier boards. The API 312 takes a different approach, built around input/output transformers and a 2520 discrete operational amplifier. These are excellent candidates for separate circuit models.&#x20;
-
-[image](https://www.google.com/s2/favicons?domain=https://medias.audiofanzine.com\&sz=32)
-
-medias.audiofanzine.com+2
-
-
-
-### **Modern high-end analog electronics**
-
-| Hardware reference                                   | Modeling direction                                |
-| ---------------------------------------------------- | ------------------------------------------------- |
-| Chandler Limited Germanium Preamp                    | Germanium transistor behavior and feedback        |
-| Chandler Limited REDD.47                             | Vintage tube architecture                         |
-| Chandler Limited TG2                                 | EMI-inspired transistor amplification             |
-| Manley VoxBox                                        | Tube channel-strip architecture                   |
-| Manley Dual Mono Microphone Preamplifier             | Tube amplification                                |
-| Avalon VT-737sp                                      | Tube amplification and optical dynamics           |
-| Millennia HV-3                                       | Precision transformerless amplification           |
-| Grace Design m801                                    | Transparent amplification                         |
-| GML 8304                                             | Precision discrete amplification                  |
-| Earthworks 1024                                      | Wide-bandwidth amplification                      |
-| Focusrite ISA 110                                    | Transformer-coupled precision channel strip       |
-| Rupert Neve Designs Shelford Channel                 | Transformer and modern discrete electronics       |
-| Rupert Neve Designs Portico II Master Buss Processor | Bus amplification, dynamics and stereo processing |
-| Thermionic Culture Vulture                           | Configurable valve nonlinearities                 |
-| Overstayer Modular Channel                           | Nonlinear parallel signal processing              |
-| SPL GainStation 1                                    | Hybrid amplification                              |
-| DW Fearn VT-2                                        | High-voltage tube amplification                   |
-
-This is a preliminary research inventory. Individual component values, revisions and internal circuit arrangements still need to be verified before implementing hardware-specific profiles.
+These are independent experiments. The native models implement selected behaviors from this inventory.
 
 # **Part II — Native product collection**
 
-## **3. MEGA Preamp modules**
+## **3. Glowworm X02 preamp modules**
 
-| Native module   | Architecture                                   |
-| --------------- | ---------------------------------------------- |
-| PRE 1935        | Early broadcast tube amplification             |
-| PRE 1947        | Transformer-coupled triode                     |
-| PRE 1955        | European broadcast pentode                     |
-| PRE 1960        | American tube console                          |
-| PRE 1967        | British studio tube amplifier                  |
-| PRE 1970        | Discrete Class A transistor                    |
-| PRE 1971        | Discrete operational amplifier                 |
-| PRE Germanium   | Temperature-sensitive transistor amplification |
-| PRE Silicon     | Silicon transistor amplifier                   |
-| PRE JFET        | High-impedance nonlinear amplifier             |
-| PRE Pentode     | Screen-grid tube modeling                      |
-| PRE Triode      | Single-ended tube amplification                |
-| PRE PushPull    | Balanced tube amplification                    |
-| PRE Transformer | Magnetic core and winding behavior             |
-| PRE Direct      | Transformerless precision amplification        |
-| PRE Hybrid      | Tube and solid-state stages                    |
-| PRE Tape        | Vintage tape recording amplifier               |
-| PRE Broadcast   | Historical radio electronics                   |
-| PRE Master      | Low-distortion mastering line amplifier        |
-| PRE Lab         | Fully programmable circuit architecture        |
+The rack’s **CIRCUIT** selector and the mixer’s **PREAMP** selector share the following thirteen choices. The mixer also offers **Clean**. The names describe model behavior in [the shared circuit implementation](../src/fx/studio.zig).
+
+| Choice | Gain stage | First comparison |
+| --- | --- | --- |
+| Triode | Common-cathode tube | Change bias and compare positive and negative peak curvature. |
+| Pentode | Tube with screen-grid control | Compare gain compression against Triode at equal output. |
+| Class A | Single-ended silicon transistor | Check the onset of asymmetric clipping. |
+| Germanium | Transistor stage with leakage | Vary temperature and listen to the decay of a quiet note. |
+| JFET | Self-biased field-effect transistor | Compare a clean attack and a driven attack. |
+| Op-amp | High-gain integrated amplifier | Compare the linear region and the transition into limiting. |
+| Push-pull | Balanced dual-triode output | Inspect even harmonics against the single-ended tube. |
+| Class AB | Complementary output pair | Examine the waveform around zero crossing at low level. |
+| Discrete | Asymmetric transistor gain | Compare even and odd harmonic levels as drive rises. |
+| Cascode | Stacked dual-triode stage | Compare the transfer curve with Triode at the same input. |
+| 3-Stage A | Three cascaded Class A transistor sections | Switch the transformers off to hear the active stages alone. |
+| Bipolar OA | Discrete amplifier with a bipolar differential input | Vary feedback at a fixed drive and match the resulting level. |
+| Tube Bias | Remote-cutoff tube pair | Follow a loud burst with a quieter sustained tone to hear recovery. |
+
+**STAGES** repeats the selected model one to three times in [Glowworm](../src/fx/preamp.zig). One instance of **3-Stage A** already models its internal cascade. Compare the **Off**, **Nickel** and **Steel** transformer settings independently at each end of the chain.
 
 ## **4. Universal preamplifier signal architecture**
 
@@ -201,7 +129,7 @@ Load impedance
 Output calibration
 ```
 
-Every stage should be independently configurable through Studio Lab.
+This diagram is a design sketch for a configurable bench. Section 3 lists the controls available in Glowworm.
 
 # **Part III — Analog voltage and gain calibration**
 
@@ -394,27 +322,11 @@ This explains why transformers tend to approach magnetic saturation more easily 
 
 ### **Transformer magnetic flux laboratory**
 
-Primary peak voltage
+For a 4 V peak sine at 50 Hz, 500 primary turns and a core cross section of 1 cm², the ideal peak flux density is
 
-4.0 V
+$$B_{\mathrm{peak}}=\frac{4}{2\pi(50)(500)(10^{-4})}\approx0.2546\ \mathrm T.$$
 
-Frequency
-
-50 Hz
-
-Primary turns
-
-500
-
-Core cross section
-
-1.0 cm²
-
-Calculated peak flux density
-
-# **0.2546 T**
-
-Dashed lines illustrate ±1.5 T, not a universal core saturation limit. Actual limits depend on magnetic material and construction.
+Halving frequency doubles the calculated flux density at constant winding voltage. A practical saturation threshold requires a material curve and the actual magnetic path.
 
 ## **10. Nonlinear magnetizing inductance**
 
@@ -974,7 +886,7 @@ pub const ClassAStage = struct {
 
 This is a useful starting point for discrete amplifier modeling, but it is restricted to a simplified forward-active model with approximate saturation.
 
-A complete Neve-inspired amplifier requires multiple coupled transistor stages, actual feedback networks and transformer loading.
+For a three-stage Class A amplifier, connect the transistor stages through their coupling networks, include the feedback path and solve against the reflected transformer load.
 
 # **Part VIII — Germanium transistor modeling**
 
@@ -1152,7 +1064,7 @@ pub const FeedbackAmplifier = struct {
 };
 ```
 
-This is a static feedback amplifier surrogate. To model an API-style discrete amplifier properly, we must add differential input stages, voltage amplification, frequency compensation, output transistors, current limits and dynamic feedback.
+This static approximation leaves out the bipolar differential pair, voltage gain stage, frequency compensation, output current limits and feedback dynamics. Compare those mechanisms individually against the Bipolar OA model.
 
 # **Part XI — Class AB and crossover distortion**
 
@@ -1246,59 +1158,28 @@ This is useful for mastering-grade creative harmonic enhancement, but it is not 
 
 ### **Mastering harmonic generator**
 
-Second harmonic
+For a unit sinusoid, choose harmonic amplitudes of 8%, 4%, 1% and 0.5% relative to the fundamental for harmonics two through five. The root-sum-square distortion is
 
-8.0%
+$$\mathrm{THD}=\sqrt{0.08^2+0.04^2+0.01^2+0.005^2}\approx9.01\%.$$
 
-Third harmonic
-
-4.0%
-
-Fourth harmonic
-
-1.0%
-
-Fifth harmonic
-
-0.5%
-
-Calculated THD for a unit sinusoid
-
-# **9.01%**
-
-Export harmonic coefficientsIllustrative harmonic synthesis. The THD value does not predict distortion on complex musical material.
+This calculation assumes orthogonal sinusoidal components. A two-tone or broadband input also creates intermodulation products. Measure those separately.
 
 # **Part XIII — Mastering-grade analog equalizers**
 
 ## **28. Master equalizer research collection**
 
-| Hardware reference               | Technology                                   |
-| -------------------------------- | -------------------------------------------- |
-| Pultec EQP-1A                    | Passive LC equalization and makeup amplifier |
-| Pultec MEQ-5                     | Passive midrange equalization                |
-| EMI RS56                         | Vintage passive equalization                 |
-| Manley Massive Passive           | Multiband interactive passive EQ             |
-| SPL Passeq                       | Passive mastering equalization               |
-| GML 8200                         | Precision parametric equalization            |
-| GML 9500                         | Mastering parametric EQ                      |
-| Sontec MES-432                   | Precision mastering equalization             |
-| Massenburg DesignWorks MDWEQ     | Precision digital EQ                         |
-| Dangerous Music BAX EQ           | Broad shelving equalization                  |
-| Bettermaker Mastering Equalizer  | Digitally controlled analog EQ               |
-| Chandler Limited Curve Bender    | Vintage-inspired stepped equalization        |
-| Chandler Limited Little Devil EQ | Discrete analog EQ                           |
-| API 550A                         | Proportional-Q equalization                  |
-| API 5500                         | Stereo analog equalization                   |
-| Millennia NSEQ-2                 | Dual amplifier architecture and precision EQ |
-| Weiss EQ1                        | Digital mastering equalization               |
+| Architecture | What to model | How to isolate it |
+| --- | --- | --- |
+| Passive LC shelving with makeup gain | Insertion loss, source impedance and overlapping boost and attenuation | Compare each branch alone with both branches engaged. |
+| Passive midrange band | Series resistance, inductor loss and bandwidth | Sweep one selected frequency at several termination impedances. |
+| Interacting passive bands | Shared loading changes the neighboring responses. | Compare the combined response with the product of two isolated transfer functions. |
+| Proportional-Q bell | Bandwidth narrows as gain magnitude increases. | Fit center frequency, gain and Q at each boost and cut step. |
+| Stepped console equalizer | Switch position selects both frequency and gain networks. | Record every setting around a pair of adjacent frequency steps. |
+| Precision parametric equalizer | Band interaction and coefficient accuracy near Nyquist | Compare low-rate and high-rate magnitude and phase responses. |
+| Broad complementary shelves | Low and high shelves interact around a pivot. | Match the midpoint gain and measure tilt in dB per octave. |
+| Stereo analog equalizer | Amplifier and channel tolerance differences | Feed identical signals to both sides and measure the side residual. |
 
-The original Pultec architecture consists of a passive equalizing network followed by amplification that compensates for insertion loss. Its distinctive low-frequency boost and attenuation interaction is also an important creative modeling target.&#x20;
-
-[image](https://www.google.com/s2/favicons?domain=https://funkwerkes.com\&sz=32)
-
-funkwerkes.com+1
-
-
+In a passive path the following amplifier restores insertion loss. Measure the network and amplifier separately before modeling their interaction. For current native responses, see [heirloom.zig](../src/fx/heirloom.zig).
 
 ## **29. Inductor and capacitor resonance**
 
@@ -1436,9 +1317,9 @@ pub const SeriesRLC = struct {
 
 This is a genuine reduced physical circuit model with separate resistor, capacitor and inductor voltages.
 
-The Pultec network itself is more complex and must be transcribed from its schematic.
+A full passive network also needs source and load impedances, component losses and switch wiring.
 
-## **31. Pultec-inspired low-frequency boost and cut**
+## **31. Passive low-frequency boost and cut**
 
 For a first functional approximation, combine two shelves with different turnover frequencies:
 
@@ -1446,9 +1327,7 @@ For a first functional approximation, combine two shelves with different turnove
 
 If the attenuation shelf acts over a wider frequency region than the boost shelf, their interaction can produce a bass lift followed by a broad dip.
 
-━ Boost━ Attenuation━ Combined
-
-Conceptual Pultec-style response. This is an illustrative curve, not a measured or circuit-simulated hardware response.
+Measure the boost branch alone, the attenuation branch alone and the combination. Differences between the combined result and the product above reveal loading effects between the branches.
 
 Our eventual passive equalizer should calculate the interactions between resistors, inductors, capacitors, switches and amplifier loading directly.
 
@@ -1486,37 +1365,26 @@ pub fn proportionalQ(
 }
 ```
 
-This can feed the bell filters from MEGA EQ.
+Use this Q value when configuring a bell filter.
 
-The curve should be fitted separately for each historical equalizer.
+Fit the curve against measured bandwidth at each control setting.
 
 # **Part XIV — Mastering compressor research**
 
 ## **33. Analog and digital mastering dynamics**
 
-| Hardware reference                | Research architecture                |
-| --------------------------------- | ------------------------------------ |
-| Fairchild 670                     | Variable-mu tube compression         |
-| Manley Variable Mu                | Stereo tube compression              |
-| Chandler Limited TG1              | Diode-bridge compression             |
-| Neve 33609                        | Diode-bridge dynamics                |
-| Neve 2254                         | Vintage bridge compression           |
-| SSL G Series Bus Compressor       | VCA bus dynamics                     |
-| API 2500                          | VCA compression and detector shaping |
-| Pendulum OCL-2                    | Optical compression                  |
-| Pendulum ES-8                     | Tube dynamics                        |
-| Tube-Tech SMC 2B                  | Multiband optical compression        |
-| Tube-Tech LCA 2B                  | Tube compression                     |
-| Shadow Hills Mastering Compressor | Optical and discrete dynamics        |
-| Elysia Alpha Compressor           | Precision mastering dynamics         |
-| Weiss DS1-MK3                     | Digital mastering compression        |
-| Maselec MLA-2                     | Stereo mastering compression         |
-| Maselec MLA-3                     | Multiband dynamics                   |
-| Crane Song STC-8                  | Discrete mastering dynamics          |
-| Dangerous Music Compressor        | Precision analog dynamics            |
-| Drawmer 1973                      | Multiband compression                |
+| Circuit family | Native starting point | Measurement priority |
+| --- | --- | --- |
+| Remote-cutoff gain cells | Algol | Plot gain and recovery after short and long bursts at the same peak. |
+| Diode bridge | Capella | Vary bias and key level separately. Check low-level feedthrough and recovery. |
+| Stereo VCA bus | Polaris | Excite one channel and measure how the stereo image moves under reduction. |
+| Detector-weighted VCA | Regulus | Compare a low-frequency pulse with a bright transient at equal RMS. |
+| Optical gain cell | Scorpius | Measure the fast release and the slower, history-dependent tail. |
+| Clean lookahead gain | Spica | Compare impulse alignment and overshoot at different lookahead settings. |
+| Independent frequency bands | 5-Band D04 | Measure crossover reconstruction before introducing gain reduction. |
+| Frequency-selective attenuation | Spectral D05 | Compare tonal suppression with transient smearing at the same overall level. |
 
-Our previous MEGA Dynamics library provides the fundamental gain computers and detector models. Now we should concentrate on the specialized behavior needed for mastering.
+See [the compressor notebook](compressors.md) for the static gain equations, detector timing and stereo linking. Treat serial optical and discrete stages, and multiband optical processing, as routing experiments.
 
 ## **34. Variable-mu gain law**
 
@@ -1627,7 +1495,7 @@ pub const ProgramRelease = struct {
 };
 ```
 
-This is a generic dual-time-constant detector, not an exact Fairchild time-constant circuit.
+This detector approximates recovery with two time constants. Measure the fast and slow contributions after bursts of equal peak level and different duration.
 
 ## **36. Mastering stereo linking**
 
@@ -1779,34 +1647,21 @@ The production version should support frequency-dependent crosstalk, channel lay
 | Modern Transparent | Minimal coloration                           |
 | Experimental       | User-defined electrical network              |
 
-# **Part XVI — MEGA Master mastering workstation**
+# **Part XVI — Mastering workstation**
 
 ## **41. Modern mastering research targets**
 
-| Plugin reference             | Feature targets                             |
-| ---------------------------- | ------------------------------------------- |
-| iZotope Ozone                | Integrated mastering workflow and analysis  |
-| FabFilter Pro-L 2            | Lookahead limiting and true-peak management |
-| FabFilter Pro-Q 4            | Precision and spectral equalization         |
-| DMG Audio Limitless          | Multiband limiting                          |
-| DMG Audio Equilibrium        | Flexible precision equalization             |
-| Tokyo Dawn Labs Limiter 6 GE | Modular peak and dynamics control           |
-| TDR Kotelnikov GE            | Precision mastering compression             |
-| Newfangled Audio Elevate     | Perceptual multiband limiting               |
-| Newfangled Audio Saturate    | Spectrally informed clipping                |
-| Kazrog KClip 3               | Oversampled clipping                        |
-| StandardCLIP                 | Precision clipping                          |
-| sonible smart:limit          | Adaptive mastering dynamics                 |
-| Soundtheory Gullfoss         | Adaptive spectral balance                   |
-| Soundtheory Kraftur          | Multiband nonlinear processing              |
-| oeksound soothe2             | Dynamic resonance suppression               |
-| Mastering The Mix REFERENCE  | Reference-track comparison                  |
-| ADPTR AUDIO Metric AB        | Reference and analysis workflow             |
-| Youlean Loudness Meter       | Loudness measurement                        |
-| Voxengo SPAN                 | Spectrum analysis                           |
-| Weiss MM-1                   | Mastering loudness processing               |
+| Task | Reproducible comparison |
+| --- | --- |
+| Peak control | Compare a sample clipper, an oversampled clipper and a lookahead limiter at equal integrated loudness. Measure reconstructed peaks separately. |
+| Broadband and multiband gain | Match average reduction, then compare attack loss and the crossover residual. |
+| Spectral balance | Measure persistent narrow peaks and compare fixed EQ with time-varying attenuation. |
+| Adaptive processing | Save the input analysis, proposed settings and accepted settings separately so a test is repeatable. |
+| Stereo compatibility | Compare mid and side energy, mono summation and bass phase through the chain. |
+| Reference comparison | Align excerpts and match loudness before listening. Keep spectrum and loudness readings for both versions. |
+| Final delivery | Check quantization noise, codec reconstruction, true peak and low-level fades on the final file. |
 
-These are architectural research targets, not a current feature-by-feature competitive audit.
+The table describes proposed tests. The following module names are planning labels for possible workstations, separate from the current rack catalog.
 
 ## **42. Master native module lineup**
 
@@ -2362,39 +2217,17 @@ If the gain increase would exceed the selected peak ceiling, the user should be 
 
 ## **56. Mastering loudness calculator**
 
-Measured integrated loudness
+Suppose a file measures −18 LUFS integrated and −3 dBTP. The target is −12 LUFS with a ceiling of −1 dBTP.
 
--18.0 LUFS
+| Quantity | Calculation | Result |
+| --- | --- | --- |
+| Gain needed for the loudness target | −12 − (−18) | +6 dB |
+| Predicted true peak after gain | −3 + 6 | +3 dBTP |
+| Peak reduction needed | +3 − (−1) | 4 dB |
+| Available gain without dynamics | −1 − (−3) | +2 dB |
+| Predicted gain-only loudness at the ceiling | −18 + 2 | −16 LUFS |
 
-Target loudness
-
--12.0 LUFS
-
-Measured true peak
-
--3.0 dBTP
-
-Output ceiling
-
--1.0 dBTP
-
-Required gain
-
-# **+6.0 dB**
-
-Predicted true peak
-
-# **3.0 dBTP**
-
-Peak reduction required
-
-## **4.0 dB**
-
-Gain-only loudness at ceiling
-
-## **-16.0 LUFS**
-
-Gain alone would exceed the selected peak ceiling. Peak management or a lower target is required. Final integrated loudness may change after dynamics processing and gating.
+For a gain-only render, lower the loudness target. For the higher target, try peak management and measure the final file again. Gain changes, gating and limiting can alter integrated loudness.
 
 # **Part XXI — Dither and final quantization**
 
@@ -2548,7 +2381,7 @@ pub fn referenceCorrection(
 }
 ```
 
-This should feed the existing MEGA Spectral and MEGA EQ engines.
+Use the measured difference as a guide for the spectral dynamics and equalizer experiments.
 
 Reference material should be loudness matched, and comparisons should account for instrumentation, arrangement and musical style.
 
@@ -2600,8 +2433,6 @@ The system should not automatically assume that every deviation is a problem. In
 
 # **Part XXIII — The native mastering environment**
 
-## **62. MEGA Master interface concept**
+## **62. Mastering interface concept**
 
-### **MEGA MASTER**
-
-ANALOG / PRECISION
+Use separate views for circuit and precision processing. Keep level matching, bypass and the same output meters available in both views.

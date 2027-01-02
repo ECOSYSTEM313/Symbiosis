@@ -63,6 +63,6 @@ Patch into **Pitch** and **Cutoff** for octave offsets, or **X** and **Y** to dr
 
 ## Design references
 
-The oscillator grouping and key assignment draw on the [Korg Mono/Poly](https://www.korg.com/us/products/software/korg_imonopoly/index.php). The per-voice variation, paired filters and motion design draw on the [Korg multi/poly](https://www.korg.com/us/products/synthesizers/multipoly/). The expander uses the twin-oscillator and variable-filter approach described in [Oberheim's SEM lineage](https://oberheim.com/news/tom-oberheim-and-dave-smith-unveil-ob-6-analog-synthesizer/).
+The design references cover [oscillator grouping and key assignment](https://www.korg.com/us/products/software/korg_imonopoly/index.php), [per-voice variation, paired filters and motion](https://www.korg.com/us/products/synthesizers/multipoly/) and the expander’s [twin oscillators and variable filter](https://oberheim.com/news/tom-oberheim-and-dave-smith-unveil-ob-6-analog-synthesizer/).
 
 The DSP is an original Zig circuit approximation. It models independent oscillator timing, nonlinear stages, capacitor tolerances and charge curves. The audio circuit runs at twice the project sample rate. Modulators advance every 16 output frames. The models have not been calibrated against a physical reference unit.

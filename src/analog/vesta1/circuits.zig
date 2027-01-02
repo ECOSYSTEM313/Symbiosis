@@ -1,6 +1,5 @@
-//! What Moog's synthesizers have beside the ladder, for eight voices at once:
-//! the highpass 904B of the modular system, and its contour generator 911 with
-//! what came later. The waves are in `vco.zig`, and the ladders in `vcf.zig`.
+//! Vesta1 high-pass and contour circuits for eight voices at once.
+//! See `vco.zig` for waveforms and `vcf.zig` for the ladders.
 const std = @import("std");
 const w = @import("../wide.zig");
 const vcf = @import("../vcf.zig");

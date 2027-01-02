@@ -10,7 +10,7 @@ const build = Voice.build;
 pub const vostok = Voice.About{
     .name = "Vostok",
     .what = "Howling duo lead",
-    .words = "polivoks formanta soviet russian ussr kr140ud12 vintage analog bass lead raw scream howl mono duo",
+    .words = "kr140ud12 vintage analog bass lead raw scream howl mono duo",
     .patch = build(.{
         .voices = Part{ .kind = .voices, .set = &.{ .{ "VOICES", 1 }, .{ "LEGATO", 1 }, .{ "GLIDE MS", 38 } } },
         .wobble = Part{ .kind = .lfo, .set = &.{ .{ "SHAPE", 1 }, .{ "RATE HZ", 45 } } },
@@ -45,7 +45,7 @@ pub const vostok = Voice.About{
 pub const mimas = Voice.About{
     .name = "Mimas",
     .what = "Dirty logic bass",
-    .words = "edp wasp cd4069 cmos inverter vintage british digital clocked oscillator filter bass gnat mono dirty",
+    .words = "cd4069 cmos inverter vintage digital clocked oscillator filter bass mono dirty",
     .patch = build(.{
         .voices = Part{ .kind = .voices, .set = &.{ .{ "VOICES", 1 }, .{ "KEEP", 1 } } },
         .one = Part{ .kind = .juno_dco, .set = &.{ .{ "RANGE", 0 }, .{ "SAW", 65 }, .{ "PULSE", 45 }, .{ "SUB", 0 }, .{ "WIDTH", 50 }, .{ "PWM AMT", 70 } } },
@@ -79,7 +79,7 @@ pub const mimas = Voice.About{
 pub const umbriel = Voice.About{
     .name = "Umbriel",
     .what = "Undertone choir",
-    .words = "trautonium trautwein sala thyratron neon subharmonic undertone formant vintage early electronic organ choir drone poly",
+    .words = "thyratron neon subharmonic undertone formant vintage early electronic organ choir drone poly",
     .patch = build(.{
         .voices = Part{ .kind = .voices, .set = &.{ .{ "VOICES", 4 }, .{ "GLIDE MS", 30 }, .{ "VIBRATO", 10 } } },
         .tubes = Part{ .kind = .gas_tubes, .set = &.{ .{ "OCTAVE", 1 }, .{ "MASTER", 34 }, .{ "DIVIDE 1", 4 }, .{ "LEVEL 1", 46 }, .{ "DIVIDE 2", 5 }, .{ "LEVEL 2", 38 }, .{ "CURVE", 45 }, .{ "HAZE", 14 } } },

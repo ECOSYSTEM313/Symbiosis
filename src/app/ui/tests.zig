@@ -398,11 +398,12 @@ test "our devices have names of their own, and are found by what they are" {
             try expect(!std.mem.eql(u8, mine, theirs));
         }
     }
-    // By their old names, by those of others, and by what they do.
+    // Search by native title and by sound or technique.
+    var missing: usize = 0;
     for ([_]struct { []const u8, Module.Kind }{
         .{ "eq 8", .eq8 },                          .{ "eq three", .eq3 },                      .{ "auto filter", .auto_filter },     .{ "utility", .utility },
         .{ "compressor", .compressor },             .{ "gate", .gate },                         .{ "limiter", .limiter },             .{ "multiband", .multiband },
-        .{ "drum bus", .drum_bus },                 .{ "saturator", .saturator },               .{ "overdrive", .pedal },             .{ "erosion", .erosion },
+        .{ "drum bus", .drum_bus },                 .{ "saturator", .saturator },               .{ "overdrive", .pedal },             .{ "noise grit", .erosion },
         .{ "chorus", .chorus },                     .{ "flanger", .flanger },                   .{ "phaser", .phaser },               .{ "auto pan", .auto_pan },
         .{ "freq shifter", .shifter },              .{ "echo", .echo },                         .{ "reverb", .reverb },               .{ "beat repeat", .beat_repeat },
         .{ "gate echo d4", .gate_echo_d4 },         .{ "shift r8", .shift_r8 },                 .{ "cv spreader", .fan_q7 },          .{ "fan q7", .fan_q7 },
@@ -447,10 +448,14 @@ test "our devices have names of their own, and are found by what they are" {
         b.search_len = x[0].len;
         @memcpy(b.search[0..x[0].len], x[0]);
         b.top = 0;
-        errdefer std.debug.print("{s}\n", .{x[0]});
-        _ = try t.spot(.{ .pick = .{ .item = .{ .kind = x[1] } } });
+        _ = t.spot(.{ .pick = .{ .item = .{ .kind = x[1] } } }) catch {
+            std.debug.print("Missing search {s} ({t})\n", .{ x[0], x[1] });
+            missing += 1;
+            continue;
+        };
         try t.gone(.{ .pick = .{ .item = .{ .kind = .crusher } } });
     }
+    try equal(@as(usize, 0), missing);
 }
 test "instruments, effects and devices are dragged onto tracks" {
     const t = try Test.init();
@@ -2317,13 +2322,13 @@ test "native poly browser searches by model and role and opens an editable prese
     }
 }
 
-const numbered = [_][]const Module.Kind{ &.{ .traveler, .ceres }, &.{ .octavia, .reef }, &.{ .wolf16, .wave16, .artemis }, &.{ .harmonize80, .parallax80, .afterglow80, .contour80, .backspin80, .lattice80, .latch80 } };
+const numbered = [_][]const Module.Kind{ &.{ .traveler, .ceres }, &.{ .octavia, .reef }, &.{ .wolf16, .wave16, .artemis }, &.{ .harmonize80, .copper_air80, .dusk_choir80, .cut_bloom80, .reel_mist80, .glass_nave80, .canal_loop80 } };
 test "native poly model names and search distinguish devices sharing a number" {
     const t = try Test.init();
     defer t.deinit();
     t.ui.low = false;
     t.ui.screen.resize(1200, 900);
-    const names = [_][]const []const u8{ &.{ "Traveler 01", "CERES 01" }, &.{ "Octavia 12", "Coral Reef 12" }, &.{ "Wolf 16", "Wave 16", "Artemis 16" }, &.{ "Harmonize 80", "Parallax 80", "Afterglow 80", "Contour 80", "Backspin 80", "Lattice 80", "Latch 80" } };
+    const names = [_][]const []const u8{ &.{ "Traveler 01", "CERES 01" }, &.{ "Octavia 12", "Coral Reef 12" }, &.{ "Wolf 16", "Wave 16", "Artemis 16" }, &.{ "Harmonize 80", "Copper Air 80", "Dusk Choir 80", "Cut Bloom 80", "Reel Mist 80", "Glass Nave 80", "Canal Loop 80" } };
     for (numbered, names) |pair, titles| for (pair, titles, 0..) |kind, name, j| {
         try std.testing.expectEqualStrings(name, Module.describe(kind).name);
         try equal(kind, Module.kindNamed(Module.word(kind)).?);
@@ -2359,7 +2364,7 @@ test "80s FX shelf, macro controls and project recall at a new rate" {
     t.ui.screen.resize(1500, 1200);
     const shelf = Action{ .fold = .{ .shelf = .eighties } };
     try t.click(shelf);
-    const kinds = [_]Module.Kind{ .harmonize80, .ecofx4, .vesper80, .horizon80, .parallax80, .afterglow80, .contour80, .backspin80, .lattice80, .latch80 };
+    const kinds = [_]Module.Kind{ .harmonize80, .ecofx4, .vesper80, .horizon80, .copper_air80, .dusk_choir80, .cut_bloom80, .reel_mist80, .glass_nave80, .canal_loop80 };
     for (kinds) |kind| {
         try equal(.eighties, Browser.shelfOf(kind).?);
         _ = try t.spot(.{ .pick = .{ .item = .{ .kind = kind } } });

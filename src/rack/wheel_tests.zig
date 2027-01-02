@@ -448,7 +448,7 @@ fn rises(x: []const Pair) f32 {
     }
     return n;
 }
-test "the lever of the SH-101 moves its pitch, its filter and its LFO" {
+test "the lever of Vela 08 moves its pitch, its filter and its LFO" {
     const h = try alloc.create(Hand);
     defer alloc.destroy(h);
     const Way = enum { still, bend, open, shake };
@@ -922,7 +922,7 @@ test "voices feel a key and the whole keyboard alike, softly or firmly, and sway
         try near(-x[1], least, 0.001);
     }
 }
-test "a key that is held down harder opens the filter of the SH-101" {
+test "a key that is held down harder opens the filter of Vela 08" {
     const h = try alloc.create(Hand);
     defer alloc.destroy(h);
     var loud: [4]f32 = undefined;

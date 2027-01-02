@@ -10,6 +10,10 @@ root = Path(__file__).resolve().parents[1]
 docs = root / "Docs"
 pages = ["EffectPanels.md", "PolyPanels.md", "RackPanels.md", "DEVICE_REFERENCE.md", "CircuitBench.md"]
 files_lab = list((root / "tools" / "circuit_lab").glob("*.md"))
+fx = root / "src" / "fx" / "80s"
+files_lab.extend(p for p in fx.rglob("*.md") if "clap-1.2.6" not in p.parts)
+files_lab.append(docs / "NativeNames.md")
+files_lab.extend((docs / "EQS").glob("*.md"))
 files = files_lab + [docs / f for f in pages] + [root / "README.md"]
 files.extend((root / "Rack").glob("*/*.md"))
 files.extend((root / "Instruments" / "Poly").glob("*/README.md"))
@@ -26,7 +30,8 @@ def anchors(p):
 
 
 def links(p):
-    text = p.read_text()
+    # Display equations can contain adjacent brackets and parentheses.
+    text = re.sub(r"(?ms)^\$\$[ \t]*\n.*?^\$\$[ \t]*$", "", p.read_text())
     if p.name not in pages and p not in files_lab and p != root / "README.md":
         text = "\n".join(line for line in text.splitlines() if any(f in line for f in pages))
     for match in re.finditer(r'(?:href="|src="|\]\()([^)"\n]+)', text):

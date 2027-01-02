@@ -1,40 +1,37 @@
-# ECOFX 4 • Four paths and two return points
-## A four-engine reconstruction in native Zig
+# ECOFX 4 · Four paths and two return points
 
-**Research edition 0.1** · Quad · Plus · Duo · Studio
+[Program guide](README.md) · [Zig DSP](ecofx.zig) · [JSON programs](presets/)
 
-The most revealing patch is a short delay feeding a flanger, with some of the flanger sent back into the delay. Put the dry signal around both processors and listen to the initial attack. Then feed some dry sound into the flanger as well. The flanged attack arrives earlier and goes on to seed later echoes. The delay setting never moved. That change of a single junction explains why a generic chain of four effects misses part of the experience.
+A short delay feeds a flanger, and some of the flanger returns to the delay. Put the dry signal around both processors and listen to the initial attack. Then feed some dry sound into the flanger as well. The flanged attack arrives earlier and goes on to seed later echoes. Only one junction changed.
 
-The included Return Path program uses this idea. In its JSON file, compare the two values feedback1 and feedback2 for ab. Set feedback to zero first to hear the dry paths alone, then raise it to 0.46. Keep balance at 0.58. Set colour to 0 for the routing experiment. Restore it for the model of the input and output stages. Use a short transient you own.
+To hear this, render a short transient through two copies of [Return Path](presets/02_Return_Path.json). Set `ab` to `feedback1` in one and `feedback2` in the other. Keep `balance` at 0.58. Set `colour` and `feedback` to 0 to isolate the direct paths. Raise `feedback` to 0.46, listen again and restore `colour` to 1 to hear the input and output stages. Editing JSON affects the file renderer. The native device and four stereo CLAP examples use the compiled bank.
 
-### Scope and evidence
+### Processing profiles
 
-Three layers of the design have different evidentiary weight. **Documented** means an observable feature, manual block diagram or published specification. **Derived** means a consequence of those data and stated electrical assumptions. **ECOFX** means a new algorithm chosen to reproduce a behavior. There are no hardware impulse responses, ROM programs, original DSP instructions or measured circuit coefficients in this release. The four CLAP effects are stereo examples. The JSON renderer and Zig core provide the wider patching surface. This is an independent reconstruction with no assertion of endorsement or equivalence.
+| JSON profile | Slots | `sources` | Input / output resistance | High-pass / low-pass targets | Example |
+|---|---:|---|---|---|---|
+| `four` | 4 | 1–5 | 1 MΩ / 2.6 kΩ | 2 Hz / 18 kHz | Glass Works |
+| `plus` | 4 | 1–5 | 18.6 kΩ / 300 Ω | 2 Hz / 18 kHz | Return Path |
+| `two` | 2 | 1 or 5 | No loading | 10 Hz / 15.5 kHz | Folded Room |
+| `pro` | 2 | 1 | No loading | Bypass | Moving Walls |
 
-| Family | Documented identity | ECOFX interpretation |
-|---|---|---|
-| Quad | Four processing units, four inputs and outputs. Published 16-bit converters, four 24/48-bit processors and 256K words of delay storage. The algorithms include eight-voice chorus, unusual dynamics, distortion, vocoding and multiple time effects. [1] | Four stereo nodes, one through four input sources, impedance profile, optional converter model and grouped routing. Glass Works showcases a parallel combination. |
-| Plus | Same broad four-processor organization with more amp and filter choices. The v2 reference describes two distinct feedback dry paths and a vocoder occupying all units. The published rear loading differs substantially from the original. [2] | Return Path, second-order resonant filtering, nonlinear blocks, configurable loop sends, four-unit vocoder mode. |
-| Duo | Two DSP units, one stereo or two mono sources. original advertised 65 algorithms including combinations. The contemporary Sound On Sound specification lists 32 kHz, 16-bit conversion and 24-bit internal processing. [3–5] | Two active slots and a narrowed converter model. Choose a 32 kHz source for a 32 kHz processing clock. Folded Room couples rotary modulation and early ambience. |
-| Studio | Two digital signal processors, analog clock choices of 44.1 or 48 kHz, six routing families, extensive dynamics, reflections, time processing and formant effects. [6–7] | Two slots, six corresponding routing behaviors, cleaner host-rate path, 32-tap patterns, image-source reflections, speech-like formants and multiband dynamics. Moving Walls uses two branches. |
-
-The shared catalog lets a programmer use a later effect in an earlier topology. Profile selection constrains the number of processors and changes the converter assumptions. It does not enforce the original firmware menu. The 63 modes include bypass, variants and utility functions. They do not represent 63 recovered firmware algorithms. None of the four units has been calibrated against a physical specimen.
+All profiles run at the host rate and share 63 slot modes including bypass. The profiles constrain the number of slots, source layouts and optional input and output processing.
 
 ## 1. Four programmable paths
 
 ### 1.1 The 32 combinations
 
-In single-source use, let $A,B,C,D$ operate on stereo vectors. Each pair can run serial, parallel, feedback 1 or feedback 2. The two resulting branches can then run serially or in parallel. The Plus configuration manual lists exactly this hierarchy. The combinatorics are
+For a single stereo source, let $A,B,C,D$ operate on stereo vectors. Consider the subset where each pair runs in serial, parallel, feedback 1 or feedback 2, and the two resulting branches run in serial or parallel. This gives
 
 $$4\cdot4\cdot2=32.$$
 
-If we draw only wet paths, the two feedback cases collapse and there are $3\cdot3\cdot2=18$ diagrams. The distinction matters as soon as a dry signal is audible. ECOFX also allows a feedback link around the two pairs as an extension. It is deliberately outside the historical 32.
+With `balance` at 1, the two feedback cases coincide, leaving $3\cdot3\cdot2=18$ routing diagrams in this subset. The full graph also allows split and mono routes or a feedback link around both pairs.
 
 For a regular unit, define $U_i(x)=L_i[(1-m_i)x+m_i E_i(x)]$. Scalar $L_i$ is level and $m_i$ is wet fraction. The bypass kernel returns $x$. Its level remains active. With blend $w$, serial gives $U_B(U_A(x))$ and parallel gives $(1-w)U_A(x)+wU_B(x)$. The linear blend preserves gain for identical signals. With uncorrelated branches, center loses 3.01 dB of power relative to either branch alone.
 
 ### 1.2 The feedback paths
 
-The manual specifies a processed return taken before the final dry mix. We implement this in a leaf pair with a one-sample causal delay and a soft limiter in the return. Those latter choices are ECOFX assumptions. Set $r[-1]=0$.
+For a pair of slots, take the processed return from B before the final dry mix. Limit the return with $\tanh$ and delay it by one sample. Set $r[-1]=0$.
 
 $$
 u[n]=x[n]+\beta r[n-1],\qquad a[n]=L_A E_A(u[n]).
@@ -52,48 +49,51 @@ b[n]=L_B E_B(v[n]),\quad r[n]=\tanh(b[n]),\qquad
 y[n]=(1-w)x[n]+w b[n].
 $$
 
-The individual wet trims are ignored at this junction. A and B receive depth trims in the Return Path plug-in. The final dry contribution is outside the loop, but the dry feed inserted upstream of B in mode 2 can influence later repeats. A direct test puts a fully delayed A before identity B and sets $w=0.5$. On the first sample of a unit impulse the two outputs are 0.5 and 0.75 respectively. This is a test of our explicit gains. Manual diagrams do not establish the exact legacy coefficients.
+The individual wet trims are ignored at this junction. A and B receive depth trims in the Return Path plug-in. The final dry contribution is outside the loop, but the dry feed inserted upstream of B in mode 2 can influence later repeats. A direct test puts a fully delayed A before identity B and sets $w=0.5$. On the first sample of a unit impulse the two outputs are 0.5 and 0.75 respectively.
 
 In a small-signal feedback 1 analysis with transfer $G(z)=A(z)B(z)$, the wet path is $G/(1-\beta z^{-1}G)$. A sufficient contraction condition for this linear loop is $|\beta|\|G\|_\infty<1$. Resonance or makeup gain can violate it even when $|\beta|<1$. Return saturation bounds the reinjected amplitude. It does not guarantee decay, protect hearing or prevent a sustained tone. Start at low feedback. Never map an uncontrolled host return back into a live input.
 
-### 1.3 Six Studio-style routes
+### 1.3 Seven routing choices
 
-| JSON link | Left processing | Right processing | Recombination |
+Set `ab` or `cd` to connect two slots. Set `join` to connect the two complete pairs. In the table, A and B stand for the first and second processor or pair.
+
+| JSON link | Input to A | Input to B | Output |
 |---|---|---|---|
-| serial | A sees stereo input | B sees A output | B stereo |
-| feedback1 | A receives returned B | B sees wet A | External blend |
-| parallel | A and B each see stereo | Both keep stereo | Weighted stereo mix |
-| mono_parallel | Both see stereo | Both keep stereo internally | Collapse A to left, B to right |
-| split | Duplicate L into A | Duplicate R into B | Collapse A to left, B to right |
-| mono_mix | Duplicate L into A | Duplicate R into B | Weighted stereo mix |
+| `serial` | Stereo | Output of A | B stereo |
+| `feedback1` | Stereo plus returned B | Output of A | Blend of input and B |
+| `feedback2` | Stereo plus returned B | Blend of input and A | Blend of input and B |
+| `parallel` | Stereo | Stereo | Weighted stereo mix |
+| `mono_parallel` | Stereo | Stereo | A mono left, B mono right |
+| `split` | Duplicated L | Duplicated R | A mono left, B mono right |
+| `mono_mix` | Duplicated L | Duplicated R | Weighted stereo mix |
 
-In mono_parallel, a hard-left impulse can reach both outputs. In split, the right branch stays silent unless it generates sound. This distinction follows chapter 4 of the Studio reference. Our sums use means for headroom. The Pro’s feedback uses a reduced model rather than separate legacy mixer settings.
+With `mono_parallel`, a hard-left impulse can reach both outputs. With `split`, the right branch stays silent unless it generates sound. Each mono fold averages the two channels. Feedback between pairs leaves the routing within each pair intact.
 
 ### 1.4 Input and patch contract
 
-A JSON file has four patch entries even with a two-slot profile. Use empty objects for inactive slots. Choose profile four, plus, two or pro. In the four-slot profiles, sources 1 sends stereo through the grouped graph. The third and fourth inputs form a key signal if present. Sources 2 uses two stereo pairs. Sources 3 uses one stereo pair plus two independent mono nodes. Sources 4 processes four mono channels. Sources 5 reserves the rack for vocoding, with voice on left, carrier on right. Pro rejects 5. In the two-slot profiles use split for dual mono. An external sidechain is available only in the core or renderer with four-channel input, outside the stereo CLAP examples.
+A JSON file has four `patches` entries. Use `{}` for inactive C and D in a two-slot profile. With `sources` set to 1, stereo runs through the graph and channels 3–4 can supply a key. Layout 2 uses two stereo pairs, layout 3 one stereo pair plus two independent mono slots, and layout 4 four mono slots. Layout 5 reserves the rack for vocoding with voice on the left and carrier on the right. For dual mono on a two-slot profile, use `split`. The stereo CLAP examples have no external key input.
 
-In two-source mode each pair receives the other input pair as its key. Keyed expansion and ducking use this key even if it is silent. A normal compressor and gate use their own input. Control time and wetness with the two signed modulation inputs:
+In layout 2 each pair receives the other pair as its key. Keyed expansion and ducking use this key even if it is silent. A normal compressor and gate use their own input. The renderer maps two signed modulation inputs through the slot depths `time_cv` and `wet_cv`.
 
 $$
 T'= \operatorname{clip}(T 2^{d_T c_T},0.0001,3.6),\qquad
 m'=\operatorname{clip}(m+d_m c_m,0,1).
 $$
 
-The historical units allow substantially more assignment choices. This build exposes two fixed destinations. The renderer keeps each control constant for a render. The CLAP wrapper smooths automation with $\tau=15$ ms. Each sample uses $p\gets p+(1-e^{-1/(F_s\tau)})(p_*-p)$. Topology and decay coefficients are prepared at initialization. Reinitialize after structural edits.
+The renderer holds each control constant for a render. Native trims and CLAP automation use smoothing with $\tau=15$ ms. Each sample uses $p\gets p+(1-e^{-1/(F_s\tau)})(p_*-p)$. The tank updates its decay gains as parameters change. See the [control guide](README.md) for native Motion CV and program-specific assignments.
 
 ## 2. Electrical and digital boundaries
 
 ### 2.1 Where circuit modeling helps
 
-The most defensible analog differences are the published impedances. The original Quad manual lists 1 MΩ input and 2.6 kΩ output. The Plus manual specifies 18.6 kΩ for rear line inputs, 910 kΩ at the front quarter-inch input and 300 Ω output. ECOFX models the rear line option for plus. Use explicit resistive source and load values. Zero source resistance and an open load are the defaults.
+The `four` and `plus` profiles model resistive loading when `colour` is 1. The default `source_ohms` of 0 sets zero source resistance. A `load_ohms` value of 0 stands for an open load. Both defaults give unity loading gain.
 
 $$
 A_\mathrm{in}=\frac{R_\mathrm{in}}{R_s+R_\mathrm{in}},\qquad
 A_\mathrm{out}=\frac{R_L}{R_\mathrm{out}+R_L}.
 $$
 
-With $R_s=150\ \Omega$ and $R_L=10$ kΩ the combined ideal losses are about −2.01 dB on the four profile and −0.33 dB on plus. These estimates assume the listed impedances are the relevant Thévenin equivalents and use a purely resistive termination. Measured output calibration may already compensate a particular load. Disable the model when comparing files already recorded through the device.
+With $R_s=150\ \Omega$ and $R_L=10$ kΩ the combined ideal losses are about −2.01 dB on the four profile and −0.33 dB on plus. These estimates assume the listed impedances are the relevant Thévenin equivalents and use a purely resistive termination.
 
 A passive instrument pickup needs frequency-dependent loading. A series source $R_s+sL_s$ driving $R_\mathrm{in}$ and cable capacitance $C_c$ in parallel gives
 
@@ -106,7 +106,7 @@ The denominator shows why changing the input can alter both resonance and dampin
 
 ### 2.2 Edge filters and conversion
 
-The Quad and Plus manuals give a 2 Hz–18 kHz response and 16-bit converters. They do not uniquely identify a sample clock, reconstruction filter order, clipping characteristic or quantizer. ECOFX never infers a clock by dividing a nominal memory count by a rounded delay time. Four and plus process at host rate. The Duo profile also runs at host rate. Its optional upper filter target is 15.5 kHz. The Pro profile leaves this converter block transparent. For like-for-like experiments set the input file rate deliberately.
+All four profiles accept 8–384 kHz. With `colour` set to 1, `four`, `plus` and `two` apply the edge filters listed above and a 16-bit quantizer. The `pro` path remains transparent. Set `colour` to 0 to bypass both conversion and loading.
 
 At each modeled boundary a coupling high-pass subtracts a tracked low-frequency voltage, a two-pole section limits high frequencies, and the top 10% of normalized range bends into a soft knee.
 
@@ -120,7 +120,7 @@ $$
 
 $$Q_B(v)=\frac{\mathrm{round}\big(2^{B-1}\mathrm{clip}(v,-1,1-2^{1-B})\big)}{2^{B-1}}.$$
 
-These are listening hypotheses. The two edge filters cascade and therefore do not constitute a fit to the manufacturer's end-to-end frequency response. The code clamps the LP corner to $0.44 F_s$. At 32 kHz the highest corner is 14.08 kHz. Quantization is undithered. Do not confuse the optional edge experiment with full fixed-point ESP behavior. Arithmetic uses f64, with f32 delay storage. No claim is made about original accumulator rounding, saturation versus wrap, sample packing, interpolation, or coefficient resolution. Requantizing every multiplication to 16 bits would conflate converter resolution with internal processing.
+The input and output filters cascade. Each low-pass corner is limited to $0.44 F_s$, or 14.08 kHz at 32 kHz. The quantizer rounds without dither. Its 16-bit precision applies only at the boundaries. The core uses `f64` arithmetic with `f32` delay storage.
 
 ### 2.3 Digital filter kernel
 
@@ -140,7 +140,7 @@ The normalized band output is $kb$. A bell boost or cut uses $y=x+(10^{G/20}-1)k
 
 ### 3.1 What to preserve
 
-The Hall diagrams describe input bandwidth, serial diffusion, early echoes, a separate decay diffusion stage, filtering of the return, stereo cross-routing and detuning. Many controls shape the onset rather than merely changing tail length. ECOFX implements these roles with its own eight-line feedback delay network. The legacy manual does not specify an eight-line Householder network. Plate modes here reproduce the behavior of digital plate programs, not a measured sheet of metal.
+Use input bandwidth, diffusion and early echoes to shape the attack independently of the late field. An eight-line feedback delay network combines return filtering, stereo cross-routing and detuning. The plate modes change the delay and reflection pattern within this network.
 
 A lossless diffuser of length $M$ uses the recurrence
 
@@ -198,7 +198,7 @@ For 32 signed taps, $w(r)=r^2$ or $r^4$ gives the two rising shapes. Gated uses 
 
 ### 3.5 Impulse measurements
 
-The included measurement script emits a single left-channel impulse at 0.25 peak, disables converter coloration, sets 48 kHz, wet 1, predelay 17 ms, decay 2.4 s and tone 6.8 kHz, then records five seconds of tail. It integrates both channels backward and fits straight lines to energy in dB.
+The [measurement script](measure.py) emits a single left-channel impulse at 0.25 peak, disables converter coloration, sets 48 kHz, wet 1, predelay 17 ms, decay 2.4 s and tone 6.8 kHz, then records five seconds of tail. It integrates both channels backward and fits straight lines to energy in dB. The table is a [saved measurement snapshot](response.csv).
 
 $$
 E[n]=\sum_{k=n}^{N-1}(L_k^2+R_k^2),\qquad
@@ -218,36 +218,36 @@ For EDT, T20 and T30, the slope $\widehat m$ is fitted over 0 to −10, −5 to 
 | expert | 34.250 | 1.497 | 2.148 | 2.281 | 7.31 |
 | ambience | 18.000 | 1.630 | 2.363 | 2.528 | 10.23 |
 
-The gap between an early extrapolation and T30 describes a changing decay slope. The measured Hall T30 falls about 2.9% short of the command. That is model behavior, not error relative to a hardware capture. Repeat across a range of levels, rates and detune phases before applying any per-mode time correction.
+The gap between an early extrapolation and T30 describes a changing decay slope. The measured Hall T30 falls about 2.9% short of the command. Repeat across a range of levels, rates and detune phases before applying any per-mode time correction.
 
 
 ## 4. Modulated delay, chorus and pitch
 
-The Quad eight-voice program describes four voices per side, independent randomization, spread, regeneration and separate timed returns [1]. This is why duplicating one sine-modulated delay eight times is insufficient. ECOFX uses eight phase states. Their frequencies are slightly different and each obtains a new deterministic pseudorandom correction at its own wrap. Delay is continuous across a wrap even as the phase velocity changes.
+The eight-voice chorus has four reads per side. ECOFX uses eight phase states. Their frequencies are slightly different and each obtains a new deterministic pseudorandom correction at its own wrap. Delay is continuous across a wrap even as the phase velocity changes.
 
 $$
-D_j(t)=10+2(j\bmod4)+7d\sin\phi_j\quad\text{ms approximately}.
+D_j(t)=10+2.1(j\bmod4)+7d\sin\phi_j\quad\text{ms}.
 $$
 
-The code uses 2.1 ms per stagger. Per-side returns average four reads. At spread zero each side writes the mono input, yet independent modulation still creates stereo variation. At spread one the input paths stay separate. With feedback crossfeed $c$, use
+Per-side returns average four reads. At spread zero each side writes the mono input, yet independent modulation still creates stereo variation. At spread one the input paths stay separate. With feedback crossfeed $c$, use
 
 $$
 R=\begin{bmatrix}1-c&c\\c&1-c\end{bmatrix}.
 $$
 
-Its mid and side eigenvalues are 1 and $1-2c$. At $c=0.5$ the side component is removed from regeneration. At $c=1$ side polarity alternates on each return. Two additional reads use regen_s in seconds and gain regen. ECOFX shares the delay memory for these reads. It does not claim a separate replica of every hardware delay line. The validator checks $|\mathrm{fb}|+|\mathrm{regen}|\le1$. Equality can sustain energy.
+Its mid and side eigenvalues are 1 and $1-2c$. At $c=0.5$ the side component is removed from regeneration. At $c=1$ side polarity alternates on each return. Two additional reads use regen_s in seconds and gain regen. ECOFX shares the delay memory for these reads. The validator checks $|\mathrm{fb}|+|\mathrm{regen}|\le1$. Equality can sustain energy.
 
 For a moving read head $y(t)=x(t-D(t))$, the local pitch ratio is $1-\dot D(t)$. At rate 0.5 Hz and excursion 2 ms, the peak fractional shift is $2\pi(0.5)(0.002)=0.00628$, approximately 10.9 cents. This links the audible motion to two measurable parameters. A flanger mixes the moving path with dry signal. For fixed delay $D$ the positive-sum notches are at $(2k+1)/(2D)$. The phaser instead cascades six first-order all-pass sections and mixes their phase-rotated output with the original.
 
 For pitch shifting target $r=2^{s/12}$ and span $W$, advance phase by $(1-r)/(F_sW)$. Use heads separated by half a cycle with complementary raised-cosine gains. Full pitch uses 68 ms, fast pitch 24 ms. Multi-pitch adds two slightly detuned copies. This time-domain method trades transient doubling against pitch ripple. It includes no formant preservation. For a pitch shift of zero, the second head still contributes delay. Use bypass for a null test.
 
-The Pro-inspired multitap block reads 32 positions over a fixed span, alternating the output weighting by channel. Spatial mode squares normalized positions. The programs expose a common span, not 32 independently programmable legacy taps. Tempo uses seconds $60T/\mathrm{BPM}$ with $T$ expressed in beats. Delay addresses saturate at the allocated ring size, so tempo and external control settings can exceed available time. Each side has 360,000 f32 positions. Full-scale delay is approximately 3.75 s at 96 kHz. A normal 3.6 s request fits.
+The multitap block reads 32 positions over a common span, alternating the output weighting by channel. Spatial mode squares normalized positions. Tempo uses seconds $60T/\mathrm{BPM}$ with $T$ in beats. Each delay line holds 360,000 `f32` samples, reserving two for interpolation. Delay addresses saturate at the available length. A 3.6 s request fits at 96 kHz but reaches only about 1.87 s at 192 kHz.
 
 ## 5. Nonlinearity and electroacoustic models
 
-### 5.1 What the Van der Pol name establishes
+### 5.1 Damped nonlinear resonator
 
-The manuals describe a selectable frequency band feeding a harmonic and transient enhancer [2,8]. The name does not establish that a textbook oscillator runs in the DSP. The classic normalized oscillator $x''-\mu(1-x^2)x'+x=0$ supplies energy at small amplitude. A direct implementation could continue sounding after the input stopped. ECOFX instead uses a forced oscillator with positive amplitude-dependent damping:
+The `van_der_pol` mode feeds a band-limited signal to a forced oscillator with positive amplitude-dependent damping.
 
 $$
 x'=v,\qquad v'=G u-x-(0.3+(0.2+2d)x^2)v.
@@ -260,11 +260,11 @@ v_{k+1}=\frac{v_k+h(G u-x_k)}{1+h(0.3+(0.2+2d)x_k^2)},\quad
 x_{k+1}=x_k+h v_{k+1}.
 $$
 
-The model keeps $f_0$ below $0.11 F_s$, uses four integration steps and combines velocity saturation with the band signal. The 150 Hz high-pass is fixed here. The hardware exposes more independent filter control. This is an original damped resonator. Its continuous energy argument is not a proof of hardware identity or unconditional numerical stability.
+The center frequency is $\min(0.28\,\mathrm{tone},0.11 F_s)$. The input passes through a 150 Hz high-pass and a low-pass at `tone`. Four integration steps per sample produce a velocity signal. The output is $0.6\tanh(v)+0.4u$. The continuous energy argument alone cannot establish stability for every numerical step size.
 
 ### 5.2 Valve and cabinet gestures
 
-A reduced asymmetric stage $y=\tanh(Gx+b)-\tanh b$ has small-signal slope $G(1-\tanh^2 b)$, curvature proportional to $-\tanh b$ and a level-dependent DC shift. A 12 Hz high-pass removes the shift. Dynamic Tube uses an envelope-dependent input scale $1/(1+2e)$. The four amp modes vary bias and stage count. Amp 3 adds up to threefold gain below threshold based on the manual’s inverse expansion description. VCF1 drives after the low-pass. VCF2 drives before a band-pass. Filter position changes both harmonic order and response to the detector.
+A 55 Hz high-pass precedes the drive stage. A reduced asymmetric stage $y=\tanh(Gx+b)-\tanh b$ has small-signal slope $G(1-\tanh^2 b)$, curvature proportional to $-\tanh b$ and a level-dependent DC shift. A 12 Hz high-pass removes the shift. Dynamic Tube uses an envelope-dependent input scale $1/(1+2e)$. The four amp modes vary bias and stage count. Amp 3 adds up to threefold gain below threshold by inverse expansion. VCF1 drives after the low-pass. VCF2 drives before a band-pass. Filter position changes both harmonic order and response to the detector.
 
 A first-principles loudspeaker extension would couple a coil to the mechanical system:
 
@@ -272,7 +272,7 @@ $$
 L_e\dot i=v-R_e i-B\ell u,\quad M\dot u=B\ell i-R_m u-Kx,\quad \dot x=u .
 $$
 
-The coupling terms cancel in the stored-energy derivative, leaving electrical input power and resistive losses. The measured impedance peak and free-air resonance would constrain $M,K,R_m$. No such measurements are available. Cabinet modes currently use an 85 Hz high-pass and resonant upper filtering. Rotary uses amplitude and path delay modulation. If radius is $r$ and observer distance $D$, physical distance is $\sqrt{D^2+r^2-2Dr\cos\theta}$ and delay equals distance divided by sound speed. A true dual rotor needs separate inertia, crossover and off-axis response. Treat those equations as identification targets, not shipped component simulations.
+The coupling terms cancel in the stored-energy derivative, leaving electrical input power and resistive losses. The measured impedance peak and free-air resonance would constrain $M,K,R_m$. No such measurements are available. Cabinet modes currently use an 85 Hz high-pass and resonant upper filtering. Rotary uses amplitude and path delay modulation. If radius is $r$ and observer distance $D$, physical distance is $\sqrt{D^2+r^2-2Dr\cos\theta}$ and delay equals distance divided by sound speed. A true dual rotor needs separate inertia, crossover and off-axis response. These equations describe a proposed extension.
 
 ### 5.3 Dynamics
 
@@ -280,34 +280,34 @@ A peak follower selects an attack or release coefficient by comparing the curren
 
 ### 5.4 Vocoder and formant processor
 
-The Plus vocoder diagram splits the modulator into spectrum analysis and a separate sibilance route. The carrier drives a dynamic equalizer. Hardware unit count is different from the number of analysis filters. Here four conceptual groups of four bands share one 16-band bank:
+With `sources` set to 5, the first patch supplies the controls. Sixteen matched band-pass pairs link the voice envelope in each band to the corresponding carrier band. A high-frequency voice path adds sibilance.
 
 $$
 f_i=110\cdot 2^{0.395i},\qquad e_i=\mathrm{AR}(|B_i[v]|),\quad
 y=\tanh\left(\sum_i\min(1,4G e_i)B_i[c]+0.38d(v-\mathrm{LP}_{5500}v)\right).
 $$
 
-Send voice to the left and a harmonically rich sustained carrier to the right. With zero carrier, the sibilance branch remains audible. Set depth to zero to test complete carrier suppression. Duo shares the ECOFX vocoder but consumes the two available slots conceptually. Its original band allocation has not been established. Chatter uses two moving resonances, panning and a delayed return. It can produce a vowel-like motion from one input and does not perform speech analysis.
+Send voice to the left and a harmonically rich sustained carrier to the right. With zero carrier, the sibilance branch can still pass sound. Set `wet` to 1 and `depth` to 0 to test complete carrier suppression. The independent `chatter` slot uses two moving resonances, panning and a delayed return for vowel-like motion from one input.
 
-## 6. Reproduction coverage and differences
+## 6. Choosing a slot
 
-The following is a functional map for choosing building blocks. Every name in the middle column is selectable in JSON. Several legacy programs require multiple slots here. A combination that fitted in one original DSP may exhaust multiple ECOFX slots. Matching labels alone would hide that resource difference.
+Each name in the middle column selects one `kind` in JSON, except the dedicated vocoder layout.
 
-| Family | Modes in this build | Differences and missing controls |
+| Family | Modes | Behavior and limits |
 |---|---|---|
-| Rooms and plates | room, large_room, hall, plate, large_plate, ambience, expert, reflection | Shared eight-line network, variant times, first-order images in expert. Pro Expert 2 and both ambience variants do not have distinct measured models. |
-| Time-shaped spaces | gated, reverse, reverse2, nonlin1, nonlin2, nonlin3 | Signed finite patterns plus optional tail. No factory tap recovery. |
-| Modulation | chorus8, flange, phaser, tremolo, pan, vibrato, rotary, chatter | Chorus supports independent drift and timed return. No rotary horn crossover or detailed Pro formant tables. |
+| Rooms and plates | room, large_room, hall, plate, large_plate, ambience, expert, reflection | Shared eight-line network, variant times, first-order images in expert. |
+| Time-shaped spaces | gated, reverse, reverse2, nonlin1, nonlin2, nonlin3 | Signed finite patterns plus optional tail. |
+| Modulation | chorus8, flange, phaser, tremolo, pan, vibrato, rotary, chatter | Chorus supports independent drift and timed return. No rotary horn crossover. |
 | Echo and recording | dual_delay, tempo, pingpong, multitap, spatial, mod_delay, long_delay, loop | Long delay shares ordinary line storage. Loop is a rolling overdub with feedback. No synchronized punch or instant-replay transport. |
-| Pitch | pitch, fast_pitch, multi_pitch | Dual-head granular pitch. No separate hardware 2U pitch quality or pitch-detection alignment. |
-| Dynamics | compressor, limiter, expander, inverse, keyed, gate, duck, deess, multiband | Limiter is instantaneous peak control. No separate Pro mastering or servo lookahead law, intersample limiting or authentic sidechain tables. |
+| Pitch | pitch, fast_pitch, multi_pitch | Dual-head granular pitch. No pitch-detection alignment. |
+| Dynamics | compressor, limiter, expander, inverse, keyed, gate, duck, deess, multiband | Limiter is instantaneous peak control. No lookahead or intersample limiting. |
 | EQ and imaging | eq, rumble, stereo, remove_center | One parametric bell, second-order HP and mid/side operations. No complete octave EQ, stereo synthesis or isolation of off-center vocals. |
 | Nonlinear and guitar | van_der_pol, vcf1, vcf2, tube, dynamic_tube, fuzz, amp1, amp2, amp3, amp4 | Reduced nonlinear models. High drive can alias. No cabinet impulse captures. |
-| Speakers | cabinet, tunable, tunable2 | Different resonant taps, not physical driver measurements. |
+| Speakers | cabinet, tunable, tunable2 | 85 Hz high-pass followed by a resonant low-pass or band-pass. |
 | Utilities | bypass, adsr, generator, tuner | ADSR is a level-triggered contour approximation. Tuner uses positive-going zero crossings and prints a final estimate. Generator blends sine and deterministic noise. |
 | Vocoding | sources = 5 | Dedicated route instead of a slot name. Voice and carrier must be separate inputs. |
 
-To approximate classic compound programs, cascade eq → chorus8 → dual_delay, phaser → dual_delay, pitch → dual_delay, flange → room, or compressor → amp3 → flange → plate. For the last example choose ab, cd and join all serial. For the two-slot profiles choose two nodes or render a second pass. The console’s convenience combinations, full MIDI maps, SysEx compatibility, preset-change spillover and every legacy control range remain outside this build.
+Try `eq → chorus8 → dual_delay`, `phaser → dual_delay`, `pitch → dual_delay`, `flange → room` or `compressor → amp3 → flange → plate`. For the last example choose `serial` for `ab`, `cd` and `join`. With two slots, split the longer chains over two renders. Program changes end the old tail. Use separate instances for overlapping tails.
 
 ### Parameter dictionary
 
@@ -316,21 +316,21 @@ To approximate classic compound programs, cascade eq → chorus8 → dual_delay,
 - Chorus accepts spread 0–1, regen_s as two seconds values 0–0.8 and regen −0.95–0.95. Timed injection is disabled for a zero time. Drive 0.1–32 is linear. Shift −24–24 is in semitones. Threshold 0.00001–2 is amplitude, with attack 0.0001–5 s and release 0.0001–10 s.
 - Global values are feedback ±0.95, balance 0–1, master 0–4, bpm 30–300, colour 0 or 1, source_ohms and load_ohms. The JSON keys time_cv and wet_cv allow ±4 octaves and ±1 blend unit respectively. The input CV values themselves are −1 to +1.
 
-## 7. Verification and hardware identification
+## 7. Verification
 
-The seven Zig tests cover nonzero finite response of all 63 kernels to deterministic excitation, four-way independence and bad configurations, two feedback impulse cases, delay timing at 32/44.1/48/96 kHz, vocoder suppression and excitation, nested feedback under stress, and the inverse-expander direction. The tests passed in Debug and ReleaseSafe. The Linux host test exercises enumeration, activation, in-place stereo rendering at 48 kHz, a mix automation event, nonzero tail, reset and partial state-stream reads and writes. It is a small custom host, not a general CLAP validator. All 14 offline presets passed a channel count, duration, output format and nonzero-audio check.
+The [DSP tests](ecofx.zig) exercise all 63 kernels, routing, feedback junctions, delay timing, vocoder suppression and reset behavior. They also compare the compiled bank with the 14 JSON programs. The [CLAP test host](smoke.c) checks automation, in-place processing and state streams. The [file checks](verify.py) exercise program rendering, layouts, conversions and error handling. See the [build and measurement commands](README.md#build-from-source) to reproduce the checks.
 
-The rack allocates roughly 13 MB per instance for delay and tank storage. The audio tick uses fixed storage and no allocator. Activation parses embedded JSON. Reset clears the large rack, which can take significant time. Parameter values persist, but smoothing, delay and modulation state are not serialized. Only the Linux binaries were executed. The macOS binaries are arm64 cross-builds. Neither DAW-specific reliability nor worst-case callback time has been certified. No custom editor, AU or VST3 package is included.
+The [native wrapper](native.zig) allocates about 15 MiB per rack before audio processing. Its tick uses fixed storage. A program change fades to the direct input over 4 ms, discards the previous history and fades the new program in over 4 ms. Reset marks old delay samples invalid without clearing entire buffers.
 
-### How to turn this prototype into a measured reconstruction
+### Repeatable comparison protocol
 
-1. Record a unity loopback through the interface and each processor’s no-effect path with identical analog levels. Keep the interface rate, gain, cabling, termination, machine serial number, OS and input mode in the record. Use dry digital capture separately if available on the Pro. Match channels independently before auditioning.
+1. Record a unity loopback through the interface and each processor’s bypass path with identical analog levels. Log the interface rate, gain, cabling, termination, input mode and build. Keep a separate digital capture if available. Match channels independently before auditioning.
 2. Capture left and right impulses separately, then single-channel steps and level sweeps. Estimate the complete stereo matrix rather than a mono response. A regularized spectrum estimate is $\hat H_{ij}=Y_iX_j^*/(|X_j|^2+\epsilon)$. Remove the measured fixture transfer only over its usable band. Check polarity and integer latency before attempting a null.
 3. On a flat delay measure the first repeat in both channels. Sweep programmed time, regeneration and crossfeed. Estimate the two feedback eigenvalues from mid and side repeat ratios. Start with a single wet path. Repeat with each dry topology to identify send and return positions.
 4. Measure each hall with detune and feedback coloration minimized. Extract direct latency, early-tap positions, signs and relative levels, octave-band decay slopes and late interchannel correlation. Separate the frequency-dependent tail fit from the early pattern. Repeat with detune on. Compare distributions across multiple launches instead of expecting a sample null from randomized modulation.
 5. For chorus, use a stable narrowband probe and estimate delay changes from unwrapped phase at several frequencies. For amps, level-match first and fit harmonic magnitude and phase at multiple drive levels plus two-tone intermodulation. For dynamics, step through the threshold and measure rise and recovery independently.
-6. Hold back at least one level, one parameter region and one complete patch when fitting. Report time errors in samples, repeat ratios in dB, T20/T30 deviations by frequency band and stereo correlation changes. Keep measured and creative profiles distinct. Original chip microcode is unnecessary for this behavior-first procedure.
+6. Hold back at least one level, one parameter region and one complete patch when fitting. Report time errors in samples, repeat ratios in dB, T20/T30 deviations by frequency band and stereo correlation changes. Keep measured and creative profiles distinct.
 
 ## Source notes
 
-The local research archive holds the original source bibliography, hardware tables and historical comparisons. This study uses descriptive profile names. See the [current program and test guide](README.md) for the running version.
+The separate research archive retains the source bibliography and comparison notes. See the [current program and test guide](README.md) for the running version.

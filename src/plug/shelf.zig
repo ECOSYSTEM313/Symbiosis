@@ -109,7 +109,7 @@ fn sortOf(kind: Module.Kind) Sort {
         .strips => .strip,
         .eighties => switch (kind) {
             .harmonize80 => .pitch,
-            .parallax80, .afterglow80 => .motion,
+            .copper_air80, .dusk_choir80 => .motion,
             .ecofx4 => .strip,
             else => .space,
         },

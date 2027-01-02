@@ -9,16 +9,11 @@ root="$HOME/Music/Symbiosis/Presets"
 ./Tools/install_presets.sh >/dev/null
 for file in Presets/*.symbiosis-preset; do
     case "${file##*/}" in
-        Putney\ *) folder="Putney" ;;
-        Meridian\ *) folder="Meridian 25-26" ;;
-        Pacific\ *.symbiosis-preset) folder=${file##*/Pacific }; folder=${folder%.symbiosis-preset} ;;
-        R\ VCO\ *) folder="R Series VCO" ;;
-        R\ VCF\ *) folder="R Series VCF" ;;
         C4\ *) folder="C4 Forge" ;;
         D1\ *) folder="D1 Pressure" ;;
         C3\ *.symbiosis-preset) folder="C3 Dynamics" ;;
         C2\ *.symbiosis-preset) folder="C2 Saturation" ;;
-        C1.symbiosis-preset) folder="Lyra F46" ;;
+        C1.symbiosis-preset) folder="Pluto1 OTA" ;;
         Rev.symbiosis-preset|Rev\ *.symbiosis-preset) folder="Rev" ;;
         *) folder="CL1 Morph" ;;
     esac

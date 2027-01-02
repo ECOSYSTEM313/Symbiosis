@@ -27,21 +27,21 @@ What was built on 2026-12-30 from [EXP/research.md](EXP/research.md), [EXP/filte
 | Pulsar and FOF | Katydid |
 | Scanned synthesis | Opal |
 | Wave folder into a resonating body | Fiddlehead into Driftwood |
-| EDP Wasp, CD4069 | the filters Zorya F51 and Mimosa F52, and Flux |
-| Steiner-Parker | Nunki F53 |
-| SEM | Mira F45 |
-| Diode ladder | Ion F47 |
-| Korg35 | Rhea F48 |
-| IR3109, as in the SH-101 | Lyra F46 |
-| Transistor ladder, as in the A-120 | Hydra F41 |
+| CD4069 inverter filters | the filters Zorya F51 and Mimosa F52, and Flux |
+| Diode bridge | Nunki F53 |
+| Multimode OTA | Mira F45 |
+| Diode ladder | Pluto1 Diode |
+| Two-pole with resonant feedback | Rhea F48 |
+| IR3109 four-pole | Pluto1 OTA |
+| Transistor ladder | Vesta1 Ladder |
 | Modal resonator | Driftwood |
 | Double scroll | Whirlpool, as a voltage |
 | Vactrol low-pass gate | Lumen E19 |
 | Complex oscillator | Lyrebird |
 | Pin matrix | Braided River |
-| PPG tables | the wavetable synth, with Pollux F44 behind it |
+| Stepped wavetables | the wavetable synth, with Pollux F44 behind it |
 
-The SH-1 and SH-5 filters are Shale, the ladder of the VCS3 is Lamprey, and the PPG's eight-bit stepping is the fifth model of Ammonite.
+Shale switches between a four-stage ladder and diodes with a parallel band pass. Lamprey models a resonant diode ladder. For eight-bit table stepping, use the fifth model of Ammonite.
 
 ## Faceplates
 
@@ -49,4 +49,4 @@ The SH-1 and SH-5 filters are Shale, the ladder of the VCS3 is Lamprey, and the 
 
 ## Poly synths
 
-The voice engines in [poly/polymodel.md](../poly/polymodel.md) are built as eight patches of rack modules, in [polys.zig](../src/app/polys.zig): Hornbill, Stork, Fjord, Monsoon, Tidepool, Baobab, Firefly and Lantern. The layered one of them was there already, as Condor. They are patches, so they sound as close as the modules we have allow, and they are no models of single circuits. Nobody has tuned them by ear.
+The voice engines in [poly/polymodel.md](poly/polymodel.md) are built as eight patches of rack modules, in [polys.zig](../src/app/polys.zig): Hornbill, Stork, Fjord, Monsoon, Tidepool, Baobab, Firefly and Lantern. The layered one of them was there already, as Condor. They are patches, so they sound as close as the modules we have allow, and they are no models of single circuits. Nobody has tuned them by ear.

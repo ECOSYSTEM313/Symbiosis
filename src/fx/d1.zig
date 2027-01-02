@@ -1,7 +1,7 @@
 //! D1 Pressure, a native wrapper around CL1's gain computer.
 const std = @import("std");
 const d = @import("dsp.zig");
-const core = @import("distressor.zig");
+const core = @import("pressure.zig");
 const Self = @This();
 const Pair = d.Pair;
 pub const info = d.Info{ .name = "D1 Pressure", .what = "Curve compressor", .words = "CL1 curve compressor dynamics feedback opto harmonic limiting punch", .side = "Key", .env = "GR", .mix = 100, .params = &.{

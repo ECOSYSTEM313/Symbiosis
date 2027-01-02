@@ -1,8 +1,6 @@
-//! Causeway: the fixed filter bank 914 of Moog's modular system. Each of its
-//! twelve bands is two coils and two capacitors, half an octave above the one
-//! before, and nothing in it moves. What moves here is how loud they are: they can
-//! come and go in patterns, in time with the song, as in the bank that Moog put
-//! into a pedal thirty years later.
+//! Causeway has twelve fixed bands spaced half an octave apart. Each band
+//! models two coils and two capacitors. Its gain can move in rhythmic
+//! patterns synchronized to the song.
 const std = @import("std");
 const d = @import("dsp.zig");
 const Pair = d.Pair;

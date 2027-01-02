@@ -1,8 +1,5 @@
-//! Lyrebird: a complex oscillator, after the Buchla 259 and those that followed
-//! it. Where other synthesizers begin with a bright wave and take from it, this
-//! begins with a plain one and adds. A second oscillator, the modulator, moves
-//! the pitch, the loudness and the folding of the first, and the first goes
-//! through a wave folder.
+//! Lyrebird starts with a simple waveform. A second oscillator modulates
+//! the pitch, level and folding depth of the first, which feeds a wave folder.
 const std = @import("std");
 const m = @import("math.zig");
 const fold = @import("fold.zig");

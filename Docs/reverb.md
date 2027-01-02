@@ -2,11 +2,9 @@
 
 [View the native reverb panels in Symbiosis](EffectPanels.md#reverbs)
 
-For our native Zig DAW, we should build a universal reverberation engine capable of recreating vintage studio hardware, modern algorithmic reverbs, physical acoustic spaces and experimental sound-design environments.
+This engineering notebook explores how room geometry, delay networks, convolution and vibrating surfaces shape a reverb. The MEGA names, factory patch ideas, folder layout and inline Zig examples are design proposals. The linked Symbiosis panels identify devices you can use today.
 
-Reverb is a particularly valuable development target because its underlying mathematics also supports chorus, delay, physical modeling, resonators, spatial audio and granular synthesis.
-
-Rather than building one reverb with 100 presets, we should build **a collection of fundamentally different reverberation architectures**, sharing optimized DSP primitives.
+Start with [Temple R01](EffectPanels.md#reverb). Raise `PRE MS` to separate the attack from the room. Change `EARLY` to hear the reflections that follow. For a longer tail, switch to [Basin R03](EffectPanels.md#great_basin) and shorten `HIGH S` while keeping `LOW S` fixed. Listen for the high frequencies to fade first.
 
 ## **1. Master reverb engine collection**
 
@@ -29,191 +27,74 @@ Rather than building one reverb with 100 presets, we should build **a collection
 | MEGA Immersive      | Multichannel and binaural rendering | Surround, headphones   |
 | MEGA Reverb Lab     | User-programmable reverb networks   | Modular sound design   |
 
-All sixteen engines should be available as native rack modules, with a unified interface and optional standalone CLAP versions.
+These sixteen design studies share a small set of primitives. Fractional delays determine when reflections arrive. Allpasses change echo density. Filters inside a feedback loop determine how quickly each frequency dies away.
 
-# **Part I — Commercial reverb research**
+# **Part I — Reverb signal paths**
 
-## **2. Leading modern reverb plugins**
+## **2. Modern reverb architectures**
 
-Recent editorial coverage from Puremix and Magnetic Magazine highlights vintage digital reverbs, precision decay shaping, convolution, tempo-synchronized effects and extreme ambient processing as important categories.&#x20;
+Use a short, isolated hit at a consistent level. Record the wet output with a long enough window for the tail to decay. Compare arrival time, energy by frequency and the distribution of energy between channels.
 
-[image](https://www.google.com/s2/favicons?domain=https://www.puremix.com\&sz=32)
+| Study | Design variation | What to measure |
+|---|---|---|
+| Echo and reverb | Place the echo before the tank, after it, or on a parallel return. | Check whether each repeat excites a new tail. Two linear time-invariant mono stages in series commute, so introduce modulation, saturation or different dry paths to test order-dependent behavior. |
+| Decay shaping | Compare a high shelf on the output with a high-frequency cut inside the loop. | Fit separate early and late decay slopes in each octave. |
+| Digital coloration | Change bandwidth, delay resolution and modulation independently. | Compare spectral loss on the first reflection and the late field. |
+| Convolution | Keep the onset fixed while crossfading between late responses. | Check continuity, gain and phase cancellation through the transition. |
+| Coupled delay networks | Spread the delay lengths and change the mixing matrix. | Track the transition from isolated repeats to a dense field. |
+| Nonlinear envelope | Move energy toward the end of a finite reflection pattern. | Measure the buildup, plateau and release with separate hits, then repeat with overlapping hits. |
 
-Puremix+1
+Further reading on design approaches — [Echo routing guide](https://val-media-offload.s3.amazonaws.com/wp-content/uploads/2025/11/19234817/ValhallaFutureVerb-User-Guide-v1.2.pdf#page=19) · [Decay shaping](https://www.fabfilter.com/products/pro-r-2-reverb-plug-in) · [Digital coloration](https://valhalladsp.com/shop/reverb/valhalla-vintage-verb/) · [Time-varying convolution](https://www.liquidsonics.com/software/seventh-heaven/) · [Feedback networks](https://valhalladsp.com/shop/reverb/valhalla-supermassive/) · [Spatial envelopes](https://www.eventideaudio.com/plug-ins/blackhole/).
 
+## **3. Additional research targets**
 
+| Experiment | Native starting point | Extension to investigate |
+|---|---|---|
+| Surface absorption | [Rev](EffectPanels.md#rev) | Change one material at a time while preserving dimensions. Compare first arrivals and band decay. |
+| Frequency-dependent tail | [Basin R03](EffectPanels.md#great_basin) | Compare crossover locations and listen for abrupt changes in decay near the boundaries. |
+| Source and receiver | [Chamber R11](EffectPanels.md#chamber) | Hold the speaker choice fixed while changing distance. Compare early-to-late energy ratios. |
+| Measured response | [Fossil R07](EffectPanels.md#fossil) | Compare a short chamber impulse with a longer hall response. Log sample rate, gain, channels and capture position. |
+| Pitch and sustain | [Glass Nave 80](EffectPanels.md#glass_nave80) | Feed a chord, wait for the attack to settle, then engage `HOLD`. Check how the spectrum changes over time. |
+| Time-shaped field | [Cut Bloom 80](EffectPanels.md#cut_bloom80) | Compare Reverse and Reverse 2 at the same duration. Inspect the left and right buildup separately. |
+| Spectral storage | [Freeze R09](EffectPanels.md#spectral_freeze) | Compare `BLUR` and `DRIFT` on the same held sound. Track peak motion and spectral width. |
+| Spatial projection | [Sapphire R10](EffectPanels.md#sapphire) | Move the source in azimuth and elevation. Check the headphone image and mono fold. |
 
-These are the most valuable commercial references for our development.
+Other studies can combine a dynamic plate, resonators tuned to the input, granular motion, tempo-synchronized envelopes, ducking or a second independently controlled tank. Match the output level before comparing variants.
 
-[Купить Valhalla FutureVerb - CREATOR STÀGE](https://images.openai.com/static-rsc-4/UcPc408XGrtYV0jaZ_ct7ZUd7h_jQYAiuvuLVENsBBGyhjzva4qW_ncju9wIC1Z4dBCtFI-eLRZ2TYVBmFKc7DL6wgF2RaXEQQfgbeXgmzzshhrUQihn4QNuGBRwUfaCAq7CTetxJaoVJmd56VIMkutSATJImmcAzYkA-n0Zdeo?purpose=inline)
+# **Part II — Physical and digital reverb designs**
 
-**ValhallaFutureVerb**
+## **4. Historical reverberation mechanisms**
 
-Eight reverb architectures, twelve echo modes, configurable echo/reverb routing, modulation and feedback networks.
+**Suspended plate.** A driver excites bending waves in a sheet. The plate dimensions, thickness and material set the mode frequencies. The driver and pickup positions weight those modes. On [Glacier R05](EffectPanels.md#frozen_lake), move a pickup first, then change thickness and compare the resonances.
 
-Research priority: hybrid delay and reverb architecture.[Technical user guide](https://val-media-offload.s3.amazonaws.com/wp-content/uploads/2025/11/19234817/ValhallaFutureVerb-User-Guide-v1.2.pdf?utm_source=chatgpt.com#page=19)
+**Spring tank.** An input transducer launches dispersive waves. Different transit times at different frequencies give the first reflection its chirp. Compare two short lines with a longer coupled pair. On [Spring R06](EffectPanels.md#hot_spring), change `TENSION` and use the Kick input to test the attack.
 
-[Pro-R 2 by FabFilter - Reverb Plugin VST VST3 Audio Unit AAX CLAP](https://images.openai.com/static-rsc-4/GkvDwsn4LajhE5PTc16SJTuor3F_5NJcNAbZwx8kfrscctOk790uKj_og8GqgXWI61h48r8hwwZD2kr2X6o_ps3JpNneT7FmXCqSSnI4Ot_ZQ6S0ZQnPKHAsK2tK85y54dXVi4PRm2DGmvD04MMBpWJIwPU-LXxAEBaSrw58O8Q?purpose=inline)
+**Echo chamber.** A loudspeaker and microphones couple through a room. Treat the speaker response, geometry, surface loss and receiver position as separate parameters. A direct path and first-order images give an initial model. Higher orders need further reflection paths or a diffuse tail.
 
-**FabFilter Pro-R 2**
-
-Frequency-dependent decay, separate output EQ, ducking, freeze, impulse-response analysis and immersive layouts up to 9.1.6.
-
-Research priority: MEGA EQ integration.[Official feature specification](https://www.fabfilter.com/products/pro-r-2-reverb-plug-in?utm_source=chatgpt.com)
-
-[Valhalla VintageVerb - What To Know & Where To Buy | Equipboard](https://images.openai.com/static-rsc-4/Eaugg0t9j9drYYVHlh2iFdl8FeOEYhLBVfRUQsMtGaXnmAtD04xsb7dPtFKV_ohA8yQFXwIrvtjqyETFNmfs3VGAJp8om0G3qq6SI4HoznnL70OP61aSEHNyVftAEEhvjYBJ0Sn7n-LNtKLoB-IKxZgcN6Qp3TEmLbJYQwA7Rzo?purpose=inline)
-
-**ValhallaVintageVerb**
-
-Twenty-two reverb modes with selectable historical digital coloration.
-
-Research priority: vintage algorithms and modulation.[Product reference](https://valhalladsp.com/shop/reverb/valhalla-vintage-verb/?utm_source=chatgpt.com)
-
-[GEARLOUNGE](https://images.openai.com/static-rsc-4/B-JRlecSoX4fjTT46kme4UXQI2AGVZgn7F2oJ996XntTfiLZkKjZ2lf2NkiNPBJN5-6-WAqXn84OiKCOiYcy_9cZUpOYyYIaETpjxmZ_cpQrpuPMkZdmT85UPg4iaLsf3M7XUxborm5p_p7TPUq58k-RSIFC-6RsPpp95VtvJ_0?purpose=inline)
-
-**LiquidSonics Seventh Heaven**
-
-Modulated convolution-based reproduction of hardware reverberation, with independently adjustable reflection and decay components.
-
-Research priority: time-varying convolution.[Official architecture overview](https://www.liquidsonics.com/software/seventh-heaven/?utm_source=chatgpt.com)
-
-[Valhalla Supermassive - What To Know & Where To Buy | Equipboard](https://images.openai.com/static-rsc-4/IiGNZ_Lw1oOaAs2_DVgWpNGxQAZdNayTgPFfdlhvKn5YXNlksZTtF0exAeL-vIyUPxBPJtikzeBgvIH6qC_msWkiRr_IwV310gtFexhjXuxXDy_PYgoOU03vtkGUiMm3SnpgbZB0mqTq2ogJ_P9DCZXYlhDwJnmFdIdo5lthXOQ?purpose=inline)
-
-**Valhalla Supermassive**
-
-Massive feedback spaces, evolving echoes and long ambient textures.
-
-Research priority: experimental FDN topologies.[Product reference](https://valhalladsp.com/shop/reverb/valhalla-supermassive/?utm_source=chatgpt.com)
-
-[Eventide Blackhole Reverb Plug-in | Sweetwater](https://images.openai.com/static-rsc-4/ZSKtKGNtW6H0uYmKEL9LLTzsZWPCV6GNtc6znqUVD1UMoNg2YKuhyhnotnfNlWhOxvpxUH93bi1Ch2llJKr_Yakih4m1V6X1EnRSajGBz3k8hUfaWtqkAjGi2VjUKUbVdZtGSvqFx3-1mAudSAdkCPHClvEk-f2KrfiYcq3QbCY?purpose=inline)
-
-**Eventide Blackhole**
-
-Unnatural spatial envelopes, extreme decay and evolving ambient effects.
-
-Research priority: nonlinear temporal envelopes.[Product reference](https://www.eventideaudio.com/plug-ins/blackhole/?utm_source=chatgpt.com)
-
-The particularly interesting feature of FutureVerb is that its echo section can feed the reverb or follow it, and its spread parameter can expand the echo network into multiple interconnected delays. This aligns closely with our modular rack architecture.&#x20;
-
-[image](https://www.google.com/s2/favicons?domain=https://val-media-offload.s3.amazonaws.com\&sz=32)
-
-val-media-offload.s3.amazonaws.com+1
-
-
-
-## **3. Additional commercial research targets**
-
-| Plugin                        | Technology to investigate               |
-| ----------------------------- | --------------------------------------- |
-| Soundtoys SuperPlate          | Multiple plate models and dynamic decay |
-| Soundtoys Little Plate        | Simplified plate processing             |
-| Baby Audio Crystalline        | Tempo-synchronized reverb               |
-| Relab LX480                   | Vintage digital reverb                  |
-| Relab Sonsig Rev-A            | Musical algorithmic spaces              |
-| Audio Ease Altiverb           | Acoustic impulse-response libraries     |
-| LiquidSonics Cinematic Rooms  | Immersive reverberation                 |
-| LiquidSonics Lustrous Plates  | Plate response modeling                 |
-| UAD Capitol Chambers          | Physical echo chambers                  |
-| UAD Hitsville Reverb Chambers | Vintage studio acoustics                |
-| Arturia Rev PLATE-140         | Plate and preamp coloration             |
-| Arturia Rev SPRING-636        | Spring dispersion                       |
-| Arturia Rev INTENSITY         | Modulated algorithmic processing        |
-| Zynaptiq Adaptiverb           | Harmonic reverberation                  |
-| Unfiltered Audio SILO         | Granular spatial processing             |
-| Native Instruments Raum       | Creative feedback and freeze            |
-| Eventide SP2016 Reverb        | Vintage digital algorithms              |
-| iZotope Neoverb               | Blended reverbs and assisted mixing     |
-| 2CAudio Aether                | Detailed algorithmic reverberation      |
-| 2CAudio B2                    | Dual-engine nonlinear reverb            |
-| Denise Audio Perfect Room     | Alternative diffusion approaches        |
-| Process.Audio Overlay         | Layered convolution and modulation      |
-
-The extended list is an engineering research inventory rather than a verified sales ranking.
-
-# **Part II — Vintage hardware emulation targets**
-
-## **4. Historical reverberation machines**
-
-[Everything you Need to Know About Reverb – Universal Audio](https://images.openai.com/static-rsc-4/5uKK3sZfMLxKjliehD_m_axWQ9aktuIIMbMZCRcfnrqD5AyNQaKQ1kLLKHPgglL67IZ4OwEjYuYiaY9mzJ9qnMxFXYP-6vk96TkY58j7Kj6sikRYipcVqqvgi-Rd4iH7I2Lxdq5F1y3mmlJFcGVOor-1nayqS7cGQwC_QPoyeZ0?purpose=inline)
-
-**Lexicon 224**
-
-1978 · Early digital reverberation
-
-[Lexicon 480L V4.10 vintage reverb effects processor with Larc remote– Retro Gear Shop](https://images.openai.com/static-rsc-4/ZwMn6DT6w3tv7yhTDO6VtAIOyza-hrmJR7u3qHELTHqcDwXRifsLWDRnReIMn7GtLk7WBSCT6gm1CIUPDAYuFbNKV8sx4LoZCpEkl05OhfZCy0d4_Ba5VwUorGOErYKmb-4J0bNblwYMFbDOUeSeLoHWQeRTtTp1GlIjTiTrUkA?purpose=inline)
-
-**Lexicon 480L**
-
-1980s · Modulated studio reverb
-
-[Top 5 Reverb Plugins for 70s Soul](https://images.openai.com/static-rsc-4/Dj3QfJNvavdNrrB8lXFvCp6MyDEGJ3i6gNSVRdiotOAePoBNw7LK6GQZmbhRbWzG_Xuauf1-Dcg4GM72W_bx8yBecZ6rGtz-AdOfO7TjGRDdu4YEQ7Gq6gHA7kyejx1NEvk_bAD81wTki-LpSVLi9wMti3uMx4f7pkHeA5Up_HI?purpose=inline)
-
-**EMT 140**
-
-Mechanical steel plate
-
-[EMT 250 Reverb #170 (Used) - Vintage King](https://images.openai.com/static-rsc-4/6ykL6oUAXtIMTmLzMn83wjlJig9d2HYffL7YJJfRkKAmL7tSlA6fsbbRCElJZXdguUh6ck8hPy44GV0UUiY-lcOIw4_0cxczO3tc520e7nw9u1GrThPmbq9XFXZErif_tpwacSReUf7q2j_710px0gE04VynNPxfFAjARTbehF4?purpose=inline)
-
-**EMT 250**
-
-1976 · Early digital reverberator
-
-[AMS RMX16 – Make Noise Pro Audio](https://images.openai.com/static-rsc-4/ZzHWTAaKgkUYa7WIbXNtgVeSSqrkJgORLj1IYMeYedayQyyCz0Ue0O1FKS48n7JdyVEyvi_pF0eJAQAwQ7-VrCSjYIgfgCGvyv1Uod_c_nEVKzSLbb2UhIFfmm5pxsBYyzIUI3Wd3zIOdaTOA9xa1TteZngyXUKr8ySRC9nJ7sg?purpose=inline)
-
-**AMS RMX16**
-
-Nonlinear and gated reverberation
-
-[AKG BX20 Spring Reverb w. R20 Remote](https://images.openai.com/static-rsc-4/SwVOZR-sUTIzFVEz2n0_NGAMUCAxJLnPHreJ8Ilb11bP3yYnuGY4CJuxfhy2veFucNJhwcfZ1YKgYOtrbhDdrTQNGUiVlSqqnIS-tNA6zY0gxXoIo_OH9fUsJei77JbFLTZGGIXBBpW_dF6DDPhMWIqiF7d-0Or15u3wURzazSo?purpose=inline)
-
-**AKG BX20**
-
-Studio spring reverberation
-
-[Yamaha SPX90 Multi Effects Rack Processor  – Drugan's Drums & Guitars](https://images.openai.com/static-rsc-4/z3Od2fe5SCFXWNwYxxmcj0OIcex2907869xrKXbA9KBpSC6UGZuhh8xTSrswAmVJYO8O7BwyHtZ4TI5BDX3Twa6fW35H-UVclrSDdNccbzmjWmTvhCkQnDzBQqDC8pHPAZh2G1czwOQo5d1rMtMO1OESAWJIgF8YZihFAeCX-Ec?purpose=inline)
-
-**Yamaha SPX90**
-
-Early digital effects and ambience
-
-[Bricasti Design M7 Stereo Reverb Processor - Studio Connections](https://images.openai.com/static-rsc-4/xuxN70PI77EFrhlrTwNVggKutZLvlmmiC7wmonP4mIsuRLEzQAZpXyp-WkfrkG7qMrgsgjVh3GWOFvNxIBkwiWdFaz3jgi_x3t3TnKVZ7HOm2cBHpIvfwU0tCFxl4PNrtgDjzcAlZ1KVt_c9cAw9lz82OHJ-p2eGUuSt6JP72DI?purpose=inline)
-
-**Bricasti M7**
-
-High-resolution studio spaces
+**Digital tank.** Bandwidth limits, memory size, arithmetic precision and modulation all affect the tail. In [Cistern R04](EffectPanels.md#cistern), compare `ERA` choices with decay time fixed. When testing a prototype, vary the input filter, recirculating filter and output quantizer separately.
 
 ### **Master hardware development inventory**
 
-| Hardware inspiration | Proposed native device | Primary research                 |
-| -------------------- | ---------------------- | -------------------------------- |
-| Lexicon 224          | Digital 224            | Modulation and vintage bandwidth |
-| Lexicon 480L         | Digital 480            | Dense halls and plates           |
-| Lexicon PCM70        | Digital 70             | Musical room algorithms          |
-| Lexicon PCM90        | Digital 90             | Studio reverberation             |
-| EMT 140              | Steel 140              | Physical plate vibration         |
-| EMT 250              | Digital 250            | Early digital architecture       |
-| AMS RMX16            | Nonlinear 16           | Gated and nonlinear envelopes    |
-| AKG BX20             | Spring 20              | Complex spring dispersion        |
-| AKG BX10             | Spring 10              | Compact studio spring            |
-| Yamaha SPX90         | Digital 90X            | Vintage digital effects          |
-| Yamaha REV7          | Digital 7              | Vintage halls and rooms          |
-| Roland SRV-2000      | Digital 2000           | Digital ambience                 |
-| Roland SRV-330       | Spatial 330            | Spatial reverberation            |
-| Roland RE-201        | Magnetic Spring        | Tape echo and spring integration |
-| Alesis Midiverb II   | Digital Micro          | Colored digital ambience         |
-| Alesis Quadraverb    | Quad Space             | Multi-effects routing            |
-| Eventide SP2016      | Room 2016              | Vintage room processing          |
-| Eventide H3000       | Ultra Space            | Pitch and delay networks         |
-| TC Electronic M5000  | Studio 5000            | Professional digital spaces      |
-| Bricasti M7          | Studio M               | High-density modern reverb       |
+| Design | Component or algorithm to vary | Verification |
+|---|---|---|
+| Steel plate | Driver, pickup spacing, damping and preamp | Modal frequencies, decay rate and stereo spread |
+| Compact and long spring tanks | Dispersion, coupling and transducer drive | First chirp, successive return times and nonlinear level response |
+| Tape echo feeding a spring | Head spacing, speed drift and send position | Timing of successive attacks and overlap of tails |
+| Early digital room | Restricted bandwidth, short delay memory and arithmetic rounding | Impulse density, spectral loss and residual noise |
+| Modulated hall | Cross-coupled tanks with independent delay modulation | Pitch motion and late interchannel correlation |
+| Digital plate | Short dense taps, input diffusion and high-frequency loss | First reflection cluster and octave-band slopes |
+| Gated and reverse field | Signed tap weights, asymmetry and release | Envelope peak, channel balance and end time |
+| Pitch and delay network | Transposed feedback and branch gain | Interval progression and growth per pass |
+| Studio space | Separate early and late processing, multiple decay bands | Early clarity, direction and band decay |
+| Multi-effect network | Serial, parallel and feedback junctions | Check each direct contribution before closing the loop. See [ECOFX 4](../src/fx/80s/ECOFX4/ECOFX4_Research.md). |
 
-These are proposed emulation targets. We should not claim hardware accuracy until the algorithms, frequency responses, modulation and decay characteristics have been independently characterized.
+These are proposed experiments. Calibrating a physical system requires its circuit or geometry, test levels and measured responses.
 
 # **Part III — The physics of reverberation**
 
 ## **5. Direct sound, early reflections and late reverberation**
 
-━ Direct━ Early reflections┄ Higher-order reflections
+A direct arrival is followed by distinct reflections. Later paths usually overlap into a denser tail.
 
 A convincing reverb needs to represent three distinct acoustic phenomena.
 
@@ -223,7 +104,7 @@ A convincing reverb needs to represent three distinct acoustic phenomena.
 | Early reflections  | Room dimensions and perceived distance |
 | Late reverberation | Envelopment, diffusion and decay       |
 
-Conceptual room impulse response showing increasing reflection density and decreasing energy.
+Inspect the first arrivals separately from the late decay. A single decay time cannot describe both.
 
 ## **6. RT60 decay mathematics**
 
@@ -245,21 +126,7 @@ This equation is one of the most important building blocks in the entire reverb 
 
 ### **Reverb decay laboratory**
 
-RT60
-
-2.50 s
-
-Delay-line duration
-
-50 ms
-
-Feedback coefficient
-
-# **0.870964**
-
-Loss per circulation
-
-# **-1.200 dB**
+A 50 ms line with an RT60 target of 2.50 s needs 50 circulations to lose 60 dB. The gain per circulation is **0.870964**, or **−1.200 dB**.
 
 ### `decay.zig`
 
@@ -296,33 +163,7 @@ For more absorptive rooms, the Eyring approximation is:
 
 ### **Procedural acoustic room calculator**
 
-Width
-
-8 m
-
-Length
-
-12 m
-
-Height
-
-4 m
-
-Mean absorption
-
-20%
-
-Volume
-
-## **384 m³**
-
-Sabine RT60
-
-## **0.88 s**
-
-Eyring RT60
-
-## **0.79 s**
+An 8 × 12 × 4 m room has a volume of **384 m³** and a surface area of 352 m². With a mean absorption coefficient of 0.20, the estimated RT60 is **0.88 s** by Sabine and **0.79 s** by Eyring.
 
 Diffuse-field estimates. Actual small-room acoustics also depend on individual modes, geometry and material frequency responses.
 
@@ -334,13 +175,7 @@ This gives us the foundation for a procedural room generator that can translate 
 
 The research literature gives us several established starting points for artificial reverberation, particularly the work of Schroeder, Moorer, Gerzon, Jot and Dattorro.
 
-Julius O. Smith's research on feedback delay networks describes how delay lengths, feedback matrices, damping filters and tonal correction can be designed to produce high-quality reverberation.&#x20;
-
-[image](https://www.google.com/s2/favicons?domain=https://dsprelated.com\&sz=32)
-
-Physical Audio Signal Processing+1
-
-
+Julius O. Smith’s [feedback delay network research](https://dsprelated.com/freebooks/pasp/FDN_Reverberation.html) links delay lengths, mixing matrices, damping filters and tonal correction.
 
 | Architecture                 | Computational cost | Primary strength                         |
 | ---------------------------- | ------------------ | ---------------------------------------- |
@@ -617,15 +452,7 @@ This provides our first complete mono reverb kernel. A stereo version can use di
 
 ## **13. Modulated reverb tanks**
 
-Jon Dattorro's 1997 paper, *Effect Design, Part 1: Reverberator and Other Filters*, is an essential engineering reference for developing compact, musical digital reverbs.&#x20;
-
-[image](https://www.google.com/s2/favicons?domain=https://aes.org\&sz=32)
-
-AES
-
-
-
-Generalized dual-tank architecture inspired by published reverberator designs, not an exact reproduction of the Dattorro circuit.
+Jon Dattorro’s [*Effect Design, Part 1: Reverberator and Other Filters*](https://aes.org/publications/elibrary-page/?id=10160) (1997) describes a compact reverberator. The proposed dual-tank study below uses that published architecture as a starting point.
 
 ### **Proposed tank controls**
 
@@ -917,29 +744,13 @@ This is a static stereo FDN prototype. It does not yet include input diffusion, 
 
 ## **18. The next-generation decay editor**
 
-This is one of the most important features to extract from the commercial research.
-
-A conventional output equalizer changes the volume of the reverb at different frequencies. A decay equalizer changes how long those frequencies remain audible.
-
-They are fundamentally different operations.
+An output equalizer changes the level of each frequency band. A decay equalizer changes how much energy survives each trip around the feedback loop. To hear the difference, match the initial brightness of two tails and compare their high frequencies one second later.
 
 \\[ g_i(f)= 10^{-\frac{3D_i}{f_sT\_{60}(f)}} \\]
 
 ### **MEGA Space — frequency-dependent decay**
 
-Low-frequency RT60
-
-3.50 s
-
-Midrange RT60
-
-2.20 s
-
-High-frequency RT60
-
-0.80 s
-
-Copy decay profileIllustrative decay target curve. Feedback filters must be designed to approximate this target while maintaining network stability.
+Try target RT60 values of **3.50 s** in the low band, **2.20 s** in the middle and **0.80 s** in the high band. Design the feedback filters for each line length. Check stability and measure the resulting slopes across each crossover.
 
 ## **19. Three-band decay filter**
 
@@ -1059,17 +870,7 @@ This assumes specular reflections and simple energy absorption coefficients.
 
 ### **10 × 6 meter virtual room**
 
-Source X
-
-Source Y
-
-Listener X
-
-Listener Y
-
-Wall absorption
-
-25%
+Place the source at (2, 2) m and the listener at (7, 4) m, measured from the front left corner. Each wall absorbs 25% of incident energy. Use 343 m/s and the inverse-distance model above.
 
 | Path       | Arrival  | Amplitude factor |
 | ---------- | -------- | ---------------- |
@@ -1215,13 +1016,6 @@ This acoustic engine could also be reused in our Zig/Mach 3D game projects for e
 
 ## **24. Steel plate physics**
 
-[Understanding & Emulating Vintage Effects](https://images.openai.com/static-rsc-4/drjZc_5InKkYIX-sQ7x1GueE6b0zTXB3zSaUrXVC7iL4sLdBW5bspFLKL-txsGNzQyHj3hcWxkb177seYr6M-9GDQmoHNLx5geeykecPgQBoSXO8mu7gd_87_sPgvcjUq9NXhX_MC4BZaT6wgZGWykBqz3rK2_FQJ1BBmc2DYpA?purpose=inline)
-
-["70 years on, it’s a sound that is still in demand": The producer's guide to the EMT 140 plate reverb | MusicRadar](https://images.openai.com/static-rsc-4/obHGC-vFxRFJRuH7LjMpbDSxzCiJRQAMyCY7td_fG8q5veVha_qrUQWy8tayqtyr4SiuVR7x5d_qJfsvmeavZzbAe5g6nfw3iqHwaHMRfbItGQY1BJvqJWJRHKXrmD_y2_2vAg-Z0ZPP-mb0ctpkXpYOlXYlt8xRXSrmaYVKl1g?purpose=inline)
-
-[Top 5 Reverb Plugins for 70s Soul](https://images.openai.com/static-rsc-4/Dj3QfJNvavdNrrB8lXFvCp6MyDEGJ3i6gNSVRdiotOAePoBNw7LK6GQZmbhRbWzG_Xuauf1-Dcg4GM72W_bx8yBecZ6rGtz-AdOfO7TjGRDdu4YEQ7Gq6gHA7kyejx1NEvk_bAD81wTki-LpSVLi9wMti3uMx4f7pkHeA5Up_HI?purpose=inline)
-
-10
 
 A plate reverb excites a suspended metal sheet with a transducer and captures its complex vibration at one or more pickup positions.
 
@@ -1324,27 +1118,7 @@ This is particularly interesting because moving the virtual transducer changes t
 
 ### **Physical plate reverb laboratory**
 
-SteelAluminumBrass
-
-Plate width
-
-1.00 m
-
-Plate length
-
-2.00 m
-
-Thickness
-
-0.50 mm
-
-Exciter position
-
-35%
-
-Pickup position
-
-75%
+This example uses a 1.00 × 2.00 m plate, 0.50 mm thick, with the exciter at 35% and pickup at 75% along the chosen axis. Compare steel, aluminum and brass by changing density, Young’s modulus and Poisson ratio together. Moving the pickup alone changes modal weights.
 
 | Mode     | Frequency |
 | -------- | --------- |
@@ -1375,11 +1149,6 @@ The hybrid approach is especially promising. It retains physically meaningful re
 
 ## **28. Dispersive spring propagation**
 
-[ModularSynthesis - Electronic Repairs](https://images.openai.com/static-rsc-4/eGou45U-7_GXnt_Bnws7vHwiZa7OZbSjaZ6EftJNz6f6EzMwFEQKP_mdp01eYOT1mXdz2FKyzvS-oZuQEK9MdIFLW4-1rhh9UPuA0AAi4A33PIfJ6Jf01l827KEUcBF7A2myokGKd1N1oCCiRQ0WDKNG5azZwn-En2qDcQ65q84?purpose=inline)
-
-[AKG BX20 Spring Reverb — Electrical Audio](https://images.openai.com/static-rsc-4/IuwskM1h-5cXq0BBknfTvpRMt9KwHUUvVAGh0T3q-MerbG6GNmBzlZdkEbvvsfUr-eoXTgMYc7R1LvQb-eMTBoR_OyBs4qupV-sX_Jvw8NYf4fpIC5iZ6gJuDPgPngPFMqbxEGyBre7TM-wRbfB76Cz82S2v5AelzK_JBf7b-DU?purpose=inline)
-
-11
 
 Spring reverb differs from an ordinary delay because different frequencies propagate at different velocities.
 
@@ -1806,17 +1575,7 @@ Nonlinear reverbs deliberately break the conventional exponential decay shape.
 
 ### **Nonlinear reverb envelope designer**
 
-GatedReverseBloomDecay
-
-Duration
-
-0.80 s
-
-Shape
-
-2.00
-
-Target impulse-response envelopes. Applying these to continuous audio requires an appropriate FIR, tapped-delay or triggered processing architecture.
+Compare gated, reverse, bloom and falling envelopes over 0.80 s. For a simple rising example use a power curve with exponent 2 on normalized time. Implement the envelope as tap weights in a finite impulse response or as a triggered gain curve. Play two closely spaced hits to reveal whether the second one restarts the first envelope.
 
 ### **Native nonlinear effects**
 
@@ -2118,21 +1877,7 @@ Users would be able to design their own reverberation algorithms without writing
 
 ### **MEGA Reverb Lab — FDN designer**
 
-Feedback matrix
-
-HouseholderHadamard
-
-Delay-line count
-
-4816
-
-Network size
-
-1.00×
-
-Decay time
-
-3.00 s
+The example uses eight delay lines at nominal size and a 3.00 s target decay. Compare Householder and normalized Hadamard mixing at identical delays. Repeat at four and sixteen lines to study echo density separately from decay time.
 
 | Line | Delay    | Feedback gain |
 | ---- | -------- | ------------- |
@@ -2145,7 +1890,7 @@ Decay time
 | 7    | 83.30 ms | 0.82547       |
 | 8    | 97.10 ms | 0.79965       |
 
-Export reverb network JSONNetwork parameter designer. The topology diagram is conceptual and does not execute audio processing.
+These are per-line gain targets. Measure the complete network after adding modulation, diffusion or damping filters.
 
 We could eventually expose the entire feedback graph through our native rack system, including analog filters, pitch shifters, distortion, tape saturation and granular processors.
 
@@ -2158,7 +1903,7 @@ We could eventually expose the entire feedback graph through our native rack sys
 | Detroit Warehouse  | FDN hall         | 3.5 s          | Large industrial reflections    |
 | Underground Club   | Geometry         | 1.8 s          | Concrete room                   |
 | Electro Snare 1984 | Nonlinear        | 0.45 s         | Gated vintage digital           |
-| 909 Steel Plate    | Plate            | 1.2 s          | Metallic percussion             |
+| Drum Steel Plate   | Plate            | 1.2 s          | Metallic percussion             |
 | Acid Spring        | Spring           | 1.5 s          | Dispersive analog character     |
 | Dub Chamber        | Tape + FDN       | 4.5 s          | Saturated spatial feedback      |
 | Motor City Room    | Vintage room     | 0.8 s          | Compact digital ambience        |
@@ -2183,7 +1928,7 @@ We could eventually expose the entire feedback graph through our native rack sys
 For techno rumble, we should provide a dedicated chain that combines reverb, low-pass filtering, saturation, compression and kick-triggered ducking.
 
 ```plaintext
-909 kick
+Drum machine kick
    │
    ▼
 Long reverb
@@ -2418,29 +2163,7 @@ Additional tests should verify exact delay timing, allpass magnitude response, m
 
 ### **Native reverb performance estimator**
 
-Delay lines per instance
-
-16
-
-Average delay length
-
-80 ms
-
-Reverb instances
-
-8
-
-44.1k48k96k192k
-
-Active delay storage
-
-# **1.88 MiB**
-
-Delay updates / second
-
-# **6.14M**
-
-Estimates active f32 delay storage and sample updates. Fixed-capacity buffers, filters, modulation and convolution require additional resources.
+At 48 kHz, eight instances with sixteen lines each and an average delay of 80 ms need 491,520 active samples. With `f32` storage that is **1.88 MiB** and **6.144 million line updates per second**. Fixed-capacity buffers, filters, modulation and convolution add further cost.
 
 ### **Recommended optimization strategy**
 
@@ -2482,18 +2205,18 @@ For our groovebox, a well-optimized FDN-8 or FDN-16 should be the primary target
 
 | Resource                                                                                                                                      | Research application                  |
 | --------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- |
-| [Artificial Reverberation](https://www.dsprelated.com/freebooks/pasp/Artificial_Reverberation.html?utm_source=chatgpt.com)                    | Comprehensive DSP foundations         |
-| [FDN Reverberation](https://dsprelated.com/freebooks/pasp/FDN_Reverberation.html?utm_source=chatgpt.com)                                      | Feedback matrices and delay selection |
-| [Dattorro Effect Design](https://aes.org/publications/elibrary-page/?id=10160\&utm_source=chatgpt.com)                                        | Classic reverb algorithms             |
-| [Acoustic Modeling with Digital Delay](https://www.dsprelated.com/freebooks/pasp/Acoustic_Modeling_Digital_Delay.html?utm_source=chatgpt.com) | Delay and waveguide fundamentals      |
-| [DAFx](https://www.dafx.de/?utm_source=chatgpt.com)                                                                                           | Audio effects research papers         |
-| [FDN Toolbox](https://github.com/SebastianJiroSchlecht/fdnToolbox?utm_source=chatgpt.com)                                                     | FDN design and analysis               |
-| [Signalsmith DSP](https://github.com/Signalsmith-Audio/dsp?utm_source=chatgpt.com)                                                            | Modern DSP implementation references  |
-| [DaisySP](https://github.com/electro-smith/DaisySP?utm_source=chatgpt.com)                                                                    | Embedded reverb and DSP               |
-| [Airwindows](https://github.com/airwindows/airwindows?utm_source=chatgpt.com)                                                                 | Experimental reverberation algorithms |
-| [FAUST](https://faust.grame.fr/?utm_source=chatgpt.com)                                                                                       | Mathematical DSP prototyping          |
-| [SOFA Conventions](https://www.sofaconventions.org/?utm_source=chatgpt.com)                                                                   | Spatial acoustic data and HRTFs       |
-| [OpenAIR](https://www.openair.hosted.york.ac.uk/?utm_source=chatgpt.com)                                                                      | Acoustic impulse-response research    |
+| [Artificial Reverberation](https://www.dsprelated.com/freebooks/pasp/Artificial_Reverberation.html)                    | Comprehensive DSP foundations         |
+| [FDN Reverberation](https://dsprelated.com/freebooks/pasp/FDN_Reverberation.html)                                      | Feedback matrices and delay selection |
+| [Dattorro Effect Design](https://aes.org/publications/elibrary-page/?id=10160)                                        | Classic reverb algorithms             |
+| [Acoustic Modeling with Digital Delay](https://www.dsprelated.com/freebooks/pasp/Acoustic_Modeling_Digital_Delay.html) | Delay and waveguide fundamentals      |
+| [DAFx](https://www.dafx.de/)                                                                                           | Audio effects research papers         |
+| [FDN Toolbox](https://github.com/SebastianJiroSchlecht/fdnToolbox)                                                     | FDN design and analysis               |
+| [Interpolation library](https://github.com/Signalsmith-Audio/dsp)                                                            | Modern DSP implementation references  |
+| [Embedded DSP library](https://github.com/electro-smith/DaisySP)                                                                    | Embedded reverb and DSP               |
+| [Audio effects source](https://github.com/airwindows/airwindows)                                                                 | Experimental reverberation algorithms |
+| [FAUST](https://faust.grame.fr/)                                                                                       | Mathematical DSP prototyping          |
+| [SOFA Conventions](https://www.sofaconventions.org/)                                                                   | Spatial acoustic data and HRTFs       |
+| [OpenAIR](https://www.openair.hosted.york.ac.uk/)                                                                      | Acoustic impulse-response research    |
 
 Review individual repository licenses and impulse-response usage rights before incorporating their content into our native commercial software.
 
@@ -2501,51 +2224,18 @@ Review individual repository licenses and impulse-response usage rights before i
 
 ### **MEGA Space master development tracker**
 
-0/73
+The following is a research checklist. Use the [panel gallery](EffectPanels.md#reverbs) for current device availability.
 
-Core DSP0/9
-
-Integer delay lines
-
-Fractional delay lines
-
-Comb filters
-
-Allpass diffusion
-
-Modulated allpass
-
-Householder matrix
-
-Hadamard matrix
-
-Givens rotations
-
-RT60 calculation
-
-Algorithmic reverb0/10
-
-Schroeder
-
-Moorer
-
-Dattorro-style tank
-
-FDN-4
-
-FDN-8
-
-FDN-16
-
-FDN-32
-
-Frequency-dependent decay
-
-Tonal correction
-
-Early reflection bank
-
-Physical acoustics0/9Convolution0/9Creative reverb0/10Vintage hardware0/9Spatial processing0/7Production0/10Copy complete development backlog
+| Area | Work to validate |
+|---|---|
+| Core DSP | Integer and fractional delays, combs, allpasses, modulated diffusion, Householder and Hadamard mixing, Givens rotations and RT60 gain calculations |
+| Algorithmic reverb | Schroeder and Moorer designs, Dattorro-style tanks, 4–32 line feedback networks, frequency-dependent decay, tone correction and early reflection banks |
+| Physical acoustics | Source and receiver geometry, material absorption, plate modes and spring dispersion |
+| Convolution | Partition sizes, streaming transitions, stereo routing and impulse provenance |
+| Creative processing | Pitch feedback, granular and spectral memory, shaped envelopes and freeze |
+| Digital coloration | Filter locations, word lengths, rounding, modulation and calibration |
+| Spatial processing | Projection matrices, channel ordering, binaural rendering and fold-down |
+| Production | Callback cost, reset behavior, parameter smoothing and repeatable measurements |
 
 ## **56. Recommended development phases**
 
@@ -2620,6 +2310,6 @@ The flagship initial release should combine five engines:
 
 Then add our original **Decay EQ, modular feedback routing, tape and tube coloration, spectral ducking, harmonic shimmer and procedural room geometry**.
 
-The long-term objective is not just to compete with conventional reverb plugins. It is to build a programmable spatial audio synthesis environment where reverberation itself becomes a musical instrument.
+A programmable spatial processor could use the decay curve, reflection pattern and feedback graph as performance controls.
 
-**Implementation status:** The Zig code is presented as inline engineering prototypes and has not been compiled, benchmarked or hardware-validated. The FDN, comb filters, allpass filters and modal equations provide concrete implementation foundations. The commercial plugin research identifies publicly documented features, not proprietary algorithms. Physical spring modeling, complete partitioned convolution, calibrated decay EQ, modulated FDNs and accurate vintage hardware emulation remain development targets.
+**Implementation status** — The inline Zig examples are uncompiled research prototypes. Their cost, stability and agreement with physical measurements require separate validation. The [panel gallery](EffectPanels.md#reverbs) documents the native devices independently of this design study.

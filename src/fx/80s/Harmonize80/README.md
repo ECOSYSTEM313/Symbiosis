@@ -1,6 +1,6 @@
 # Harmonize 80
 
-Find **Harmonize 80** under **Effects → 80s FX**. Insert it on a stereo track for widening, pitched echoes or backward grains. The dry signal stays at its original timing. On a parallel send, set **MIX** to 100% and use the return fader for level.
+Find **Harmonize 80** under **Audio effects → 80s FX**. Insert it on a stereo track for widening, pitched echoes or backward grains. The dry signal stays at its original timing. On a parallel send, set **MIX** to 100% and use the return fader for level.
 
 Start with **Micro** and play a sustained note. Bring **FINE L** and **FINE R** closer together for slower beating. Check the result with **WIDTH** at zero to hear the wet signal in mono.
 

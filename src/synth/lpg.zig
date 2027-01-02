@@ -1,9 +1,6 @@
-//! Moonflower: a low-pass gate, after the Buchla 292. It opens in loudness and
-//! in brightness at once, so that what dies away also grows dull, like anything
-//! that has been struck. What moves it is a lamp that shines on a resistor,
-//! which follows the light quickly upwards and slowly down again. The first
-//! 292, of the summer of 1970, used diodes instead, and is quicker and
-//! plainer. This is a model of how they behave, not of their parts.
+//! Moonflower opens in loudness and brightness together, so a decaying
+//! strike grows duller as it fades. In the optical path a light-sensitive
+//! resistor rises quickly and falls slowly. The diode path responds faster.
 const std = @import("std");
 const m = @import("math.zig");
 const Pair = m.Pair;

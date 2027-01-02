@@ -1,4 +1,4 @@
-//! Moog's circuits against what is known about them.
+//! Vesta1 circuit response tests.
 const std = @import("std");
 const testing = std.testing;
 const w = @import("../wide.zig");
@@ -165,7 +165,7 @@ test "the ladder can be left after one, two or three of its rungs, and still whi
     }
 }
 
-/// One wave of Moog's oscillator, over a whole number of cycles.
+/// One wave of Vesta1 oscillator, over a whole number of cycles.
 fn wave(s: Vco.Setup, cycles: usize, comptime shape: fn (Vco.Out) f32, to: *[size]f32) *Spectrum {
     Vco.prepare();
     var setup = s;
@@ -190,7 +190,7 @@ const Shapes = struct {
         return y[3];
     }
 };
-test "Moog's oscillator folds its ramp so that the triangle is highest where the ramp jumps" {
+test "Vesta1 oscillator folds its ramp so that the triangle is highest where the ramp jumps" {
     const x = try testing.allocator.create([size]f32);
     defer testing.allocator.destroy(x);
     for ([_]usize{ 302, 902, 2702 }) |cycles| {

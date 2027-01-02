@@ -29,7 +29,7 @@ To use the four steps for pitch, disconnect Step from Color and patch it to both
 
 ## Model and checks
 
-The [circuit notes](../../src/rack/devices/minerva1/Relay_EML.md) describe the supplied mono research model. The [rack implementation](../../src/rack/devices/minerva1/dsp.zig) uses its oscillator, control lag, sample memory, switch, ring and filter blocks. Its four-voice signal path and 2× filter differ from the standalone 4× reference voice. The CSV measures the filter core alone. Hardware calibration remains open.
+The [circuit notes](../../src/rack/devices/minerva1/minerva1.md) describe the supplied mono research model. The [rack implementation](../../src/rack/devices/minerva1/dsp.zig) uses its oscillator, control lag, sample memory, switch, ring and filter blocks. Its four-voice signal path and 2× filter differ from the standalone 4× reference voice. The CSV measures the filter core alone. Hardware calibration remains open.
 
 Using Zig 0.17.1 from the repository root, run the following checks.
 

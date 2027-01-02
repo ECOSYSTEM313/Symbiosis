@@ -90,7 +90,7 @@ test "the waves have their partials and nothing else" {
         }
     }
 }
-test "the 303's square is sharp on one side and slow on the other" {
+test "the acid voice's square is sharp on one side and slow on the other" {
     Vco.prepare();
     const rate = 48000.0;
     var o = Vco.init(3);
@@ -376,7 +376,7 @@ test "four stages and a ladder have four equal poles" {
         }
     };
 }
-test "the 303's filter has the response that was published" {
+test "the acid voice's filter has the response that was published" {
     // timstinchcombe.co.uk, "Diode2", with all of its coupling capacitors.
     for ([_]f64{ 300, 2400 }) |cutoff| for ([_]f64{ 0, 0.8 }) |k| {
         const got = try response(vcf.Diodes, .{ .k = all(@floatCast(vcf.Diodes.top * k)), .rate = inner }, cutoff, tones);
@@ -393,7 +393,7 @@ test "the 303's filter has the response that was published" {
         }
     };
 }
-test "Korg's filters have the responses of their circuits" {
+test "Rhea filters have the responses of their circuits" {
     vcf.Sallen.prepare();
     // Stinchcombe's study: equations 5 and 8, and section 7 for the highpass.
     for ([_]f64{ 400, 5000 }) |cutoff| for ([_]f32{ 0, 1.8 }) |k| for (std.enums.values(vcf.Sallen.Mode)) |mode| {
@@ -515,7 +515,7 @@ test "loud sounds go through the filters as the equations say" {
         var last: f64 = 0;
         var worst: f64 = 0;
         var most: f64 = 0;
-        // The capacitors around the 303's ladder are tested by their response.
+        // The capacitors around the acid voice's ladder are tested by their response.
         // Here they get out of the way.
         const direct = Core == vcf.Diodes;
         const fine = 24;

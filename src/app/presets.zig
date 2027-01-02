@@ -48,14 +48,14 @@ fn factory(comptime kind: Module.Kind, comptime folder: []const u8, comptime nam
     };
     return bank;
 }
-const lattice = factory(.lattice80, "Space80", &.{
+const glass_nave = factory(.glass_nave80, "Space80", &.{
     "Detroit Cathedral", "Ghost Room",        "Dub Chamber",  "Submerged Hall",    "Electric Temple",
     "Industrial Steel",  "Minor Ninth Space", "Neon Chamber", "Frozen Atmosphere", "Blue Glass",
 });
-const nonlinear = factory(.contour80, "Contour80", &.{
+const nonlinear = factory(.cut_bloom80, "CutBloom80", &.{
     "Detroit Nonlinear", "Motor City Snare", "Reverse Factory", "Chrome Clap", "Subway Impact", "Small Hours", "Spatial Impact",
 });
-const latch = factory(.latch80, "Contour80", &.{
+const canal_loop = factory(.canal_loop80, "CutBloom80", &.{
     "Digital Dub", "Split Echo", "Endless Memory", "Time Collapse", "Locked Transmission",
 });
 
@@ -133,9 +133,9 @@ pub fn read(x: *Presets, alloc: Alloc, io: ?std.Io, m: *const Module) !void {
         order(list.items);
     };
     if (!x.chain) switch (m.kind) {
-        .lattice80 => try list.appendSlice(a, &lattice),
-        .contour80 => try list.appendSlice(a, &nonlinear),
-        .latch80 => try list.appendSlice(a, &latch),
+        .glass_nave80 => try list.appendSlice(a, &glass_nave),
+        .cut_bloom80 => try list.appendSlice(a, &nonlinear),
+        .canal_loop80 => try list.appendSlice(a, &canal_loop),
         else => {},
     };
     if (!x.chain and m.state == .plugin) {
@@ -390,7 +390,7 @@ test "DRUM CANYON keeps a 48-control legacy kit alongside a new preset with the 
 }
 
 test "80s FX loads every factory sound offline on the intended rack device" {
-    for ([_]Module.Kind{ .lattice80, .contour80, .latch80 }, [_]usize{ 10, 7, 5 }) |kind, count| {
+    for ([_]Module.Kind{ .glass_nave80, .cut_bloom80, .canal_loop80 }, [_]usize{ 10, 7, 5 }) |kind, count| {
         try testFactory(kind, count);
     }
 }

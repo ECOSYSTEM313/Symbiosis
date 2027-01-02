@@ -1,10 +1,6 @@
-//! Wave folders, which make a simple wave rich by turning its peaks back on
-//! themselves. Parallel is the timbre circuit of the Buchla 259: five cells
-//! side by side, each silent until the wave has passed its threshold, summed
-//! with the wave itself. The resistors are those of the schematic, as they are
-//! given in the DAFx 2017 model of it by Esqueda and others. Cascade is in the
-//! manner of the middle section of the Serge Wave Multipliers, four soft stages
-//! one after the other. Triangle and Sine are the ideal ones.
+//! Parallel folds five cells into the dry signal. Each starts conducting
+//! at its own threshold. The resistor values follow Esqueda et al. (DAFx 2017).
+//! Cascade chains four soft stages. Triangle and Sine use ideal curves.
 //!
 //! A fold has sharp corners, which alias. So no sample is folded on its own:
 //! what comes out is the mean of the folder's curve over the way from the last

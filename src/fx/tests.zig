@@ -1697,7 +1697,7 @@ test "80s FX returns stay finite, sound and agree across split blocks" {
     const z = try alloc.alloc(Pair, x.len);
     defer alloc.free(z);
     hiss(x, 42, 0.2);
-    for ([_]fx.Kind{ .ecofx4, .harmonize80, .parallax80, .afterglow80, .contour80, .backspin80, .horizon80, .vesper80, .lattice80, .latch80 }) |kind| {
+    for ([_]fx.Kind{ .ecofx4, .harmonize80, .copper_air80, .dusk_choir80, .cut_bloom80, .reel_mist80, .horizon80, .vesper80, .glass_nave80, .canal_loop80 }) |kind| {
         errdefer std.debug.print("80s FX {t}\n", .{kind});
         var full = try Rig.init(kind);
         defer full.deinit();
@@ -1725,7 +1725,7 @@ test "80s FX gated room ends and reverse shape builds late" {
     const y = try alloc.alloc(Pair, x.len);
     defer alloc.free(y);
     for (0..4) |i| {
-        var r = try Rig.init(.contour80);
+        var r = try Rig.init(.cut_bloom80);
         defer r.deinit();
         r.set("MIX", 100);
         r.set("SHAPE", @intCast(i));
@@ -1753,7 +1753,7 @@ test "80s FX held sampler excludes live input and the ensemble opens a mono sour
     const z = try alloc.alloc(Pair, x.len);
     defer alloc.free(z);
     sine(x, 511, 0.26);
-    for ([_]fx.Kind{ .afterglow80, .parallax80 }) |kind| {
+    for ([_]fx.Kind{ .dusk_choir80, .copper_air80 }) |kind| {
         var r = try Rig.init(kind);
         defer r.deinit();
         r.set("MIX", 100);
@@ -1762,9 +1762,9 @@ test "80s FX held sampler excludes live input and the ensemble opens a mono sour
         for (y) |v| side += (v[0] - v[1]) * (v[0] - v[1]);
         try expect(side > 0.5);
     }
-    var a = try Rig.init(.backspin80);
+    var a = try Rig.init(.reel_mist80);
     defer a.deinit();
-    var b = try Rig.init(.backspin80);
+    var b = try Rig.init(.reel_mist80);
     defer b.deinit();
     for ([_]*Rig{ &a, &b }) |r| {
         r.set("MIX", 100);

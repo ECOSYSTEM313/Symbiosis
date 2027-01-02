@@ -2,7 +2,7 @@
   "symbiosis_preset": 1,
   "device": {
     "id": 0,
-    "kind": "lattice80",
+    "kind": "glass_nave80",
     "row": 0,
     "settings": [
       {"name": "MODE", "value": 4},

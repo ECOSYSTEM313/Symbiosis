@@ -1,9 +1,6 @@
-//! An instrument in which every key sounds by itself, as in the PS series of
-//! Korg. Twelve oscillators run at the top, one for each note of the scale, and
-//! below each of them a divider halves it once for every octave. Behind every
-//! key stand an envelope and a filter of its own, so that no key ever takes
-//! anything away from another one. After all of them come three peaks that
-//! wander, as the resonators of the PS-3300 do.
+//! Twelve oscillators supply the top octave. A chain of dividers halves
+//! each frequency once per octave. Independent envelopes and filters let
+//! every key sound together. Three moving resonances shape their sum.
 //!
 //! Nothing here is taken from a schematic. The dividers count, and what they
 //! count is turned into waves whose corners are rounded so that they do not fold

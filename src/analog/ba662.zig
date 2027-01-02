@@ -1,4 +1,4 @@
-//! Roland's BA662, a transconductance amplifier used to set the volume. Its
+//! The BA662 is a transconductance amplifier used to set the volume. Its
 //! output current is the control current times the law of a differential pair.
 const m = @import("math.zig");
 /// `share` is what the resistors at its input leave of the voltage. Quiet

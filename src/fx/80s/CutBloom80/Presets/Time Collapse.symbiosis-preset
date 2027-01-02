@@ -1,0 +1,31 @@
+{
+  "symbiosis_preset": 1,
+  "device": {
+    "id": 0,
+    "kind": "canal_loop80",
+    "row": 0,
+    "settings": [
+      {"name": "MODE", "value": 3},
+      {"name": "TIME MS", "value": 960},
+      {"name": "OFFSET MS", "value": 0},
+      {"name": "FEEDBACK", "value": 32},
+      {"name": "CROSS", "value": 54},
+      {"name": "TONE", "value": 7100},
+      {"name": "DRIVE", "value": 20},
+      {"name": "RATE HZ", "value": 44},
+      {"name": "DEPTH", "value": 5},
+      {"name": "PITCH", "value": -5},
+      {"name": "DURATION", "value": 68},
+      {"name": "REVERSE", "value": 1},
+      {"name": "START", "value": 0},
+      {"name": "END", "value": 92},
+      {"name": "FADE MS", "value": 12},
+      {"name": "GRAB", "value": 0},
+      {"name": "RETRIG", "value": 0},
+      {"name": "TRIGGER DB", "value": 0},
+      {"name": "OVERDUB", "value": 0},
+      {"name": "CV AMT", "value": 50},
+      {"name": "MIX", "value": 55}
+    ]
+  }
+}

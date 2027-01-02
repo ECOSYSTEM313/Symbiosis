@@ -29,7 +29,7 @@ CL1/Tools/install_presets.sh
 "./CL1/Open R1 and R2.command"
 ```
 
-The installer reads each preset’s device ID. Look under **CL1** in the device’s preset browser. Morph uses **CL1 Morph**, C1 uses **Lyra F46** (IR3109), C2 uses **C2 Saturation**, C3 uses **C3 Dynamics**, and the neural room uses **Rev**. Existing copies are preserved. The installer leaves any previously misplaced copies alone. Run `CL1/Tools/test_install_presets.sh` for an isolated installation check.
+The installer reads each preset’s device ID. Look under **CL1** in the device’s preset browser. Morph uses **CL1 Morph**, C1 uses **Pluto1 OTA**, C2 uses **C2 Saturation**, C3 uses **C3 Dynamics**, C4 uses **C4 Forge**, D1 uses **D1 Pressure** and the neural room uses **Rev**. Existing copies are preserved. The installer leaves any previously misplaced copies alone. Run `CL1/Tools/test_install_presets.sh` for an isolated installation check.
 
 The [S5.2 Workstation and S5 Studio launchers](S5%20Workstation.md) share the native build in `zig-out/cl1-s5-studio`. The Motion, Rev, C2 and C3 launchers use `zig-out/cl1-motion`, `zig-out/cl1-rev`, `zig-out/cl1-c2` and `zig-out/cl1-c3` respectively. The following launchers prefer `zig-out/cl1`. [Compare R1 and R2](../README.md) on a loop, open the [analysis starter](Analysis.md), or launch [Morph](../Open%20CL1%20Morph.command) alone. The individual device launchers also recognize their earlier preview builds. The preset installer adds the bundled presets for each device under `~/Music/Symbiosis/Presets/<device>/CL1/` and keeps edited copies.
 

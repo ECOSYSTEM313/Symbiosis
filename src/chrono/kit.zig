@@ -143,7 +143,7 @@ pub const presets = [_]Preset{
         .{ .key = 45, .velocity = 62, .grids = &.{ ".....6.....", "..6....5..." }, .chance = 70, .shape = .drift, .depth = 70, .period = 3, .length = 11 },
         .{ .key = 51, .velocity = 58, .grids = &.{"..5...5...5...5."}, .shape = .rise, .depth = 100, .period = 5 },
     } },
-    .{ .name = "Detroit", .note = "Shuffled 909", .rolls = 10, .ghosts = 20, .lines = .{
+    .{ .name = "Detroit", .note = "Shuffled groove", .rolls = 10, .ghosts = 20, .lines = .{
         .{ .key = 36, .velocity = 116, .grids = &four },
         .{ .key = 38, .velocity = 66, .grids = &.{ ".......5.5.....4", "..4....5..5....." }, .chance = 75, .shape = .drift, .depth = 50, .period = 2 },
         .{ .key = 39, .velocity = 102, .grids = &backbeat },
@@ -153,7 +153,7 @@ pub const presets = [_]Preset{
         .{ .key = 47, .velocity = 78, .grids = &.{ ".........6..6...", "..6..........6.." }, .chance = 75, .shape = .drift, .depth = 70, .period = 3 },
         .{ .key = 51, .velocity = 76, .grids = &.{ "7.6.7.6.7.6.7.6.", "7..67..67..67..6" }, .shape = .rise, .depth = 100, .period = 3 },
     } },
-    .{ .name = "Acid 909", .note = "Hard and open", .rolls = 20, .ghosts = 10, .lines = .{
+    .{ .name = "Acid Drive", .note = "Hard and open", .rolls = 20, .ghosts = 10, .lines = .{
         .{ .key = 36, .velocity = 121, .grids = &four },
         .{ .key = 38, .velocity = 84, .grids = &.{ "..............56", "..........5...5." }, .chance = 80, .shape = .rise, .depth = 70, .period = 2 },
         .{ .key = 39, .velocity = 104, .grids = &backbeat },
@@ -163,7 +163,7 @@ pub const presets = [_]Preset{
         .{ .key = 50, .velocity = 84, .grids = &.{ "......5.....5..5", "...5......5....." }, .chance = 70, .shape = .drift, .depth = 75, .period = 2 },
         .{ .key = 51, .velocity = 80, .grids = &.{"..7...7...7...7."}, .shape = .rise, .depth = 100, .period = 3 },
     } },
-    .{ .name = "Electro 808", .note = "Broken machine", .rolls = 22, .ghosts = 12, .lines = .{
+    .{ .name = "Electro Pulse", .note = "Broken machine", .rolls = 22, .ghosts = 12, .lines = .{
         .{ .key = 36, .velocity = 120, .grids = &.{ "9.....7...9.....", "9.....8.6.9...6.", "9..7......9..7.." } },
         .{ .key = 38, .velocity = 106, .grids = &.{ "....9.......9...", "....9.......9..5" } },
         .{ .key = 39, .velocity = 88, .grids = &.{ "............7...", "....6.......6..." }, .chance = 80, .shape = .drift, .depth = 50, .period = 2 },
@@ -393,7 +393,7 @@ pub const presets = [_]Preset{
         .{ .key = 45, .velocity = 88, .grids = &.{ ".......7......6.", "..........7....7" }, .shape = .rise, .depth = 84 },
         .{ .key = 51, .velocity = 60, .grids = &.{ "8.......7.......", "..7.......7....." }, .chance = 69, .shape = .wave, .depth = 66 },
     } },
-    .{ .name = "Ghettotech", .note = "808 kick doubles", .rolls = 23, .ghosts = 10, .fills = 2, .lines = .{
+    .{ .name = "Ghettotech", .note = "Deep kick doubles", .rolls = 23, .ghosts = 10, .fills = 2, .lines = .{
         .{ .key = 36, .velocity = 124, .grids = &.{ "9..79...9..79...", "9...9..89...9.7.", "9..8..8.9..8..87", "9...9.7.9..89..7" } },
         .{ .key = 38, .velocity = 102, .grids = &.{ "....8..5....8..7", "....8.......8.67", "....8..7....8..." }, .shape = .morph, .depth = 55, .period = 1 },
         .{ .key = 39, .velocity = 115, .grids = &.{ "....9.......9...", "....9.......9..6" } },

@@ -1,6 +1,6 @@
 # ECOFX 4
 
-In Symbiosis, open **Effects → 80s FX → ECOFX 4**. Use **PATCH** to choose any of 14 programs. The [native device](native.zig) runs directly in the rack. It shares [the DSP and program bank](ecofx.zig) with an optional four-program [CLAP plugin](#play-the-clap-programs) and a [file renderer](#render-files) that accepts all [14 JSON programs](presets/) and custom patches. The programs and algorithms in this rack are independent designs.
+In Symbiosis, open **Audio effects → 80s FX → ECOFX 4**. Use **PATCH** to choose any of 14 programs. The [native device](native.zig) runs directly in the rack. It shares [the DSP and program bank](ecofx.zig) with an optional four-program [CLAP plugin](#play-the-clap-programs) and a [file renderer](#render-files) that accepts all [14 JSON programs](presets/) and custom patches. The programs and algorithms in this rack are independent designs.
 
 ## Play the native rack
 

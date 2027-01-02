@@ -4,7 +4,7 @@
 //! filter. It calculates in 32 bits, as the original does.
 const math = @import("nest/math.zig");
 const analog = @import("nest/analog.zig");
-const buchla = @import("nest/buchla.zig");
+const low_pass_gate = @import("nest/low_pass_gate.zig");
 const detroit = @import("nest/detroit.zig");
 const electro = @import("nest/electro.zig");
 const la = @import("nest/la.zig");
@@ -37,7 +37,7 @@ const QuantumDrumVoice = quantum.QuantumDrumVoice;
 const DetroitPowerGridModel = detroit.DetroitPowerGridModel;
 const DetroitMode = detroit.DetroitMode;
 const DetroitKitVoice = detroit.DetroitKitVoice;
-const BuchlaVactrolBongoVoice = buchla.BuchlaVactrolBongoVoice;
+const VactrolBongoVoice = low_pass_gate.VactrolBongoVoice;
 const ResonatorType = physical.ResonatorType;
 const MaterialPreset = physical.MaterialPreset;
 const ExciterType = physical.ExciterType;
@@ -50,7 +50,7 @@ const Control = @import("control.zig");
 const share = Control.share;
 const Self = @This();
 
-pub const DrumVoiceModel = enum(i32) { physical, analog_kick, karplus_strong, analog_snare, analog_clap, analog_hi_hat, analog_cymbal, electro_bass, electro_snare, electro_hi_hat, electro_cymbal, la_bass, la_snare, la_hi_hat, la_cymbal, qds_singularity_kick, qds_quantum_snare, qds_dark_matter_hat, qds_string_theory_tom, qds_entangled_clap, qds_event_horizon_cymbal, detroit_kick, detroit_snare, detroit_hat, detroit_clap, detroit_tom, detroit_ride, buchla_vactrol_bongo, count };
+pub const DrumVoiceModel = enum(i32) { physical, analog_kick, karplus_strong, analog_snare, analog_clap, analog_hi_hat, analog_cymbal, electro_bass, electro_snare, electro_hi_hat, electro_cymbal, la_bass, la_snare, la_hi_hat, la_cymbal, qds_singularity_kick, qds_quantum_snare, qds_dark_matter_hat, qds_string_theory_tom, qds_entangled_clap, qds_event_horizon_cymbal, detroit_kick, detroit_snare, detroit_hat, detroit_clap, detroit_tom, detroit_ride, vactrol_bongo, count };
 
 fn isQDSModel(model: DrumVoiceModel) bool {
     return model == .qds_singularity_kick or model == .qds_quantum_snare or model == .qds_dark_matter_hat or model == .qds_string_theory_tom or model == .qds_entangled_clap or model == .qds_event_horizon_cymbal;
@@ -125,7 +125,7 @@ la_supply: LAPowerSupplyModel = .{},
 qds_voice: QuantumDrumVoice = .{},
 detroit_voice: DetroitKitVoice = .{},
 detroit_grid: DetroitPowerGridModel = .{},
-buchla_bongo: BuchlaVactrolBongoVoice = .{},
+bongo: VactrolBongoVoice = .{},
 karplus: KarplusStrong = .{},
 karplus_params: KarplusParams = .{},
 
@@ -149,7 +149,7 @@ pub fn prepare(self: *Self, new_sample_rate: f64) void {
     self.qds_voice.prepare(self.sample_rate);
     self.detroit_voice.prepare(self.sample_rate);
     self.detroit_grid.prepare(self.sample_rate);
-    self.buchla_bongo.prepare(self.sample_rate);
+    self.bongo.prepare(self.sample_rate);
     self.karplus.prepare(self.sample_rate);
     self.reset();
     self.setParameters(self.parameters);
@@ -174,7 +174,7 @@ pub fn reset(self: *Self) void {
     self.qds_voice.reset();
     self.detroit_voice.reset();
     self.detroit_grid.reset();
-    self.buchla_bongo.reset();
+    self.bongo.reset();
     self.karplus.reset();
 }
 
@@ -226,8 +226,8 @@ pub fn trigger(self: *Self, velocity: f32) void {
         self.detroit_grid.addCurrentDraw(v * (0.2 + self.parameters.drive * 0.45 + self.parameters.chaos * 0.25));
         self.detroit_voice.setGridState(self.detroit_grid.getVoltageScale(), self.detroit_grid.getHeat());
         self.detroit_voice.trigger(v, accent);
-    } else if (self.parameters.model == .buchla_vactrol_bongo) {
-        self.buchla_bongo.trigger(v, accent);
+    } else if (self.parameters.model == .vactrol_bongo) {
+        self.bongo.trigger(v, accent);
     } else if (self.parameters.model == .karplus_strong) {
         self.karplus.pluck(v, self.karplus_params);
     } else {
@@ -252,7 +252,7 @@ pub fn isActive(self: *const Self) bool {
         .la_snare => self.la_snare.isActive(),
         .la_hi_hat => self.la_hat.isActive(),
         .la_cymbal => self.la_cymbal.isActive(),
-        .buchla_vactrol_bongo => self.buchla_bongo.isActive(),
+        .vactrol_bongo => self.bongo.isActive(),
         .count => false,
         else => if (isQDSModel(self.parameters.model)) self.qds_voice.isActive() else self.detroit_voice.isActive(),
     };
@@ -366,8 +366,8 @@ fn configureActiveVoice(self: *Self) void {
         self.configureQDS(self.parameters.model, cfg);
     } else if (isDetroitModel(self.parameters.model)) {
         self.configureDetroit(self.parameters.model, cfg);
-    } else if (self.parameters.model == .buchla_vactrol_bongo) {
-        self.configureBuchla(cfg);
+    } else if (self.parameters.model == .vactrol_bongo) {
+        self.configureBongo(cfg);
     } else if (self.parameters.model == .karplus_strong) {
         self.configureKarplus(cfg);
     } else {
@@ -421,7 +421,7 @@ fn renderActiveVoice(self: *Self) f32 {
         self.detroit_grid.update();
         return out;
     }
-    if (self.parameters.model == .buchla_vactrol_bongo) return self.buchla_bongo.processSample();
+    if (self.parameters.model == .vactrol_bongo) return self.bongo.processSample();
     if (self.parameters.model == .karplus_strong) return self.karplus.processSample(self.karplus_params) * limit(0, 1.5, self.parameters.output);
     return 0;
 }
@@ -658,21 +658,21 @@ fn configureDetroit(self: *Self, model: DrumVoiceModel, cfg: DrumVoiceConfig) vo
     self.detroit_grid.setLoad(0.42 + cfg.drum_x.drive * 0.3);
 }
 
-fn configureBuchla(self: *Self, cfg: DrumVoiceConfig) void {
-    self.buchla_bongo.setBaseFrequency(cfg.base_freq * resonatorPitchBias(cfg.resonator_type) * 1.08);
-    self.buchla_bongo.setPitchSweep(cfg.base_freq * (exp2(cfg.pitch_env / 20) - 1));
-    self.buchla_bongo.setPitchDecayMs(cfg.pitch_decay * 1000);
-    self.buchla_bongo.setVactrolAttackMs(1.1 + (1 - cfg.hardness) * 7.5);
-    self.buchla_bongo.setVactrolDecayMs((70 + cfg.decay_scale * 360) * materialDecayScale(cfg.material_preset));
-    self.buchla_bongo.setTone(cfg.drum_x.overtone_level);
-    self.buchla_bongo.setSnap(cfg.hardness);
-    self.buchla_bongo.setResonance(0.08 + cfg.drum_x.filter_resonance * 0.7);
-    self.buchla_bongo.setBody(0.16 + cfg.body_amt * 0.92);
-    self.buchla_bongo.setNoise(0.04 + cfg.noise_amt * 0.52);
-    self.buchla_bongo.setDrive(cfg.drum_x.drive);
-    self.buchla_bongo.setGamma(0.74 - cfg.damping * 0.18 + cfg.stiffness * 0.1);
-    self.buchla_bongo.setMemory(0.08 + cfg.hollow * 0.14 + cfg.chaos * 0.12);
-    self.buchla_bongo.setOutputGain(cfg.volume);
+fn configureBongo(self: *Self, cfg: DrumVoiceConfig) void {
+    self.bongo.setBaseFrequency(cfg.base_freq * resonatorPitchBias(cfg.resonator_type) * 1.08);
+    self.bongo.setPitchSweep(cfg.base_freq * (exp2(cfg.pitch_env / 20) - 1));
+    self.bongo.setPitchDecayMs(cfg.pitch_decay * 1000);
+    self.bongo.setVactrolAttackMs(1.1 + (1 - cfg.hardness) * 7.5);
+    self.bongo.setVactrolDecayMs((70 + cfg.decay_scale * 360) * materialDecayScale(cfg.material_preset));
+    self.bongo.setTone(cfg.drum_x.overtone_level);
+    self.bongo.setSnap(cfg.hardness);
+    self.bongo.setResonance(0.08 + cfg.drum_x.filter_resonance * 0.7);
+    self.bongo.setBody(0.16 + cfg.body_amt * 0.92);
+    self.bongo.setNoise(0.04 + cfg.noise_amt * 0.52);
+    self.bongo.setDrive(cfg.drum_x.drive);
+    self.bongo.setGamma(0.74 - cfg.damping * 0.18 + cfg.stiffness * 0.1);
+    self.bongo.setMemory(0.08 + cfg.hollow * 0.14 + cfg.chaos * 0.12);
+    self.bongo.setOutputGain(cfg.volume);
 }
 
 fn configureKarplus(self: *Self, cfg: DrumVoiceConfig) void {
@@ -718,7 +718,7 @@ fn roleForModel(model: DrumVoiceModel) DrumXVoiceRole {
         .analog_snare, .electro_snare, .la_snare, .qds_quantum_snare, .detroit_snare, .analog_clap, .qds_entangled_clap, .detroit_clap => return .snare,
         .analog_hi_hat, .electro_hi_hat, .la_hi_hat, .qds_dark_matter_hat, .detroit_hat => return .metal,
         .analog_cymbal, .electro_cymbal, .la_cymbal, .qds_event_horizon_cymbal, .detroit_ride => return .cymbal,
-        .qds_string_theory_tom, .detroit_tom, .buchla_vactrol_bongo, .physical, .karplus_strong, .count => return .tom,
+        .qds_string_theory_tom, .detroit_tom, .vactrol_bongo, .physical, .karplus_strong, .count => return .tom,
     }
 }
 

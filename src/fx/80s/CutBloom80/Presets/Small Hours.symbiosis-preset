@@ -1,0 +1,28 @@
+{
+  "symbiosis_preset": 1,
+  "device": {
+    "id": 0,
+    "kind": "cut_bloom80",
+    "row": 0,
+    "settings": [
+      {"name": "SHAPE", "value": 4},
+      {"name": "LENGTH MS", "value": 125},
+      {"name": "PRE MS", "value": 2},
+      {"name": "DENSITY", "value": 79},
+      {"name": "CONTOUR", "value": 90},
+      {"name": "TONE", "value": 7600},
+      {"name": "WIDTH", "value": 99},
+      {"name": "DRIVE", "value": 12},
+      {"name": "ATTACK MS", "value": 5},
+      {"name": "PLATEAU", "value": 55},
+      {"name": "RELEASE MS", "value": 43},
+      {"name": "DIFFUSION", "value": 72},
+      {"name": "IMAGE", "value": 54},
+      {"name": "SKEW", "value": 7},
+      {"name": "SYNC", "value": 0},
+      {"name": "WORD", "value": 0},
+      {"name": "CV AMT", "value": 50},
+      {"name": "MIX", "value": 23}
+    ]
+  }
+}

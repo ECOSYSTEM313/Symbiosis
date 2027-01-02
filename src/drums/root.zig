@@ -235,7 +235,7 @@ pub fn trim(synth: Synth) f32 {
             .karplus_strong, .analog_hi_hat, .analog_cymbal => 1.5,
             .electro_bass => 1.8,
             .electro_snare => 2.4,
-            .electro_hi_hat, .electro_cymbal, .buchla_vactrol_bongo => 2.8,
+            .electro_hi_hat, .electro_cymbal, .vactrol_bongo => 2.8,
             .la_bass => 3.5,
             .la_snare => 6,
             .la_hi_hat, .la_cymbal => 11,

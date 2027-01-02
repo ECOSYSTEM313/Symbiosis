@@ -8,7 +8,7 @@ pub const ba662 = @import("ba662.zig");
 pub const circuits = @import("circuits.zig");
 pub const Half = @import("decimate.zig").Half;
 pub const Band = @import("decimate.zig").Band;
-pub const Sh101 = @import("sh101.zig");
+pub const Vela08 = @import("vela08.zig");
 pub const Divider = @import("divider.zig");
 /// The parts of a modular synthesizer, for many voices.
 pub const wide = @import("wide.zig");

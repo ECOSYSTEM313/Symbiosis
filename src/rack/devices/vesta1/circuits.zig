@@ -1,7 +1,5 @@
-//! Moog's modules that do more than one circuit alone: the two filters 904A and
-//! 904B with the coupler that makes one of them, and the contour generator 911.
-//! The waves of the oscillators are here too, as their panels name them. Each
-//! works on all voices at once.
+//! Vesta1 runs the coupled low-pass and high-pass filters, contour
+//! generator and oscillator waveforms across all voices at once.
 const std = @import("std");
 const analog = @import("analog");
 const sig = @import("../../signal.zig");

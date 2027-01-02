@@ -783,7 +783,7 @@ pub const recipes = blk: {
     };
     all[@backingInt(Id.ghettotech)] = .{
         .name = "Ghettotech",
-        .note = "Fast 808 cuts",
+        .note = "Fast kick cuts",
         .bpm = 152,
         .scales = &.{ minor, phrygian },
         .swing = 4,
@@ -1244,8 +1244,8 @@ pub fn drumPreset(id: Id) u8 {
         .free => return 0,
         .techno => "Warehouse",
         .detroit => "Detroit",
-        .acid => "Acid 909",
-        .electro => "Electro 808",
+        .acid => "Acid Drive",
+        .electro => "Electro Pulse",
         .house => "Classic House",
         .deep => "Deep Swing",
         .trance => "Trance Drive",
@@ -1325,6 +1325,13 @@ fn each(comptime body: fn (Pattern, music.Settings) anyerror!void) !void {
             try body(p, s);
         };
     }
+}
+
+test "acid and electro drum styles retain their saved kit indices" {
+    try std.testing.expectEqual(@as(u8, 5), drumPreset(.acid));
+    try std.testing.expectEqual(@as(u8, 6), drumPreset(.electro));
+    try std.testing.expectEqualStrings("Acid Drive", Kit.presets[drumPreset(.acid)].name);
+    try std.testing.expectEqualStrings("Electro Pulse", Kit.presets[drumPreset(.electro)].name);
 }
 
 test "every flavor stays in key, keeps stable chords and lands on chord tones" {

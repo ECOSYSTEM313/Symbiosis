@@ -1,18 +1,14 @@
-# **MEGA Dynamics — Vintage & Modern Compressor Library in Zig**
+# Symbiosis dynamics and compressor circuits in Zig
 
-[View the native compressor panels in Symbiosis](EffectPanels.md#compressors)
+[View the native compressor panels in Symbiosis](EffectPanels.md#compressors) · [Preamp circuits and output stages](vintage_preamps.md)
 
-For our native Zig DAW, we should build an entire **dynamics processing and analog compressor modeling library**, rather than a single general-purpose compressor.
+Use the device table in section 1 to choose a compressor, then compare the detector, gain cell, timing and output stage. For example, a short peak can trigger Sirius quickly while the same peak contributes less to Altair’s RMS detector. Adjust the input until the two show similar gain reduction, then match their output levels to hear the difference.
 
-Compressors have dramatically different sonic characteristics depending on their gain-control element, detector circuit, feedback topology, timing network, transformers and amplifier stages.
-
-We can combine vintage hardware-inspired circuit models with modern digital compression, spectral dynamics, intelligent sidechaining and spatial processing.
-
-The architecture should allow every compressor to operate as an independent rack device, a mixer channel component, a standalone CLAP plugin or a module inside SuperRack.
+Section 1 and Part XXVI describe native devices and implementation choices. The other sections mix design notes, proposed extensions and standalone Zig sketches. The sketches have not been compiled as a library. The circuit values illustrate model behavior and have no hardware calibration.
 
 ## **1. The compressors we have**
 
-The twelve that are named after stars each show one way to build a compressor. Their engine is `src/fx/star.zig`, their knobs are in `src/fx/stars.zig`, and what the two harness devices add is in `src/fx/harness.zig`. The animals and landscapes came earlier and join several compressors or bands.
+The twelve star compressors each use a different gain or detector design. Their [audio engine](../src/fx/star.zig), [controls](../src/fx/stars.zig) and [drum and instrument harnesses](../src/fx/harness.zig) are separate. A harness configures an existing compressor for a particular source.
 
 | Device | What it is | Turns down with | Listens to | Lets go | Leaves through | Good for |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -30,7 +26,7 @@ The twelve that are named after stars each show one way to build a compressor. T
 | X_12 Arcturus | Zener limiter | Diodes, hard knee | Its output, peaks | One curve | Class A, nickel | Room microphones |
 | X_13 Perseids | Drum compressor | Any of the twelve | The drum, found by itself | As the harness says | As chosen | 12 drum harnesses |
 | X_14 Almanac | Instrument compressor | Any of the twelve | The instrument, found by itself | As the harness says | As chosen | 24 harnesses |
-| Boa | Compressor | A plain gain | Input or output | One curve, or two | | Anything, also upward |
+| Boa D01 | Compressor | A plain gain | Input or output | One curve, or two | | Anything, also upward |
 | Vintage D02 | Vintage compressor | Any of five parts | Depends on the part | Depends on the part | Its amplifier | One part, more freedom |
 | Dual Comp D03 | Two compressors | Two of those | | | | In a row or side by side |
 | 5-Band D04 | 5-band compressor | One of those for each band | | | | Buses |
@@ -85,16 +81,18 @@ Conceptual component diagrams, not complete electrical schematics.
 
 | Feature | Where |
 | --- | --- |
-| Knee, range, hold, lookahead, filtered key | Spica, Boa |
+| Knee, range, hold, lookahead, filtered key | Spica, Boa D01 |
 | Several styles in one device | Vintage D02, Procyon, Perseids, Almanac |
 | Parallel compression without a comb | **MIX** of every star, delayed by the same number of frames |
-| Upward and downward compression in bands | Chimera, 5-Band D04, Boa |
-| Dynamics in narrow bands | Spectral D05, River Stone |
+| Upward and downward compression in bands | Chimera D12, 5-Band D04, Boa D01 |
+| Dynamics in narrow bands | Spectral D05, Pebble D06 |
 | Drawn gain curves | Ducker D07 |
-| Soft clipping on a bus | **CLIP** of Perseids and Almanac, Timber |
+| Soft clipping on a bus | **CLIP** of Perseids and Almanac, Timber D11 |
 | Settings that suit an instrument | Perseids, Almanac |
 
-## **5. MEGA Dynamics professional feature list**
+## **5. Dynamics engineering targets**
+
+The design space below includes future work. The tables in sections 1 and 4 identify current devices.
 
 | Subsystem   | Features                                      |
 | ----------- | --------------------------------------------- |
@@ -141,41 +139,13 @@ Convert it into linear amplitude:
 
 $$g=10^{G_{\mathrm{dB}}/20}$$
 
-### **Interactive compressor transfer laboratory**
+### **Compressor transfer laboratory**
 
 ### **Compression curve designer**
 
-DownwardUpwardExpander
+For a downward compressor, choose a −24 dB threshold, a 4:1 ratio, a 6 dB knee and 0 dB makeup. A −10 dB input lies above the knee. It exceeds threshold by 14 dB, leaving 3.5 dB above threshold at the output. The resulting gain is **−10.5 dB** and the output is **−20.5 dB**.
 
-Threshold
-
--24 dB
-
-Ratio
-
-4.0:1
-
-Soft knee
-
-6 dB
-
-Makeup gain
-
-0 dB
-
-Input level
-
--10 dB
-
-Dynamics gain
-
-# **-10.50 dB**
-
-Output level
-
-# **-20.50 dB**
-
-Static transfer function. Attack, release and circuit coloration are not included. Knee applies to downward mode in this prototype.
+This is the static curve. Attack, release and circuit coloration change the time-domain result. The sample gain computer applies a soft knee in downward mode.
 
 ## **7. Universal gain computer in Zig**
 
@@ -372,21 +342,9 @@ The peak and average modes currently share the same rectifier. Different timing 
 
 ### **Compressor timing laboratory**
 
-Attack time constant
+Choose an attack time constant of 10 ms and a release constant of 150 ms. For a step from zero to 12 dB of reduction, an exponential follower reaches about 7.59 dB after 10 ms. Starting from 12 dB at release, about 4.41 dB remains after 150 ms.
 
-10.00 ms
-
-Release time constant
-
-150 ms
-
-Target reduction
-
-12 dB
-
-Exponential gain-reduction response. One time constant reaches approximately 63.2% of the target change.
-
-Hardware manufacturers do not all define attack and release measurements identically. We should maintain explicit timing conventions in our DSP engine and calibrate vintage front-panel controls separately.
+Specify whether a timing number represents one time constant, a fraction of a step or a fixed change in dB. Those conventions give different readings on the same waveform.
 
 # **Part V — FET compressor modeling**
 
@@ -396,11 +354,11 @@ The detector hears what the transistor has already turned down. With input drive
 
 $$x_d[n] = x[n] \cdot 10^{D/20},\qquad L[n] = 20\log_{10}\max(|y[n]|,\epsilon)$$
 
-**The ratio of a loop.** A gain computer that hears its own output has to ask for $R-1$ dB for each dB that is still over, not for $1-1/R$:
+**The ratio of a loop.** If the gain computer listens to the output, it needs $R-1$ dB of attenuation for each dB of residual excess.
 
 $$G=-k\,(Y-T),\quad Y=X+G\;\Rightarrow\;\frac{\Delta Y}{\Delta X}=\frac{1}{1+k},\qquad k=R-1$$
 
-With $k=1-1/R$ the ratio could never pass 2:1. Set to 20:1 it would be 1.95:1. A prototype that we were given had this mistake, and a test holds Sirius to a true 20:1.
+Substituting $k=1-1/R$ caps the effective ratio below 2:1. A 20:1 setting would give 1.95:1. Test the settled output slope to distinguish these cases.
 
 **Solved for the end of the step.** With attack share $a$ per frame and the resting cut $c^*=(1-1/R)(X-T)$, a step forward would become unstable at high ratios and short attacks. The implicit step does not:
 
@@ -421,10 +379,10 @@ So the loop is about $R$ times as quick as its attack says, which is why such a 
 | Gain element  | JFET variable resistance           |
 | Input         | Drive-dependent compression        |
 | Output        | Makeup amplifier                   |
-| Extended mode | All-ratio-buttons behavior         |
+| Extended mode | All In curve         |
 | Color         | Gain-dependent harmonic distortion |
 
-These are classic-style design targets; actual timing and behavior depend on the hardware revision and operating conditions.
+Use these as design targets. Verify timing with a level step and a stated detector convention.
 
 ### **JFET channel model**
 
@@ -500,9 +458,9 @@ $$\frac{V_{\text{in}}-V_o}{R_S} -I_{\text{FET}}(V_o,V_G)=0$$
 
 A bounded Newton solver can calculate the instantaneous output voltage, allowing distortion to emerge naturally from the device model.
 
-## **13. All-buttons-inspired compression**
+## **13. All In feedback compression**
 
-Rather than merely adding another ratio preset, create an experimental mode with:
+For the Sirius **All In** curve, measure each of these behaviors at matched gain reduction.
 
 - Variable effective ratio.
 - Increased detector distortion.
@@ -511,7 +469,7 @@ Rather than merely adding another ratio preset, create an experimental mode with
 - Program-dependent recovery.
 - Additional transient overshoot.
 
-How a machine behaves with all buttons in would have to be found from its switching network and by measuring it.
+Section 11 describes the native operating point. Measure attack overshoot and recovery separately before trying alternative detector settings.
 
 # **Part VI — Optical compressor modeling**
 
@@ -647,21 +605,11 @@ The parameter values are illustrative. This is a two-state photocell model, not 
 
 ### **Optical recovery laboratory**
 
-┄ Single release━ Dual release
+For an illustrative recovery, assign 55% of the initial reduction to a 60 ms time constant and 45% to a 2.5 s time constant. With time $t$ in seconds, the remaining fraction is
 
-Fast recovery
+$$0.55e^{-t/0.060} + 0.45e^{-t/2.5}.$$
 
-60 ms
-
-Slow recovery
-
-2.50 s
-
-Slow memory contribution
-
-45%
-
-Illustrative two-exponential gain-reduction recovery, not measured data.
+Compare this with a single 60 ms exponential after a short transient and after a sustained tone. The slow term becomes easiest to identify as the fast term fades.
 
 # **Part VII — Variable-mu tube compressors**
 
@@ -1314,9 +1262,9 @@ High-ratio feedback modes need additional stability testing, particularly at ver
 
 # **Part XII — Modern multiband compression**
 
-## **26. MEGA Multiband**
+## **26. Multiband compression**
 
-The multiband compressor should use our shared MEGA EQ crossover architecture.
+Use complementary crossover bands and test their reconstruction with compression bypassed. The native five-band device is [5-Band D04](EffectPanels.md#five_band_comp).
 
 Five independently configurable dynamics bands.
 
@@ -1394,27 +1342,7 @@ This is particularly effective for aggressive synthesizers, metallic percussion 
 
 ### **Dual-direction dynamics laboratory**
 
-Upper threshold
-
--18 dB
-
-Lower threshold
-
--42 dB
-
-Upward ratio
-
-3.0:1
-
-Downward ratio
-
-4.0:1
-
-Amount
-
-70%
-
-Static dual-direction compression with a 24 dB upward-gain limit.
+Set the upper threshold to −18 dB and the lower threshold to −42 dB. Try a 3:1 upward ratio, a 4:1 downward ratio and a 70% amount. The upward path has a 24 dB gain limit. Sweep a steady signal through both thresholds and check the 24 dB interval between them for unchanged gain.
 
 ### `dual_direction.zig`
 
@@ -1449,7 +1377,9 @@ Upward compression should include a noise-floor gate and maximum gain limit. Oth
 
 # **Part XIV — Spectral compression**
 
-## **29. MEGA Spectral Dynamics**
+## **29. Spectral dynamics**
+
+See [Spectral D05](EffectPanels.md#spectral_comp) for the native controls.
 
 Instead of applying gain reduction to an entire audio channel, spectral compression operates independently on frequency regions.
 
@@ -1553,37 +1483,17 @@ pub inline fn frequencySelectiveDuck(
 }
 ```
 
-This preserves the upper harmonics of a TB-303 or SH-101 bass while making room for the kick's fundamental.
+For an acid bass or Vela 08 patch, restrict ducking to the kick’s fundamental region so the bass’s upper harmonics remain audible.
 
 ## **32. Tempo-synchronized sidechain designer**
 
 ### **Kick-to-bass sidechain designer**
 
-Tempo
+At 132 BPM a quarter note lasts 454.5 ms. For 12 dB of ducking, a 25 ms hold and a 180 ms exponential release, the remaining reduction immediately before the next quarter-note kick is
 
-132 BPM
+$$12e^{-(454.5-25)/180}\approx1.10\ \mathrm{dB}.$$
 
-Maximum ducking
-
-12 dB
-
-Hold
-
-25 ms
-
-Recovery time constant
-
-180 ms
-
-Quarter-note duration
-
-# **454.5 ms**
-
-Reduction before next kick
-
-# **1.10 dB**
-
-Copy sidechain preset
+Use this estimate to choose a release time before checking the actual kick and bass together. Shorter intervals or longer holds leave more reduction at the next hit.
 
 # **Part XVI — Modern transient processing**
 
@@ -1812,31 +1722,13 @@ Every parallel path must be latency-aligned.
 
 ## **37. Vintage and modern processing workspaces**
 
-Original vintage-style front-panel concept for the native rack.
+### **Dynamics engine selector**
 
-### **MEGA Dynamics engine selector**
+The rack exposes separate devices for feedback FET compression, optical leveling, variable-bias tube compression, VCA control, diode bridges, lookahead gain and spectral processing. Compare the [star compressor panels](EffectPanels.md#star-compressors) and the [band processors](EffectPanels.md#bands-and-detection).
 
-Vintage FET
+A proposed FET control range is 0.02–0.8 ms attack and 50–1,100 ms release. The ranges in the [native settings](../src/fx/stars.zig) govern the live devices.
 
-Optical leveler
-
-Variable-mu tube
-
-Studio VCA
-
-Diode bridge
-
-Digital precision
-
-Spectral dynamics
-
-Fast feedback compression and FET coloration.
-
-Proposed attack**0.02–0.8 ms**
-
-Proposed release**50–1100 ms**
-
-# **Part XX — Factory presets for electronic music**
+# **Part XX — Starting settings for electronic music**
 
 ## **38. Professional compression starting points**
 
@@ -1847,7 +1739,7 @@ Proposed release**50–1100 ms**
 | Drum bus       | VCA           | 4:1     | 30 ms    | 100 ms   | 2–4 dB       |
 | Parallel drums | FET           | 12:1    | 0.1 ms   | 50 ms    | 10–15 dB     |
 | Acid bass      | FET           | 4:1     | 0.8 ms   | 100 ms   | 2–5 dB       |
-| SH-101 bass    | Optical       | Program | Program  | Dual     | 2–5 dB       |
+| Vela 08 bass   | Optical       | Program | Program  | Dual     | 2–5 dB       |
 | Sub bass       | RMS digital   | 3:1     | 30 ms    | 150 ms   | 2–3 dB       |
 | Kick/bass duck | Spectral      | 4:1     | 1 ms     | 120 ms   | 3–8 dB       |
 | FM percussion  | FET           | 8:1     | 0.5 ms   | 60 ms    | 3–6 dB       |
@@ -1869,9 +1761,7 @@ $$t_{\text{release}}= \frac{60}{BPM}r$$
 
 ### **Compressor tempo timing calculator**
 
-Tempo
-
-## **128 BPM**
+The following divisions use **128 BPM**.
 
 | Musical division   | Duration  |
 | ------------------ | --------- |
@@ -1890,9 +1780,11 @@ A compressor's exponential release does not necessarily complete within one time
 
 ## **40. Master dynamics library**
 
+This proposed package layout groups reusable DSP by function. Use the section 1 links for the files shipped in Symbiosis.
+
 ```plaintext
 packages/
-└── mega-dynamics/
+└── dynamics/
     ├── src/
     │   ├── core/
     │   │   ├── compressor.zig
@@ -2075,170 +1967,32 @@ The control envelope can often operate at a different rate from the nonlinear au
 
 ### **Compressor processing workload**
 
-Stereo compressor instances
+For 32 stereo instances, one band, 4× oversampling and a 48 kHz session, the nominal workload is
 
-32
+$$32\times2\times1\times4\times48000=12{,}288{,}000$$
 
-Bands per compressor
-
-1
-
-Oversampling
-
-1×2×4×8×16×
-
-Sample rate
-
-44.1k48k96k
-
-# **12.29 million**
-
-Channel-band sample evaluations per secondExcludes crossovers, detectors, nonlinear solver iterations and resampling. This is not a measured CPU benchmark.
+channel-band evaluations per second. A processor benchmark also has to include detectors, crossovers, nonlinear solvers and resampling. Repeat the timing test at the session’s smallest supported buffer size.
 
 # **Part XXIV — Development roadmap**
 
 ## **45. Master implementation checklist**
 
-### **MEGA Dynamics development tracker**
+### **Dynamics verification checklist**
 
-0/48
-
-Core dynamics
-
-0/8
-
-Gain computer
-
-Peak and RMS detectors
-
-Soft knee
-
-Attack and release
-
-Feedback/feedforward topology
-
-Stereo linking
-
-Sidechain filters
-
-Parallel mix
-
-Vintage circuits
-
-0/8
-
-FET gain cell
-
-Optical memory cell
-
-Variable-mu tube
-
-VCA gain cell
-
-Diode bridge
-
-Transformer model
-
-Amplifier stages
-
-Hardware calibration
-
-Vintage devices
-
-0/9
-
-76 FET
-
-Optical 2
-
-Optical 3
-
-Variable tube
-
-Variable-mu bus
-
-VCA bus
-
-Tilted-key VCA
-
-RMS VCA
-
-Diode bridge compressor
-
-Modern dynamics
-
-0/9
-
-Multiband compressor
-
-Upward and downward bands
-
-Spectral compression
-
-Transient shaper
-
-Upward compressor
-
-Expander
-
-Noise gate
-
-Lookahead limiter
-
-True-peak limiter
-
-Creative dynamics
-
-0/7
-
-MIDI sidechain
-
-Spectral ducking
-
-Stem compressor
-
-Rhythmic gain curves
-
-Mid/side dynamics
-
-Serial compressor rack
-
-Parallel compressor rack
-
-Production
-
-0/7
-
-Oversampling
-
-Latency compensation
-
-SIMD optimization
-
-CLAP integration
-
-Native rack panels
-
-Hardware measurement tests
-
-Real-time benchmarks
-
-Copy master checklist
+| Area | What to verify |
+| --- | --- |
+| Core gain | Measure static ratio, knee continuity, attack and release, peak and RMS detection, stereo linking and feedback stability. |
+| Analog families | Inspect level-dependent FET distortion, optical recovery, variable tube bias, VCA control and diode-bridge nonlinearity. Compare the transformer and amplifier stages separately. |
+| Multiband | Null the recombined signal with gain changes disabled. Exercise independent upward and downward gain, bandwidth and phase alignment. |
+| Sidechain | Compare internal, external and filtered keys. Test frequency-selective and tempo-synchronized ducking, hold and retrigger behavior. |
+| Spectral | Check overlap-add reconstruction, per-bin gain smoothing, transient preservation and end-to-end latency. |
+| Limiting | Check peak overshoot, release and clipping. Measure reconstructed peaks after rendering. |
+| Host integration | Exercise automation across block boundaries, bypass transitions, dry alignment and preset recall. Record worst-case callback times for each oversampling setting. |
+| Calibration | Use the controlled protocol in section 42 and report measurement conditions alongside the results. |
 
 ## **46. Recommended implementation order**
 
-| Phase | Deliverable                          | Estimated effort |
-| ----- | ------------------------------------ | ---------------- |
-| 1     | Universal stereo compressor          | 1–2 weeks        |
-| 2     | VCA and bus compressor               | 2–3 weeks        |
-| 3     | FET compressor                       | 3–5 weeks        |
-| 4     | Optical compressor                   | 3–5 weeks        |
-| 5     | Variable-mu and diode bridge         | 4–8 weeks        |
-| 6     | Multiband, up and down               | 3–5 weeks        |
-| 7     | Advanced sidechain engine            | 2–4 weeks        |
-| 8     | Spectral dynamics                    | 4–8 weeks        |
-| 9     | Mastering limiter                    | 3–6 weeks        |
-| 10    | Hardware measurement and calibration | 8–24+ weeks      |
+Start with stereo static gain and timing. Add feedback and nonlinear gain cells only after the detector tests pass. Check crossover reconstruction before tuning multiband and spectral gain, then verify sidechain routing, lookahead, latency and peak management in the full rack. Hardware calibration needs a separate set of measured traces.
 
 # **Part XXV — Engineering research library**
 
@@ -2345,16 +2099,16 @@ Punch, body and tight are in dB.
 | Synth lead | Procyon | 5 dB | 4:1 | 5 ms | 120 ms | 100 Hz | 0 | 1 | 0 | 0 % |
 | Whole mix | Polaris | 2 dB | 2:1 | 30 ms | 100 ms | 90 Hz | 0 | 0 | 0 | 0 % |
 
-These are starting points by judgment. Nobody has listened to all of them yet.
+These listening presets need level-matched auditioning on different sources.
 
 ## **49. What was proposed for speed, and what we do**
 
 | Proposal | What we found | What we do |
 | --- | --- | --- |
-| $\log_2$ from the bits and a cubic | At most 0.032 dB off | Not needed so far. Every star takes less than 1 % of a core with the exact functions |
+| $\log_2$ from the bits and a cubic | At most 0.032 dB off | Keep the exact functions and measure callback time on the target machine |
 | $2^x$ from the bits and a cubic | At most 0.005 dB off | The same |
-| $\tanh x\approx\frac{x(27+x^2)}{27+9x^2}$, held at $\pm3$ | 0.22 dB off near 1.5, not 0.03 | The exact one. It costs little in a vector |
-| Half-band of four allpasses, for 1 frame of delay | The stopband reaches only about 50 dB at 36 kHz, not 75, and it turns the phase | `dsp.Twice`, straight in phase and 15 frames late. The dry sound waits as long, so **MIX** makes no comb |
+| $\tanh x\approx\frac{x(27+x^2)}{27+9x^2}$, held at $\pm3$ | About 0.22 dB off near 1.5 | The exact one. It costs little in a vector |
+| Half-band of four allpasses, for 1 frame of delay | The estimated stopband attenuation depends on rate and phase response | `dsp.Twice`, straight in phase and 15 frames late. The dry sound waits as long, so **MIX** makes no comb |
 | A choice of model once per block | Right | The model is read once per block, and each star's device is built apart |
 | Atomic settings, smoothers, bypass without a click | Right | The rack has them for all devices |
 | A queue of automation events, blocks split at each | Right, but a queue read into 64 places must not drop the rest | The rack has its own automation |
@@ -2362,22 +2116,15 @@ These are starting points by judgment. Nobody has listened to all of them yet.
 
 # **Where this could go**
 
-The most powerful original feature would be combining vintage compressor circuits with modern frequency-selective processing.
+A useful experiment would route an optical detector into a FET gain cell, feed that into a variable-bias tube and independently filter the external key. Hold the drive and average reduction constant while switching one stage at a time.
 
-Imagine a compressor with an optical detector controlling a physically modeled FET, a variable-mu tube output stage, MEGA EQ spectral sidechain detection and a CV modulation panel. Every component could be independently replaced or rerouted.
+### Supplementary Zig examples
 
-That would give us a **modular dynamics laboratory**, not merely another collection of vintage compressor emulations.
-
-**Implementation status:** What is built is in section 1 and Part XXVI. All other Zig snippets are inline, uncompiled engineering prototypes. The vintage gain cells use reduced physical or behavioral equations, not complete verified hardware schematics. Actual component values, detector scaling, transformer behavior, feedback stability, anti-aliasing and hardware calibration remain to be implemented. The modern compressor is the most complete starting point and should be validated first before integrating the vintage circuit families.
-
-
-Building a high-end compressor plugin in Zig requires combining well-established dynamics-processing mathematics with Zig's systems-level performance and safety features. The core of any modeled compressor lies in its **envelope detector**, **gain computer**, and **ballistics (attack/release)**, with high-end character added through **soft-knee curves**, **program-dependent release**, and **analog-inspired detector models** (RMS, VCA, optical).
-
-Below is a technical overview of the key math and practical Zig implementations you can adapt.
+The examples below isolate the envelope detector, gain computer and ballistics. They are uncompiled design sketches. Use the linked native source in section 1 for the running implementation.
 
 ---
 
-### 1. Envelope Detection: Peak vs. RMS
+### 1. Peak and RMS envelope detection
 
 The foundation is converting the audio signal into a level that drives gain reduction.
 
@@ -2400,7 +2147,6 @@ Coefficients are derived from sample rate and time constants:
 const attack_coeff = @exp(-1.0 / (attack_ms * sample_rate / 1000.0));
 const release_coeff = @exp(-1.0 / (release_ms * sample_rate / 1000.0));
 ```
-
 
 **RMS detection** – more musical, less sensitive to transients. A sliding-window RMS gives a smoother, "VU-like" response:
 
@@ -2456,7 +2202,7 @@ This produces the characteristic "nice sonic transition" of classic bus compress
 
 ---
 
-### 3. Ballistics: Program-Dependent Attack and Release
+### 3. Program-dependent attack and release
 
 High-end compressors often use **dual time-constant ballistics** (fast/slow) or **feedback** to emulate analog behavior.
 
@@ -2470,14 +2216,13 @@ attRelRelTick(keyDecibels);
 const envelope = if (release_ms < 6.0) attRel.envelope else attRelRel.envelope;
 ```
 
-
 **Feedback compression** – the gain reduction is fed back into the detector, creating a natural, program-dependent response. A simple one-sample-delayed feedback factor:
 
 ```zig
 const feedbackFactor = 1.0 - ((1.0 - GR) * feedback);
 const keyGain = sample * feedbackFactor;
 ```
-This is the core of classic VCA/optical feedback topologies. A feedback compressor's RMS detector time constant is effectively divided by the compression ratio, which makes it ~ratio times faster than a feedforward design for the same nominal time constant.
+For the linearized feedback law in section 11, the loop can make the effective attack about a factor of R faster at small step sizes. Detector averaging, release memory and saturation change the result. Measure a level step before assigning an effective timing value.
 
 **Look-ahead** – delay the audio while the detector runs ahead, so the gain is already down when a transient arrives. The detector window maximum can be maintained in **O(1) amortized time** using a sliding-window aggregation over two stacks (f32-only storage).
 
@@ -2485,14 +2230,14 @@ This is the core of classic VCA/optical feedback topologies. A feedback compress
 
 ### 4. Analog-Inspired Detector Models
 
-For "modeled" plugins, the detector itself can be non-linear.
+The detector can include a nonlinear transfer before smoothing.
 
-**VCA (Voltage-Controlled Amplifier)** – the control voltage is exponential in dB, so the gain factor is `10^(dB/20)`. A soft-knee VCA compressor can be modeled as:
+**VCA (Voltage-Controlled Amplifier)** – the linear amplitude gain for a control value expressed in dB is `10^(dB/20)`. A soft-knee VCA compressor can be modeled as:
 
 ```
 y[n] = x[n] * c[n] * M
 ```
-where `c[n]` is the control voltage and `M` is the makeup gain. A **logarithmic RMS detector** followed by an **exponential VCA** is the classic pairing.
+Here `c[n]` is the linear gain and `M` is the makeup gain. A **logarithmic RMS detector** followed by an **exponential VCA** is the classic pairing.
 
 **Optical** – the attack/release is governed by a photo-cell's non-linear resistance. A common digital approximation is a **program-dependent two-stage release**: a fast initial release followed by a slower tail, modeled with two cascaded one-poles or a variable time-constant release.
 
@@ -2502,15 +2247,9 @@ where `c[n]` is the control voltage and `M` is the makeup gain. A **logarithmic 
 
 ### 5. Zig Implementation Notes
 
-**Frameworks** – you can build on existing Zig audio plugin frameworks:
-- **z-plug** – write once, get VST3 and CLAP binaries; includes logarithmic gain smoothing, mid-side stereo width, SIMD, and denormal flushing.
-- **zig-vst3** – higher-level framework with reflected parameters, state, and automation.
+**Implementation considerations**
 
-**Performance and safety patterns** – from a production Zig compressor implementation:
-- Precompute coefficients at construction; the per-sample loop has **no parameter checks**.
-- **Flush denormals** at block boundaries (state below ~1e-15 → 0) to avoid denormal arithmetic in silent tails.
-- **Bypass the detector entirely** when the signal is below threshold with a settled envelope, keeping `@log`/`@exp` off the common path.
-- For a limiter's release, store **`distance = 1 - gain`** rather than the gain itself; accumulating toward unity stalls in f32, but distance decays with full relative precision and lands on bit-exact unity.
+Precompute coefficients for a fixed block or parameter segment. Retime them when the sample rate or automation changes. During silence, continue updating the release envelope until it has settled. A shortcut that skips the detector too early can preserve stale gain reduction. A limiter can store the distance from unity as `1 - gain` to retain precision during a long release. Check its behavior on a silence-to-transient transition.
 
 **Denormal-safe envelope follower** (complete, minimal Zig function):
 
@@ -2570,6 +2309,6 @@ fn computeGain(
 
 ---
 
-### Bottom Line
+### Verification order
 
-A high-end compressor in Zig is built from **layered, well-understood blocks**: a peak or RMS detector (often stereo-linked), a soft-knee gain computer, and program-dependent ballistics. The "modeling" comes from choosing detector topology (feedforward vs. feedback), non-linear detector curves (VCA/optical), and dual-time-constant release. Zig gives you the performance to run these per-sample with no compromise—precomputed coefficients, denormal flushing, and hot-path bypasses—while frameworks like z-plug handle the plugin-wrapper boilerplate.
+Check static gain at several levels, time the response to a step, then listen to a transient and a sustained tone at equal output loudness. Compare alternate output stages only after detector behavior and dry-path timing are understood.

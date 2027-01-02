@@ -16,14 +16,14 @@ pub fn forKind(k: Module.Kind) ?Self {
     return switch (k) {
         .ecofx4 => face(0x2b3041, 0xe590bc, 0x7bf8da, "FOUR PROCESSOR MATRIX", "ECOFX 4"),
         .harmonize80 => face(0x1c344d, 0x6ecafa, 0x9ef8c6, "STEREO PITCH PROCESSOR", "HARMONIZE 80"),
-        .parallax80 => face(0x393d49, 0xebb569, 0xffca80, "BBD STEREO CHORUS", "PARALLAX 80"),
-        .afterglow80 => face(0x302d4a, 0xc2a6ff, 0x85eefb, "DIGITAL ENSEMBLE", "AFTERGLOW 80"),
-        .contour80 => face(0x383137, 0xff7759, 0xffaf61, "GATED AMBIENCE", "CONTOUR 80"),
-        .backspin80 => face(0x362935, 0xfc6095, 0xff935c, "MEMORY SAMPLER", "BACKSPIN 80"),
+        .copper_air80 => face(0x393d49, 0xebb569, 0xffca80, "BBD STEREO CHORUS", "COPPER AIR 80"),
+        .dusk_choir80 => face(0x302d4a, 0xc2a6ff, 0x85eefb, "DIGITAL ENSEMBLE", "DUSK CHOIR 80"),
+        .cut_bloom80 => face(0x383137, 0xff7759, 0xffaf61, "GATED AMBIENCE", "CUT BLOOM 80"),
+        .reel_mist80 => face(0x362935, 0xfc6095, 0xff935c, "MEMORY SAMPLER", "REEL MIST 80"),
         .vesper80 => face(0x292c33, 0xf1c56f, 0xffad65, "DIGITAL REVERBERATOR", "VESPER R12"),
         .horizon80 => face(0x203c40, 0x62e0d7, 0x99ffb6, "DYNAMIC DELAY", "HORIZON T14"),
-        .latch80 => face(0x253843, 0xf2d368, 0x92fff0, "SAMPLING DELAY", "LATCH 80"),
-        .lattice80 => face(0x263145, 0xff946b, 0x76e8fe, "SPATIAL REVERBERATOR", "LATTICE 80"),
+        .canal_loop80 => face(0x253843, 0xf2d368, 0x92fff0, "SAMPLING DELAY", "CANAL LOOP 80"),
+        .glass_nave80 => face(0x263145, 0xff946b, 0x76e8fe, "SPATIAL REVERBERATOR", "GLASS NAVE 80"),
         else => null,
     };
 }
@@ -121,7 +121,7 @@ fn readout(f: Self, g: *Screen, m: *const Module, x: i32, y: i32, w: i32) void {
     }
 }
 pub fn sockets(f: Self, g: *Screen, m: *const Module, x: i32, y: i32, w: i32, h: i32, plate: bool) void {
-    const foot = y + h - if (plate) @as(i32, 134) else 44;
+    const foot = y + h - if (plate) @as(i32, 140) else 44;
     g.rect(x + 4, foot, w - 8, y + h - foot - 4, Screen.mix(f.metal, black, 42, 100));
     g.rect(x + 4, foot, w - 8, 1, black);
     g.rect(x + 4, foot + 1, w - 8, 1, f.paint);

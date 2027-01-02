@@ -253,15 +253,15 @@ fn knobLabel(kind: Module.Kind, name: []const u8) []const u8 {
         if (std.mem.eql(u8, name, "Fine cents")) return "Fine ct";
     }
     if (kind == .flecks and std.mem.eql(u8, name, "THRESH DB")) return "THR dB";
-    if (kind == .latch80 and std.mem.eql(u8, name, "OFFSET MS")) return "OFFS MS";
-    if (kind == .latch80 and std.mem.eql(u8, name, "TRIGGER DB")) return "TRIG DB";
-    if (kind == .contour80 and std.mem.eql(u8, name, "ATTACK MS")) return "ATK MS";
-    if (kind == .contour80 and std.mem.eql(u8, name, "RELEASE MS")) return "REL MS";
-    if (kind == .contour80 and std.mem.eql(u8, name, "DIFFUSION")) return "DIFFUSE";
+    if (kind == .canal_loop80 and std.mem.eql(u8, name, "OFFSET MS")) return "OFFS MS";
+    if (kind == .canal_loop80 and std.mem.eql(u8, name, "TRIGGER DB")) return "TRIG DB";
+    if (kind == .cut_bloom80 and std.mem.eql(u8, name, "ATTACK MS")) return "ATK MS";
+    if (kind == .cut_bloom80 and std.mem.eql(u8, name, "RELEASE MS")) return "REL MS";
+    if (kind == .cut_bloom80 and std.mem.eql(u8, name, "DIFFUSION")) return "DIFFUSE";
     if (kind == .vesper80 and std.mem.eql(u8, name, "PRE DELAY")) return "PRE MS";
     if (kind == .horizon80 and std.mem.eql(u8, name, "MOD DEPTH")) return "DEPTH";
-    if ((kind == .lattice80 or kind == .vesper80) and std.mem.eql(u8, name, "BASS MULT")) return "BASS MUL";
-    if ((kind == .backspin80 or kind == .contour80) and std.mem.eql(u8, name, "LENGTH MS")) return "LEN MS";
+    if ((kind == .glass_nave80 or kind == .vesper80) and std.mem.eql(u8, name, "BASS MULT")) return "BASS MUL";
+    if ((kind == .reel_mist80 or kind == .cut_bloom80) and std.mem.eql(u8, name, "LENGTH MS")) return "LEN MS";
     return name;
 }
 pub fn setting(ui: *Ui, s: *const Session, m: *const Module, index: usize, x: i32, y: i32) void {

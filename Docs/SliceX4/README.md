@@ -1,6 +1,6 @@
 # Slice X4
 
-Slice X4 turns one stereo source into a playable grid. Four rows can change the cut, playback direction and effects on the same hit. Each row loops at its own length against a shared tempo. The lit keys take inspiration from the [Roland TR-8S](https://www.roland.com/global/products/tr-8s/). The panel uses the metalwork and dials from [Wave 16](../Wave16/).
+Slice X4 turns one stereo source into a playable grid. Four rows can change the cut, playback direction and effects on the same hit. Each row loops at its own length against a shared tempo. The [lit step keys](https://www.roland.com/global/products/tr-8s/) show which steps are active. The panel uses the metalwork and dials from [Wave 16](../Wave16/).
 
 ![Slice X4 playing a transient map with four independent rows and a roll on step 14](Panel.png)
 

@@ -12,7 +12,7 @@ Symbiosis is not finished. It is built from source, the app is not yet signed or
 
 ## Contents
 
-[Effects gallery](Docs/EffectPanels.md) · [Poly gallery](Docs/PolyPanels.md) · [Rack gallery](Docs/RackPanels.md) · [Circuit Bench](Docs/CircuitBench.md)
+[Effects gallery](Docs/EffectPanels.md) · [80s FX](Docs/EffectPanels.md#80s-fx) · [Poly gallery](Docs/PolyPanels.md) · [Rack gallery](Docs/RackPanels.md) · [Circuit Bench](Docs/CircuitBench.md)
 
 - [Build it](#build-it)
 - [First steps](#first-steps)
@@ -213,6 +213,7 @@ Drag an effect onto a track, a return, a group or the master. The sound passes f
 
 | Kind | Devices |
 | --- | --- |
+| [80s FX](src/fx/80s/README.md) | Glass Nave 80, Cut Bloom 80, Canal Loop 80 and seven more stereo rack effects |
 | Dynamics | Boa D01, Vintage D02, Airlock D08 (gate), Firmament D09 (limiter), Tidemark D14 (loudness meter), and fourteen compressors named after stars |
 | EQ and filters | Peaks E08 (8 bands, with old equalizer models), Rivers E03, Passive E12, Moon Tide E14, Cube E16 |
 | Drive and amps | Glowworm X02 (preamp), Lodestone X03 (tape), Kiln X22 (clean saturator), Pedals X06, Tube Amp X07, Cabinet X08, Buttes X18 and Whales X19 (two amps at once) |
@@ -423,10 +424,11 @@ Effects, drums and samplers. [Browse the full-size effects panels](Docs/EffectPa
 
 | Picture | Device | What it is |
 | --- | --- | --- |
+| <a href="Docs/EffectPanels.md#80s-fx"><img src="Docs/EffectPanels/glass_nave80.png" alt="80s FX" width="220"></a> | [80s FX](Docs/EffectPanels.md#80s-fx) | Ten stereo effects with [wide and 3U panels](Docs/EffectPanels.md#80s-fx) and [listening studies](src/fx/80s/Research.md). |
 | <a href="Docs/EffectPanels.md#compressors"><img src="Docs/EffectPanels/vintage_comp.png" alt="Vintage compressors" width="220"></a> | [Vintage compressors](Docs/EffectPanels.md#compressors) · [Reference](Docs/compressors.md) | Vintage D02, paired gain stages and dynamics tools. |
 | <a href="Docs/EffectPanels.md#dual_compressor"><img src="Docs/EffectPanels/dual_compressor.png" alt="Dual Comp D03" width="220"></a> | [Dual Comp D03](Docs/EffectPanels.md#dual_compressor) · [Reference](Docs/DEVICE_REFERENCE.md#dynamics) | Two compressors with independent controls. |
 | <a href="Docs/EffectPanels.md#sirius"><img src="Docs/EffectPanels/sirius.png" alt="Star compressors" width="220"></a> | [Star compressors](Docs/EffectPanels.md#sirius) · [Reference](Docs/compressors.md) | Twelve compressor designs and two multi-model devices. |
-| <a href="Docs/EffectPanels.md#preamps"><img src="Docs/EffectPanels/preamp-1073.png" alt="Glowworm preamps" width="220"></a> | [Glowworm preamps](Docs/EffectPanels.md#preamps) · [Reference](Docs/vintage_preamps.md) | Thirteen circuit selections, including tube, transistor and op-amp designs. |
+| <a href="Docs/EffectPanels.md#preamps"><img src="Docs/EffectPanels/preamp-three-stage.png" alt="Glowworm preamps" width="220"></a> | [Glowworm preamps](Docs/EffectPanels.md#preamps) · [Reference](Docs/vintage_preamps.md) | Thirteen circuit selections, including tube, transistor and op-amp designs. |
 | <a href="Docs/EffectPanels.md#preamps"><img src="Docs/EffectPanels/mixer.png" alt="Preamps in the mixer" width="220"></a> | [Preamps in the mixer](Docs/EffectPanels.md#preamps) · [Reference](Docs/vintage_preamps.md) | Compare channel strips and their preamp settings. |
 | <a href="Docs/DEVICE_REFERENCE.md#eq-and-filters"><img src="src/app/assets/channel-eqs.png" alt="EQ and filters" width="220"></a> | [EQ and filters](Docs/DEVICE_REFERENCE.md#eq-and-filters) | Channel EQ models and filters. |
 | <a href="Docs/DEVICE_REFERENCE.md#drive"><img src="src/app/assets/drive.png" alt="Drive and amps" width="220"></a> | [Drive and amps](Docs/DEVICE_REFERENCE.md#drive) | Pedals, amplifiers, cabinets. |
@@ -446,6 +448,17 @@ Effects, drums and samplers. [Browse the full-size effects panels](Docs/EffectPa
 | <a href="Docs/SAMPLING_KEYBOARDS.md"><img src="src/app/assets/sample-keys.png" alt="Sample Keys E1" width="220"></a> | [Sample Keys E1](Docs/SAMPLING_KEYBOARDS.md) | Play your own samples. |
 
 <!-- effect-previews -->
+
+<details>
+<summary>80s FX · 10 panels</summary>
+
+| | | | |
+| :---: | :---: | :---: | :---: |
+| <a href="Docs/EffectPanels.md#glass_nave80"><img width="185" src="Docs/EffectPanels/glass_nave80.png" alt="Glass Nave 80"><br>Glass Nave 80</a> | <a href="Docs/EffectPanels.md#cut_bloom80"><img width="185" src="Docs/EffectPanels/cut_bloom80.png" alt="Cut Bloom 80"><br>Cut Bloom 80</a> | <a href="Docs/EffectPanels.md#canal_loop80"><img width="185" src="Docs/EffectPanels/canal_loop80.png" alt="Canal Loop 80"><br>Canal Loop 80</a> | <a href="Docs/EffectPanels.md#dusk_choir80"><img width="185" src="Docs/EffectPanels/dusk_choir80.png" alt="Dusk Choir 80"><br>Dusk Choir 80</a> |
+| <a href="Docs/EffectPanels.md#copper_air80"><img width="185" src="Docs/EffectPanels/copper_air80.png" alt="Copper Air 80"><br>Copper Air 80</a> | <a href="Docs/EffectPanels.md#harmonize80"><img width="185" src="Docs/EffectPanels/harmonize80.png" alt="Harmonize 80"><br>Harmonize 80</a> | <a href="Docs/EffectPanels.md#reel_mist80"><img width="185" src="Docs/EffectPanels/reel_mist80.png" alt="Reel Mist 80"><br>Reel Mist 80</a> | <a href="Docs/EffectPanels.md#ecofx4"><img width="185" src="Docs/EffectPanels/ecofx4.png" alt="ECOFX 4"><br>ECOFX 4</a> |
+| <a href="Docs/EffectPanels.md#horizon80"><img width="185" src="Docs/EffectPanels/horizon80.png" alt="Horizon T14"><br>Horizon T14</a> | <a href="Docs/EffectPanels.md#vesper80"><img width="185" src="Docs/EffectPanels/vesper80.png" alt="Vesper R12"><br>Vesper R12</a> |  |  |
+
+</details>
 
 <details>
 <summary>Compressors · 33 panels</summary>
@@ -469,7 +482,7 @@ Effects, drums and samplers. [Browse the full-size effects panels](Docs/EffectPa
 
 | | | | |
 | :---: | :---: | :---: | :---: |
-| <a href="Docs/EffectPanels.md#preamp"><img width="185" src="Docs/EffectPanels/preamp.png" alt="Glowworm X02"><br>Glowworm X02</a> | <a href="Docs/EffectPanels.md#preamp-1073"><img width="185" src="Docs/EffectPanels/preamp-1073.png" alt="1073 Class-A"><br>1073 Class-A</a> | <a href="Docs/EffectPanels.md#preamp-2520"><img width="185" src="Docs/EffectPanels/preamp-2520.png" alt="2520 DOA"><br>2520 DOA</a> | <a href="Docs/EffectPanels.md#preamp-vari-mu"><img width="185" src="Docs/EffectPanels/preamp-vari-mu.png" alt="Vari-Mu Tube"><br>Vari-Mu Tube</a> |
+| <a href="Docs/EffectPanels.md#preamp"><img width="185" src="Docs/EffectPanels/preamp.png" alt="Glowworm X02"><br>Glowworm X02</a> | <a href="Docs/EffectPanels.md#preamp-three-stage"><img width="185" src="Docs/EffectPanels/preamp-three-stage.png" alt="3-Stage A"><br>3-Stage A</a> | <a href="Docs/EffectPanels.md#preamp-bipolar"><img width="185" src="Docs/EffectPanels/preamp-bipolar.png" alt="Bipolar OA"><br>Bipolar OA</a> | <a href="Docs/EffectPanels.md#preamp-tube-bias"><img width="185" src="Docs/EffectPanels/preamp-tube-bias.png" alt="Tube Bias"><br>Tube Bias</a> |
 | <a href="Docs/EffectPanels.md#preamp-triode"><img width="185" src="Docs/EffectPanels/preamp-triode.png" alt="Triode"><br>Triode</a> | <a href="Docs/EffectPanels.md#preamp-pentode"><img width="185" src="Docs/EffectPanels/preamp-pentode.png" alt="Pentode"><br>Pentode</a> | <a href="Docs/EffectPanels.md#preamp-germanium"><img width="185" src="Docs/EffectPanels/preamp-germanium.png" alt="Germanium"><br>Germanium</a> | <a href="Docs/EffectPanels.md#preamp-jfet"><img width="185" src="Docs/EffectPanels/preamp-jfet.png" alt="JFET"><br>JFET</a> |
 | <a href="Docs/EffectPanels.md#preamp-op-amp"><img width="185" src="Docs/EffectPanels/preamp-op-amp.png" alt="Op-amp"><br>Op-amp</a> | <a href="Docs/EffectPanels.md#preamp-push-pull"><img width="185" src="Docs/EffectPanels/preamp-push-pull.png" alt="Push-pull"><br>Push-pull</a> | <a href="Docs/EffectPanels.md#preamp-class-ab"><img width="185" src="Docs/EffectPanels/preamp-class-ab.png" alt="Class AB"><br>Class AB</a> | <a href="Docs/EffectPanels.md#preamp-discrete"><img width="185" src="Docs/EffectPanels/preamp-discrete.png" alt="Discrete"><br>Discrete</a> |
 | <a href="Docs/EffectPanels.md#preamp-cascode"><img width="185" src="Docs/EffectPanels/preamp-cascode.png" alt="Cascode"><br>Cascode</a> | <a href="Docs/EffectPanels.md#console"><img width="185" src="Docs/EffectPanels/console.png" alt="Conflux X01"><br>Conflux X01</a> | <a href="Docs/EffectPanels.md#color"><img width="185" src="Docs/EffectPanels/color.png" alt="Color X13"><br>Color X13</a> |  |
@@ -477,27 +490,26 @@ Effects, drums and samplers. [Browse the full-size effects panels](Docs/EffectPa
 </details>
 
 <details>
-<summary>Delays · 18 panels</summary>
+<summary>Delays · 17 panels</summary>
 
 | | | | |
 | :---: | :---: | :---: | :---: |
-| <a href="Docs/EffectPanels.md#horizon80"><img width="185" src="Docs/EffectPanels/horizon80.png" alt="Horizon T14"><br>Horizon T14</a> | <a href="Docs/EffectPanels.md#echo_canyon"><img width="185" src="Docs/EffectPanels/echo_canyon.png" alt="Canyon T04"><br>Canyon T04</a> | <a href="Docs/EffectPanels.md#oil_can"><img width="185" src="Docs/EffectPanels/oil_can.png" alt="Oil Can T13"><br>Oil Can T13</a> | <a href="Docs/EffectPanels.md#echo"><img width="185" src="Docs/EffectPanels/echo.png" alt="Valley T01"><br>Valley T01</a> |
-| <a href="Docs/EffectPanels.md#twin_delay"><img width="185" src="Docs/EffectPanels/twin_delay.png" alt="Binary T02"><br>Binary T02</a> | <a href="Docs/EffectPanels.md#cricket"><img width="185" src="Docs/EffectPanels/cricket.png" alt="Cricket T05"><br>Cricket T05</a> | <a href="Docs/EffectPanels.md#mockingbird"><img width="185" src="Docs/EffectPanels/mockingbird.png" alt="Mimic T06"><br>Mimic T06</a> | <a href="Docs/EffectPanels.md#pollen"><img width="185" src="Docs/EffectPanels/pollen.png" alt="Pollen T03"><br>Pollen T03</a> |
-| <a href="Docs/EffectPanels.md#rainfall"><img width="185" src="Docs/EffectPanels/rainfall.png" alt="Rainfall T12"><br>Rainfall T12</a> | <a href="Docs/EffectPanels.md#ricochet"><img width="185" src="Docs/EffectPanels/ricochet.png" alt="Ricochet T15"><br>Ricochet T15</a> | <a href="Docs/EffectPanels.md#beat_repeat"><img width="185" src="Docs/EffectPanels/beat_repeat.png" alt="Rattle T07"><br>Rattle T07</a> | <a href="Docs/EffectPanels.md#dice"><img width="185" src="Docs/EffectPanels/dice.png" alt="DICE T11"><br>DICE T11</a> |
-| <a href="Docs/EffectPanels.md#memory_scramble"><img width="185" src="Docs/EffectPanels/memory_scramble.png" alt="Scramble T08"><br>Scramble T08</a> | <a href="Docs/EffectPanels.md#time_bender"><img width="185" src="Docs/EffectPanels/time_bender.png" alt="Bender T09"><br>Bender T09</a> | <a href="Docs/EffectPanels.md#flecks"><img width="185" src="Docs/EffectPanels/flecks.png" alt="Flecks T16"><br>Flecks T16</a> | <a href="Docs/EffectPanels.md#cl1_repeat"><img width="185" src="Docs/EffectPanels/cl1_repeat.png" alt="CL1 Repeat"><br>CL1 Repeat</a> |
-| <a href="Docs/EffectPanels.md#cl1_memory"><img width="185" src="Docs/EffectPanels/cl1_memory.png" alt="CL1 Memory"><br>CL1 Memory</a> | <a href="Docs/EffectPanels.md#slice_x4"><img width="185" src="Docs/EffectPanels/slice_x4.png" alt="Slice X4"><br>Slice X4</a> |  |  |
+| <a href="Docs/EffectPanels.md#echo_canyon"><img width="185" src="Docs/EffectPanels/echo_canyon.png" alt="Canyon T04"><br>Canyon T04</a> | <a href="Docs/EffectPanels.md#oil_can"><img width="185" src="Docs/EffectPanels/oil_can.png" alt="Oil Can T13"><br>Oil Can T13</a> | <a href="Docs/EffectPanels.md#echo"><img width="185" src="Docs/EffectPanels/echo.png" alt="Valley T01"><br>Valley T01</a> | <a href="Docs/EffectPanels.md#twin_delay"><img width="185" src="Docs/EffectPanels/twin_delay.png" alt="Binary T02"><br>Binary T02</a> |
+| <a href="Docs/EffectPanels.md#cricket"><img width="185" src="Docs/EffectPanels/cricket.png" alt="Cricket T05"><br>Cricket T05</a> | <a href="Docs/EffectPanels.md#mockingbird"><img width="185" src="Docs/EffectPanels/mockingbird.png" alt="Mimic T06"><br>Mimic T06</a> | <a href="Docs/EffectPanels.md#pollen"><img width="185" src="Docs/EffectPanels/pollen.png" alt="Pollen T03"><br>Pollen T03</a> | <a href="Docs/EffectPanels.md#rainfall"><img width="185" src="Docs/EffectPanels/rainfall.png" alt="Rainfall T12"><br>Rainfall T12</a> |
+| <a href="Docs/EffectPanels.md#ricochet"><img width="185" src="Docs/EffectPanels/ricochet.png" alt="Ricochet T15"><br>Ricochet T15</a> | <a href="Docs/EffectPanels.md#beat_repeat"><img width="185" src="Docs/EffectPanels/beat_repeat.png" alt="Rattle T07"><br>Rattle T07</a> | <a href="Docs/EffectPanels.md#dice"><img width="185" src="Docs/EffectPanels/dice.png" alt="DICE T11"><br>DICE T11</a> | <a href="Docs/EffectPanels.md#memory_scramble"><img width="185" src="Docs/EffectPanels/memory_scramble.png" alt="Scramble T08"><br>Scramble T08</a> |
+| <a href="Docs/EffectPanels.md#time_bender"><img width="185" src="Docs/EffectPanels/time_bender.png" alt="Bender T09"><br>Bender T09</a> | <a href="Docs/EffectPanels.md#flecks"><img width="185" src="Docs/EffectPanels/flecks.png" alt="Flecks T16"><br>Flecks T16</a> | <a href="Docs/EffectPanels.md#cl1_repeat"><img width="185" src="Docs/EffectPanels/cl1_repeat.png" alt="CL1 Repeat"><br>CL1 Repeat</a> | <a href="Docs/EffectPanels.md#cl1_memory"><img width="185" src="Docs/EffectPanels/cl1_memory.png" alt="CL1 Memory"><br>CL1 Memory</a> |
+| <a href="Docs/EffectPanels.md#slice_x4"><img width="185" src="Docs/EffectPanels/slice_x4.png" alt="Slice X4"><br>Slice X4</a> |  |  |  |
 
 </details>
 
 <details>
-<summary>Reverbs · 13 panels</summary>
+<summary>Reverbs · 12 panels</summary>
 
 | | | | |
 | :---: | :---: | :---: | :---: |
-| <a href="Docs/EffectPanels.md#vesper80"><img width="185" src="Docs/EffectPanels/vesper80.png" alt="Vesper R12"><br>Vesper R12</a> | <a href="Docs/EffectPanels.md#rev"><img width="185" src="Docs/EffectPanels/rev.png" alt="Rev"><br>Rev</a> | <a href="Docs/EffectPanels.md#great_basin"><img width="185" src="Docs/EffectPanels/great_basin.png" alt="Basin R03"><br>Basin R03</a> | <a href="Docs/EffectPanels.md#reverb"><img width="185" src="Docs/EffectPanels/reverb.png" alt="Temple R01"><br>Temple R01</a> |
-| <a href="Docs/EffectPanels.md#crystal_caves"><img width="185" src="Docs/EffectPanels/crystal_caves.png" alt="Caves R02"><br>Caves R02</a> | <a href="Docs/EffectPanels.md#cistern"><img width="185" src="Docs/EffectPanels/cistern.png" alt="Cistern R04"><br>Cistern R04</a> | <a href="Docs/EffectPanels.md#frozen_lake"><img width="185" src="Docs/EffectPanels/frozen_lake.png" alt="Glacier R05"><br>Glacier R05</a> | <a href="Docs/EffectPanels.md#hot_spring"><img width="185" src="Docs/EffectPanels/hot_spring.png" alt="Spring R06"><br>Spring R06</a> |
-| <a href="Docs/EffectPanels.md#chamber"><img width="185" src="Docs/EffectPanels/chamber.png" alt="Chamber R11"><br>Chamber R11</a> | <a href="Docs/EffectPanels.md#fossil"><img width="185" src="Docs/EffectPanels/fossil.png" alt="Fossil R07"><br>Fossil R07</a> | <a href="Docs/EffectPanels.md#wolf_space"><img width="185" src="Docs/EffectPanels/wolf_space.png" alt="Wolf Echo R08"><br>Wolf Echo R08</a> | <a href="Docs/EffectPanels.md#spectral_freeze"><img width="185" src="Docs/EffectPanels/spectral_freeze.png" alt="Freeze R09"><br>Freeze R09</a> |
-| <a href="Docs/EffectPanels.md#sapphire"><img width="185" src="Docs/EffectPanels/sapphire.png" alt="Sapphire R10"><br>Sapphire R10</a> |  |  |  |
+| <a href="Docs/EffectPanels.md#rev"><img width="185" src="Docs/EffectPanels/rev.png" alt="Rev"><br>Rev</a> | <a href="Docs/EffectPanels.md#great_basin"><img width="185" src="Docs/EffectPanels/great_basin.png" alt="Basin R03"><br>Basin R03</a> | <a href="Docs/EffectPanels.md#reverb"><img width="185" src="Docs/EffectPanels/reverb.png" alt="Temple R01"><br>Temple R01</a> | <a href="Docs/EffectPanels.md#crystal_caves"><img width="185" src="Docs/EffectPanels/crystal_caves.png" alt="Caves R02"><br>Caves R02</a> |
+| <a href="Docs/EffectPanels.md#cistern"><img width="185" src="Docs/EffectPanels/cistern.png" alt="Cistern R04"><br>Cistern R04</a> | <a href="Docs/EffectPanels.md#frozen_lake"><img width="185" src="Docs/EffectPanels/frozen_lake.png" alt="Glacier R05"><br>Glacier R05</a> | <a href="Docs/EffectPanels.md#hot_spring"><img width="185" src="Docs/EffectPanels/hot_spring.png" alt="Spring R06"><br>Spring R06</a> | <a href="Docs/EffectPanels.md#chamber"><img width="185" src="Docs/EffectPanels/chamber.png" alt="Chamber R11"><br>Chamber R11</a> |
+| <a href="Docs/EffectPanels.md#fossil"><img width="185" src="Docs/EffectPanels/fossil.png" alt="Fossil R07"><br>Fossil R07</a> | <a href="Docs/EffectPanels.md#wolf_space"><img width="185" src="Docs/EffectPanels/wolf_space.png" alt="Wolf Echo R08"><br>Wolf Echo R08</a> | <a href="Docs/EffectPanels.md#spectral_freeze"><img width="185" src="Docs/EffectPanels/spectral_freeze.png" alt="Freeze R09"><br>Freeze R09</a> | <a href="Docs/EffectPanels.md#sapphire"><img width="185" src="Docs/EffectPanels/sapphire.png" alt="Sapphire R10"><br>Sapphire R10</a> |
 
 </details>
 

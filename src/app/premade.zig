@@ -105,7 +105,7 @@ const all = blk: {
             .{ .sweep, "Env", .torn, "FM" },
         }, .{ .{ .sweep, "ATTACK" }, .{ .sweep, "RELEASE" }, .{ .torn, "TUNE" }, .{ .torn, "FM AMT" }, .{ .torn, "SHAPE" }, .{ .torn, "AGE" } }, .{ .{ .lead, "Pitch" }, .{ .sweep, "Gate" } }, .{ .{ .torn, "Out" }, .{ .lead, "Saw" } }),
         // One pitch goes to three oscillators, which stand apart in tune and in place.
-        .murmuration = made("Murmuration", "Three oscillators", "supersaw unison detune stereo wide chord triple trio", .{
+        .murmuration = made("Murmuration", "Three oscillators", "stacked saw unison detune stereo wide chord triple trio", .{
             .pitches = Part{ .kind = .trident, .set = &.{.{ "DETUNE", 11 }} },
             .left = Part{ .kind = .cem3340, .set = &.{.{ "SAW", 100 }} },
             .centre = Part{ .kind = .cem3340, .set = &.{.{ "SAW", 100 }} },
@@ -117,7 +117,7 @@ const all = blk: {
             .{ .left, "Out", .mix, "1" },         .{ .centre, "Out", .mix, "2" },         .{ .right, "Out", .mix, "3" },
         }, .{ .{ .pitches, "B TUNE" }, .{ .pitches, "C TUNE" }, .{ .pitches, "DETUNE" }, .{ .mix, "LEVEL 1" }, .{ .mix, "LEVEL 2" }, .{ .mix, "LEVEL 3" }, .{ .mix, "MASTER" } }, .{ .{ .pitches, "Pitch" }, .{ .pitches, "PWM" }, .{ .mix, "Master" } }, .{.{ .mix, "Out" }}),
         // A slope folds the wave and opens the gate behind it.
-        .cuttlefish = made("Cuttlefish", "Folding pluck", "west coast buchla complex oscillator low pass gate lpg vactrol bongo pluck voice", .{
+        .cuttlefish = made("Cuttlefish", "Folding pluck", "west coast complex oscillator low pass gate lpg optical bongo pluck voice", .{
             .osc = Part{ .kind = .lyrebird, .set = &.{ .{ "RATIO", 7 }, .{ "FM", 18 }, .{ "FOLD", 12 }, .{ "SYMMETRY", 10 } } },
             .slope = Part{ .kind = .foothills, .set = &.{ .{ "RISE MS", 3 }, .{ "FALL MS", 650 }, .{ "CURVE", 60 } } },
             .gate = Part{ .kind = .moonflower, .under = true, .set = &.{ .{ "OPEN", 0 }, .{ "STRIKE", 85 }, .{ "CV AMT", 60 }, .{ "DECAY MS", 500 } } },
@@ -140,7 +140,7 @@ const all = blk: {
             .{ .body, "Band", .out, "In" },
         }, .{ .{ .body, "CUTOFF" }, .{ .body, "RESO" }, .{ .body, "CV AMT" }, .{ .bend, "RELEASE" }, .{ .out, "DRIVE DB" } }, .{ .{ .knock, "Trig" }, .{ .body, "Pitch" } }, .{.{ .out, "Out" }}),
         // Tubes that lose and find their division again, seen through moving fog.
-        .foxfire = made("Foxfire", "Drone of loose tubes", "thyratron neon subharmonic drone dark ambient formant trautonium", .{
+        .foxfire = made("Foxfire", "Drone of loose tubes", "thyratron neon subharmonic drone dark ambient formant undertone", .{
             .drift = Part{ .kind = .random_walk, .set = &.{ .{ "RATE HZ", 30 }, .{ "SLEW MS", 900 } } },
             .tubes = Part{ .kind = .gas_tubes, .set = &.{ .{ "OCTAVE", -1 }, .{ "DIVIDE 1", 3 }, .{ "DIVIDE 2", 5 }, .{ "LOCK", 42 }, .{ "HAZE", 24 } } },
             .fog = Part{ .kind = .bridge_vcf, .under = true, .set = &.{ .{ "MODE", 1 }, .{ "CUTOFF", 800 }, .{ "RESO", 55 }, .{ "CV AMT", 30 } } },
@@ -153,7 +153,7 @@ const all = blk: {
             .{ .tubes, "Tube 2", .out, "2" },
         }, .{ .{ .drift, "RATE HZ" }, .{ .tubes, "DIVIDE 1" }, .{ .tubes, "DIVIDE 2" }, .{ .tubes, "LOCK" }, .{ .fog, "CUTOFF" }, .{ .fog, "RESO" }, .{ .out, "MASTER" } }, .{ .{ .tubes, "Pitch" }, .{ .fog, "Cutoff" }, .{ .out, "Master" } }, .{.{ .out, "Out" }}),
         // The end of each note begins the next one, with another pitch and another length.
-        .will_o_wisp = made("Will-o'-Wisp", "Plays by itself", "krell generative self playing patch random ambient autonomous", .{
+        .will_o_wisp = made("Will-o'-Wisp", "Plays by itself", "generative self playing patch random ambient autonomous", .{
             .chance = Part{ .kind = .dandelion, .set = &.{ .{ "SYNC", 0 }, .{ "SCALE", 4 }, .{ "OCTAVES", 3 } } },
             .slope = Part{ .kind = .foothills, .set = &.{ .{ "MODE", 1 }, .{ "RISE MS", 180 }, .{ "FALL MS", 700 }, .{ "TIME CV", 60 } } },
             .osc = Part{ .kind = .lyrebird, .set = &.{ .{ "RATIO", 12 }, .{ "FM", 10 }, .{ "FOLD", 15 } } },
@@ -184,7 +184,7 @@ const all = blk: {
             .{ .below, "Out", .mix, "2" },
         }, .{ .{ .apart, "PLUS 1" }, .{ .above, "CUTOFF" }, .{ .above, "RESO" }, .{ .below, "CUTOFF" }, .{ .below, "RESO" }, .{ .mix, "LEVEL 1" }, .{ .mix, "LEVEL 2" }, .{ .mix, "MASTER" } }, .{ .{ .door, "In" }, .{ .apart, "1" } }, .{.{ .mix, "Out" }}),
         // The louder it is, the further the filter opens.
-        .tide_pool = made("Tide Pool", "Filter that listens", "auto wah envelope follower touch filter mutron funk", .{
+        .tide_pool = made("Tide Pool", "Filter that listens", "auto wah envelope follower touch filter funk", .{
             .door = Part{ .kind = .amp },
             .ear = Part{ .kind = .audio_analysis, .set = &.{ .{ "ATTACK MS", 8 }, .{ "FALL MS", 180 } } },
             .filter = Part{ .kind = .bare_vcf, .set = &.{ .{ "MODE", 1 }, .{ "CUTOFF", 350 }, .{ "RESO", 55 }, .{ "CV AMT", 75 }, .{ "KEY", 0 }, .{ "DRIVE DB", -12 } } },
@@ -244,7 +244,7 @@ const all = blk: {
             .amp = Part{ .kind = .cem3360, .set = &.{.{ "VELO", 50 }} },
         }, .{.{ .envelope, "Env", .amp, "CV" }}, .{ .{ .envelope, "ATTACK" }, .{ .envelope, "DECAY" }, .{ .envelope, "SUSTAIN" }, .{ .envelope, "RELEASE" }, .{ .amp, "LEVEL" }, .{ .amp, "VELO" }, .{ .amp, "PAN" } }, .{ .{ .amp, "In" }, .{ .envelope, "Gate" }, .{ .amp, "Velo" } }, .{ .{ .amp, "Out" }, .{ .envelope, "Env" } }),
         // A rhythm, a chance for every step, and a scale that catches it.
-        .sandpiper = made("Sandpiper", "Random melodies", "generative random sequencer turing machine melody quantizer clock", .{
+        .sandpiper = made("Sandpiper", "Random melodies", "generative random sequencer looping melody quantizer clock", .{
             .clock = Part{ .kind = .cicada, .set = &.{ .{ "HITS B", 9 }, .{ "OF B", 16 } } },
             .chance = Part{ .kind = .dandelion, .set = &.{ .{ "SPREAD", 45 }, .{ "LOOP", 8 }, .{ "CHANGE", 12 } } },
             .scale = Part{ .kind = .stepping_stones, .set = &.{.{ "SCALE", 9 }} },
@@ -273,7 +273,7 @@ const all = blk: {
         }, .{ .{ .burst, "HITS" }, .{ .burst, "GAP MS" }, .{ .burst, "HURRY" }, .{ .burst, "FADE" }, .{ .burst, "CHANCE" }, .{ .shape, "ATTACK" }, .{ .shape, "RELEASE" } }, .{ .{ .burst, "Trig" }, .{ .burst, "Hits" }, .{ .burst, "Time" } }, .{ .{ .shape, "Env" }, .{ .burst, "Pulse" }, .{ .burst, "End" } }),
         // Eight rows of steps, a drum of its own for seven of them, and two mixers. Each
         // step says by the height of its gate how hard the hit is.
-        .barnyard = made("Barnyard", "Drum machine", "808 909 xox step sequencer kit rhythm composer kick snare hat clap beat", .{
+        .barnyard = made("Barnyard", "Drum machine", "drum machine step sequencer kit rhythm pattern kick snare hat clap beat", .{
             // Nothing hangs on the last row, which marks the bar.
             .steps = Part{ .kind = .millipede, .set = &.{.{ "A8 STEPS", 1 }} },
             .kick = Part{ .kind = .hammerhead },

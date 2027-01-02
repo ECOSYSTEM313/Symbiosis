@@ -9,8 +9,8 @@ const expect = std.testing.expect;
 const equal = std.testing.expectEqual;
 const row = Session.rows - 2;
 const effects = [_]Module.Kind{
-    .ecofx4,     .harmonize80, .contour80, .parallax80, .afterglow80,
-    .backspin80, .horizon80,   .vesper80,    .lattice80,   .latch80,
+    .ecofx4,      .harmonize80, .cut_bloom80, .copper_air80, .dusk_choir80,
+    .reel_mist80, .horizon80,   .vesper80,    .glass_nave80, .canal_loop80,
 };
 
 fn setup() !Test {

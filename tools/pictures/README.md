@@ -32,3 +32,22 @@ A picture has two pixels for each point. Scale those that are wider than 2000 pi
 4. `python3 tools/pictures/crop.py /tmp/symbiosis-pictures OUT`
 
 Look at each picture before it replaces an old one. Those with a state of their own, such as takes, lyrics, a DJ set or hardware, are not in here and were made by hand.
+
+## Native effects
+
+[eighties.zig](eighties.zig) draws both panel sizes for all ten 80s effects, three selected preamps, the chamber and D1 Pressure. In a disposable source copy use the same import described above with this file in place of `devices.zig`. The test writes cropped PPM images directly. On macOS, run the following from that copy.
+
+```sh
+mkdir -p /tmp/symbiosis-pictures /tmp/symbiosis-png
+CL1/Tools/zig build test-app -- "80s FX panel pictures"
+sips -s format png /tmp/symbiosis-pictures/*.ppm --out /tmp/symbiosis-png
+```
+
+Compare the full and 3U titles, parameter labels, socket rows and values at native size before copying the PNGs into [EffectPanels](../../Docs/EffectPanels/). For the CL1 starter picture use the executable built by `CL1/Tools/zig build install`.
+
+```sh
+zig-out/Symbiosis.app/Contents/MacOS/Symbiosis picture /tmp/chain.bmp 0 rack-zoom=0.55 devices 1960x712 "CL1/CL1 Signal Chain.symbiosis"
+sips -s format png /tmp/chain.bmp --out /tmp/Signal-Chain.png
+```
+
+When replacing the CL1 starter preview, update the corresponding entry in [the checksum list](../../CL1/SHA256SUMS). Check the README galleries with `python3 tools/check_panels.py`.

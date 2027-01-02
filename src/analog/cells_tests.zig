@@ -1,5 +1,4 @@
-//! The filters of Sequential's and Oberheim's synthesizers against what is
-//! known about them.
+//! Voice filter responses against the reference curves.
 const std = @import("std");
 const testing = std.testing;
 const w = @import("wide.zig");

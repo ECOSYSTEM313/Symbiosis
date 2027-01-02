@@ -94,7 +94,7 @@ They share a tone that falls, a noise and an envelope. Each has one thing of its
 
 ### Mantis and Locust
 
-The chips had no multiplier. They added logarithms:
+The FM engine controls level by adding the logarithm of the envelope to the log-sine lookup.
 
 ```text
 level = logsin[phase] + envelope        y = exp[level]
@@ -105,7 +105,7 @@ level = logsin[phase] + envelope        y = exp[level]
 - `OUTPUT` has three: **9 bit** with a step near zero, 12 bit, and clean. The nine-bit setting follows community measurements ([notes](https://consolemods.org/wiki/Genesis:Audio_Chip_Notes), [overview](https://en.wikipedia.org/wiki/Yamaha_YM2612)).
 - The eight sounds of Mantis are our own settings of four operators.
 
-Locust takes three bits each from the phases of two tones, joins them with gates and makes a third phase of the result. A shift register of 23 bits with the taps 23 and 14 adds noise. The combination is described in the [discussion of the rhythm part](https://www.vogons.org/viewtopic.php?p=597310). How the original shares its time between hat and cymbal is not certain, so Locust does not claim to be exact.
+Locust takes three bits each from the phases of two tones, joins them with gates and makes a third phase of the result. A shift register of 23 bits with the taps 23 and 14 adds noise. The combination is described in the [discussion of the rhythm part](https://www.vogons.org/viewtopic.php?p=597310). The timing shared by the hat and cymbal remains an approximation.
 
 ### Coyote
 
@@ -152,7 +152,7 @@ For Proteins there is `steps(gate, one, two, three, four)`: a row of sixteen ste
 | Clap of several bursts | Clap K04 had it |
 | Electronic tom with one swept filter | Hailstone |
 | Disco drum with a fast LFO | Starfall |
-| Soviet drum and its filter | Taiga |
+| Saw drum with a slew-limited filter | Taiga |
 | Noise-modulated tone | Gale |
 | Starved tube | Cinder |
 | Four-operator chip drums and rhythm part | Mantis, Locust |

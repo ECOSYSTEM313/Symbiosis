@@ -7,7 +7,7 @@ const Part = Voice.Part;
 pub const slide_m3 = Voice.About{
     .name = "Slide M3",
     .what = "Sliding acid bass",
-    .words = "mono monophonic analog bass synth acid 303 legato glide slide accent drive diode ladder sub pulse",
+    .words = "mono monophonic analog bass synth acid legato glide slide accent drive diode ladder sub pulse",
     .patch = Voice.build(.{
         .voices = Part{ .kind = .voices, .set = &.{ .{ "VOICES", 1 }, .{ "LEGATO", 1 }, .{ "GLIDE MS", 85 } } },
         .wave = Part{ .kind = .discrete_vco, .set = &.{ .{ "SHAPE", 100 }, .{ "SHAPE AMT", 67 }, .{ "WIDTH", 38 }, .{ "PWM AMT", -45 }, .{ "SUB", 34 }, .{ "AGE", 12 } } },

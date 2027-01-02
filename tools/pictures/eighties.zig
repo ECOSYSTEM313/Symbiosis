@@ -10,8 +10,8 @@ test "80s FX panel pictures" {
     const alloc = std.testing.allocator;
     const Shot = struct { kind: Module.Kind, circuit: ?i32 = null, path: ?[]const u8 = null };
     for ([_]Shot{
-        .{ .kind = .ecofx4 },                                              .{ .kind = .harmonize80 },                                     .{ .kind = .parallax80 },                                        .{ .kind = .afterglow80 },
-        .{ .kind = .contour80 },                                           .{ .kind = .backspin80 },                                      .{ .kind = .latch80 },                                           .{ .kind = .lattice80 },
+        .{ .kind = .ecofx4 },                                              .{ .kind = .harmonize80 },                                     .{ .kind = .copper_air80 },                                      .{ .kind = .dusk_choir80 },
+        .{ .kind = .cut_bloom80 },                                         .{ .kind = .reel_mist80 },                                     .{ .kind = .canal_loop80 },                                      .{ .kind = .glass_nave80 },
         .{ .kind = .horizon80 },                                           .{ .kind = .vesper80 },                                        .{ .kind = .chamber },                                           .{ .kind = .d1_pressure },
         .{ .kind = .preamp, .circuit = 10, .path = "preamp-three-stage" }, .{ .kind = .preamp, .circuit = 11, .path = "preamp-bipolar" }, .{ .kind = .preamp, .circuit = 12, .path = "preamp-tube-bias" },
     }) |shot| {

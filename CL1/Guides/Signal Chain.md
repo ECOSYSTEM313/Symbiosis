@@ -16,9 +16,9 @@ Set both **Mix** controls to zero. Hold a low note and raise Forge to 74%, then 
 ## Pressure
 
 - Input dB drives a fixed −18 dB threshold. Start at 4:1. Lengthen Attack to pass more of the initial hit. Shorten Release for a quicker return. Link keeps the stereo gain changes together.
-- Use Color Only at 1:1 to hear Dist 2 or Dist 3 alone. Try Opto Hold for sustained notes and blend Parallel Nuke underneath a drum bus. Disable Match for manual output trims because it measures the output after Out dB.
+- Use Color Only at 1:1 to hear Second or Third harmonics alone. Try Opto Hold for sustained notes and blend Parallel Limit underneath a drum bus. Disable Match for manual output trims because it measures the output after Out dB.
 - To duck a pad, connect a kick send to **Key**. An external key uses forward detection even with Feedback selected. Input affects key sensitivity. Key HP reduces bass triggering and Key Band emphasizes presence. Audio HP filters the audible signal.
-- The **GR** jack outputs a control signal from 0 to 1, reaching 1 at 24 dB of gain reduction. The curves are a Distressor-inspired design awaiting hardware measurements.
+- The **GR** jack outputs a control signal from 0 to 1, reaching 1 at 24 dB of gain reduction. The curves are design targets awaiting hardware measurements.
 
 ## Rebuild from the Symbiosis repository
 
