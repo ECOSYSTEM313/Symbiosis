@@ -396,7 +396,8 @@ fn fader(c: Column, l: Layout, m: *Module, ink: u32) void {
     var buf: [20]u8 = undefined;
     g.rect(x - 6, y - 4, 12, travel + 9, line);
     g.rect(x - 5, y - 5, 10, travel + 9, 0x080a0a);
-    g.rect(x - 1, thumb, 2, floor - thumb, Screen.mix(frame, ink, 2, 3));
+    g.tint(x - 4, thumb, 8, floor - thumb, ink, 40);
+    g.rect(x - 2, thumb, 4, floor - thumb, ink);
     for ([_]i32{ -1, 1 }) |side| g.glow(fl(2 * x + side * cap_width), fl(2 * thumb), 30, ink, 0.28);
     inline for (.{ 0, -3, -6, -9, -12, -15, -18, -21, -24, -30, -36, -48 }) |db| {
         const amplitude = comptime 100 * std.math.pow(f32, 10, @as(f32, db) / 20.0);

@@ -136,7 +136,57 @@ const Plan = struct {
         out.pitch += unit(m, .fine);
         return out;
     }
+    /// The glitch knobs and performance pads, laid over what the rows asked for.
+    /// Dice are keyed by absolute step and seed, so a bounce repeats them.
+    fn mangle(out: *Plan, m: *const Module, step: usize) void {
+        const seed: u32 = @intCast(knob(m, .seed));
+        const chaos = knob(m, .chaos) * 7 / 10;
+        const roll_of = struct {
+            fn at(s: u32, n: usize, salt: u32) u32 {
+                var x: u32 = @truncate(n);
+                x = (x *% 0x9e3779b9) ^ (s *% 0x85ebca6b) ^ (salt *% 0xc2b2ae35);
+                x = (x ^ (x >> 16)) *% 0x7feb352d;
+                x = (x ^ (x >> 15)) *% 0x846ca68b;
+                return x ^ (x >> 16);
+            }
+        }.at;
+        const scatter = on(m, .fx_scatter);
+        if (scatter or roll_of(seed, step, 1) % 100 < @max(knob(m, .jump), chaos)) {
+            out.slice = roll_of(seed, step, 2) % 64;
+            out.on = true;
+        }
+        if (roll_of(seed, step, 3) % 100 < @max(knob(m, .stutter), chaos))
+            out.roll = P.repeats[1 + roll_of(seed, step, 4) % (P.repeats.len - 1)];
+        if (roll_of(seed, step, 5) % 100 < @max(knob(m, .flip), chaos) or (scatter and roll_of(seed, step, 6) % 2 == 0))
+            out.reverse = !out.reverse;
+        if (roll_of(seed, step, 7) % 100 < @max(knob(m, .warp), chaos))
+            out.pitch += ([_]f32{ -12, -7, 7, 12 })[roll_of(seed, step, 8) % 4];
+        // A held pad wins over the dice. The fastest roll wins over the others.
+        for ([_]P.Id{ .fx_x4, .fx_x8, .fx_x16 }, [_]usize{ 4, 8, 16 }) |id, hits| if (on(m, id)) {
+            out.roll = hits;
+            out.on = true;
+        };
+        if (on(m, .fx_rev)) out.reverse = true;
+        if (on(m, .fx_half)) out.pitch -= 12;
+        if (on(m, .fx_oct)) out.pitch += 12;
+        const bits: f32 = if (on(m, .fx_crush)) 100 else m.heard(ix(.bits));
+        if (bits > 0 and bits >= out.fx.crunch) {
+            out.fx.glitch = 1;
+            out.fx.crunch = bits;
+        }
+        if (on(m, .fx_freeze)) {
+            out.fx.spectrum = 0;
+            out.fx.spectral = 100;
+        }
+        if (on(m, .fx_throw)) {
+            out.fx.delay = 100;
+            out.fx.feedback = 82;
+        }
+    }
 };
+fn on(m: *const Module, id: P.Id) bool {
+    return knob(m, id) != 0;
+}
 
 const Voice = struct {
     active: bool = false,
@@ -154,7 +204,7 @@ const Voice = struct {
     sustain: f32 = 1,
     release: f32 = 1,
     amplitude: f32 = 0,
-    fn next(v: *Voice, data: []const Pair) Pair {
+    fn next(v: *Voice, data: []const Pair, brake: f32) Pair {
         if (!v.active) return both(0);
         const size = v.end - v.start;
         if (v.pos >= d(size) or v.end > data.len) {
@@ -175,9 +225,10 @@ const Voice = struct {
         // Short de-click at the source boundary, in output samples even in reverse.
         const edge: f32 = @floatCast(@min(1, (d(size) - v.pos) / (v.speed * 32)));
         if (v.amplitude <= 0) v.active = false;
-        v.pos += v.speed;
+        v.pos += v.speed * brake;
         v.age += 1;
-        return sample * v.gain * both(edge * @max(0, v.amplitude));
+        // A stopping tape fades out, so it never rests on a held sample.
+        return sample * v.gain * both(edge * @max(0, v.amplitude) * @min(1, brake * 4));
     }
 };
 
@@ -239,6 +290,8 @@ step: usize = 13,
 page: usize = 0,
 lock_mode: bool = false,
 rack_page: usize = 0,
+// Pads hold while the button is down, unless latched.
+latch: bool = false,
 live: Live,
 fx: *Fx,
 voices: [4]Voice = @splat(.{}),
@@ -246,6 +299,10 @@ latest: usize = 0,
 last: ?usize = null,
 roll: usize = 0,
 plan: Plan = .{},
+// What the rows alone asked for. Pads and dice never leak into it.
+clean: Fx.Settings = .{},
+loop_slice: ?usize = null,
+brake: f32 = 1,
 map: Source.Map = .{},
 map_key: usize = 0,
 using_file: bool = false,
@@ -363,6 +420,9 @@ pub fn process(s: *Self, m: *Module, in: *const Module.Inputs, ctx: *const sig.C
         s.resetVoices();
         s.fx.reset();
         s.plan = .{};
+        s.clean = .{};
+        s.loop_slice = null;
+        s.brake = 1;
         s.last = null;
         s.live.armed = false;
         s.live.filled = 0;
@@ -388,7 +448,16 @@ pub fn process(s: *Self, m: *Module, in: *const Module.Inputs, ctx: *const sig.C
         var hit = false;
         var join = next;
         if (ctx.playing) {
-            if (next or i == from) s.plan = Plan.read(m, now.step, bpm, s.plan.fx);
+            if (next or i == from) {
+                s.plan = Plan.read(m, now.step, bpm, s.clean);
+                s.clean = s.plan.fx;
+                s.plan.mangle(m, now.step);
+                if (on(m, .fx_loop)) {
+                    if (s.loop_slice == null) s.loop_slice = s.plan.slice;
+                    s.plan.slice = s.loop_slice.?;
+                    s.plan.on = true;
+                } else s.loop_slice = null;
+            }
             rows = s.plan.rows;
             if (file == null and s.live.feed(dry, now, next, hold or in.cvAt(1, 0, i) >= 0.5, &s.display)) {
                 s.remap(m, null, true);
@@ -416,8 +485,11 @@ pub fn process(s: *Self, m: *Module, in: *const Module.Inputs, ctx: *const sig.C
         const data = if (file) |src| src.data else s.live.banks[1 - s.live.write][0..s.live.length];
         var raw = both(0);
         var sounding = false;
+        // The tape takes a beat to stop and an eighth to run up again.
+        const beat = m.rate * 60 / bpm;
+        s.brake = if (ctx.playing and on(m, .fx_stop)) @max(0, s.brake - 1 / beat) else @min(1, s.brake + 8 / beat);
         for (&s.voices) |*v| {
-            raw += v.next(data);
+            raw += v.next(data, s.brake);
             sounding = sounding or v.active;
         }
         const voice = &s.voices[s.latest];

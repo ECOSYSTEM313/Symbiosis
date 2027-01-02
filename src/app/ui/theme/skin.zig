@@ -384,7 +384,7 @@ test "a skin is written as text and comes back, and nonsense does not" {
     }
     // A few colors are enough.
     const few = try heard(&.{ .name = "Few", .colors = .{ .back = "102030" }, .knob = "nothing" });
-    try expect(few.get(.back) == 0x102030 and few.get(.text) == plain.get(.text) and few.parts.knob == .arc);
+    try expect(few.get(.back) == 0x102030 and few.get(.text) == plain.get(.text) and few.parts.knob == .neon);
     try std.testing.expectError(error.NoSkin, heard(&.{ .name = " " }));
     try std.testing.expectError(error.NoSkin, heard(&.{ .name = "x", .colors = .{ .back = "red" } }));
     try std.testing.expectError(error.NoSkin, heard(&.{ .name = "x", .symbiosis_skin = 2 }));

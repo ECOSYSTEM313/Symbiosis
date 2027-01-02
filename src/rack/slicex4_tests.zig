@@ -298,3 +298,34 @@ test "Slice X4 swung capture retains real-time onset positions, and stopped free
     for (r.run(128)) |frame| try near(flat, frame.audio);
     try equal(@as(f32, 0), v.plan.fx.spectral);
 }
+
+test "Slice X4 performance pads roll, loop and stop, and the dice repeat" {
+    var r = try Rig.init();
+    defer r.deinit();
+    try r.load(rate, false);
+    r.set(.fx_x4, 1);
+    var hits: usize = 0;
+    var was: f32 = 0;
+    for (r.run(step)) |v| {
+        if (v.hit > 0 and was == 0) hits += 1;
+        was = v.hit;
+    }
+    try equal(@as(usize, 4), hits);
+    r.set(.fx_x4, 0);
+    r.set(.fx_loop, 1);
+    r.seek(0);
+    const looped = r.run(3 * step);
+    try near(looped[probe].audio, looped[2 * step + probe].audio);
+    r.set(.fx_loop, 0);
+    r.set(.fx_stop, 1);
+    r.seek(0);
+    const stopped = r.run(8 * step);
+    try near(both(0), stopped[7 * step + probe].audio);
+    r.set(.fx_stop, 0);
+    r.set(.chaos, 100);
+    r.seek(0);
+    const a = try alloc.dupe(Frame, r.run(8 * step));
+    defer alloc.free(a);
+    r.seek(0);
+    for (a, r.run(a.len)) |x, y| try near(x.audio, y.audio);
+}

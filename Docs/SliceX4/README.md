@@ -57,6 +57,26 @@ All four rows address one playback engine. If two lit rows set the same value, t
 
 **ROT** moves cuts and locks together within the selected length. **FILL** turns the row on. **SHUFFLE** picks slices or effect hits using the seed. **CLEAR** erases the row and its locks. **RESET ROWS** restores the four factory rows, assignments, lengths and mutes. These edits support undo.
 
+## Perform and glitch
+
+The **PERFORM** strip sits under the steps. Hold a pad and let go to release it. With **LATCH** lit, each click holds or releases a pad, so several can stay down together. Switching **LATCH** off releases them all.
+
+| Pad | While held |
+| --- | --- |
+| x4, x8, x16 | Rolls every step. The fastest held pad wins |
+| LOOP | Repeats the slice that was playing when you pressed |
+| REV | Plays backwards |
+| -12, +12 | An octave down or up |
+| STOP | Slows like a tape over one beat, then runs up again |
+| SCAT | A random slice on every step, about half of them backwards |
+| CRUSH | Full bit crush |
+| FRZ | Freezes the spectrum |
+| ECHO | Throws the sound into the delay. The tail stays after release |
+
+The six knobs give each step a chance of being mangled. **JUMP** picks another slice, **STUTTER** rolls, **FLIP** reverses and **WARP** moves the pitch by a fifth or an octave. **CHAOS** raises all four together. **BITS** crushes every step. The dice follow **SEED** and the song position, so an export repeats what you heard.
+
+Pads are saved and automatable settings, but pressing one is not added to undo and is not recorded as automation.
+
 ## Shape the sound
 
 - **AMP** offers Mono, Poly and Legato, Gate, AD and ADSR envelopes, fine tuning and stereo sticking for rolls. **STICK** has straight, paradiddle and double patterns.

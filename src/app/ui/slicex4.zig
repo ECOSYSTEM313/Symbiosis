@@ -42,9 +42,18 @@ fn marker(cut: usize, end: usize, width_px: i32) i32 {
     return 1 + int(@min(cut, end) * @as(usize, @intCast(width_px - 2)) / end);
 }
 
-const Op = enum { open, close, file, clip, transport, select, step, assign, mute, clear, fill, rotate, mode, page, rack_page, lock, unlock, wave, restore, shuffle };
+const Op = enum { open, close, file, clip, transport, select, step, assign, mute, clear, fill, rotate, mode, page, rack_page, lock, unlock, wave, restore, shuffle, perform, latch };
 pub const Action = struct { id: u32, what: Op, value: usize = 0 };
-pub const Grip = struct { id: u32, index: usize, control: P.Id, value: f32, x: i32, y: i32 };
+pub const Grip = struct { id: u32, index: usize, control: P.Id, value: f32, x: i32, y: i32, momentary: bool = false };
+/// The mouse has come up: a held pad lets go.
+pub fn release(ui: *Ui, s: *Session, k: Grip) void {
+    if (!k.momentary) return;
+    const m = s.patch.find(k.id) orelse return;
+    if (m.kind != .slice_x4) return;
+    m.set(k.index, 0);
+    ui.mark(s);
+    ui.draw(s);
+}
 pub fn close(ui: *Ui, s: *Session) void {
     ui.letGo(s);
     ui.slice_x4 = null;
@@ -94,7 +103,7 @@ fn rotate(m: *Module, row: usize, right: bool) void {
 }
 pub fn move(ui: *Ui, s: *Session, k: Grip, x: i32, y: i32) void {
     const m = s.patch.find(k.id) orelse return;
-    if (m.kind != .slice_x4) return;
+    if (m.kind != .slice_x4 or k.momentary) return;
     const share = std.math.clamp(k.value + f((x - k.x) - (y - k.y)) / @as(f32, if (ui.fine) 1500 else 150), 0, 1);
     m.set(k.index, @intFromFloat(@round(m.valueAt(ix(k.control), share))));
 }
@@ -191,6 +200,18 @@ pub fn press(ui: *Ui, s: *Session, a: Action, area: Area, x: i32, y: i32, twice:
             }
             v.preview.store(@intCast(i), .release);
         },
+        .latch => {
+            v.latch = !v.latch;
+            if (!v.latch) for (pads) |p| m.set(ix(p.id), 0);
+        },
+        .perform => {
+            // Played, not edited: pads stay out of undo.
+            const id = pads[n].id;
+            if (v.latch) m.set(ix(id), 1 - m.get(ix(id))) else {
+                m.set(ix(id), 1);
+                ui.drag = .{ .sx_lock = .{ .id = m.id, .index = ix(id), .control = id, .value = 0, .x = x, .y = y, .momentary = true } };
+            }
+        },
         .rotate => if (history(ui, s)) rotate(m, row, n == 1),
         .unlock => if (history(ui, s)) clearLocks(m, row, step),
         .clear, .fill, .shuffle, .restore => {
@@ -229,6 +250,54 @@ fn mapOf(m: *const Module) Sx.Source.Map {
     for (0..map.count + 1) |j| map.cuts[j] = v.cuts[j].load(.monotonic);
     return map;
 }
+const Pad = struct { id: P.Id, label: []const u8, hue: u32 };
+const pads = [_]Pad{
+    .{ .id = .fx_x4, .label = "x4", .hue = lime },
+    .{ .id = .fx_x8, .label = "x8", .hue = lime },
+    .{ .id = .fx_x16, .label = "x16", .hue = lime },
+    .{ .id = .fx_loop, .label = "LOOP", .hue = ice },
+    .{ .id = .fx_rev, .label = "REV", .hue = ice },
+    .{ .id = .fx_half, .label = "-12", .hue = ice },
+    .{ .id = .fx_oct, .label = "+12", .hue = ice },
+    .{ .id = .fx_stop, .label = "STOP", .hue = amber },
+    .{ .id = .fx_scatter, .label = "SCAT", .hue = pink },
+    .{ .id = .fx_crush, .label = "CRUSH", .hue = pink },
+    .{ .id = .fx_freeze, .label = "FRZ", .hue = pink },
+    .{ .id = .fx_throw, .label = "ECHO", .hue = amber },
+};
+const dice = [_]P.Id{ .chaos, .jump, .stutter, .flip, .warp, .bits };
+/// The light a lit key throws on the metal around it.
+fn halo(g: *Screen, x: i32, y: i32, w: i32, h: i32, hue: u32) void {
+    for ([_]i32{ 7, 5, 3, 2, 1 }, [_]u32{ 12, 20, 34, 52, 80 }) |d, alpha|
+        g.tint(x - d, y - d, w + 2 * d, h + 2 * d, hue, alpha);
+}
+/// A thick rubber cap in a black well. Lit, it is color all the way through
+/// with a hot middle; dark, it keeps a thin line of its color.
+fn cap(g: *Screen, x: i32, y: i32, w: i32, h: i32, hue: u32, lit: bool) void {
+    g.rect(x - 2, y - 2, w + 4, h + 5, 0x020304);
+    const top = if (lit) blend(hue, 0xffffff, 110) else 0x454b55;
+    const face = if (lit) hue else 0x2b3038;
+    const foot = if (lit) blend(ink, hue, 185) else 0x1b1f25;
+    // The side of the cap shows below its face.
+    g.rect(x + 1, y + h - 3, w - 2, 3, if (lit) blend(ink, hue, 110) else 0x101216);
+    g.rect(x + 1, y, w - 2, 1, top);
+    g.rect(x, y + 1, w, 2, top);
+    const body = h - 6;
+    const half = div(body, 2);
+    g.rect(x, y + 3, w, half, face);
+    g.rect(x, y + 3 + half, w, body - half, if (lit) blend(face, foot, 150) else foot);
+    if (lit) {
+        const sc = f(Screen.scale);
+        const old = g.window;
+        defer g.window = old;
+        if (g.intersect(x, y, w, h - 3)) g.glow((f(x) + f(w) / 2) * sc, (f(y) + f(h) / 2) * sc, f(@max(w, h)) * 0.6 * sc, 0xffffff, 0.42);
+    } else g.rect(x + div(w, 4), y + h - 7, w - 2 * div(w, 4), 2, blend(ink, hue, 150));
+}
+fn key(g: *Screen, x: i32, y: i32, w: i32, h: i32, label: []const u8, hue: u32, on: bool) void {
+    if (on) halo(g, x, y, w, h, hue);
+    cap(g, x, y, w, h, hue, on);
+    g.center(.small, x + div(w, 2), y + div(h, 2) - 1, if (on) ink else text, label, 0);
+}
 const Draw = struct {
     ui: *Ui,
     s: *const Session,
@@ -242,13 +311,11 @@ const Draw = struct {
         a.ui.hit(x, y, w, h, .{ .slice_x4 = .{ .id = a.m.id, .what = what, .value = n } });
     }
     fn btn(a: Draw, x: i32, y: i32, w: i32, h: i32, label: []const u8, hue: u32, on: bool, what: Op, n: usize) void {
-        Metal.button(a.g, x, y, w, h, hue, on);
-        a.g.center(.small, x + div(w, 2), y + div(h, 2), if (on) hue else text, label, 0);
+        key(a.g, x, y, w, h, label, hue, on);
         a.act(x, y, w, h, what, n);
     }
     fn choice(a: Draw, x: i32, y: i32, w: i32, h: i32, id: P.Id, label: []const u8, hue: u32, on: bool) void {
-        Metal.button(a.g, x, y, w, h, hue, on);
-        a.g.center(.small, x + div(w, 2), y + div(h, 2), if (on) hue else text, label, 0);
+        key(a.g, x, y, w, h, label, hue, on);
         a.ui.hit(x, y, w, h, .{ .choice = .{ .setting = .{ .id = a.m.id, .index = ix(id) }, .by = if (id == .mode and on) 0 else 1 } });
     }
     // The displayed units, labels and drag curves are shared with the rack.
@@ -357,37 +424,10 @@ const Draw = struct {
             g.rect(x, y, w, h, if (lit) blend(ink, hue, 139) else 0x1c2128);
             g.frame(x, y, w, h, color);
         } else {
-            // Molded translucent pads and a recessed switch well. Keep the
-            // brightest edge along the top and the status bar along the foot.
-            g.rect(x - 2, y - 1, w + 4, h + 4, 0x050609);
-            g.rect(x + 1, y + 1, w - 2, h + 1, blend(ink, color, 74));
-            const bottom: u32 = if (lit) blend(ink, hue, 30) else 0x101216;
-            const top: u32 = if (lit) blend(ink, hue, 114) else 0x272b32;
-            const stripes = @min(h, 32);
-            for (0..@intCast(stripes)) |i| {
-                const py = div(int(i) * h, stripes);
-                const next = div(int(i + 1) * h, stripes);
-                const shade: u32 = @intCast(div((stripes - int(i)) * 255, stripes));
-                const band = blend(bottom, top, shade * shade / 255);
-                const inset: i32 = if (i == 0 or int(i) == stripes - 1) 3 else 1;
-                g.rect(x + inset, y + py, w - 2 * inset, next - py, band);
-            }
-            g.rect(x + 3, y, w - 6, 1, if (lit) blend(hue, text, 121) else 0x545b64);
-            g.rect(x + 3, y + h - 1, w - 6, 1, color);
-            for ([_]i32{ x, x + w - 1 }) |edge| {
-                g.rect(edge, y + 3, 1, h - 6, color);
-                const n: i32 = if (edge == x) 1 else -1;
-                g.rect(edge + n, y + 1, 1, 2, color);
-                g.rect(edge + n, y + h - 3, 1, 2, color);
-                if (lit) g.tint(edge + 2 * n, y + 3, 1, h - 6, hue, 54);
-            }
-            if (lit or live) {
-                const sc = Screen.scale;
-                const old = g.window;
-                defer g.window = old;
-                if (g.intersect(x, y, w, h)) g.glow(f(x + div(w, 2)) * sc, f(y + h - 6) * sc, f(@min(div(w, 2), div(h, 2))) * sc, hue, 0.46);
-                g.rect(x + 3, y + 2, w - 6, 1, blend(ink, hue, 163));
-            }
+            const dim = active and !lit;
+            cap(g, x, y, w, h, if (dim) blend(ink, hue, 110) else hue, lit);
+            if (live and !lit) g.tint(x, y + 1, w, h - 4, text, 44);
+            if (live and lit) g.tint(x, y + 1, w, h - 4, text, 120);
             if (selected) {
                 for ([_]i32{ x - 2, x + w - 6 }) |edge| for ([_]i32{ y - 2, y + h }) |py| g.rect(edge, py, 8, 2, text);
                 g.rect(x - 2, y, 2, h, text);
@@ -403,21 +443,18 @@ const Draw = struct {
                 .delay => P.params[ix(.time)].labels.?[@intCast(P.value(m, row, step, 2, .time))],
                 .glitch => ([_][]const u8{ "12B", "6B", "GTE" })[@intCast(P.value(m, row, step, 0, .glitch))],
             };
-            const fg: u32 = if (lit) text else if (enabled) 0x89929c else 0x50555a;
+            const fg: u32 = if (lit) ink else if (enabled) 0x89929c else 0x50555a;
             g.center(if (lit) .value else .small, x + div(w, 2), y + div(h, 2) - 1, fg, label, 0);
             var dot: i32 = 0;
             for (0..P.slots) |i| if (m.get(idx + 1 + i) != P.none) {
-                g.rect(x + 4 + dot, y + 4, 3, 3, text);
+                g.rect(x + 4 + dot, y + 5, 3, 3, if (lit) ink else text);
                 dot += 5;
             };
-            if (lit or live) {
-                g.rect(x + div(w, 4) - 1, y + h - 7, div(w, 2) + 2, 5, blend(ink, hue, 54));
-                g.rect(x + div(w, 4), y + h - 6, div(w, 2), 3, color);
-            }
             if (t == .slice and lit) {
                 const hits = P.repeats[@intCast(P.value(m, row, step, 3, .roll))];
-                if (hits > 1) for (1..hits) |n| g.rect(x + div(w, 4) + div(div(w, 2) * int(n), int(hits)), y + h - 6, 1, 3, ink);
-                if (P.value(m, row, step, 4, .reverse) != 0) g.text(.small, x + w - 11, y + 2, text, "<");
+                // One notch for each hit of a roll.
+                if (hits > 1) for (0..hits) |n| g.rect(x + 5 + div((w - 10) * int(n), int(hits)), y + h - 8, @max(1, div(w - 10, int(hits)) - 2), 3, ink);
+                if (P.value(m, row, step, 4, .reverse) != 0) g.text(.small, x + w - 11, y + 2, ink, "<");
             }
         }
         if (live) g.frame(x - 1, y - 1, w + 2, h + 2, text);
@@ -436,6 +473,9 @@ const banks = [_][]const P.Id{
     &.{ .compress, .chance, .range, .random, .seed },
     &.{ .length_a, .mute_a, .length_b, .mute_b },
     &.{ .length_c, .mute_c, .length_d, .mute_d },
+    &.{ .chaos, .jump, .stutter, .flip, .warp, .bits },
+    &.{ .fx_x4, .fx_x8, .fx_x16, .fx_loop, .fx_rev, .fx_half },
+    &.{ .fx_oct, .fx_stop, .fx_scatter, .fx_crush, .fx_freeze, .fx_throw },
 };
 pub fn bankOf(index: usize) ?usize {
     for (banks, 0..) |ids, j| for (ids) |id| {
@@ -464,6 +504,31 @@ fn logo(g: *Screen) void {
     }
     g.spaced(.value, 68, 19, text, "SLICE", 3);
     g.spaced(.value, 126, 19, lime, "X4", 2);
+}
+fn perform(a: Draw, y: i32, h: i32) void {
+    const g = a.g;
+    Metal.plate(g, 16, y, g.w - 32, h, pink);
+    const kw = std.math.clamp(div(g.w, 20), 54, 78);
+    for (dice, 0..) |id, j| a.control(24 + kw * int(j), y + 3, kw, h - 5, id, if (j == 0) pink else ice, null);
+    const ph = @min(h - 18, 62);
+    const py = y + div(h - ph, 2);
+    var x = 32 + kw * int(dice.len);
+    a.btn(x, py, 52, ph, "LATCH", amber, a.v.latch, .latch, 0);
+    x += 66;
+    const room = g.w - 26 - x;
+    // Halos first, so that no cap is washed out by its neighbor's light.
+    for (0..2) |pass| for (pads, 0..) |p, j| {
+        const x0 = x + div(int(j) * room, pads.len);
+        const w = x + div(int(j + 1) * room, pads.len) - x0 - 8;
+        const lit = a.m.get(ix(p.id)) != 0;
+        if (pass == 0) {
+            if (lit) halo(g, x0, py, w, ph, p.hue);
+            continue;
+        }
+        cap(g, x0, py, w, ph, p.hue, lit);
+        g.center(if (w >= 44) .value else .small, x0 + div(w, 2), py + div(ph, 2) - 1, if (lit) ink else text, p.label, 0);
+        a.act(x0, py, w, ph, .perform, j);
+    };
 }
 fn inspector(a: Draw, y: i32, h: i32) void {
     const g = a.g;
@@ -523,7 +588,8 @@ pub fn draw(ui: *Ui, s: *const Session, m: *const Module) void {
     a.btn(g.w - 112, 10, 98, 32, "RACK  X", pink, false, .close, 0);
     for ([_]i32{ 7, g.w - 9 }) |edge| for ([_]i32{ 70, div(g.h, 2), g.h - 45 }) |y| Metal.screw(g, edge, y);
     const top = 64;
-    const th = std.math.clamp(div(g.h * 23, 100), 144, 260);
+    const short = g.h < 760;
+    const th = if (short) 130 else std.math.clamp(div(g.h * 20, 100), 150, 250);
     const sw = div((g.w - 42) * 64, 100);
     Metal.plate(g, 16, top, sw, th, ice);
     const right = sw + 26;
@@ -541,10 +607,12 @@ pub fn draw(ui: *Ui, s: *const Session, m: *const Module) void {
     g.rect(right + 8, top + 34, side - 16, 1, ink);
     const kw = div(side - 12, 4);
     for ([_]P.Id{ .divisions, .sensitivity, .speed, .swing }, 0..) |id, j| a.control(right + 6 + int(j) * kw, top + 39 + @max(0, div(th - 175, 2)), kw, @min(130, th - 45), id, ice, null);
-    const bottom = std.math.clamp(div(g.h * 23, 100), 145, 183);
+    const bottom = if (short) 138 else std.math.clamp(div(g.h * 21, 100), 145, 183);
     const iy = g.h - bottom - 30;
     const gy = top + th + 12;
-    const gh = iy - gy - 12;
+    const fh = if (short) 62 else std.math.clamp(div(g.h * 11, 100), 72, 104);
+    const fy = iy - fh - 10;
+    const gh = fy - gy - 10;
     Metal.plate(g, 16, gy, width_px - 32, gh, row_hue);
     const by = gy + 8;
     g.spaced(.small, 30, by + 9, text, "STEP SEQUENCER", 2);
@@ -585,6 +653,14 @@ pub fn draw(ui: *Ui, s: *const Session, m: *const Module) void {
         g.center(.body, 174, cy, text, ">", 0);
         a.act(58, y, 22, rh, .assign, 2 * r);
         a.act(162, y, 24, rh, .assign, 2 * r + 1);
+        const enabled = !mute;
+        for (0..16) |j| {
+            const offset = left + div(int(j), 4) * 6;
+            const x0 = div(int(j) * cw, 16);
+            const x1 = div(int(j + 1) * cw, 16);
+            if (enabled and int(j) < m.nearest(P.dest(r) + 1) and m.get(P.cell(r, j)) == 1)
+                halo(g, offset + x0 + 3, y + 4, x1 - x0 - 6, rh - 8, hue);
+        }
         for (0..16) |j| {
             const offset = left + div(int(j), 4) * 6;
             const x0 = div(int(j) * cw, 16);
@@ -592,6 +668,7 @@ pub fn draw(ui: *Ui, s: *const Session, m: *const Module) void {
             a.pad(r, j, offset + x0 + 3, y + 4, x1 - x0 - 6, rh - 8, false);
         }
     }
+    perform(a, fy, fh);
     inspector(a, iy, bottom);
     const hint = if (v.lock_mode) "LOCK    Select a step, then tap a waveform slice or drag a STEP control. Double-click a control to release it." else "TRIG    Tap pads to toggle. Select LOCK to edit without toggling. Use the row arrows to assign an effect.";
     g.text(.small, 22, g.h - 19, if (ui.status.len > 0) amber else muted, style.fit(if (ui.status.len > 0) ui.status else hint, style.small(g.w - 230)));
@@ -678,4 +755,26 @@ test "Slice X4 all four rows share the waveform and all global controls have rac
             t.ui.draw(t.s);
         }
     }
+}
+
+test "Slice X4 pads hold while pressed and stay down when latched" {
+    const t = try @import("tests.zig").Test.init();
+    defer t.deinit();
+    const eq = std.testing.expectEqual;
+    const m = try t.s.load(0, .{ .kind = .slice_x4 }, null);
+    t.ui.slice_x4 = m.id;
+    for ([_][2]i32{ .{ 1000, 640 }, .{ 1440, 900 } }) |size| {
+        t.ui.screen.resize(size[0], size[1]);
+        t.ui.draw(t.s);
+        const at = try t.spot(.{ .slice_x4 = .{ .id = m.id, .what = .perform, .value = 2 } });
+        t.ui.down(t.s, at[0], at[1], 1);
+        try eq(1, m.get(ix(.fx_x16)));
+        t.ui.up(t.s, at[0], at[1]);
+        try eq(0, m.get(ix(.fx_x16)));
+    }
+    try t.click(.{ .slice_x4 = .{ .id = m.id, .what = .latch } });
+    try t.click(.{ .slice_x4 = .{ .id = m.id, .what = .perform, .value = 7 } });
+    try eq(1, m.get(ix(.fx_stop)));
+    try t.click(.{ .slice_x4 = .{ .id = m.id, .what = .latch } });
+    try eq(0, m.get(ix(.fx_stop)));
 }

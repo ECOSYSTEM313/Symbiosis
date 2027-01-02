@@ -1,4 +1,4 @@
-//! Twenty-two kinds of knobs, drawn with what the screen can do on both of its ways. Places are
+//! Twenty-three kinds of knobs, drawn with what the screen can do on both of its ways. Places are
 //! in points, and round shapes in device pixels, two of which are a point.
 const std = @import("std");
 const Screen = @import("../../screen.zig");
@@ -27,8 +27,9 @@ pub const Knob = enum {
     jewel,
     tophat,
     segment,
+    neon,
 
-    pub const names = [_][]const u8{ "Bakelite", "Fluted", "Skirt", "Soft Cap", "Pointer", "Arc", "Lamp Ring", "Ivory", "Notch", "Bubble", "Chicken Head", "Knurled", "Dome", "Cup", "Disc", "Halo", "Hex Nut", "Dial", "Screw", "Jewel", "Top Hat", "Segments" };
+    pub const names = [_][]const u8{ "Bakelite", "Fluted", "Skirt", "Soft Cap", "Pointer", "Arc", "Lamp Ring", "Ivory", "Notch", "Bubble", "Chicken Head", "Knurled", "Dome", "Cup", "Disc", "Halo", "Hex Nut", "Dial", "Screw", "Jewel", "Top Hat", "Segments", "Neon Ring" };
 };
 
 /// From lower left over the top to lower right, in radians.
@@ -263,5 +264,45 @@ pub fn draw(g: *Screen, what: Knob, p: *const Palette, x: i32, y: i32, small: bo
             g.disc(cx, cy, r * 0.48, p.body, 1);
             ray.draw(r * 0.08, r * 0.42, if (small) 2 else 2.6, p.mark);
         },
+        .neon => {
+            // A matte cap standing in a dark well, and a tube of light around it as far as
+            // it is turned.
+            const ring = r * 1.18;
+            const thick: f32 = if (small) 3.2 else 4.2;
+            g.disc(cx, cy + 1, ring + 4, 0x000000, 0.22);
+            g.disc(cx, cy, ring + 3, Screen.mix(p.core, 0x000000, 1, 3), 1);
+            arc(g, cx, cy, ring, 0, 1, thick, p.line, 1);
+            const lo = @min(from, value);
+            const hi = @max(from, value);
+            if (hi - lo > 0.005) {
+                // Wide and faint first, so the light bleeds into the well.
+                arc(g, cx, cy, ring, lo, hi, thick * 2.6, accent, 0.13);
+                arc(g, cx, cy, ring, lo, hi, thick * 1.7, accent, 0.28);
+                arc(g, cx, cy, ring, lo, hi, thick, accent, 1);
+                arc(g, cx, cy, ring, lo, hi, thick * 0.34, Screen.mix(accent, 0xffffff, 3, 5), 1);
+                for ([_]f32{ lo, hi }) |end| {
+                    g.disc(cx + @sin(turned(end)) * ring, cy - @cos(turned(end)) * ring, thick * 0.5, accent, 1);
+                }
+            }
+            // The cap throws its shadow down, and the light from above lies on its top.
+            g.disc(cx, cy + 5, r * 0.90, 0x000000, 0.30);
+            g.disc(cx, cy + 3, r * 0.86, 0x000000, 0.40);
+            g.disc(cx, cy, r * 0.86, Screen.mix(p.cap, 0xffffff, 1, 5), 1);
+            g.disc(cx, cy + 1, r * 0.84, Screen.mix(p.cap, 0x000000, 1, 3), 1);
+            g.disc(cx, cy, r * 0.74, p.cap, 1);
+            g.disc(cx, cy - r * 0.18, r * 0.48, 0xffffff, 0.05);
+            ray.draw(r * 0.36, r * 0.68, if (small) 2.6 else 3.4, p.mark);
+        },
+    }
+}
+/// A part of the ring, from one value to another. Butt ends, so that what shines through
+/// does not add up where two pieces meet.
+fn arc(g: *Screen, cx: f32, cy: f32, r: f32, from: f32, to: f32, thick: f32, color: u32, alpha: f32) void {
+    const pieces: usize = @max(1, @as(usize, @intFromFloat(@ceil((to - from) * 22))));
+    const step = (to - from) / @as(f32, @floatFromInt(pieces));
+    for (0..pieces) |i| {
+        const a = turned(from + step * @as(f32, @floatFromInt(i)));
+        const b = turned(from + step * @as(f32, @floatFromInt(i + 1)));
+        g.stroke(cx + @sin(a) * r, cy - @cos(a) * r, cx + @sin(b) * r, cy - @cos(b) * r, thick, color, alpha, false);
     }
 }

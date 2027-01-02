@@ -1,4 +1,4 @@
-//! Nineteen caps for the long faders of the desk.
+//! Twenty caps for the long faders of the desk.
 const std = @import("std");
 const Screen = @import("../../screen.zig");
 const Palette = @import("kit.zig").Palette;
@@ -23,8 +23,9 @@ pub const Fader = enum {
     candy,
     stripe,
     hairline,
+    ribbed,
 
-    pub const names = [_][]const u8{ "Wedge", "Chrome", "Saddle", "Flat", "Wood", "Pebble", "Broadcast", "Lever", "British", "Neon", "Tee", "Knife", "Block", "Dome", "Ribbon", "Lens", "Candy", "Stripe", "Hairline" };
+    pub const names = [_][]const u8{ "Wedge", "Chrome", "Saddle", "Flat", "Wood", "Pebble", "Broadcast", "Lever", "British", "Neon", "Tee", "Knife", "Block", "Dome", "Ribbon", "Lens", "Candy", "Stripe", "Hairline", "Ribbed Neon" };
 };
 pub const cap_height: i32 = 32;
 pub const cap_width: i32 = 42;
@@ -233,6 +234,22 @@ pub fn draw(g: *Screen, what: Fader, p: *const Palette, x: i32, y: i32, ink: u32
             g.rect(left + 4, at + 8, cap_width - 8, cap_height - 16, p.glass);
             g.frame(left + 4, at + 8, cap_width - 8, cap_height - 16, if (main) p.accent else p.muted);
             g.rect(left, y - 1, cap_width, 1, if (main) p.accent else ink);
+        },
+        .ribbed => {
+            // A tall matte cap with ribs for the finger, and a lit line in the middle.
+            const lit = if (main) p.accent else ink;
+            const wide = cap_width - 10;
+            g.tint(left + 4, at + 3, wide + 2, cap_height, 0x000000, 60);
+            g.rect(left + 5, at, wide, cap_height, Screen.mix(p.cap, 0x000000, 1, 5));
+            g.rect(left + 5, at, wide, 1, Screen.mix(p.cap, 0xffffff, 1, 3));
+            g.rect(left + 5, at + cap_height - 1, wide, 1, Screen.mix(p.cap, 0x000000, 1, 2));
+            for ([_]i32{ -12, -8, 6, 10 }) |dy| {
+                g.rect(left + 7, y + dy, wide - 4, 1, Screen.mix(p.cap, 0xffffff, 1, 5));
+                g.rect(left + 7, y + dy + 1, wide - 4, 2, Screen.mix(p.cap, 0x000000, 2, 5));
+            }
+            g.tint(left + 3, y - 4, cap_width - 6, 8, lit, 36);
+            g.tint(left + 4, y - 2, cap_width - 8, 4, lit, 80);
+            g.rect(left + 5, y - 1, wide, 2, lit);
         },
     }
 }

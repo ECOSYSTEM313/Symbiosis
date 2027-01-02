@@ -2192,6 +2192,7 @@ pub fn up(ui: *Ui, s: *Session, x: i32, y: i32) void {
         .timeline => |g| Timeline.drop(ui, s, &g),
         .pack => |g| ui.say(Packs.leave(ui, s, g)),
         .sample_keys => |g| SampleKeys.release(ui, s, g),
+        .sx_lock => |g| SliceX4.release(ui, s, g),
         .dj => |g| DJ.drop(ui, s, g, x, y),
         .lab => |g| Lab.drop(ui, s, &g, x, y),
         .piano, .widget_preview => notes.letGo(ui, s),
@@ -2212,6 +2213,7 @@ pub fn empty(ui: *Ui, s: *Session) void {
     notes.letGo(ui, s);
     ui.unhand(s);
     if (ui.drag == .dj) DJ.release(ui, s, ui.drag.dj);
+    if (ui.drag == .sx_lock) SliceX4.release(ui, s, ui.drag.sx_lock);
     ui.drag = .none;
 }
 /// What the Edit menu means for one line of text that is being written. False if it
@@ -3646,6 +3648,10 @@ pub fn release(ui: *Ui, s: *Session, ch: u16) void {
 }
 /// Lets them all go, when the window is not in front any more.
 pub fn letGo(ui: *Ui, s: *Session) void {
+    if (ui.drag == .sx_lock and ui.drag.sx_lock.momentary) {
+        SliceX4.release(ui, s, ui.drag.sx_lock);
+        ui.drag = .none;
+    }
     if (ui.drag == .dj) {
         DJ.release(ui, s, ui.drag.dj);
         ui.drag = .none;

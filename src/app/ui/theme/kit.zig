@@ -48,7 +48,7 @@ pub const Kit = enum {
             .seventies => .{ .knob = .fluted, .fader = .chrome, .meter = .plasma },
             .eighties => .{ .knob = .soft, .fader = .saddle, .meter = .ladder },
             .nineties => .{ .knob = .ring, .fader = .wood, .meter = .lcd },
-            .modern => .{ .knob = .arc, .fader = .flat, .meter = .bar },
+            .modern => .{ .knob = .neon, .fader = .ribbed, .meter = .bar },
             .toy => .{ .knob = .bubble, .fader = .pebble, .meter = .dots },
             .fifties => .{ .knob = .chicken, .fader = .wedge, .meter = .eye, .edge = .off },
             .hifi => .{ .knob = .knurl, .fader = .knife, .meter = .vfd, .face = .glass },
