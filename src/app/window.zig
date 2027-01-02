@@ -1545,7 +1545,7 @@ fn searchFolders(request: Ui.Preferences.FolderRequest) void {
             call(void, panel, "setMessage:", .{string(switch (kind) {
                 .dj => "Choose music folders to scan for the DJ library, including subfolders.",
                 .plugins => "Choose trusted folders containing VST3 or CLAP plug-ins. Plug-ins run code on your Mac.",
-                .drums => "Choose sample folders to browse in DRUM CANYON.",
+                .drums => "Choose sample folders to browse in Drum Station.",
             })});
             if (call(isize, panel, "runModal", .{}) != 1) return;
             var names: [Locations.most + 1][]const u8 = undefined;

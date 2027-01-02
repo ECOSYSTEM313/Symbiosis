@@ -1,14 +1,14 @@
-# Pedals
+# Pedalboard
 
 [70s pedals](70s/README.md) · [Modern pedals](Modern/README.md) · [Build your own board](#build-your-own-board)
 
-Choose from ten pedals with 28 factory presets. Try [Neon Current](Modern/README.md) for a single stereo path through Cinder X, Spiral D2 and Velvet Sky 80, or use Signal Garden for two parallel amps.
+Choose from eleven pedals with 32 factory presets. Try [Neon Current](Modern/README.md) for a single stereo path through Cinder X, Spiral D2 and Velvet Sky 80, or use Signal Garden for two parallel amps.
 
 ## Signal Garden
 
 [Play the Witch King project](Signal%20Garden.symbiosis) · [Audio track chain](Signal%20Garden.symbiosis-chain) · [Pedal gallery](../../../Docs/EffectPanels.md#70s-pedals)
 
-For a keyboard, open the project, select the Signal Garden track and play a bass note. The clip is empty. For guitar or a recording, open the triangle on a pedal, **Board Split**, **Board Return**, **Tube Amp**, **Cabinet** or **Arc Flange 80** and select **CHAIN → Signal Garden → ADD**. This creates an audio track. Choose its input and enable monitoring, or drag audio onto it.
+For a keyboard, open the project, select the Signal Garden track and play a bass note. The clip is empty. For guitar or a recording, open the triangle on a pedal, **Pedalboard**, **Board Return**, **Tube Amp**, **Cabinet** or **Arc Flange 80** and select **CHAIN → Signal Garden → ADD**. This creates an audio track. Choose its input and enable monitoring, or drag audio onto it.
 
 [![Signal Garden in the Symbiosis rack](../../../Docs/PanelPreviews/signal-garden.png)](../../../Docs/PanelPreviews/signal-garden.png)
 
@@ -16,21 +16,21 @@ Start with **MIX** on Board Return. Hard left isolates the driven amp, hard righ
 
 | Where | Signal path | Try |
 | --- | --- | --- |
-| Front | Wah701 → Boost701 → Board Split | Turn on the boost and vary the picking level. |
+| Front | Wah701 → Boost701 → Pedalboard | Turn on the boost and vary the picking level. |
 | A | Fuzz703 → Drive701 → British amp → Vibe701 → closed cabinet | Switch the fuzz from IC to Deep. Compare the attack with Drive701 engaged. |
 | B | Fuzz701 → Fuzz702 → clean amp → Chorus701 → open cabinet | Turn on one fuzz, then the other. Listen for the difference in cleanup as you lower the guitar volume. |
 | Out | Board Return → Arc Flange 80 → channel | Bypass the flanger to hear the two paths without the final sweep. |
 
 ## Build your own board
 
-1. Select a track and double-click **Board Split** in **Audio effects → Pedals**. Symbiosis opens the rack and wires two independently editable amps, speakers and a return. A compatible amp and cabinet already on the serial path can carry A. Double-clicking the splitter again selects the existing board.
-2. On Board Split choose **NEXT**, then double-click a pedal. Leave NEXT at **Auto** for the usual positions. A manual setting remains selected until changed. Moving NEXT leaves earlier cables alone.
+1. Select a track and double-click **Pedalboard** in **Audio effects → Pedalboard**. Symbiosis opens the rack and wires two independently editable amps, speakers and a return. A compatible amp and cabinet already on the serial path can carry A. Double-clicking the splitter again selects the existing board.
+2. On Pedalboard choose **NEXT**, then double-click a pedal. Leave NEXT at **Auto** for the usual positions. A manual setting remains selected until changed. Moving NEXT leaves earlier cables alone.
 3. Use **Rack → Wide** to follow both paths. **3U** gives you the taller stompboxes. The lower device strip follows path A. Select the B devices in the rack. Dragging a device to empty rack space makes a loose module for hand patching.
 4. Use **CHAIN → KEEP** to save the board with the track's devices and internal cables. External keys and cables to other tracks belong to the project.
 
 | NEXT | Where a new effect goes |
 | --- | --- |
-| Auto | Gain, fuzz, wah and Cinder X before the split. Vibe701, Chorus701 and Arc Flange 80 in loop A. Spiral D2, Tide Relay 80 and Velvet Sky 80 after the amps. |
+| Auto | Gain, fuzz, wah, Fang X and Cinder X before the split. Vibe701, Chorus701 and Arc Flange 80 in loop A. Spiral D2, Tide Relay 80 and Velvet Sky 80 after the amps. |
 | Front | Before the splitter, so both amps hear it. |
 | A In / B In | Before the selected amp. |
 | Loop A / Loop B | After that amp and before its speaker. |
@@ -54,7 +54,7 @@ Matching modes reconstruct the input at center through unity paths, except for i
 
 ## Stompboxes
 
-Open **Audio effects → Pedals → 70s** or search by name. Each pedal has a silver footswitch and a triangle for its own factory presets. The eight stompboxes run at 4× and report 23 frames of latency each. The four drive models run independent left and right circuits. Fuzz701 links the battery load and Wah701 links the detector. Modulation can create stereo movement from a mono signal.
+Open **Audio effects → Pedalboard → 70s** or search by name. Each pedal has a silver footswitch and a triangle for its own factory presets. The eight stompboxes run at 4× and report 23 frames of latency each. The four drive models run independent left and right circuits. Fuzz701 links the battery load and Wah701 links the detector. Modulation can create stereo movement from a mono signal.
 
 [Gain and fuzz circuits](70s/Drive.md) · [Optical phase and chorus](70s/Modulation.md) · [Wah and asymmetric fuzz](70s/README.md)
 

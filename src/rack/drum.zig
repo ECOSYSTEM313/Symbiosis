@@ -37,9 +37,10 @@ pub fn padTitle(m: *const Module, buf: *[48]u8) []const u8 {
     }
 }
 
-/// Three banks of a 4x4 pad controller. Each pad owns an independent module.
+/// Eight banks of a 4x4 pad controller. Each pad owns an independent module.
 pub const bank = 16;
-pub const pads = 3 * bank;
+pub const pads = 8 * bank;
+pub const banks = pads / bank;
 pub const first_key = 36;
 /// Keep every original mixer index in place. New banks repeat the entire
 /// control layout, so a control ID always identifies one pad in one bank.
@@ -52,11 +53,17 @@ pub const attack = 5 * bank;
 pub const sustain = 6 * bank;
 pub const controls = [_]usize{ level, side, choke, mute, solo, attack, sustain };
 const stride = controls.len * bank;
+pub const slots = 3;
+pub const fx_names = [_][]const u8{ "Off", "Drive", "Fold", "Crush", "Low pass", "High pass", "Band pass", "Punch", "Squash", "Ring" };
+pub fn insert(pad: usize, slot: usize) usize {
+    return legacy + 1 + (pad * slots + slot) * 2;
+}
 pub const legacy = controls.len * pads;
 pub fn control(base: usize, pad: usize) usize {
     return pad / bank * stride + base + pad % bank;
 }
 pub fn padAt(index: usize) usize {
+    if (index > legacy) return (index - legacy - 1) / (2 * slots);
     return index / stride * bank + index % bank;
 }
 pub fn controlAt(index: usize) usize {
@@ -105,8 +112,8 @@ pub fn onPad(kind: drums.Kind, count: usize) usize {
     return if (kind == .wolf16 or drums.Synth.follows(kind)) drums.controls(kind).len else count - 1;
 }
 pub const rack_params = blk: {
-    @setEvalBranchQuota(20000);
-    var a: [legacy + 1]Param = undefined;
+    @setEvalBranchQuota(2000000);
+    var a: [legacy + 1 + pads * slots * 2]Param = undefined;
     for (0..pads) |i| {
         const suffix = std.fmt.comptimePrint(" {d}", .{i + 1});
         a[control(level, i)] = .{ .name = "LEVEL" ++ suffix, .max = 125, .initial = 100 };
@@ -117,6 +124,12 @@ pub const rack_params = blk: {
         a[control(attack, i)] = .{ .name = "ATTACK" ++ suffix, .min = -100, .max = 100, .initial = 0 };
         a[control(sustain, i)] = .{ .name = "SUSTAIN" ++ suffix, .min = -100, .max = 100, .initial = 0 };
     }
+    for (0..pads) |i| for (0..slots) |slot| {
+        const index = insert(i, slot);
+        const suffix = std.fmt.comptimePrint(" {d}.{d}", .{ i + 1, slot + 1 });
+        a[index] = .{ .name = "INSERT" ++ suffix, .labels = &fx_names, .max = fx_names.len - 1, .initial = 0 };
+        a[index + 1] = .{ .name = "AMOUNT" ++ suffix, .initial = 50 };
+    };
     // Written even at zero. Only old files lacking this setting fold GM
     // cymbals and percussion back into the first sixteen keys.
     a[legacy] = .{ .name = "GM LEGACY", .max = 1, .initial = 0, .hidden = true, .fixed = true };
@@ -331,7 +344,69 @@ const Shaper = struct {
         return input * both(sh.gain);
     }
 };
+// Fixed state per pad and insert. Process before the pad fader and meter.
+// Shape controls move continuously. A slot change clears only its own state.
+const Insert = struct {
+    kind: i32 = 0,
+    amount: f32 = 0,
+    goal: f32 = 0,
+    z1: Pair = @splat(0),
+    z2: Pair = @splat(0),
+    envelope: f32 = 0,
+    phase: f32 = 0,
+
+    fn prepare(f: *Insert, m: *const Module, index: usize) void {
+        const kind = m.nearest(index);
+        const amt = m.heard(index + 1) * 0.01;
+        if (f.kind != kind) f.* = .{ .kind = kind, .amount = amt };
+        f.goal = amt;
+    }
+
+    fn process(f: *Insert, x: Pair, rate: f32, time: *const Timing) Pair {
+        if (f.kind == 0) return x;
+        f.amount += time.smooth * (f.goal - f.amount);
+        const a = f.amount;
+        switch (f.kind) {
+            1 => {
+                const u = x * both(1 + 11 * a);
+                return u / (both(1) + @abs(u)) * both(1 - 0.33 * a);
+            },
+            2 => return @sin(x * both(1 + 9 * a)) * both(1 - 0.36 * a),
+            3 => {
+                f.phase -= 1;
+                if (f.phase <= 0) {
+                    const n = @exp2(14 - 11 * a);
+                    f.z1 = @round(x * both(n)) / both(n);
+                    f.phase += @max(1, rate * a * a / 4200);
+                }
+                return f.z1;
+            },
+            4, 5, 6 => {
+                const hz = @min(0.44 * rate, 45 * @exp2(8.45 * a));
+                const g = @tan(std.math.pi * hz / rate);
+                const band = (f.z1 + both(g) * (x - f.z2)) / both(1 + g * (g + 1.25));
+                const low = f.z2 + both(g) * band;
+                f.z1 = both(2) * band - f.z1;
+                f.z2 = both(2) * low - f.z2;
+                return if (f.kind == 4) low else if (f.kind == 5) x - low - both(1.25) * band else band * both(1.25);
+            },
+            7, 8 => {
+                const peak = @reduce(.Max, @abs(x));
+                f.envelope += (peak - f.envelope) * (if (peak > f.envelope) time.rise else time.release);
+                if (f.kind == 7) return x * both(1 + 3 * a * @max(0, peak - f.envelope) / @max(peak, 1e-8));
+                return x * both((1 + a) / (1 + 5 * a * f.envelope));
+            },
+            9 => {
+                f.phase += (24 + a * a * 1550) / rate;
+                f.phase -= @floor(f.phase);
+                return x * both(@cos(std.math.tau * f.phase));
+            },
+            else => return x,
+        }
+    }
+};
 const Pad = struct {
+    chain: [slots]Insert = @splat(.{}),
     shaper: Shaper = .{},
     gain: [2]Module.Glide = @splat(.{}),
     /// A choke, a mute or a solo on another pad fades the current strike to rest.
@@ -359,7 +434,9 @@ const Pad = struct {
             }
             const gain = Pair{ p.gain[0].next(left, m.rate), p.gain[1].next(right, m.rate) };
             const dry = d.next(trim, 0.5 * m.rate);
-            const y = (if (shaping) p.shaper.next(dry, time) else dry) * gain * both(p.fade);
+            var wet = if (shaping) p.shaper.next(dry, time) else dry;
+            for (&p.chain) |*fx| wet = fx.process(wet, m.rate, time);
+            const y = wet * gain * both(p.fade);
             x.* += y;
             peak = @max(peak, @reduce(.Max, @abs(y)));
         }
@@ -372,7 +449,7 @@ const Pad = struct {
 const Route = struct {
     frames: u64 = 0,
     first: [sig.block]Ref = undefined,
-    clicks: u64 = 0,
+    clicks: u128 = 0,
 
     const Ref = struct {
         cable: u8,
@@ -388,18 +465,25 @@ const Route = struct {
     }
 };
 
-fn padBit(i: usize) u64 {
-    return @as(u64, 1) << @intCast(i);
+fn padBit(i: usize) u128 {
+    return @as(u128, 1) << @intCast(i);
 }
 
-/// The pads of a rack, as far as sound is concerned. Their synths are modules.
+/// Standalone voices use the first word. A rack has a second word for its upper banks.
+pub fn audition(m: *Module, pad: usize) void {
+    if (pad >= pads or (pad >= 64 and m.kind != .drums)) return;
+    const word = if (pad < 64) &m.poked else &m.state.drums.high_hits;
+    _ = word.fetchOr(@as(u64, 1) << @intCast(pad % 64), .monotonic);
+}
+
 pub const Kit = struct {
+    high_hits: @import("wide").Value(u64) = .init(0),
     /// Main thread only. A draft edit may already have moved a voice while
     /// the audio thread is still running the previous plan's pad map.
-    assigned: u64 = 0,
+    assigned: u128 = 0,
     route: [pads]usize = undefined,
-    allowed: u64 = 0,
-    aliases: u64 = 0,
+    allowed: u128 = 0,
+    aliases: u128 = 0,
     rate: f32 = 0,
     time: Timing = undefined,
     routes: [pads + groups]Route = @splat(.{}),
@@ -409,9 +493,9 @@ pub const Kit = struct {
         if (present) k.assigned |= padBit(pad) else k.assigned &= ~padBit(pad);
     }
 
-    fn prepare(k: *Kit, m: *const Module, populated: u64) void {
+    fn prepare(k: *Kit, m: *const Module, populated: u128) void {
         // Only populated pads can solo. Solos add together, and mute always wins.
-        var solos: u64 = 0;
+        var solos: u128 = 0;
         k.allowed = 0;
         var occupied = populated;
         while (occupied != 0) : (occupied &= occupied - 1) {
@@ -426,8 +510,8 @@ pub const Kit = struct {
         if (solos != 0) k.allowed &= solos;
     }
 
-    fn collect(k: *Kit, in: *const Inputs, poked: u64, from: usize, to: usize) u64 {
-        var strikes: u64 = poked & k.allowed;
+    fn collect(k: *Kit, in: *const Inputs, poked: u128, from: usize, to: usize) u128 {
+        var strikes: u128 = poked & k.allowed;
         var clicks = strikes;
         while (clicks != 0) : (clicks &= clicks - 1) {
             const i = @ctz(clicks);
@@ -460,6 +544,7 @@ pub const Kit = struct {
         // its knobs once, even when a roll wakes it many times.
         if (!d.awake) d.refresh(c);
         const p = &d.mix;
+        for (&p.chain, 0..) |*fx, slot| fx.prepare(m, insert(i, slot));
         const shaping = p.shaper.configure(m.heard(control(attack, i)), m.heard(control(sustain, i)), !d.awake);
         const out = m.out[0].audio.data[0][0..];
         var peak: f32 = 0;
@@ -468,9 +553,9 @@ pub const Kit = struct {
         // Mouse strikes precede notes on the first frame, in pad order.
         if (r.clicks & padBit(i) != 0) {
             p.fade = 1;
-            d.hit(c, click, @intCast(first_key + i), .{ .once = true });
+            d.hit(c, click, keyOf(i), .{ .once = true });
         }
-        if (r.clicks != 0) p.choked = std.math.log2_int(u64, r.clicks) != i;
+        if (r.clicks != 0) p.choked = std.math.log2_int(u128, r.clicks) != i;
         var at = from;
         var frames = r.frames;
         while (frames != 0) : (frames &= frames - 1) {
@@ -498,10 +583,10 @@ pub const Kit = struct {
     pub fn process(k: *Kit, m: *Module, in: *const Inputs, from: usize, to: usize) void {
         const out = m.out[0].audio.data[0][0..];
         @memset(out[from..to], both(0));
-        const poked = if (from == 0) m.poked.swap(0, .monotonic) else 0;
-        var populated: u64 = 0;
-        var awake: u64 = 0;
-        var metering: u64 = 0;
+        const poked: u128 = if (from == 0) @as(u128, m.poked.swap(0, .monotonic)) | (@as(u128, k.high_hits.swap(0, .monotonic)) << 64) else 0;
+        var populated: u128 = 0;
+        var awake: u128 = 0;
+        var metering: u128 = 0;
         for (in.pads, 0..) |child, i| {
             const c = child orelse continue;
             populated |= padBit(i);
@@ -526,7 +611,7 @@ pub const Kit = struct {
         } else false;
         if (awake == 0 and metering == 0 and poked == 0 and !incoming) return;
 
-        var strikes: u64 = 0;
+        var strikes: u128 = 0;
         if (awake != 0 or poked != 0 or incoming) {
             if (k.rate != m.rate) {
                 k.time = .at(m.rate);
@@ -547,24 +632,23 @@ pub const Kit = struct {
         }
     }
 };
-/// New kits map three contiguous banks to keys 36 through 83. Key 35
-/// still plays the kick and notes outside this range keep the old fallback.
+/// Keep slots 1–48 at notes 36–83. Extend upward, wrapping after note 127.
+pub fn keyOf(pad: usize) u7 {
+    return @truncate(pad + first_key);
+}
 pub fn padOf(key: u7) usize {
-    return switch (key) {
-        first_key...first_key + pads - 1 => key - first_key,
-        35 => 0,
-        else => 1,
-    };
+    return key -% @as(u7, first_key);
 }
 /// Legacy GM projects used pitches above the first bank as aliases for
 /// cymbals, toms and percussion. Each new pad overrides only its own alias.
 pub fn padFor(rack: *const Module, key: u7) usize {
     return routedPad(key, if (rack.get(legacy) != 0) ~rack.state.drums.assigned else 0);
 }
-fn routedPad(key: u7, aliases: u64) usize {
+fn routedPad(key: u7, aliases: u128) usize {
     const direct = padOf(key);
     if (direct < bank or aliases & padBit(direct) == 0) return direct;
     return switch (key) {
+        35 => 0,
         52, 55, 57 => 49 - first_key,
         53, 59 => 51 - first_key,
         54, 69, 70, 82 => 44 - first_key,

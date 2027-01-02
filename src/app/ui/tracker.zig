@@ -94,7 +94,7 @@ pub const alias_warning = "Load a sound on this pad first. This kit uses GM alia
 fn canWrite(ui: *Ui, rack: ?*const Module) bool {
     const kit = rack orelse return true;
     const pad = ui.tracker.column;
-    if (Drum.padFor(kit, @intCast(Drum.first_key + pad)) == pad) return true;
+    if (Drum.padFor(kit, Drum.keyOf(@intCast(pad))) == pad) return true;
     ui.status = alias_warning;
     ui.tracker.typed = null;
     return false;
@@ -290,7 +290,7 @@ pub fn paste(ui: *Ui, s: *Session) void {
     n.start = ui.tracker.row * by + n.start % by;
     n.lane = laneOf(s);
     n.marked = false;
-    if (rack != null) n.pitch = @intCast(Drum.first_key + ui.tracker.column) else n.voice = @intCast(ui.tracker.column);
+    if (rack != null) n.pitch = Drum.keyOf(@intCast(ui.tracker.column)) else n.voice = @intCast(ui.tracker.column);
     if (replacement) |i| {
         // Reserve storage before replacing a cell. If the gesture pool is
         // full, leave the original cell intact.
@@ -398,7 +398,7 @@ fn digit(ui: *Ui, s: *Session, d: u32) void {
     if (chosen(ui, s)) |i| return change(ui, s, i, field, v);
     // On a pad, a velocity is enough for a hit.
     if (drums(s) and field == .vel) {
-        const pitch: u7 = @intCast(Drum.first_key + t.column);
+        const pitch: u7 = Drum.keyOf(@intCast(t.column));
         if (v > 0 and put(ui, s, pitch, @intCast(v))) hear(ui, s, pitch, @intCast(v));
         return;
     }
@@ -420,7 +420,7 @@ pub fn turn(ui: *Ui, s: *Session, field: Field, by: i64) void {
 fn note(ui: *Ui, s: *Session, k: usize) void {
     const t = &ui.tracker;
     const kit = drums(s);
-    const pitch: u7 = if (kit) @intCast(Drum.first_key + t.column) else @intCast(@min(127, 12 * (ui.keys.octave + 1) + @as(i32, @intCast(k))));
+    const pitch: u7 = if (kit) Drum.keyOf(@intCast(t.column)) else @intCast(@min(127, 12 * (ui.keys.octave + 1) + @as(i32, @intCast(k))));
     if (chosen(ui, s)) |i| {
         change(ui, s, i, if (kit) .vel else .note, if (kit) ui.keys.velocity else pitch);
     } else if (!put(ui, s, pitch, ui.keys.velocity)) return;
@@ -526,7 +526,7 @@ pub fn touch(ui: *Ui, s: *Session, x: i32, y: i32, twice: bool) void {
         if (chosen(ui, s) != null) {
             erase(ui, s);
         } else {
-            const pitch: u7 = if (kit) @intCast(Drum.first_key + t.column) else @intCast(@min(127, 12 * (ui.keys.octave + 1)));
+            const pitch: u7 = if (kit) Drum.keyOf(@intCast(t.column)) else @intCast(@min(127, 12 * (ui.keys.octave + 1)));
             _ = put(ui, s, pitch, ui.keys.velocity);
         }
     } else if (kit) {

@@ -14,7 +14,7 @@ const Str = []const u8;
 pub fn explain(e: anyerror) Str {
     return work.explain(e) orelse switch (e) {
         error.PathAlreadyExists => "Choose a new destination. Existing files and source folders are protected.",
-        error.Fm1NeedsDrums => "This slot has drum or sampler notes. Import the whole project for a DRUM CANYON preview.",
+        error.Fm1NeedsDrums => "This slot has drum or sampler notes. Import the whole project for a Drum Station preview.",
         error.NoFm1Clip => "Select a MIDI clip on the instrument track.",
         error.NoFm1Device => "Choose a track with a single FM-1 instrument.",
         error.NoFm1Slot => "Make room for a new grid clip on this track.",

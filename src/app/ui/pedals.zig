@@ -23,6 +23,7 @@ title: []const u8,
 caption: []const u8,
 pub fn forKind(kind: Module.Kind) ?Self {
     return switch (kind) {
+        .fang_x => .{ .modern = .metal, .mark = .bolt, .case = 0x14151b, .plinth = black, .stripe = .{ 0xd9fa66, 0xe55c6a, 0x75f0d2 }, .title = "FANG X", .caption = "HIGH GAIN" },
         .cinder_x => .{ .modern = .drive, .mark = .bolt, .case = 0x13151a, .plinth = black, .stripe = .{ 0, 0, 0 }, .title = "CINDER X", .caption = "MULTISTAGE DRIVE" },
         .spiral_d2 => .{ .modern = .delay, .mark = .echo, .case = 0x13151a, .plinth = black, .stripe = .{ 0, 0, 0 }, .title = "SPIRAL D2", .caption = "DUAL DELAY" },
         .fuzz701 => .{ .mark = .sun, .case = 0x853922, .plinth = 0x301d1b, .stripe = .{ 0xe95b2d, 0xff9b33, 0xffdc76 }, .title = "FUZZ 701", .caption = "TRANSISTOR FUZZ" },

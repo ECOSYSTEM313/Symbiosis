@@ -42,6 +42,7 @@ pub fn draw(ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32) void {
         switch (m.kind) {
             .keys => "ACTION",
             .mallet => "STRIKE",
+            .helix_f8 => "FM A-C",
             else => "OSC",
         },
         "FILTER",
@@ -49,6 +50,7 @@ pub fn draw(ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32) void {
         switch (m.kind) {
             .keys => "FM + VA",
             .mallet => "BODIES",
+            .helix_f8 => "D-H LINK",
             .artemis => "PAIRS",
             .octavia => "CIRCUIT",
             else => "ORCH",
@@ -76,7 +78,8 @@ pub fn draw(ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32) void {
         } else {
             panel.setting(ui, s, m, index, left + 2, top);
             var buf: [16]u8 = undefined;
-            g.center(.small, left + 73, top + 21, accent, panel.shown(&m.about.params[index], m.nearest(index), &buf), 0);
+            const ratio = if (m.kind == .helix_f8) Ui.PolyVintage.ratioLabel(index, m.nearest(index), &buf) else null;
+            g.center(.small, left + 73, top + 21, accent, ratio orelse panel.shown(&m.about.params[index], m.nearest(index), &buf), 0);
             g.rect(left + 55, top + 34, 36, 2, back);
             g.rect(left + 55, top + 34, @intFromFloat(36 * m.shareAt(index, m.heard(index))), 2, accent);
         }
@@ -85,7 +88,7 @@ pub fn draw(ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32) void {
 
 test "compact poly filter switch and instrument modulation retain automation addresses" {
     const expectEqual = @import("std").testing.expectEqual;
-    for ([_]Module.Kind{ .keys, .mallet, .artemis, .octavia, .traveler }) |kind| {
+    for ([_]Module.Kind{ .keys, .mallet, .helix_f8, .artemis, .octavia, .traveler }) |kind| {
         const struck = kind == .keys or kind == .mallet;
         try expectEqual(if (struck) @as(usize, 48) else 24, parameterAt(kind, 24));
         try expectEqual(if (struck) @as(usize, 35) else 48, parameterAt(kind, 48));

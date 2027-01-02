@@ -454,6 +454,14 @@ pub const Ready = enum {
     mallet_pipe,
     mallet_bell,
     mallet_tine,
+    helix_ivory,
+    helix_crystal,
+    helix_aurora,
+    helix_halo,
+    helix_copper,
+    helix_reed,
+    helix_grid,
+    helix_carbon,
 };
 pub const pluto1_patches = &[_]Ready{ .pluto1_glass, .pluto1_wire, .pluto1_reed, .pluto1_weight, .pluto1_ember, .pluto1_flick };
 pub const cabinets = &[_]Ready{ .enceladus, .miranda, .nereid, .pleiades, .rigel, .hyperion, .vesta1_brass, .vesta1_orbit };
@@ -517,6 +525,14 @@ pub fn programRole(k: Ready) ?programs.Role {
         .mallet_pipe => .percussion,
         .mallet_bell => .percussion,
         .mallet_tine => .percussion,
+        .helix_ivory => .piano,
+        .helix_crystal => .piano,
+        .helix_aurora => .pad,
+        .helix_halo => .pad,
+        .helix_copper => .lead,
+        .helix_reed => .lead,
+        .helix_grid => .arp,
+        .helix_carbon => .bass,
 
         else => null,
     };
@@ -565,7 +581,7 @@ const catalog = blk: {
             .neptune => "66",
             .europa => "67",
             .vega => "68",
-            .kepler_16b, .slide_m3, .drift_v8, .vesta1_brass, .vesta1_orbit, .pluto1_glass, .pluto1_wire, .pluto1_reed, .pluto1_weight, .pluto1_ember, .pluto1_flick, .pales3, .cardea6, .fons4, .consus7, .minerva1, .romulus1, .romulus1_strings, .faraday1x, .vidar_e1, .digitalis_x, .substation01, .scorpio900, .daphne_ex, .bode21, .bode_choir, .bode_drift, .dark_lord, .dark_velvet, .dark_relay, .dark_claw, .dark_hive, .king_fly, .kf_hornet, .kf_house, .kf_bee, .kf_ant, .primo1, .apollo1, .vulcan1, .leto_silk, .leto_swell, .leto_orbit, .leto_scream, .leto_brass, .leto_stab, .leto_cascade, .leto_velvet, .ceres_glass, .ceres_film, .ceres_wire, .ceres_volt, .ceres_relay, .ceres_lattice, .ceres_carbon, .ceres_ember, .artemis_opal, .artemis_haze, .artemis_pearl, .artemis_lance, .artemis_arc, .artemis_loom, .artemis_bit, .artemis_rubber, .octavia_halo, .octavia_aurora, .octavia_silica, .octavia_flare, .octavia_orbit, .octavia_rush, .octavia_mirror, .octavia_floor, .traveler_transit, .traveler_lagoon, .traveler_ivory, .traveler_spire, .traveler_torch, .traveler_steps, .traveler_flight, .traveler_vapor, .keys_grand, .keys_upright, .keys_tine, .keys_reed, .keys_stage, .keys_fm, .keys_combo, .keys_felt, .mallet_wood, .mallet_bar, .mallet_wire, .mallet_skin, .mallet_plate, .mallet_pipe, .mallet_bell, .mallet_tine => continue,
+            .kepler_16b, .slide_m3, .drift_v8, .vesta1_brass, .vesta1_orbit, .pluto1_glass, .pluto1_wire, .pluto1_reed, .pluto1_weight, .pluto1_ember, .pluto1_flick, .pales3, .cardea6, .fons4, .consus7, .minerva1, .romulus1, .romulus1_strings, .faraday1x, .vidar_e1, .digitalis_x, .substation01, .scorpio900, .daphne_ex, .bode21, .bode_choir, .bode_drift, .dark_lord, .dark_velvet, .dark_relay, .dark_claw, .dark_hive, .king_fly, .kf_hornet, .kf_house, .kf_bee, .kf_ant, .primo1, .apollo1, .vulcan1, .leto_silk, .leto_swell, .leto_orbit, .leto_scream, .leto_brass, .leto_stab, .leto_cascade, .leto_velvet, .ceres_glass, .ceres_film, .ceres_wire, .ceres_volt, .ceres_relay, .ceres_lattice, .ceres_carbon, .ceres_ember, .helix_ivory, .helix_crystal, .helix_aurora, .helix_halo, .helix_copper, .helix_reed, .helix_grid, .helix_carbon, .artemis_opal, .artemis_haze, .artemis_pearl, .artemis_lance, .artemis_arc, .artemis_loom, .artemis_bit, .artemis_rubber, .octavia_halo, .octavia_aurora, .octavia_silica, .octavia_flare, .octavia_orbit, .octavia_rush, .octavia_mirror, .octavia_floor, .traveler_transit, .traveler_lagoon, .traveler_ivory, .traveler_spire, .traveler_torch, .traveler_steps, .traveler_flight, .traveler_vapor, .keys_grand, .keys_upright, .keys_tine, .keys_reed, .keys_stage, .keys_fm, .keys_combo, .keys_felt, .mallet_wood, .mallet_bar, .mallet_wire, .mallet_skin, .mallet_plate, .mallet_pipe, .mallet_bell, .mallet_tine => continue,
             .oberon => "70",
             .helix => "71",
             .andromeda => "72",
@@ -762,6 +778,14 @@ const ready = blk: {
         .mallet_pipe = programs.mallet_pipe,
         .mallet_bell = programs.mallet_bell,
         .mallet_tine = programs.mallet_tine,
+        .helix_ivory = programs.helix_ivory,
+        .helix_crystal = programs.helix_crystal,
+        .helix_aurora = programs.helix_aurora,
+        .helix_halo = programs.helix_halo,
+        .helix_copper = programs.helix_copper,
+        .helix_reed = programs.helix_reed,
+        .helix_grid = programs.helix_grid,
+        .helix_carbon = programs.helix_carbon,
 
         .vulcan1 = @import("../rack/devices/vulcan1/patches.zig").patch,
         .consus7 = @import("../rack/devices/consus7/patches.zig").patch,

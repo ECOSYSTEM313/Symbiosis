@@ -38,9 +38,10 @@ pub const pads = struct {
     const step = 50;
     const h = 27;
     const controls = 4 * step + 8;
-    pub const synth = controls + 4 * unit + 8;
+    const inserts = controls + 4 * unit + 8;
+    pub const synth = inserts + 200;
     /// Wide enough for the synth with the most knobs.
-    pub const w = synth + 16 * unit + 8;
+    pub const w = synth + 18 * unit + 8;
     pub const tall = 2 * line + sample;
     fn at(x: i32, y: i32, i: usize) [2]i32 {
         const k: i32 = @intCast(i);
@@ -88,7 +89,7 @@ fn units(p: *const Module.Param) i32 {
 pub fn stacks(kind: Module.Kind) bool {
     if (std.mem.findScalar(Module.Kind, &Module.Pocket.kinds, kind) != null) return false;
     switch (kind) {
-        .keys, .mallet, .artemis, .octavia, .traveler, .leto, .ceres, .cl1_morph, .slice_x4, .ion_p8, .wave16, .sample_keys, .mega_parsec, .drums, .zones, .courier, .wolf16, .pigeon => return false,
+        .loop_loom, .midi_scope, .pulse_follow, .keys, .mallet, .helix_f8, .artemis, .octavia, .traveler, .leto, .ceres, .cl1_morph, .slice_x4, .ion_p8, .wave16, .sample_keys, .mega_parsec, .drums, .zones, .courier, .wolf16, .pigeon => return false,
         else => {},
     }
     if (Stacks.has(kind)) return false;
@@ -105,9 +106,11 @@ pub fn widthOf(kind: Module.Kind, lines: i32) i32 {
 fn wide(kind: Module.Kind, m: ?*const Module, lines: i32) i32 {
     if (Pedals.forKind(kind)) |f| return f.width();
     if (std.mem.findScalar(Module.Kind, &Module.Pocket.kinds, kind) != null) return Ui.Fm1.width;
+    if (kind == .loop_loom) return @import("loop_loom.zig").width;
+    if (kind == .midi_scope or kind == .pulse_follow) return 354;
     if (kind == .slice_x4) return Ui.SliceX4.width;
     if (kind == .cl1_morph) return Ui.Spectral.width;
-    if (kind == .keys or kind == .mallet or kind == .artemis or kind == .octavia or kind == .traveler or kind == .leto or kind == .ceres) return @import("poly_keys.zig").width;
+    if (kind == .keys or kind == .mallet or kind == .helix_f8 or kind == .artemis or kind == .octavia or kind == .traveler or kind == .leto or kind == .ceres) return @import("poly_keys.zig").width;
     if (kind == .ion_p8) return Ui.IonP8.width;
     if (kind == .wave16) return Ui.Wave16.width;
     if (kind == .sample_keys) return Ui.SampleKeys.width;
@@ -198,6 +201,8 @@ pub fn draw(ui: *Ui, s: *const Session, m: *const Module, origin: i32, y: i32, l
     if (Pedals.forKind(m.kind)) |f| return f.wide(ui, s, m, origin, y);
     const x = origin + Ui.PolyVintage.mini(ui, m, origin, y, lines);
     if (m.state == .pocket) return Ui.Fm1.draw(ui, s, m, x, y, lines);
+    if (m.kind == .loop_loom) return @import("loop_loom.zig").draw(ui, s, m, x, y, lines);
+    if (m.kind == .midi_scope or m.kind == .pulse_follow) return @import("live_tools.zig").draw(ui, s, m, x, y);
     if (m.kind == .slice_x4) return Ui.SliceX4.compact(ui, s, m, x, y);
     if (m.kind == .cl1_morph) return Ui.Spectral.compact(ui, s, m, x, y);
     if (m.state == .poly_keys) return @import("poly_keys.zig").draw(ui, s, m, x, y);
@@ -250,6 +255,7 @@ pub fn dot(ui: *Ui, s: *const Session, m: *const Module, index: usize, x: i32, y
 // The panel fits eight letters. Keep the full names for cable targets,
 // automation, host parameters and saved settings.
 fn knobLabel(kind: Module.Kind, name: []const u8) []const u8 {
+    if (kind == .wolf16 and std.mem.eql(u8, name, "FILTER ENV")) return "FILT ENV";
     if (kind == .grain) {
         if (std.mem.eql(u8, name, "Ratchet max")) return "Rat max";
         if (std.mem.eql(u8, name, "Loop seed")) return "Seed";
@@ -396,6 +402,26 @@ pub fn padSwitch(ui: *Ui, m: *const Module, index: usize, x: i32, y: i32, w: i32
     const color = if (Drum.controlAt(index) == Drum.solo) style.cv else style.drums;
     ui.small(x, y, w, h, label, if (lit or w > 30) color else style.dim, lit, .{ .choice = .{ .setting = .{ .id = m.id, .index = index }, .by = 1 } });
 }
+/// Shared insert strip for the compact rack and the expanded pad editor.
+pub fn padEffects(ui: *Ui, m: *const Module, x: i32, y: i32) void {
+    const g = &ui.screen;
+    g.text(.small, x, y, style.dim, "PAD FX        DRAG AMOUNT");
+    for (0..Drum.slots) |slot| {
+        const i = Drum.insert(m.chosen, slot);
+        const at = y + 17 + @as(i32, @intCast(slot)) * 37;
+        var buf: [16]u8 = undefined;
+        const kind: usize = @intCast(m.nearest(i));
+        const color: u32 = if (kind == 0) style.dim else style.teal;
+        const amt = m.nearest(i + 1);
+        ui.small(x, at, 21, 27, if (slot == 0) "v" else "^", style.dim, false, .{ .canyon = .{ .fx_move = .{ .id = m.id, .index = slot } } });
+        ui.small(x + 24, at, 23, 27, "<", color, false, .{ .choice = .{ .setting = .{ .id = m.id, .index = i }, .by = -1 } });
+        ui.small(x + 49, at, 78, 27, Drum.fx_names[kind], color, false, .{ .choice = .{ .setting = .{ .id = m.id, .index = i }, .by = 1 } });
+        g.rect(x + 130, at, 54, 27, style.deep);
+        g.center(.small, x + 157, at + 12, color, style.print(&buf, "{d}%", .{amt}), 0);
+        g.rect(x + 130, at + 24, @divTrunc(amt * 54, 100), 3, color);
+        ui.hit(x + 130, at, 54, 27, .{ .knob = .{ .id = m.id, .index = i + 1 } });
+    }
+}
 fn drawPads(ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32) void {
     const g = &ui.screen;
     const bank = m.chosen / Drum.bank;
@@ -419,8 +445,8 @@ fn drawPads(ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32) void {
     }
     const chosen = s.patch.onPad(m.id, m.chosen);
     const left = x + pads.controls - 4;
-    var buf: [16]u8 = undefined;
-    choice(ui, left, y, style.print(&buf, "PAD {d} · KEY {d}", .{ m.chosen + 1, m.chosen + Drum.first_key }), if (chosen) |c| drums.short(Module.synthOf(c.kind).?) else "EMPTY");
+    var buf: [24]u8 = undefined;
+    choice(ui, left, y, style.print(&buf, "PAD {d} · KEY {d}", .{ m.chosen + 1, Drum.keyOf(m.chosen) }), if (chosen) |c| drums.short(Module.synthOf(c.kind).?) else "EMPTY");
     for ([_]i32{ -1, 1 }, [_]i32{ left, left + unit }) |by, side| ui.hit(side, y, unit, 48, .{ .synth = .{ .id = m.id, .by = by } });
     setting(ui, s, m, Drum.control(Drum.level, m.chosen), left + 2 * unit, y);
     setting(ui, s, m, Drum.control(Drum.choke, m.chosen), left, y + line);
@@ -428,10 +454,11 @@ fn drawPads(ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32) void {
     const bottom = y + 2 * line + 6;
     setting(ui, s, m, Drum.control(Drum.attack, m.chosen), left + 3 * unit, y);
     setting(ui, s, m, Drum.control(Drum.sustain, m.chosen), left + 3 * unit, y + line);
-    for (0..3) |b| ui.small(x + 1 + @as(i32, @intCast(b)) * 34, bottom, 30, 26, &.{'A' + @as(u8, @intCast(b))}, style.drums, bank == b, .{ .canyon = .{ .bank = .{ .id = m.id, .index = b } } });
-    ui.button(x + 103, bottom, 93, "STEPS", style.drums, false, .{ .canyon = .{ .open = m.id } });
+    for (0..Drum.banks) |b| ui.small(x + 1 + @as(i32, @intCast(b)) * 24, bottom, 22, 26, &.{'A' + @as(u8, @intCast(b))}, style.drums, bank == b, .{ .canyon = .{ .bank = .{ .id = m.id, .index = b } } });
+    ui.button(left + 150, bottom, 50, "STEPS", style.drums, false, .{ .canyon = .{ .open = m.id } });
     padSwitch(ui, m, Drum.control(Drum.mute, m.chosen), left, bottom, 71, 26, "MUTE");
     padSwitch(ui, m, Drum.control(Drum.solo, m.chosen), left + 76, bottom, 70, 26, "SOLO");
+    padEffects(ui, m, x + pads.inserts, y + 6);
     g.rect(x + pads.synth - 9, y, 1, 140, style.edge);
     const c = chosen orelse return;
     const params = Module.describe(c.kind).params;

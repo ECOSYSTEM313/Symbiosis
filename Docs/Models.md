@@ -26,7 +26,8 @@ Use the current family name or a sound description. Try **cabinet cardea6**, **c
 | Vela 08 | Analog synth |
 | Coral Reef 12 | Divide-down synth |
 | Sample Keys E1 | Sampling keyboard |
-| Wolf 16 | Sampler |
+| [Wolf 16](DrumStation.md#play-and-shape-wolf-16) | Sampler with ADSR and envelope-controlled multimode filter |
+| [Helix F8](../Instruments/Poly/Helix/README.md) | 16-voice FM, eight operators and two morphable graphs |
 | Grain 24 | Granular synth |
 
 ## Factory patches
@@ -181,6 +182,8 @@ Use the current family name or a sound description. Try **cabinet cardea6**, **c
 
 | Model | Type |
 | --- | --- |
+| [Note Glass](LiveTools.md#note-glass-and-touch-map) | MIDI event monitor |
+| [Touch Map](LiveTools.md#note-glass-and-touch-map) | Per-note expression curves |
 | Ibex N01 | Arpeggiator |
 | Orion N02 | Chords |
 | Sheepdog N03 | Scale |
@@ -226,7 +229,7 @@ Use the current family name or a sound description. Try **cabinet cardea6**, **c
 | Chimera D12 | 3-band compressor |
 | Stampede D13 | Drum punch |
 | Tidemark D14 | Loudness meter |
-| Transient D15 | Transient shaper |
+| [Transient D15](LiveTools.md#delay-t10-and-transient-d15) | Wide or three-band transient shaper |
 | Compass D16 | Level and width |
 | Hush D18 | Noise reduction |
 | Still D17 | Voice care |
@@ -256,6 +259,8 @@ They have numbers of their own, written with a line, and are not part of the X s
 
 | Model | Type |
 | --- | --- |
+| [Out & Back](LiveTools.md#out--back) | Hardware insert with round-trip compensation |
+| [Groove Dust](LiveTools.md#groove-dust) | Record wear, pitch drift and surface noise |
 | Conflux X01 | Console |
 | Glowworm X02 | Preamp |
 | Lodestone X03 | Tape machine |
@@ -296,11 +301,11 @@ They have numbers of their own, written with a line, and are not part of the X s
 
 ## 70s pedals
 
-The [eight pedals](EffectPanels.md#70s-pedals) have individual footswitches and fourfold oversampling. [Board Split and Board Return](../src/fx/Pedals/README.md) send them through parallel amps. Open **Audio effects → Pedals → 70s** to find them.
+The [eight pedals](EffectPanels.md#70s-pedals) have individual footswitches and fourfold oversampling. [Pedalboard and Board Return](../src/fx/Pedals/README.md) send them through parallel amps. Open **Audio effects → Pedalboard → 70s** to find them.
 
 ## Modern pedals
 
-[Cinder X](EffectPanels.md#cinder_x) runs six drive cores at four times the session rate. [Spiral D2](EffectPanels.md#spiral_d2) runs two clocks with separate stereo feedback and a shared ducking key. [Neon Current](../src/fx/Pedals/Modern/README.md) combines them with a stereo ensemble.
+[Fang X](EffectPanels.md#fang_x) combines a linked gate with four high-gain circuits. [Cinder X](EffectPanels.md#cinder_x) runs six drive cores at four times the session rate. [Spiral D2](EffectPanels.md#spiral_d2) runs two clocks with separate stereo feedback and a shared ducking key. [Neon Current](../src/fx/Pedals/Modern/README.md) combines them with a stereo ensemble.
 
 ## 80s FX
 
@@ -319,7 +324,9 @@ Browse the [thirteen native processors](../src/fx/80s/README.md) by sound and co
 | Rattle T07 | Stutter |
 | Scramble T08 | Memory scrambler |
 | Bender T09 | Time bender |
-| Delay T10 | Delay |
+| [Delay T10](LiveTools.md#delay-t10-and-transient-d15) | Delay in milliseconds, samples or centimetres |
+| [Pulse Pilot](LiveTools.md#pulse-pilot) | CV clock input for tempo |
+| [Loop Loom](LoopLoom.md) | Stereo looper with overdub and undo |
 | DICE T11 | Modular stutter |
 | Rainfall T12 | 16-band delay |
 
@@ -361,7 +368,7 @@ Browse the [thirteen native processors](../src/fx/80s/README.md) by sound and co
 
 | Model | Type |
 | --- | --- |
-| DRUM CANYON | 48-pad drum rack |
+| Drum Station | [128-pad drum rack with three inserts per pad](DrumStation.md) |
 | Vampyre K01 | Kick |
 | Mutant K02 | Snare |
 | Wizard K03 | Snare |

@@ -22,7 +22,7 @@ fn blank() !Test {
     return t;
 }
 
-test "DRUM CANYON paints an entire drag as one edit in the selected clip, including a short final page" {
+test "Drum Station paints an entire drag as one edit in the selected clip, including a short final page" {
     const t = try blank();
     defer t.deinit();
     const s = t.s;
@@ -55,7 +55,7 @@ test "DRUM CANYON paints an entire drag as one edit in the selected clip, includ
     try expect(Ui.Tracker.drums(s));
 }
 
-test "DRUM CANYON hit controls survive a project round trip and leave overlapping performances alone" {
+test "Drum Station hit controls survive a project round trip and leave overlapping performances alone" {
     const t = try blank();
     defer t.deinit();
     const s = t.s;
@@ -91,7 +91,7 @@ test "DRUM CANYON hit controls survive a project round trip and leave overlappin
     try expect(hit.backwards);
 }
 
-test "DRUM CANYON turns only the drum pattern into notes and refuses a partial conversion" {
+test "Drum Station turns only the drum pattern into notes and refuses a partial conversion" {
     const t = try Test.init();
     defer t.deinit();
     const s = t.s;
@@ -121,7 +121,7 @@ test "DRUM CANYON turns only the drum pattern into notes and refuses a partial c
     try equal(Track.Clip.max_played, restored.count);
 }
 
-test "DRUM CANYON maps and automates mute and solo and respects the performance lock" {
+test "Drum Station maps and automates mute and solo and respects the performance lock" {
     const t = try Test.init();
     defer t.deinit();
     const s = t.s;
@@ -151,7 +151,7 @@ test "DRUM CANYON maps and automates mute and solo and respects the performance 
     try expect(ui.tab == .canyon);
 }
 
-test "DRUM CANYON asks before replacing occupied pads and invalidates stale slice requests" {
+test "Drum Station asks before replacing occupied pads and invalidates stale slice requests" {
     const t = try blank();
     defer t.deinit();
     const s = t.s;
@@ -162,6 +162,8 @@ test "DRUM CANYON asks before replacing occupied pads and invalidates stale slic
     try t.click(.{ .pad = .{ .id = id, .index = 0 } });
     const previous = s.patch.onPad(id, 1).?;
     try t.click(.{ .canyon = .{ .mode = .attacks } });
+    try t.click(.{ .canyon = .{ .pieces = 128 } });
+    try equal(128, t.ui.canyon.pieces);
     try t.click(.{ .canyon = .{ .pieces = 4 } });
     try t.click(.{ .canyon = .slice });
     try expect(t.ui.canyon.pending != null);
@@ -179,7 +181,7 @@ test "DRUM CANYON asks before replacing occupied pads and invalidates stale slic
     try equal(512, Session.sampler(s.patch.onPad(id, 0).?).?.latest.?.sample.clean.len);
 }
 
-test "DRUM CANYON opens a blank drum track without replacing a different instrument" {
+test "Drum Station opens a blank drum track without replacing a different instrument" {
     const t = try Test.init();
     defer t.deinit();
     const s = t.s;
@@ -193,7 +195,7 @@ test "DRUM CANYON opens a blank drum track without replacing a different instrum
     try equal(1, s.slot().?.clip.count);
 }
 
-test "DRUM CANYON keeps the locked editor when creating a clip and accepts dropped audio on its pad names" {
+test "Drum Station keeps the locked editor when creating a clip and accepts dropped audio on its pad names" {
     const t = try blank();
     defer t.deinit();
     const s = t.s;
@@ -217,7 +219,7 @@ test "DRUM CANYON keeps the locked editor when creating a clip and accepts dropp
     try equal(4000, ui.canyon.preview.?.cuts.?[4]);
 }
 
-test "DRUM CANYON edits a timeline block independently of the grid clip" {
+test "Drum Station edits a timeline block independently of the grid clip" {
     const t = try blank();
     defer t.deinit();
     const s = t.s;
@@ -232,7 +234,7 @@ test "DRUM CANYON edits a timeline block independently of the grid clip" {
     try equal(39, s.slot().?.clip.played[0].pitch);
 }
 
-test "DRUM CANYON sample folders open beside pads, audition, drag, double-click and survive rescans" {
+test "Drum Station sample folders open beside pads, audition, drag, double-click and survive rescans" {
     const t = try blank();
     defer t.deinit();
     const ui = t.ui;
@@ -323,7 +325,7 @@ test "DRUM CANYON sample folders open beside pads, audition, drag, double-click 
     try expect(ui.expandedClip());
 }
 
-test "DRUM CANYON drops onto empty steps and pad squares, auditions pad 48 and opens its shaper" {
+test "Drum Station drops onto empty steps and pad squares, auditions pad 48 and opens its shaper" {
     const t = try blank();
     defer t.deinit();
     const s = t.s;
@@ -364,7 +366,7 @@ test "DRUM CANYON drops onto empty steps and pad squares, auditions pad 48 and o
     }
 }
 
-test "DRUM CANYON drops instruments onto the pad grid in a kit with legacy keys" {
+test "Drum Station drops instruments onto the pad grid in a kit with legacy keys" {
     const t = try blank();
     defer t.deinit();
     const s = t.s;
@@ -389,4 +391,52 @@ test "DRUM CANYON drops instruments onto the pad grid in a kit with legacy keys"
     try t.click(.{ .canyon = .pads });
     try t.click(cell(16, 4));
     try equal(52, s.slot().?.clip.notes()[0].pitch);
+}
+
+test "Drum Station scrolls banks, loads Wolf on the final pad and saves its reordered chain" {
+    const t = try blank();
+    defer t.deinit();
+    const s = t.s;
+    const ui = t.ui;
+    ui.screen.resize(1280, 800);
+    const rack = Ui.notes.kitOf(s).?;
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const files = try t.files(&tmp);
+    defer for (files) |path| alloc.free(path);
+    try t.click(.{ .canyon = .pads });
+    try t.click(.{ .canyon = .{ .bank = .{ .id = rack.id, .index = 6 } } });
+    @import("canyon.zig").wheel(ui, s, 1);
+    try equal(112, ui.canyon.first_row);
+    const pad = Ui.Action{ .pad = .{ .id = rack.id, .index = 127 } };
+    const point = try t.spot(pad);
+    ui.drop(s, point[0], point[1], files[0..1]);
+    try t.click(pad);
+    try equal(127, rack.chosen);
+    const voice = s.patch.onPad(rack.id, 127).?;
+    try expect(voice.kind == .wolf16 and Session.sampler(voice).?.latest != null);
+    for ([_]usize{ 6, 7, 8, 9, 11, 12, 26 }) |idx| _ = try t.spot(.{ .knob = .{ .id = voice.id, .index = idx } });
+    try t.click(.{ .choice = .{ .setting = .{ .id = voice.id, .index = 25 }, .by = 1 } });
+    try equal(1, voice.get(25));
+    const index = Drum.insert(127, 2);
+    try t.click(.{ .choice = .{ .setting = .{ .id = rack.id, .index = index }, .by = 1 } });
+    const drag = try t.spot(.{ .knob = .{ .id = rack.id, .index = index + 1 } });
+    t.drag(drag, .{ drag[0], drag[1] - 30 });
+    const amount = rack.get(index + 1);
+    try expect(amount > 50);
+    try t.click(.{ .canyon = .{ .fx_move = .{ .id = rack.id, .index = 2 } } });
+    try equal(0, rack.get(index));
+    try equal(1, rack.get(index - 2));
+    try equal(amount, rack.get(index - 1));
+    try t.click(.{ .canyon = .pads });
+    try t.click(cell(127, 0));
+    try equal(35, s.slot().?.clip.notes()[0].pitch);
+    const saved = try Project.write(alloc, s);
+    defer alloc.free(saved);
+    const reloaded = try Project.read(alloc, 48000, saved);
+    defer reloaded.destroy();
+    const next = Ui.notes.kitOf(reloaded).?;
+    try equal(1, next.get(index - 2));
+    try equal(amount, next.get(index - 1));
+    try equal(1, reloaded.patch.onPad(next.id, 127).?.get(25));
 }

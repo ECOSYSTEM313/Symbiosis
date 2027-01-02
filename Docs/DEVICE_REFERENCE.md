@@ -19,8 +19,9 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 - [Delay and reverb](#delay-and-reverb)
 - [Pitch and resonance](#pitch-and-resonance)
 - [80s FX](#80s-fx)
-- [Pedals](#pedals)
-- [Pedals · 70s](#pedals--70s)
+- [Pedalboard](#pedalboard)
+- [Pedalboard · 70s](#pedalboard--70s)
+- [Pedalboard · Modern](#pedalboard--modern)
 - [Voice](#voice)
 - [Whole chains](#whole-chains)
 - [Oscillators](#oscillators)
@@ -148,6 +149,8 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | L TO | 1 to 100, 100 |
 | L FADE | 0 to 100, 10 |
 | TOUCH | 0 to 100, 25 |
+| FILTER | Low*, Band, High, Notch, Peak, Off |
+| FILTER ENV | -100 to 100, 0 |
 | PITCH | By key*, Fixed |
 | VOICES | 1 to 8, 8 |
 | KEY | 0 to 127, 0 |
@@ -2282,6 +2285,76 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | OPEN | 0 to 100, 80 |
 | BRIGHT | 0 to 100, 68 |
 
+### Helix F8, 8-operator FM poly
+
+[View full panel](PolyPanels.md#helix-f8)
+
+**In:** Notes (notes), Pitch (cv), Cutoff (cv)<br>
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| VOICES | 1 to 16, 16 |
+| ASSIGN | Poly*, Quad, Dual, Chord, Solo, Unison |
+| ENGINE | Phase*, Chip 6, Linear, Ring, Fold, Vowel, Warp, AM |
+| GLIDE | 0 to 2000, 0 |
+| STEPS | Smooth*, Gliss |
+| DETUNE | 0 to 100, 12 |
+| SPREAD | 0 to 100, 44 |
+| DRIFT | 0 to 100, 0 |
+| CHORD1 | -24 to 24, 4 |
+| CHORD2 | -24 to 24, 7 |
+| CHORD3 | -24 to 24, 11 |
+| VOLUME | 0 to 100, 78 |
+| ALGO A | Pairs*, Chain, Twin, Fan, Split, Triad, Stack, Cloud, Bell, Brass, Keys, Reed, Tower, Stars, Comb, Chord, Orbit, Loop, Cross, Knot, Quad, Helix, Wheel, Mirror, Climb, Spoke, Chime, Cascade, Wire, Halo, Ladder, Sum |
+| ALGO B | Pairs, Chain, Twin, Fan*, Split, Triad, Stack, Cloud, Bell, Brass, Keys, Reed, Tower, Stars, Comb, Chord, Orbit, Loop, Cross, Knot, Quad, Helix, Wheel, Mirror, Climb, Spoke, Chime, Cascade, Wire, Halo, Ladder, Sum |
+| MORPH | 0 to 100, 8 |
+| INDEX | 0 to 100, 35 |
+| FEEDBACK | 0 to 100, 17 |
+| PROFILE | Pure, Chime*, Reed, Wire, Hollow, Cloud, Glass, Brass |
+| RATIO A | -3200 to 3200, 100 |
+| LEVEL A | 0 to 100, 92 |
+| RATIO B | -3200 to 3200, 100 |
+| LEVEL B | 0 to 100, 43 |
+| RATIO C | -3200 to 3200, 100 |
+| LEVEL C | 0 to 100, 36 |
+| CUTOFF | 20 to 18000, 8100 |
+| RES | 0 to 100, 10 |
+| DRIVE | 0 to 100, 14 |
+| TRACK | 0 to 100, 35 |
+| SWEEP | -100 to 100, 8 |
+| FATT | 1 to 7000, 2 |
+| FDEC | 2 to 9000, 1080 |
+| FSUS | 0 to 100, 9 |
+| FREL | 3 to 9000, 440 |
+| TOUCH | -100 to 100, 46 |
+| VELOCITY | 0 to 100, 65 |
+| INDEX ENV | -100 to 100, 45 |
+| ATTACK | 1 to 7000, 3 |
+| DECAY | 2 to 9000, 1940 |
+| SUSTAIN | 0 to 100, 40 |
+| RELEASE | 3 to 10000, 510 |
+| RATE | 1 to 250, 35 |
+| VIB | 0 to 100, 0 |
+| MOTION | 0 to 100, 0 |
+| ENSEMBLE | Off, Slow*, Dual, Trio |
+| DEPTH | 0 to 100, 36 |
+| WET | 0 to 100, 13 |
+| ARP | Off*, Up, Down, Bounce |
+| CLOCK | Quarter, Eighth, 16th*, 32nd |
+| RATIO D | -3200 to 3200, 300 |
+| LEVEL D | 0 to 100, 31 |
+| RATIO E | -3200 to 3200, 200 |
+| LEVEL E | 0 to 100, 28 |
+| RATIO F | -3200 to 3200, 700 |
+| LEVEL F | 0 to 100, 18 |
+| RATIO G | -3200 to 3200, 300 |
+| LEVEL G | 0 to 100, 17 |
+| RATIO H | -3200 to 3200, 500 |
+| LEVEL H | 0 to 100, 24 |
+| PATCH IN | Off*, A, B, C, D, E, F, G, H |
+| PATCH TO | A*, B, C, D, E, F, G, H, Out |
+
 ## Mono
 
 ### Vela 08, Analog synth
@@ -2329,34 +2402,28 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ## Drums
 
-### DRUM CANYON, 48 drum pads
+### Drum Station, 128 drum pads
+
+[View full panel](DrumStation.md)
 
 **In:** Notes (notes)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
 | --- | --- |
-| LEVEL 1 to 16 | 0 to 125, 100 |
-| PAN 1 to 16 | -100 to 100, 0 |
-| CHOKE 1 to 16 | Off*, 1, 2, 3, 4 |
-| MUTE 1 to 16 | Off*, On |
-| SOLO 1 to 16 | Off*, On |
-| ATTACK 1 to 16 | -100 to 100, 0 |
-| SUSTAIN 1 to 16 | -100 to 100, 0 |
-| LEVEL 17 to 32 | 0 to 125, 100 |
-| PAN 17 to 32 | -100 to 100, 0 |
-| CHOKE 17 to 32 | Off*, 1, 2, 3, 4 |
-| MUTE 17 to 32 | Off*, On |
-| SOLO 17 to 32 | Off*, On |
-| ATTACK 17 to 32 | -100 to 100, 0 |
-| SUSTAIN 17 to 32 | -100 to 100, 0 |
-| LEVEL 33 to 48 | 0 to 125, 100 |
-| PAN 33 to 48 | -100 to 100, 0 |
-| CHOKE 33 to 48 | Off*, 1, 2, 3, 4 |
-| MUTE 33 to 48 | Off*, On |
-| SOLO 33 to 48 | Off*, On |
-| ATTACK 33 to 48 | -100 to 100, 0 |
-| SUSTAIN 33 to 48 | -100 to 100, 0 |
+| LEVEL 1 to 128 | 0 to 125, 100 |
+| PAN 1 to 128 | -100 to 100, 0 |
+| CHOKE 1 to 128 | Off*, 1, 2, 3, 4 |
+| MUTE 1 to 128 | Off*, On |
+| SOLO 1 to 128 | Off*, On |
+| ATTACK 1 to 128 | -100 to 100, 0 |
+| SUSTAIN 1 to 128 | -100 to 100, 0 |
+| INSERT 1 to 128 · slot 1 | Off*, Drive, Fold, Crush, Low pass, High pass, Band pass, Punch, Squash, Ring |
+| AMOUNT 1 to 128 · slot 1 | 0 to 100, 50 |
+| INSERT 1 to 128 · slot 2 | Off*, Drive, Fold, Crush, Low pass, High pass, Band pass, Punch, Squash, Ring |
+| AMOUNT 1 to 128 · slot 2 | 0 to 100, 50 |
+| INSERT 1 to 128 · slot 3 | Off*, Drive, Fold, Crush, Low pass, High pass, Band pass, Punch, Squash, Ring |
+| AMOUNT 1 to 128 · slot 3 | 0 to 100, 50 |
 
 ### Vampyre K01, Kick
 
@@ -3576,6 +3643,36 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | --- | --- |
 | KNOB 1 to 8 | 0 to 16383, 0 |
 
+### Note Glass, Event monitor
+
+[View full panel](EffectPanels.md#midi_scope)
+
+**In:** Notes (notes)<br>
+**Out:** All (notes), Melody (notes), Bass (notes), Chords (notes), Drums (notes)
+
+| Setting | Values |
+| --- | --- |
+| DISPLAY | Live*, Hold |
+| EVENTS | All*, Notes, Control |
+
+### Touch Map, MPE curves
+
+[View full panel](EffectPanels.md#mpe_bend)
+
+**In:** Notes (notes)<br>
+**Out:** All (notes), Melody (notes), Bass (notes), Chords (notes), Drums (notes)
+
+| Setting | Values |
+| --- | --- |
+| PRESS | 0 to 200, 100 |
+| P CURVE | -100 to 100, 0 |
+| SLIDE | 0 to 200, 100 |
+| S CURVE | -100 to 100, 0 |
+| BEND | -200 to 200, 100 |
+| B CURVE | -100 to 100, 0 |
+| TIMBRE | 0 to 200, 100 |
+| T CURVE | -100 to 100, 0 |
+
 ## Dynamics
 
 ### Transient D15
@@ -3589,6 +3686,12 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | --- | --- |
 | AMOUNT | -100 to 100, 50 |
 | CV AMT | -100 to 100, 50 |
+| BANDS | Wide*, Three |
+| LOW HZ | 40 to 900, 180 |
+| HIGH HZ | 1000 to 14000, 3500 |
+| LOW | -100 to 100, 50 |
+| MID | -100 to 100, 50 |
+| HIGH | -100 to 100, 50 |
 
 ### Compass D16, Level and width
 
@@ -5157,6 +5260,42 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | OUT DB | -36 to 12, -3 |
 | MIX | 0 to 100, 100 |
 
+### Groove Dust, Record wear
+
+[View full panel](EffectPanels.md#lathe)
+
+**In:** In (audio)<br>
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| SPEED | 33 1/3*, 45, 78 |
+| WEAR | 0 to 100, 32 |
+| DRIVE | 0 to 100, 18 |
+| WOW | 0 to 100, 16 |
+| DUST | 0 to 100, 0 |
+| HISS | 0 to 100, 0 |
+| WIDTH | 0 to 100, 85 |
+| INNER | 0 to 100, 20 |
+| MIX | 0 to 100, 100 |
+
+### Out & Back, Hardware loop
+
+[View full panel](EffectPanels.md#send_return)
+
+**In:** In (audio)<br>
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| MODE | Off*, Auto, Manual |
+| SEND | 1/2, 3/4*, 5/6, 7/8, 9/10, 11/12, 13/14, 15/16, 17/18, 19/20, 21/22, 23/24, 25/26, 27/28, 29/30, 31/32, 33/34, 35/36, 37/38, 39/40, 41/42, 43/44, 45/46, 47/48, 49/50, 51/52, 53/54, 55/56, 57/58, 59/60, 61/62, 63/64, 65/66, 67/68, 69/70, 71/72, 73/74, 75/76, 77/78, 79/80, 81/82, 83/84, 85/86, 87/88, 89/90, 91/92, 93/94, 95/96, 97/98, 99/100, 101/102, 103/104, 105/106, 107/108, 109/110, 111/112, 113/114, 115/116, 117/118, 119/120, 121/122, 123/124, 125/126, 127/128, 129/130, 131/132, 133/134, 135/136, 137/138, 139/140, 141/142, 143/144, 145/146, 147/148, 149/150, 151/152, 153/154, 155/156, 157/158, 159/160, 161/162, 163/164, 165/166, 167/168, 169/170, 171/172, 173/174, 175/176, 177/178, 179/180, 181/182, 183/184, 185/186, 187/188, 189/190, 191/192, 193/194, 195/196, 197/198, 199/200, 201/202, 203/204, 205/206, 207/208, 209/210, 211/212, 213/214, 215/216, 217/218, 219/220, 221/222, 223/224, 225/226, 227/228, 229/230, 231/232, 233/234, 235/236, 237/238, 239/240, 241/242, 243/244, 245/246, 247/248, 249/250, 251/252, 253/254, 255/256 |
+| RETURN | 1/2, 3/4*, 5/6, 7/8, 9/10, 11/12, 13/14, 15/16, 17/18, 19/20, 21/22, 23/24, 25/26, 27/28, 29/30, 31/32, 33/34, 35/36, 37/38, 39/40, 41/42, 43/44, 45/46, 47/48, 49/50, 51/52, 53/54, 55/56, 57/58, 59/60, 61/62, 63/64, 65/66, 67/68, 69/70, 71/72, 73/74, 75/76, 77/78, 79/80, 81/82, 83/84, 85/86, 87/88, 89/90, 91/92, 93/94, 95/96, 97/98, 99/100, 101/102, 103/104, 105/106, 107/108, 109/110, 111/112, 113/114, 115/116, 117/118, 119/120, 121/122, 123/124, 125/126, 127/128, 129/130, 131/132, 133/134, 135/136, 137/138, 139/140, 141/142, 143/144, 145/146, 147/148, 149/150, 151/152, 153/154, 155/156, 157/158, 159/160, 161/162, 163/164, 165/166, 167/168, 169/170, 171/172, 173/174, 175/176, 177/178, 179/180, 181/182, 183/184, 185/186, 187/188, 189/190, 191/192, 193/194, 195/196, 197/198, 199/200, 201/202, 203/204, 205/206, 207/208, 209/210, 211/212, 213/214, 215/216, 217/218, 219/220, 221/222, 223/224, 225/226, 227/228, 229/230, 231/232, 233/234, 235/236, 237/238, 239/240, 241/242, 243/244, 245/246, 247/248, 249/250, 251/252, 253/254, 255/256 |
+| SEND DB | -60 to 12, -12 |
+| BACK DB | -60 to 12, 0 |
+| TRIM SMP | -48000 to 192000, 0 |
+| MIX | 0 to 100, 100 |
+
 ## Modulation
 
 ### Flock M01, Chorus
@@ -6122,6 +6261,23 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | D LENGTH | 1 to 16, 16 |
 | D MUTE | Off*, On |
 
+### Loop Loom, Live looper
+
+[View full panel](EffectPanels.md#loop_loom)
+
+**In:** In (audio), Punch (cv)<br>
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| QUANT | Free*, Beat, Bar |
+| SYNC | Off, Tempo* |
+| REVERSE | Off*, On |
+| MONITOR | 0 to 100, 100 |
+| LOOP DB | -60 to 6, 0 |
+| FEEDBACK | 0 to 100, 100 |
+| SEAM MS | 0 to 30, 3 |
+
 ## Pitch and resonance
 
 ### Doppler P01, Frequency shift
@@ -6575,9 +6731,38 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | CV AMT | -100 to 100, 50 |
 | MIX | 0 to 100, 50 |
 
-## Pedals
+### Velvet Sky 80, Stereo ensemble
 
-### Board Split, Dual amp sends
+[View full panel](EffectPanels.md#velvet_sky80)
+
+**In:** In (audio), Depth (cv)<br>
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| MODE | Silk, Wide, Rush, Bloom, Twin, Trio, Strings, Drift, Halo, Air, Chamber, Still, Orbit, Focus, Swell, Hybrid* |
+| RATE HZ | 0.03 to 3, 0.25 |
+| DEPTH | 0 to 100, 65 |
+| DELAY MS | 6 to 22, 12 |
+| WANDER | 0 to 100, 22 |
+| ANALOG | 0 to 100, 60 |
+| DIGITAL | 0 to 100, 25 |
+| PITCH | 0 to 100, 15 |
+| CENTS | 0 to 24, 6 |
+| DIFFUSE | 0 to 100, 25 |
+| CROSS | 0 to 100, 24 |
+| DRIVE DB | -12 to 18, 3 |
+| BASS HZ | 40 to 400, 120 |
+| AIR | 0 to 100, 50 |
+| WIDTH | 0 to 200, 130 |
+| PROTECT | 0 to 100, 60 |
+| CENTER | Lock*, Blend, Wet |
+| CV AMT | -100 to 100, 50 |
+| MIX | 0 to 100, 72 |
+
+## Pedalboard
+
+### Pedalboard, Dual amp sends
 
 [View full panel](EffectPanels.md#board_split)
 
@@ -6608,7 +6793,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | LEVEL DB | -30 to 6, 0 |
 | MIX | 0 to 100, 50 |
 
-## Pedals · 70s
+## Pedalboard · 70s
 
 ### Fuzz701, Battery fuzz
 
@@ -6751,6 +6936,87 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | DELAY MS | 3 to 12, 6.5 |
 | WIDTH | 0 to 100, 56 |
 | DRIVE | 0 to 100, 35 |
+| CV AMT | -100 to 100, 50 |
+| MIX | 0 to 100, 100 |
+
+## Pedalboard · Modern
+
+### Cinder X, Drive workstation
+
+[View full panel](EffectPanels.md#cinder_x)
+
+**In:** In (audio), Drive (cv)<br>
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| CORE | Germanium, Feedback, Shunt, LED, Dual Tube*, Hybrid |
+| PRE | Direct*, Treble, Mid FET |
+| EQ | Reverse, Scoop, Tilt* |
+| GUITAR | 5 to 100, 100 |
+| PUSH | 0 to 100, 50 |
+| DRIVE | 0 to 100, 60 |
+| BIAS | 0 to 100, 35 |
+| RAIL | 45 to 115, 100 |
+| SAG | 0 to 100, 30 |
+| TEMP C | 10 to 48, 25 |
+| TONE | 0 to 100, 55 |
+| BODY | 0 to 100, 50 |
+| LEVEL DB | -30 to 12, -4.5 |
+| CV AMT | -100 to 100, 50 |
+| MIX | 0 to 100, 100 |
+
+### Spiral D2, Dual delay
+
+[View full panel](EffectPanels.md#spiral_d2)
+
+**In:** In (audio), Key (audio), Balance (cv)<br>
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| ROUTE | Parallel*, Series, Split, Ping Pong |
+| A CORE | Clean, Tape*, Bucket, Prism, Reverse, Disc, Crush, Pattern |
+| A SYNC | Off, 1/32, 1/16T, 1/16, 1/8T, 1/16., 1/8, 1/4T, 1/8.*, 1/4, 1/4., 1/2 |
+| A MS | 10 to 2000, 375 |
+| A FEED | 0 to 100, 46 |
+| A TONE | 0 to 100, 66 |
+| A MOTION | 0 to 100, 32 |
+| B CORE | Clean, Tape, Bucket, Prism*, Reverse, Disc, Crush, Pattern |
+| B SYNC | Off, 1/32, 1/16T, 1/16, 1/8T, 1/16., 1/8, 1/4T, 1/8., 1/4*, 1/4., 1/2 |
+| B MS | 10 to 2000, 500 |
+| B FEED | 0 to 100, 38 |
+| B TONE | 0 to 100, 72 |
+| B MOTION | 0 to 100, 20 |
+| BALANCE | 0 to 100, 46 |
+| SHIFT | -12 to 12, 12 |
+| SMEAR | 0 to 100, 18 |
+| DUCK | 0 to 100, 22 |
+| CV AMT | -100 to 100, 50 |
+| MIX | 0 to 100, 38 |
+
+### Fang X, Metal drive
+
+[View full panel](EffectPanels.md#fang_x)
+
+**In:** In (audio), Gain (cv)<br>
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| CORE | Saw, Scoop*, Lead, Tight |
+| GATE | Off, Soft, Fast* |
+| VOICE | Open, Cab*, Dark |
+| GAIN | 0 to 100, 74 |
+| TIGHT | 0 to 100, 60 |
+| THRESH DB | -90 to -12, -38 |
+| RELEASE MS | 10 to 350, 45 |
+| LOW DB | -15 to 15, 2 |
+| MID HZ | 200 to 5000, 850 |
+| MID DB | -15 to 15, -4 |
+| HIGH DB | -15 to 15, 3 |
+| PRESENCE | 0 to 100, 50 |
+| LEVEL DB | -30 to 6, -5.5 |
 | CV AMT | -100 to 100, 50 |
 | MIX | 0 to 100, 100 |
 
@@ -11994,12 +12260,17 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Delay T10
 
+[View full panel](EffectPanels.md#delay)
+
 **In:** In (audio)<br>
 **Out:** Out (audio)
 
 | Setting | Values |
 | --- | --- |
 | TIME MS | 1 to 1000, 330 |
+| UNIT | ms*, Samples, cm |
+| SAMPLES | 0 to 384000, 0 |
+| CM | 0 to 34300, 0 |
 
 ### Audio in
 
@@ -12084,6 +12355,20 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 **In:** 1 (audio), 2 (audio), 3 (audio), 4 (audio), 5 (audio), 6 (audio), 7 (audio), 8 (audio)<br>
 **Out:** Out (audio)
+
+### Pulse Pilot, Follow CV
+
+[View full panel](EffectPanels.md#pulse_follow)
+
+**In:** Pulse (cv)<br>
+**Out:** Edge (cv), BPM/300 (cv)
+
+| Setting | Values |
+| --- | --- |
+| FOLLOW | Off*, Tempo |
+| PPQN | 1, 2, 4*, 8, 12, 24, 48 |
+| THRESH | 1 to 100, 50 |
+| SMOOTH | 0 to 100, 50 |
 
 ## Proteins
 

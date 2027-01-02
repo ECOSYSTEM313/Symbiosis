@@ -28,7 +28,7 @@ fn sound(m: *Module) *const Wolf.Own {
     return Session.sampler(m).?.latest.?;
 }
 
-test "DRUM CANYON slices the trim in playback order, preserving the kit through undo and save" {
+test "Drum Station slices the trim in playback order, preserving the kit through undo and save" {
     const s = try Session.create(alloc, 48000);
     defer s.destroy();
     var wave: [1025]f32 = undefined;
@@ -93,7 +93,7 @@ test "DRUM CANYON slices the trim in playback order, preserving the kit through 
     try equal(129, sound(s.patch.onPad(rack.id, 3).?).sample.clean.len);
 }
 
-test "DRUM CANYON finds nearby attacks, leaves steady regions on the grid and partitions every frame" {
+test "Drum Station finds nearby attacks, leaves steady regions on the grid and partitions every frame" {
     const s = try Session.create(alloc, 48000);
     defer s.destroy();
     var x: [10000]f32 = @splat(0);
@@ -124,13 +124,15 @@ test "DRUM CANYON finds nearby attacks, leaves steady regions on the grid and pa
     try expect(peak > 0.001 and std.math.isFinite(peak));
 }
 
-test "DRUM CANYON copies synths and loaded sounds independently and swaps pad mix settings" {
+test "Drum Station copies synths and loaded sounds independently and swaps pad mix settings" {
     const s = try Session.create(alloc, 48000);
     defer s.destroy();
     const rack = try sample(s, 2, &@as([256]f32, @splat(0.25)));
     const src = s.patch.onPad(rack.id, 2).?;
     rack.set(Drum.mute + 2, 1);
     rack.set(Drum.side + 2, 19);
+    rack.set(Drum.insert(2, 1), 8);
+    rack.set(Drum.insert(2, 1) + 1, 96);
     try expect(src.setNamed("SOUND", 1));
     try fails(error.NoPadSample, Canyon.slice(s, rack.id, 2, 2, .equal, true));
     try fails(error.OccupiedPads, Canyon.copy(s, rack.id, 2, 1, false));
@@ -147,6 +149,9 @@ test "DRUM CANYON copies synths and loaded sounds independently and swaps pad mi
     try equal(dup, s.patch.onPad(rack.id, 0).?);
     try equal(1, rack.get(Drum.mute));
     try equal(19, rack.get(Drum.side));
+    try equal(8, rack.get(Drum.insert(0, 1)));
+    try equal(96, rack.get(Drum.insert(0, 1) + 1));
+    try equal(0, rack.get(Drum.insert(1, 1)));
     try equal(side, rack.get(Drum.side + 1));
     try equal(synth, s.patch.onPad(rack.id, 1).?);
     try Canyon.copy(s, rack.id, 1, 2, true);
@@ -162,14 +167,14 @@ test "DRUM CANYON copies synths and loaded sounds independently and swaps pad mi
     try fails(error.SamePad, Canyon.swap(s, rack.id, 1, 1));
 }
 
-test "DRUM CANYON validates ranges and rolls back even when the new audio plan fails" {
+test "Drum Station validates ranges and rolls back even when the new audio plan fails" {
     const s = try Session.create(alloc, 48000);
     defer s.destroy();
     const rack = try sample(s, 0, &@as([128]f32, @splat(0)));
     const src = s.patch.onPad(rack.id, 0).?;
     const old = s.patch.onPad(rack.id, 1).?;
     try fails(error.NoPadSample, Canyon.slice(s, rack.id, 2, 2, .equal, true));
-    try fails(error.NotEnoughPads, Canyon.slice(s, rack.id, 47, 2, .equal, true));
+    try fails(error.NotEnoughPads, Canyon.slice(s, rack.id, Drum.pads - 1, 2, .equal, true));
     try fails(error.NotEnoughPads, Canyon.slice(s, rack.id, 0, 3, .equal, true));
     try expect(src.setNamed("START", 50));
     try fails(error.TrimTooShort, Canyon.slice(s, rack.id, 0, 16, .attacks, true));
@@ -186,27 +191,31 @@ test "DRUM CANYON validates ranges and rolls back even when the new audio plan f
     for (0..16) |i| try equal(8, sound(s.patch.onPad(rack.id, @intCast(i)).?).sample.clean.len);
 }
 
-test "DRUM CANYON 48 slices carry the shaper into bank C and survive a reload" {
+test "Drum Station fills all eight banks from one sample and retains each pad after reload" {
+    for ([_]usize{ 48, 64, 128 }) |count| try checkSliceCount(count);
+}
+
+fn checkSliceCount(count: usize) !void {
     const s = try Session.create(alloc, 48000);
     defer s.destroy();
-    const wave: [768]f32 = @splat(0.1);
-    const rack = try sample(s, 0, &wave);
+    const wave: [Drum.pads * 16]f32 = @splat(0.1);
+    const rack = try sample(s, 0, wave[0 .. count * 16]);
     rack.set(Drum.control(Drum.sustain, 0), -30);
-    try Canyon.slice(s, rack.id, 0, 48, .equal, true);
+    try Canyon.slice(s, rack.id, 0, count, .equal, true);
     const text = try Project.write(alloc, s);
     defer alloc.free(text);
     const loaded = try Project.read(alloc, 48000, text);
     defer loaded.destroy();
     for ([_]*Session{ s, loaded }) |session| {
         const r = session.patch.find(rack.id).?;
-        for (0..48) |i| {
+        for (0..count) |i| {
             try equal(16, sound(session.patch.onPad(r.id, @intCast(i)).?).sample.clean.len);
             try equal(-30, r.get(Drum.control(Drum.sustain, i)));
         }
     }
 }
 
-test "DRUM CANYON cycles gate whole rolls and groups share a repeatable threshold" {
+test "Drum Station cycles gate whole rolls and groups share a repeatable threshold" {
     var a = Track.Clip.Played{ .start = 0, .lane = Track.drum_lane, .pitch = 36, .velocity = 100, .length = 240 };
     for ([_]u16{ 0xffff, 1, 0xfffe, 0x5555, 0xaaaa, 0x9249, 0x2492, 0x4924, 0x1111, 0x2222, 0x4444, 0x8888, 0x0101, 0x8080 }, 0..) |mask, condition| {
         a.condition = @intCast(condition);
@@ -236,7 +245,7 @@ test "DRUM CANYON cycles gate whole rolls and groups share a repeatable threshol
     try expect(landed > 0 and landed < 256 and independent);
 }
 
-test "DRUM CANYON a saved 16-pad kit retains GM cymbals until the corresponding pad is assigned" {
+test "Drum Station a saved 16-pad kit retains GM cymbals until the corresponding pad is assigned" {
     const s = try Session.create(alloc, 48000);
     defer s.destroy();
     var arena = std.heap.ArenaAllocator.init(alloc);

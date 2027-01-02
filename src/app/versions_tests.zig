@@ -567,7 +567,7 @@ test "what has changed between two versions is said in words" {
     try equal(.new, r.columns[r.columns.len - 1].fate);
     try says(r, "Solo", try std.fmt.bufPrint(&buf, "It was called {s}", .{second}));
     try expect(std.mem.startsWith(u8, r.brief, "Tempo 123, "));
-    try expect(std.mem.find(u8, r.brief, "gone") != null and std.mem.find(u8, r.brief, "new track DRUM CANYON") != null);
+    try expect(std.mem.find(u8, r.brief, "gone") != null and std.mem.find(u8, r.brief, "new track Drum Station") != null);
 
     // Pads: another drum, and another sound inside.
     const rack = for (s.places.items) |p| {

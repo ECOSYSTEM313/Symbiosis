@@ -86,12 +86,76 @@ pub fn gather(s: *Session, ids: []const u32, name: []const u8) !u32 {
     if (ids.len < 2) return error.NeedsMore;
     if (ids.len > most) return error.TooManyInside;
     for (ids) |id| if (!fits(s, id)) return error.NotInside;
-    const number = top(s) + 1;
+    const number = std.math.add(u32, top(s), 1) catch return error.TooManyInside;
     for (s.places.items) |*p| if (std.mem.findScalar(u32, ids, p.id) != null) {
         p.bundle = .{ .number = number, .name = .from(name) };
     };
     return number;
 }
+/// Walk the rack by ownership, not by following the first input. That
+/// includes parallel returns, control sources and instruments in all zones.
+/// Existing bundles and protected track endpoints stay outside.
+pub fn boxTrack(s: *Session, track: usize) !u32 {
+    if (track > s.strips.items.len) return error.NotInside;
+    const master = track == s.strips.items.len;
+    const owner = if (master) 0 else s.strips.items[track].module.id;
+    var ids: [most]u32 = undefined;
+    var count: usize = 0;
+    for (s.places.items) |place| {
+        if (place.owner != owner or !fits(s, place.id)) continue;
+        if (count == most) return error.TooManyInside;
+        ids[count] = place.id;
+        count += 1;
+    }
+    const name = if (master) "Master rack" else if (s.strips.items[track].name.len > 0) s.strips.items[track].name.text() else "Track rack";
+    const number = try gather(s, ids[0..count], name);
+    // Live cables expose boundary jacks automatically. A reusable premade
+    // keeps internal cables only, so pin the boundaries on its face too.
+    for (s.patch.cables.items) |cable| {
+        const sends = within(s, number, cable.from);
+        const receives = within(s, number, cable.to);
+        if (sends == receives) continue;
+        if (sends) {
+            if (cable.output < 64) of(s, cable.from).?.outs |= @as(u64, 1) << @intCast(cable.output);
+        } else if (cable.input < 64) {
+            of(s, cable.to).?.ins |= @as(u64, 1) << @intCast(cable.input);
+        }
+    }
+    // Give macro banks, layer levels and split returns first claim on a
+    // short playable face. Panel editing can expose any other control.
+    var room: usize = 16;
+    for (0..2) |pass| for (ids[0..count]) |id| {
+        if (room == 0) break;
+        const m = s.patch.find(id).?;
+        const b = of(s, id).?;
+        if (pass == 0) {
+            const spots: []const usize = switch (m.kind) {
+                .macros => &.{ 0, 1, 2, 3, 4, 5, 6, 7 },
+                .zones => &.{@import("../rack/zones.zig").mode},
+                .blend => &.{ 0, 1, 2, 3 },
+                .board_split => &.{ 1, 3, 4 },
+                .board_return => &.{ 2, 3, 4 },
+                else => continue,
+            };
+            for (spots) |i| {
+                if (room == 0) break;
+                b.flip(i);
+                room -= 1;
+            }
+        } else if (b.knobs == 0 and m.kind != .plugin) {
+            for ([_][]const u8{ "MIX", "CUTOFF", "GAIN", "LEVEL", "RATE", "AMOUNT", "SHIFT", "VOLUME" }) |key| {
+                const i = m.settingIndex(key) orelse continue;
+                if (i >= most_knobs or m.hides(i)) continue;
+                b.flip(i);
+                room -= 1;
+                break;
+            }
+        }
+    };
+    fold(s, number, true);
+    return number;
+}
+
 /// The modules stay, and each of them stands for itself again.
 pub fn dissolve(s: *Session, number: u32) void {
     if (number != 0) for (s.places.items) |*p| if (p.bundle.number == number) {

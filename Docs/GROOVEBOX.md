@@ -6,7 +6,7 @@ Symbiosis has an editor laid out like a standalone groovebox, and can write drum
 
 ## The editor
 
-**View → Groovebox**, or **BOX** in **DRUMS**. It is a second face of DRUM CANYON and has no sounds or notes of its own: the pads are the drum rack, the steps are the open clip. The [guide](GUIDE.md#the-groovebox) says what the buttons do.
+**View → Groovebox**, or **BOX** in **DRUMS**. It is a second face of Drum Station and has no sounds or notes of its own: the pads are the drum rack, the steps are the open clip. The [guide](GUIDE.md#the-groovebox) says what the buttons do.
 
 The arrangement follows the hardware. The drawing and the colors are ours, and there is no logo or picture of the maker in it.
 

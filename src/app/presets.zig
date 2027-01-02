@@ -52,6 +52,7 @@ const tide_relay = factory(.tide_relay80, "80s/TideRelay80", &.{
     "Detroit Dynamic", "Motor City Dub", "Tokyo Clock",           "Submerged Circuit",
     "Chrome Repeater", "Warehouse Echo", "Electric Transmission", "Broken Clock",
 });
+const fang_x = factory(.fang_x, "Pedals/Modern/FangX", &.{ "Iron Thorn", "Rift Valley", "Cold Ember", "Quartz Teeth" });
 const cinder_x = factory(.cinder_x, "Pedals/Modern/CinderX", &.{ "Copper Crown", "Soft Collapse", "Violet Arc", "Glass Kiln" });
 const spiral_d2 = factory(.spiral_d2, "Pedals/Modern/SpiralD2", &.{ "Polar Stair", "Bronze Wheel", "Echo Lace", "Ribbon Return", "Radio Tide", "Twin Lanterns" });
 const velvet_sky80 = factory(.velvet_sky80, "80s/VelvetSky80", &.{ "Detroit Silk", "Electric Velvet", "Motor City Strings", "Static Cathedral", "Sub Safe", "Dream Machine" });
@@ -124,7 +125,7 @@ fn clean(name: []const u8, buf: []u8) []const u8 {
 }
 fn hasBoard(kind: Module.Kind) bool {
     return switch (kind) {
-        .board_split, .board_return, .tube_amp, .mic_cabinet, .arc_flange80, .wah701, .fuzz701, .fuzz702, .fuzz703, .vibe701, .chorus701, .drive701, .boost701, .cinder_x, .spiral_d2 => true,
+        .board_split, .board_return, .tube_amp, .mic_cabinet, .arc_flange80, .wah701, .fuzz701, .fuzz702, .fuzz703, .vibe701, .chorus701, .drive701, .boost701, .fang_x, .cinder_x, .spiral_d2 => true,
         else => false,
     };
 }
@@ -172,6 +173,7 @@ pub fn read(x: *Presets, alloc: Alloc, io: ?std.Io, m: *const Module) !void {
         .cut_bloom80 => try list.appendSlice(a, &nonlinear),
         .canal_loop80 => try list.appendSlice(a, &canal_loop),
         .tide_relay80 => try list.appendSlice(a, &tide_relay),
+        .fang_x => try list.appendSlice(a, &fang_x),
         .cinder_x => try list.appendSlice(a, &cinder_x),
         .spiral_d2 => try list.appendSlice(a, &spiral_d2),
         .velvet_sky80 => try list.appendSlice(a, &velvet_sky80),
@@ -396,7 +398,7 @@ test "renamed self-hosted plug-ins find the old preset folders by stable identit
     try std.testing.expectEqual(0, browser.all.len);
 }
 
-test "DRUM CANYON keeps a 48-control legacy kit alongside a new preset with the same name" {
+test "Drum Station keeps a 48-control legacy kit alongside a new preset with the same name" {
     const io = std.testing.io;
     const alloc = std.testing.allocator;
     var tmp = std.testing.tmpDir(.{});
@@ -426,7 +428,7 @@ test "DRUM CANYON keeps a 48-control legacy kit alongside a new preset with the 
     m.set(48, 1);
     try std.testing.expectEqual(Kept.new, try browser.save(alloc, io, s, m, "Live", false));
     try std.testing.expectEqual(2, browser.all.len);
-    try tmp.dir.access(io, "DRUM CANYON/Live" ++ ending, .{});
+    try tmp.dir.access(io, "Drum Station/Live" ++ ending, .{});
     const k: usize = if (std.mem.eql(u8, browser.all[0].name, "Legacy / Live")) 0 else 1;
     try std.testing.expectEqualStrings("Legacy / Live", browser.all[k].name);
     const legacy = s.patch.find(try browser.load(alloc, io, s, m.id, k)).?;
@@ -438,7 +440,7 @@ test "DRUM CANYON keeps a 48-control legacy kit alongside a new preset with the 
 }
 
 test "80s FX loads every factory sound offline on the intended rack device" {
-    for ([_]Module.Kind{ .glass_nave80, .cut_bloom80, .canal_loop80, .tide_relay80, .fuzz701, .wah701, .arc_flange80, .boost701, .fuzz702, .fuzz703, .drive701, .vibe701, .chorus701, .cinder_x, .spiral_d2, .velvet_sky80 }, [_]usize{ 10, 7, 5, 8, 3, 3, 4, 2, 2, 2, 2, 2, 2, 4, 6, 6 }) |kind, count| {
+    for ([_]Module.Kind{ .glass_nave80, .cut_bloom80, .canal_loop80, .tide_relay80, .fuzz701, .wah701, .arc_flange80, .boost701, .fuzz702, .fuzz703, .drive701, .vibe701, .chorus701, .fang_x, .cinder_x, .spiral_d2, .velvet_sky80 }, [_]usize{ 10, 7, 5, 8, 3, 3, 4, 2, 2, 2, 2, 2, 2, 4, 4, 6, 6 }) |kind, count| {
         try testFactory(kind, count);
     }
 }

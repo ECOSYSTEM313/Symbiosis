@@ -1,4 +1,4 @@
-//! Cuts what a sound clip plays into pieces: each gets a pad of a new DRUM CANYON, and a
+//! Cuts what a sound clip plays into pieces: each gets a pad of a new Drum Station, and a
 //! new track plays them where they were. So every hit can be moved, left out, changed or
 //! replaced. The clip and its sound stay as they are. Main thread only.
 const std = @import("std");
@@ -207,7 +207,7 @@ pub fn write(x: *const Slicer, c: *Track.Clip) !void {
     for (x.pieces[0..x.count], 0..) |p, i| {
         const from = @min(long - 1, @as(i64, @intFromFloat(@round(fl(p.from) * x.per))));
         const to = std.math.clamp(@as(i64, @intFromFloat(@round(fl(p.to) * x.per))), from + 1, long);
-        _ = c.add(.{ .start = @intCast(from), .length = @intCast(to - from), .lane = Track.drum_lane, .pitch = @intCast(Drum.first_key + i), .velocity = 127 });
+        _ = c.add(.{ .start = @intCast(from), .length = @intCast(to - from), .lane = Track.drum_lane, .pitch = Drum.keyOf(@intCast(i)), .velocity = 127 });
     }
     c.version +%= 1;
 }

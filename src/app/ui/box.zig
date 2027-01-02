@@ -1,4 +1,4 @@
-//! DRUM CANYON as a box with sixteen pads, laid out like the standalone groovebox that
+//! Drum Station as a box with sixteen pads, laid out like the standalone groovebox that
 //! `groovebox.zig` writes projects for. Nothing in here is of its own: the pads are
 //! those of the drum rack, the steps are the notes of the open clip, and every knob is
 //! one of the rack or the mixer. What only the box can do says so when it is pressed.
@@ -50,10 +50,10 @@ const buttons = [_]Button{
     .{ .key = .full, .x = 48, .y = 952, .name = "FULL LEVEL", .other = "HALF LEVEL", .color = 0xffa0d8 },
     .{ .key = .levels, .x = 48, .y = 1060, .name = "16 LEVELS", .color = 0xff6be8 },
     .{ .key = .erase, .x = 48, .y = 1168, .name = "ERASE", .color = 0xff8ad8 },
-    .{ .key = .bank_a, .x = 804, .y = 627, .name = "A", .color = 0x3cc8ff },
-    .{ .key = .bank_b, .x = 921, .y = 627, .name = "B", .color = 0xff6a4a },
-    .{ .key = .bank_c, .x = 1038, .y = 627, .name = "C", .color = 0x4a9aff },
-    .{ .key = .bank_d, .x = 1154, .y = 627, .name = "D", .color = 0xff8a5a },
+    .{ .key = .bank_a, .x = 804, .y = 627, .name = "A", .other = "E", .color = 0x3cc8ff },
+    .{ .key = .bank_b, .x = 921, .y = 627, .name = "B", .other = "F", .color = 0xff6a4a },
+    .{ .key = .bank_c, .x = 1038, .y = 627, .name = "C", .other = "G", .color = 0x4a9aff },
+    .{ .key = .bank_d, .x = 1154, .y = 627, .name = "D", .other = "H", .color = 0xff8a5a },
     .{ .key = .main, .x = 804, .y = 733, .name = "MAIN", .other = "GRID", .color = 0x4aa8ff },
     .{ .key = .browse, .x = 891, .y = 733, .name = "BROWSE", .other = "SYNTHS", .color = 0xff4b9c },
     .{ .key = .track_mix, .x = 979, .y = 733, .name = "TRACK MIX", .other = "PAD MIX", .color = 0xffb0b8 },
@@ -102,7 +102,7 @@ pub fn press(ui: *Ui, s: *Session, p: Press, twice: bool) void {
             const pad = rack.chosen / Drum.bank * Drum.bank + i;
             if (b.mode == .levels) {
                 b.velocity = @intCast((@as(u32, i) + 1) * 8 - 1);
-                _ = rack.poked.fetchOr(@as(u64, 1) << @intCast(rack.chosen), .monotonic);
+                Drum.audition(rack, rack.chosen);
                 ui.status = "New hits are written this loud.";
                 return;
             }
@@ -152,8 +152,7 @@ fn key(ui: *Ui, s: *Session, rack: *Module, k: Key, twice: bool) void {
             b.erase = false;
             b.repeat = on;
         },
-        .bank_a, .bank_b, .bank_c => Canyon.press(ui, s, .{ .bank = .{ .id = rack.id, .index = @as(usize, @backingInt(k)) - @backingInt(Key.bank_a) } }, 0, twice),
-        .bank_d => ui.status = "A drum rack has three banks, A to C. The box has eight.",
+        .bank_a, .bank_b, .bank_c, .bank_d => Canyon.press(ui, s, .{ .bank = .{ .id = rack.id, .index = @as(usize, @backingInt(k)) - @backingInt(Key.bank_a) + @as(usize, @intFromBool(other)) * 4 } }, 0, twice),
         .main => if (other) {
             b.on = false;
         } else {
@@ -317,9 +316,7 @@ fn lit(b: *const Box, s: *const Session, rack: *const Module, k: Key) bool {
         .main => b.mode == .play and !b.erase and !b.repeat,
         .track_mute => b.mode == .mute or s.strip().channel.nearest(2) != 0,
         .track_mix => b.mode == .mix,
-        .bank_a => rack.chosen / Drum.bank == 0,
-        .bank_b => rack.chosen / Drum.bank == 1,
-        .bank_c => rack.chosen / Drum.bank == 2,
+        .bank_a, .bank_b, .bank_c, .bank_d => (rack.chosen / Drum.bank) % 4 == @as(usize, @backingInt(k)) - @backingInt(Key.bank_a),
         else => false,
     };
 }
@@ -380,7 +377,7 @@ fn drawFace(ui: *Ui, s: *const Session, rack: *const Module, clip: ?*const Clip,
         const second = b.shift and x.other.len > 0;
         g.rect(a.x, a.y, a.w, a.h, if (on) x.color else rubber);
         g.frame(a.x, a.y, a.w, a.h, if (on) x.color else deep);
-        label(g, a, if (on) deep else if (x.key == .bank_d) faint else if (second) 0xffffff else x.color, if (second) x.other else x.name);
+        label(g, a, if (on) deep else if (second) 0xffffff else x.color, if (second) x.other else x.name);
         ui.hit(a.x, a.y, a.w, a.h, sound(x.key));
     }
     // The wheel, with a word in each corner.

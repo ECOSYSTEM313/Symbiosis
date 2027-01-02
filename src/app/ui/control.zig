@@ -384,7 +384,7 @@ fn tracker(ui: *Ui, s: *Session, pressed: Buttons, released: Buttons, go: [2]i32
                     ui.status = "Y held changes the length and the velocity of a note. Put the cursor on one first.";
                     return;
                 }
-                if (!Tracker.put(ui, s, if (Tracker.drums(s)) @intCast(Drum.first_key + ui.tracker.column) else @intCast(c.key), c.velocity)) return;
+                if (!Tracker.put(ui, s, if (Tracker.drums(s)) Drum.keyOf(@intCast(ui.tracker.column)) else @intCast(c.key), c.velocity)) return;
             }
             const m = Tracker.noteHere(ui, s).?;
             c.hold = .{ .what = if (pressed.a) .carry else .shape, .clip = s.slot().?.clip.id };

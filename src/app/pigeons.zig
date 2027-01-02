@@ -18,7 +18,13 @@ pub fn tend(s: *Session) u32 {
         // leave the converter, so only the way back counts.
         break :blk if (delay == 0) 0 else @max(1, (delay + x.inward.load(.monotonic)) -| saves);
     } else 0;
-    for (s.patch.modules.items) |m| if (m.kind == .pigeon) {
+    const both_ways: u32 = if (s.engine.inlet) |x| blk: {
+        const frames = x.delay.load(.acquire);
+        break :blk if (frames == 0) 0 else frames +| x.converters.load(.monotonic);
+    } else 0;
+    for (s.patch.modules.items) |m| if (m.kind == .send_return) {
+        m.state.send_return.trip.store(both_ways, .monotonic);
+    } else if (m.kind == .pigeon) {
         const p = m.state.pigeon;
         const port = portOf(s, &p.name);
         var target = port orelse Pigeon.nobody;
@@ -44,6 +50,7 @@ pub fn portOf(s: *const Session, name: *const Label) ?u8 {
 /// One of them listens to an input, so that has to be open.
 pub fn listens(s: *const Session) bool {
     return for (s.patch.modules.items) |m| {
+        if (m.kind == .send_return and m.get(0) != 0 and !m.off.load(.monotonic)) break true;
         if (m.kind == .pigeon and Pigeon.way(m) != null) break true;
     } else false;
 }

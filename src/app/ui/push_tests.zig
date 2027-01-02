@@ -153,7 +153,7 @@ test "Push 1 SH-4d rhythm uses literal MIDI notes and a partial second bank" {
     try equal(null, s.engine.outbox.pop());
 }
 
-test "Push 1 drum modifiers are silent even in the same packet and follow all three banks" {
+test "Push 1 drum modifiers are silent even in the same packet and follow all eight banks" {
     const b = try Bench.init(&.{user});
     defer b.deinit();
     const s = b.t.s;
@@ -161,7 +161,7 @@ test "Push 1 drum modifiers are silent even in the same packet and follow all th
     b.t.ui.select(s, s.strips.items.len - 1);
     const kit = s.patch.find(Ui.Tracker.drumKit(s).?.id).?;
     kit.set(Drum.legacy, 0);
-    try s.setPad(kit.id, 33, .wolf16);
+    try s.setPad(kit.id, 113, .wolf16);
     b.hit(1, 0xb0, 50);
     const live = b.live(1);
     try equal(.device, live.dials);
@@ -177,11 +177,11 @@ test "Push 1 drum modifiers are silent even in the same packet and follow all th
     b.hit(1, 0xb0, 55);
     try equal(17, kit.chosen);
     b.say(1, &.{ 0x90, 12, 127, 0xe0, 127, 127, 0x80, 12, 0, 0xe0, 0, 64 });
-    try equal(33, live.pad);
-    try equal(33, kit.chosen);
+    try equal(113, live.pad);
+    try equal(113, kit.chosen);
     const key: Midi.Pad = @bitCast(b.m.pads[1][0][37].load(.monotonic));
-    try equal(Drum.first_key + 33, key.pitch);
-    const pan = Drum.control(Drum.side, 33);
+    try equal(Drum.keyOf(113), key.pitch);
+    const pan = Drum.control(Drum.side, 113);
     const old = kit.get(pan);
     b.say(1, &.{ 0xb0, 72, 7 });
     try expect(kit.get(pan) > old);

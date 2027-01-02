@@ -155,6 +155,13 @@ pub fn block(x: *Transport, e: *Engine, ctx: *sig.Context, done: usize, requeste
         ctx.course = null;
         ctx.tempo = f.calm;
         ctx.increment = step * e.time.?.frame / f.slow.long;
+    } else if (e.pulse_tempo > 0 and ctx.course.?.steps.len == 0 and e.on_stage.load(.acquire) == 0) {
+        // Follow the previous native block without writing tempo automation
+        // or taking ownership away from an active host, map or MIDI clock.
+        ctx.course = null;
+        ctx.tempo = e.pulse_tempo;
+        ctx.increment = ctx.tempo * Tempo.unit / e.rate;
+        e.measured.store(@bitCast(@as(f32, @floatCast(ctx.tempo))), .monotonic);
     }
     ctx.jump = false;
     x.soon = null;

@@ -50,7 +50,7 @@ Select a macro's numbered header and press **+ LINK MACRO**. Click the target kn
 
 [**MIXER**](../src/app/assets/controls-mixer.png) pages through eight tracks at a time. Tap a track name to select it or use **MUTE** under its fader. The desktop master stays visible across banks.
 
-[**STEPS**](../src/app/assets/controls-steps.png) edits the selected MIDI clip in pages of 16 steps. Use the scene arrows to change clips or **+ CLIP** to create one on a MIDI track. The row buttons change pitch or select a pad when the track is playing the DRUM CANYON lane. A tap adds a one-step note or removes one onset in that row. Other pitches and notes sustained from earlier steps stay intact. **CLIP SEQ** toggles the clip's separate sequencer. It can stay off while you enter notes by hand. Recording, frozen tracks and audio clips disable step editing.
+[**STEPS**](../src/app/assets/controls-steps.png) edits the selected MIDI clip in pages of 16 steps. Use the scene arrows to change clips or **+ CLIP** to create one on a MIDI track. The row buttons change pitch or select a pad when the track is playing the Drum Station lane. A tap adds a one-step note or removes one onset in that row. Other pitches and notes sustained from earlier steps stay intact. **CLIP SEQ** toggles the clip's separate sequencer. It can stay off while you enter notes by hand. Recording, frozen tracks and audio clips disable step editing.
 
 ## Use a Linux touchscreen
 

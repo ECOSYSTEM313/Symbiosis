@@ -132,7 +132,7 @@ test "a clip is cut at the grid, at its pins, and never into more pieces than th
     const z = try Slicer.cut(s, s.sound().?.id, .pins);
     try near(960, @as(f64, @floatFromInt(notesOf(s, z.made).notes()[1].start)), 130);
     s.sound().?.reverse = false;
-    s.sound().?.steps = 64;
+    s.sound().?.steps = Slicer.most + 1;
     s.commit();
     try std.testing.expectError(error.TooManySlices, Slicer.cut(s, s.sound().?.id, .sixteenths));
     const n = s.strips.items.len;

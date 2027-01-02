@@ -77,6 +77,7 @@ const sounds = blk: {
     for (labels[grain_start..], grain.names[0..kit.len]) |*label, name| label.* = "G " ++ name;
     break :blk labels;
 };
+pub const Filter = enum(i32) { low, band, high, notch, peak, off };
 pub const Parameters = struct {
     source: Source = .init_wolf,
     tune: f32 = 0,
@@ -103,6 +104,8 @@ pub const Parameters = struct {
     loop_to: f32 = 1,
     loop_fade: f32 = 0.1,
     touch: f32 = 0.25,
+    filter_mode: Filter = .low,
+    filter_env: f32 = 0,
 };
 pub const controls = [_]Control{
     .{ .field = "source", .name = "SOUND", .labels = &sounds, .initial = 0 },
@@ -130,6 +133,8 @@ pub const controls = [_]Control{
     .{ .field = "loop_to", .name = "L TO", .min = 10, .max = 1000, .initial = 1000, .per = 1000, .digits = 1 },
     share("loop_fade", "L FADE", 10),
     share("touch", "TOUCH", 25),
+    .{ .field = "filter_mode", .name = "FILTER", .initial = 0, .labels = &.{ "Low", "Band", "High", "Notch", "Peak", "Off" } },
+    .{ .field = "filter_env", .name = "FILTER ENV", .min = -100, .initial = 0 },
 };
 
 /// Space to synthesize one original Wolf sound.
@@ -1013,22 +1018,30 @@ const Voice = struct {
         }
         return y;
     }
-    fn filter(v: *Voice, x: Pair, set: *const Set) Pair {
+    fn filter(v: *Voice, x: Pair, set: *const Set, mode: Filter) Pair {
         const f = &v.filters;
         const v3 = x - f[1];
         const v1 = both(set.a1) * f[0] + both(set.a2) * v3;
         const v2 = f[1] + both(set.a2) * f[0] + both(set.a3) * v3;
         f[0] = limit(both(2) * v1 - f[0], 8);
         f[1] = limit(both(2) * v2 - f[1], 8);
-        return v2;
+        const band = v1 * both(set.k);
+        return switch (mode) {
+            .low => v2,
+            .band => band,
+            .high => x - band - v2,
+            .notch => x - band,
+            .peak => both(2) * v2 + band - x,
+            .off => x,
+        };
     }
     fn next(v: *Voice, w: *const Self, c: *const Chain) Wide {
         const p = &w.parameters;
         var set = &c.set;
         if (v.pressure != v.pressed) v.pressed += (v.pressure - v.pressed) * c.reach;
         // A key that is held harder also opens the filter.
-        if (p.touch * v.pressed > 0.0005 and p.cutoff < 1) {
-            const cutoff = p.cutoff + (1 - p.cutoff) * p.touch * v.pressed;
+        if ((p.touch * v.pressed > 0.0005 and p.cutoff < 1) or p.filter_env != 0) {
+            const cutoff = std.math.clamp(p.cutoff + (1 - p.cutoff) * p.touch * v.pressed + p.filter_env * v.level, 0, 1);
             // Until it has moved by a few thousandths of a half step.
             if (@abs(v.leant.cutoff - cutoff) > 0.00002 or v.leant.set.k != c.set.k) v.leant = .{ .cutoff = cutoff, .set = .init(tangent(cutoff, w.sample_rate), c.set.k) };
             set = &v.leant.set;
@@ -1047,7 +1060,7 @@ const Voice = struct {
         if (plain) x = math.soften(x * both(c.drive));
         if (p.fold > 0.0001) x += (math.sine(x * both(0.5 * (1 + p.fold * 5))) + math.soften(x * both(1 + p.fold * 8)) - x * both(2)) * both(p.fold * 0.5);
         if (plain) x = math.nearest(x * both(c.steps)) * both(1 / c.steps);
-        x = limit(v.filter(x, set) * both(c.gain), 1);
+        x = limit(v.filter(x, set, p.filter_mode) * both(c.gain), 1);
         const b = &v.blocked;
         const free = x - b[0] + both(0.995) * b[1];
         b.* = .{ x, free };
@@ -1720,4 +1733,25 @@ test "Wolf 16 cached coefficients follow live changes and a lower voice count pr
             try std.testing.expectEqual(full.next(), cached.next());
         }
     }
+}
+
+test "Wolf 16 multimode taps preserve the input split and bypass independently for stereo" {
+    var voices: [6]Voice = @splat(.{});
+    const filter_set = Set.init(0.14, 0.77);
+    var energy: [6]f32 = @splat(0);
+    for (0..512) |i| {
+        const x = Pair{ if (i == 0) 1 else 0, if (i == 4) -0.5 else 0 };
+        var y: [6]Pair = undefined;
+        for (&voices, &y, &energy, 0..) |*v, *out, *total, j| {
+            out.* = v.filter(x, &filter_set, @fromBackingInt(@as(i32, @intCast(j))));
+            total.* += @reduce(.Add, @abs(out.*));
+        }
+        inline for (0..2) |ch| {
+            try std.testing.expectApproxEqAbs(x[ch], y[0][ch] + y[1][ch] + y[2][ch], 0.00001);
+            try std.testing.expectApproxEqAbs(x[ch], y[1][ch] + y[3][ch], 0.00001);
+            try std.testing.expectApproxEqAbs(y[4][ch], y[0][ch] - y[2][ch], 0.00001);
+            try std.testing.expectEqual(x[ch], y[5][ch]);
+        }
+    }
+    for (energy) |sum| try std.testing.expect(sum > 0.01 and sum < 20);
 }

@@ -112,6 +112,7 @@ profile: @import("load.zig").Switch = .{},
 playing: Atomic(bool) = .init(false),
 /// Beats per minute, in hundredths. That is the tempo until the timeline has another one.
 tempo: Tempo.Clock = .{},
+pulse_tempo: f64 = 0,
 /// The places from which on it does.
 steps: Relay(Tempo.Map) = .{},
 voice: Relay(Spoken.Handle) = .{},
@@ -506,6 +507,14 @@ fn play(e: *Engine, out: []sig.Pair, samples: []const f32, channels: usize) void
     const live = e.listen(out.len);
     const open = if (channels != 0) true else if (e.host) |h| h.loud(out.len) else if (e.inlet) |x| x.begin(e.time, out.len) else false;
     if (playing or live.len > 0 or e.pad_repeat.count > 0 or open or outlet != null or e.turned()) e.quiet = 0;
+    // A loop can outlast both its source and the transport. A queued first
+    // punch or a long silent stretch inside a take must also advance.
+    if (e.quiet > patience) if (e.plan) |p| {
+        for (p.loopers) |m| if (m.state.fx.fx.loop_loom.state.awake()) {
+            e.quiet = 0;
+            break;
+        };
+    };
     const rests = e.quiet > patience;
     const profile = e.profile.begin(rests);
     if (rests) if (e.plan) |p| p.rest();
@@ -516,7 +525,10 @@ fn play(e: *Engine, out: []sig.Pair, samples: []const f32, channels: usize) void
     var done: usize = 0;
     while (done < out.len) : (done += ctx.frames) {
         ctx.frames = @min(sig.block, out.len - done);
+        if (rests) e.pulse_tempo = 0;
         e.transport.block(e, &ctx, done, playing);
+        e.pulse_tempo = 0;
+        ctx.external_tempo = &e.pulse_tempo;
         ctx.performance = e.performance;
         e.performance += ctx.increment * @as(f64, @floatFromInt(ctx.frames));
         defer e.past.pass(ctx.frames);
@@ -641,6 +653,7 @@ fn turned(e: *Engine) bool {
     var poked = false;
     for (p.groups) |g| for (g.nodes) |n| {
         if (n.module.state == .tape and n.module.state.tape.deck.awake()) return true;
+        if (n.module.state == .drums and n.module.state.drums.high_hits.load(.monotonic) != 0) return true;
         poked = poked or n.module.poked.load(.monotonic) != 0 or n.module.state == .plugin and (!n.module.state.plugin.asks.empty() or n.module.state.plugin.recall.load(.monotonic));
         for (n.module.params, n.module.rides) |*v, *r| {
             const trial = r.preview.load(.monotonic);

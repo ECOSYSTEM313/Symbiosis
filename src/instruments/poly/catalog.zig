@@ -9,6 +9,7 @@ pub fn get(k: Module.Kind) ?Card {
     return switch (k) {
         .keys => synth("16", "Strings / tine / reed / FM / VA", "Piano / Electric / Keys / Pad", "Hammer, pickup and damper controls, FM pairs and seven filter colors.", 0x87ddcb),
         .mallet => synth("16", "Impact + noise / two bodies", "Mallet / Percussion / Keys", "Strike two resonators together or feed the first body into the second.", 0xf2bc75),
+        .helix_f8 => synth("16", "8 operators / 32 FM graphs", "Keys / Pad / Lead / Arp / Bass", "Morph two FM graphs, patch operators or select six-op log mode.", 0xaef588),
         .artemis => synth("16", "8 digital oscillators / 4 pairs", "Keys / Pad / Lead / Arp / Bass", "Phase-warped cosine ROM, a tapped DAC and four-pole analog color.", 0xa9c4ff),
         .octavia => synth("16", "Twin VCO / hard sync", "Pad / Lead / Arp / Bass", "Stepped four-pole resonance, dual state filters and a limited ladder.", 0xff856f),
         .traveler => synth("8", "DCO pair + divide-down", "Strings / Pad / Lead / Bass / Arp", "Shared octave clocks feed the orchestra beside two routed filters.", 0xffb15e),

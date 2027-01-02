@@ -124,6 +124,7 @@ pub const Setting = struct { id: u32, index: usize };
 const Slot = struct { strip: usize, id: u32 };
 /// Tracks are numbers here, and the number after the last one is the master.
 pub const Action = union(enum) {
+    loop_loom: @import("ui/loop_loom.zig").Press,
     mapping: @import("ui/mappings.zig").Target,
     help_card: @import("help_cards.zig").Card,
     play,
@@ -1008,7 +1009,7 @@ pub fn say(ui: *Ui, result: anyerror!void) void {
             error.NoTuning => "This is no scale or keyboard of Scala. Those files end in .scl and .kbm.",
             error.ScaleTooLong => "This scale is too long. 512 notes fit, and 128 keys.",
             error.NoPadSample => "Drop a sample on the pad name, then choose SLICE.",
-            error.NotEnoughPads => "Choose fewer slices or a lower pad. All pieces must fit through pad 48.",
+            error.NotEnoughPads => "Choose fewer slices or a lower pad. All pieces must fit through pad 128.",
             error.EmptyPad => "Choose a pad that has a sound.",
             error.SamePad => "Choose a different destination pad.",
             error.TrimTooShort => "The selected part of this sample is too short for that many slices.",
@@ -1570,6 +1571,7 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
         .head => |r| if (s.patch.find(r.id)) |m| {
             if (Stacks.has(m.kind)) m.chosen = r.head;
         },
+        .loop_loom => |a| @import("ui/loop_loom.zig").press(s, a),
         .slice_x4 => |a| SliceX4.press(ui, s, a, h.at, x, y, twice),
         .spectral => |a| Spectral.press(ui, s, a, h.at, x, y, twice),
         .poly_edit => |a| PolyVintage.press(ui, s, a),
@@ -1614,7 +1616,7 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
         .sample => |id| ui.wants = .{ .sample = id },
         .hear => |id| if (s.patch.find(id)) |m| {
             const to = s.patch.find(m.parent) orelse m;
-            _ = to.poked.fetchOr(@as(u64, 1) << @intCast(m.pad), .monotonic);
+            Drum.audition(to, m.pad);
         },
         .knob => |k| if (s.patch.find(k.id)) |m| {
             if (m.kind == .courier) m.chosen = @intCast(k.index);
@@ -1656,7 +1658,7 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
         },
         .pad => |p| if (s.patch.find(p.id)) |m| {
             m.chosen = @intCast(p.index);
-            _ = m.poked.fetchOr(@as(u64, 1) << @intCast(p.index), .monotonic);
+            Drum.audition(m, p.index);
         },
         .synth => |c| if (s.patch.find(c.id)) |m| {
             // One step below the first synth, the pad is empty.
@@ -2494,6 +2496,7 @@ fn moduleOf(action: Action) ?u32 {
         .knob => |k| k.id,
         .putney_pin => |p| p.id,
         .choice => |c| c.setting.id,
+        .loop_loom => |a| a.id,
         .slice_x4 => |a| a.id,
         .voice_count => |p| p.id,
         .stick => |k| k.id,
@@ -3234,7 +3237,7 @@ pub fn wheel(ui: *Ui, s: *Session, x: i32, y: i32, dx: i32, dy: i32) void {
         switch (ui.tab) {
             .clip => if (ui.tracker.on) Tracker.wheel(ui, s, dx, dy) else if (ui.score.on and s.slot() != null) Score.wheel(ui, dx, dy) else if (!Automation.scrolls(ui, s, x, dy)) clip.wheel(ui, s, dx, dy),
             .chrono => if (ui.row.view.lens != .steps) ui.row.view.wheel(s, dx, dy) else if (ui.players.open) ui.players.wheel(dy) else Chrono.wheel(ui, s, dy),
-            .canyon => Canyon.wheel(ui, dy),
+            .canyon => Canyon.wheel(ui, s, dy),
             .chords => Chords.wheel(ui, s, y, dx, dy),
             .tuning => Tunings.wheel(ui, dx, dy),
             .lyrics => Verse.wheel(ui, x, dx, dy),

@@ -410,7 +410,7 @@ test "our devices have names of their own, and are found by what they are" {
         .{ "stutter p4", .stutter_p4 },             .{ "shuffle s6", .shuffle_s6 },             .{ "polar j2", .polar_j2 },           .{ "compand c8", .compand_c8 },
         .{ "bouncing ball", .ricochet },            .{ "microsplice", .flecks },                .{ "ricochet", .ricochet },           .{ "clicks and cuts", .flecks },
         .{ "resonators", .resonators },             .{ "body", .body },                         .{ "vocoder", .vocoder },             .{ "drum rack", .drums },
-        .{ "drum canyon", .drums },                 .{ "menagerie", .drums },                   .{ "drum kit", .drums },              .{ "drum machine", .drums },
+        .{ "drum station", .drums },                .{ "menagerie", .drums },                   .{ "drum kit", .drums },              .{ "drum machine", .drums },
         .{ "kick", .vampyre },                      .{ "sampler", .wolf16 },                    .{ "arpeggiator", .arpeggiator },     .{ "chord", .chord },
         .{ "scale", .scale },                       .{ "pitch", .pitch },                       .{ "velocity", .velocity },           .{ "random", .random },
         .{ "chance", .chance },                     .{ "note length", .note_length },           .{ "note echo", .note_echo },         .{ "ratchet", .ratchet },
@@ -705,11 +705,11 @@ test "sound files go to pads, samplers and tracks" {
     t.ui.drop(s, at[0], at[1], paths[0..2]);
     try same("Two", Session.sampler(s.patch.onPad(kit, 16).?).?.latest.?.name());
     try equal(16, s.patch.find(kit).?.chosen);
-    try t.click(.{ .canyon = .{ .bank = .{ .id = kit, .index = 2 } } });
-    at = try t.spot(.{ .pad = .{ .id = kit, .index = 47 } });
+    try t.click(.{ .canyon = .{ .bank = .{ .id = kit, .index = Drum.banks - 1 } } });
+    at = try t.spot(.{ .pad = .{ .id = kit, .index = Drum.pads - 1 } });
     t.ui.drop(s, at[0], at[1], paths[0..2]);
-    try same("One", Session.sampler(s.patch.onPad(kit, 47).?).?.latest.?.name());
-    try equal(47, s.patch.find(kit).?.chosen);
+    try same("One", Session.sampler(s.patch.onPad(kit, Drum.pads - 1).?).?.latest.?.name());
+    try equal(Drum.pads - 1, s.patch.find(kit).?.chosen);
     try t.click(.{ .canyon = .{ .bank = .{ .id = kit, .index = 0 } } });
     // The transport takes no files.
     t.ui.drop(s, 20, 20, paths[0..1]);
@@ -2411,7 +2411,7 @@ test "70s Pedals nested folder opens and recall preserves the controls and bypas
     }
     try t.click(decade);
     try t.click(.{ .fold = .{ .shelf = .modern_pedals } });
-    for ([_]Module.Kind{ .cinder_x, .spiral_d2 }) |kind| {
+    for ([_]Module.Kind{ .cinder_x, .fang_x, .spiral_d2 }) |kind| {
         try equal(.modern_pedals, Browser.shelfOf(kind).?);
         _ = try t.spot(.{ .pick = .{ .item = .{ .kind = kind } } });
     }

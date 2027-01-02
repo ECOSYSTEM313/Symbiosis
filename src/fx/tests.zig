@@ -1697,7 +1697,7 @@ test "80s FX returns stay finite, sound and agree across split blocks" {
     const z = try alloc.alloc(Pair, x.len);
     defer alloc.free(z);
     hiss(x, 42, 0.2);
-    for ([_]fx.Kind{ .ecofx4, .harmonize80, .copper_air80, .dusk_choir80, .cut_bloom80, .reel_mist80, .horizon80, .vesper80, .glass_nave80, .canal_loop80, .tide_relay80, .fuzz701, .wah701, .arc_flange80, .boost701, .fuzz702, .fuzz703, .drive701, .vibe701, .chorus701, .cinder_x, .spiral_d2, .velvet_sky80 }) |kind| {
+    for ([_]fx.Kind{ .ecofx4, .harmonize80, .copper_air80, .dusk_choir80, .cut_bloom80, .reel_mist80, .horizon80, .vesper80, .glass_nave80, .canal_loop80, .tide_relay80, .fuzz701, .wah701, .arc_flange80, .boost701, .fuzz702, .fuzz703, .drive701, .vibe701, .chorus701, .cinder_x, .fang_x, .spiral_d2, .velvet_sky80 }) |kind| {
         errdefer std.debug.print("80s FX {t}\n", .{kind});
         var full = try Rig.init(kind);
         defer full.deinit();

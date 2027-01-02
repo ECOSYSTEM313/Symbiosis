@@ -8,6 +8,10 @@ Choose **Instruments → Poly**. Hover briefly over a model to see its voice cap
 - [Ensembles](Ensembles/README.md) contains 36 earlier factory instruments as complete editable projects. For a multi-module design, click **Expand** on **Voices** and use the Part arrows to select each module.
 - [Design notes and classifications](../../src/instruments/poly/catalog.zig) feed the browser cards and panel colors. Each view edits the same device. Press **Esc** to close the large view.
 
+## FM instruments
+
+[Helix F8](Helix/README.md) combines eight operators, 32 morphable routings and a six-operator converter mode. Open its panel to play Ivory, Crystal, Aurora, Halo, Copper, Reed, Grid or Carbon.
+
 ## Pianos and mallets
 
 Choose **Keys** or **Mallet** for a fresh instrument. Open the **Pianos** or **Mallets** folder in Poly to start with a program. Click **Expand** for all 60 controls, or use the five pages on the device strip. Both instruments have 16 voice cards and accept pitch and cutoff CV.
@@ -32,7 +36,7 @@ Choose **Keys** or **Mallet** for a fresh instrument. Open the **Pianos** or **M
 
 ## Expanded panels
 
-Choose **Devices** and click **Expand** on the instrument nameplate. The seven models above show the whole instrument, eight factory programs, voice activity lamps and four octaves of playable keys. On wider screens the two contour displays follow the filter and amplifier settings. Drag dials or faders vertically. Click the left or right half of a selector to step through its choices. Press **Esc** or **Close** to return.
+Choose **Devices** and click **Expand** on the instrument nameplate. The eight models above show the whole instrument, eight factory programs, voice activity lamps and four octaves of playable keys. On wider screens the two contour displays follow the filter and amplifier settings. Drag dials or faders vertically. Click the left or right half of a selector to step through its choices. Press **Esc** or **Close** to return.
 
 The preset row loads a complete set of base values into the current device. Undo recalls your previous edits. The compact and expanded panels share the same parameters and automation. A changed preset reads **Edited** until its settings match a factory sound again.
 

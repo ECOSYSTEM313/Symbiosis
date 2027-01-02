@@ -10,6 +10,7 @@ const style = @import("style.zig");
 
 pub const Device = enum {
     drive,
+    metal,
     delay,
 
     const black = 0x06080d;
@@ -19,10 +20,10 @@ pub const Device = enum {
     const line = 0x2c3442;
 
     fn primary(f: Device) u32 {
-        return if (f == .drive) 0xff7851 else 0x39dfef;
+        return if (f == .metal) 0xdafa60 else if (f == .drive) 0xff7851 else 0x39dfef;
     }
     fn second(f: Device) u32 {
-        return if (f == .drive) 0xffcb74 else 0xb496ff;
+        return if (f == .metal) 0xff547a else if (f == .drive) 0xffcb74 else 0xb496ff;
     }
     fn px(x: i32) f32 {
         return @floatFromInt(x * Screen.scale);
@@ -32,7 +33,7 @@ pub const Device = enum {
         return f.primary();
     }
     pub fn width(f: Device) i32 {
-        return if (f == .drive) 600 else 750;
+        return if (f != .delay) 600 else 750;
     }
 
     pub fn shell(f: Device, g: *Screen, x: i32, y: i32, w: i32, h: i32) void {
@@ -78,7 +79,8 @@ pub const Device = enum {
     }
     pub fn control(f: Device, g: *Screen, x: i32, y: i32, label: []const u8, val: f32, turning: bool) void {
         const ink = f.color(label);
-        g.center(.small, x + 25, y + 7, if (turning) ink else white, style.fit(label, 8), 0);
+        const text = if (std.mem.eql(u8, label, "THRESH DB")) "THRESH" else if (std.mem.eql(u8, label, "RELEASE MS")) "REL MS" else style.fit(label, 8);
+        g.center(.small, x + 25, y + 7, if (turning) ink else white, text, 0);
         const a = px(x + 25);
         const b = px(y + 31);
         const share = std.math.clamp(val, 0, 1);
@@ -114,17 +116,17 @@ pub const Device = enum {
     fn screen(f: Device, g: *Screen, m: *const Module, x: i32, y: i32, w: i32) void {
         g.rect(x, y, w, 54, black);
         g.frame(x, y, w, 54, line);
-        const rows = if (f == .drive) [2]usize{ 5, 7 } else [2]usize{ 2, 8 };
+        const rows = if (f == .metal) [2]usize{ 3, 4 } else if (f == .drive) [2]usize{ 5, 7 } else [2]usize{ 2, 8 };
         for (rows, 0..) |index, i| {
             const yy = y + 6 + @as(i32, @intCast(i)) * 20;
             const ink = if (i == 0) f.primary() else f.second();
             var buf: [24]u8 = undefined;
             const value = m.nearest(index);
-            const label: []const u8 = if (f == .drive) (if (i == 0) "DRIVE" else "RAIL") else if (i == 0) "A" else "B";
+            const label: []const u8 = if (f == .metal) (if (i == 0) "GAIN" else "TIGHT") else if (f == .drive) (if (i == 0) "DRIVE" else "RAIL") else if (i == 0) "A" else "B";
             g.text(.small, x + 6, yy + 1, ink, label);
-            const text = if (f == .drive) style.print(&buf, "{d}%", .{value}) else if (value == 0) style.print(&buf, "{d} ms", .{m.nearest(index + 1)}) else m.about.params[index].labels.?[@intCast(value)];
+            const text = if (f != .delay) style.print(&buf, "{d}%", .{value}) else if (value == 0) style.print(&buf, "{d} ms", .{m.nearest(index + 1)}) else m.about.params[index].labels.?[@intCast(value)];
             g.text(.body, x + w - 7 - Screen.measure(.body, text, 0), yy, white, text);
-            const share: f32 = if (f == .drive) @as(f32, @floatFromInt(value)) * 0.01 else @as(f32, @floatFromInt(m.nearest(index + 2))) * 0.01;
+            const share: f32 = if (f != .delay) @as(f32, @floatFromInt(value)) * 0.01 else @as(f32, @floatFromInt(m.nearest(index + 2))) * 0.01;
             const n: i32 = @intFromFloat(@as(f32, @floatFromInt(w - 14)) * @min(share, 1));
             g.rect(x + 7, yy + 14, w - 14, 1, line);
             g.rect(x + 7, yy + 14, n, 1, ink);
@@ -159,7 +161,7 @@ pub const Device = enum {
     pub fn wide(f: Device, ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32) void {
         const g = &ui.screen;
         const right = x + f.width() - 148;
-        if (f == .drive) {
+        if (f != .delay) {
             row(ui, s, m, x, y, &.{ 1, 0, 2, 3, 4, 5 });
             row(ui, s, m, x, y + 52, &.{ 6, 7, 8, 9, 10, 11, 12, 13, 14 });
         } else {
@@ -176,12 +178,12 @@ pub const Device = enum {
     pub fn plate(f: Device, ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32, w: i32) void {
         const g = &ui.screen;
         const left = x + @divTrunc(w - 300, 2);
-        if (f == .drive) {
+        if (f != .delay) {
             row(ui, s, m, left, y + 30, &.{ 1, 0, 2 });
             row(ui, s, m, left, y + 89, &.{ 3, 4, 5, 6, 7, 8 });
             row(ui, s, m, left, y + 148, &.{ 9, 10, 11, 12, 13, 14 });
             // Stage names follow the physical signal order above.
-            for ([_][]const u8{ "INPUT", "CORE", "TONE" }, 0..) |name, i| {
+            for (if (f == .metal) [_][]const u8{ "GATE", "CORE", "VOICE" } else [_][]const u8{ "INPUT", "CORE", "TONE" }, 0..) |name, i| {
                 const at = left + @as(i32, @intCast(i)) * 100;
                 g.center(.small, at + 50, y + 219, f.primary(), name, 2);
                 if (i < 2) g.text(.body, at + 96, y + 212, dim, ">");
@@ -203,7 +205,7 @@ pub const Device = enum {
         g.rect(x + 4, y + 130, w - 8, 43, 0x0a0e15);
         g.rect(x + 4, y + 130, w - 8, 1, line);
         const mid = x + @divTrunc(w, 2);
-        g.center(.small, mid, y + 151, f.primary(), if (f == .drive) "INPUT   /   CORE   /   EQ   /   OUT" else "ENGINE A   /   ENGINE B   /   MIX", 1);
+        g.center(.small, mid, y + 151, f.primary(), if (f == .metal) "GATE   /   CORE   /   VOICE" else if (f == .drive) "INPUT   /   CORE   /   EQ   /   OUT" else "ENGINE A   /   ENGINE B   /   MIX", 1);
     }
     pub fn jack(f: Device, g: *Screen, at: [2]i32, name: []const u8, output: bool, fits: bool) void {
         const x = px(at[0]);

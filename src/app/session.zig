@@ -1374,16 +1374,16 @@ const widget_pads = @import("sh4d_kit.zig").all;
 fn widgetKit(receiver: *const Module) bool {
     return receiver.kind == .pigeon and (receiver.state.pigeon.widget_kit or @import("sh4d.zig").main(receiver.state.pigeon.name.text()));
 }
-pub fn padCount(receiver: *const Module) u6 {
+pub fn padCount(receiver: *const Module) u8 {
     if (widgetKit(receiver)) return widget_pads.len;
-    return Drum.pads;
+    return if (receiver.kind == .drums) Drum.pads else 48;
 }
 
 pub fn externalPadName(receiver: *const Module, pad: usize, buf: *[48]u8) []const u8 {
     const labels = &receiver.state.pigeon.widget_pads;
     if (pad < labels.len and labels[pad].len > 0) return labels[pad].text();
     if (widgetKit(receiver) and pad < widget_pads.len) return widget_pads[pad].name;
-    return std.fmt.bufPrint(buf, "MIDI {d}", .{Drum.first_key + pad}) catch "MIDI";
+    return std.fmt.bufPrint(buf, "MIDI {d}", .{Drum.keyOf(@intCast(pad))}) catch "MIDI";
 }
 const Heard = struct { pads: bool = false, rest: bool = false };
 /// A stack mirrors the existing performance. Its ALL cable must not make a
@@ -2117,6 +2117,8 @@ pub fn busy(s: *const Session) bool {
     // A muted tuner or live voltage can change while the transport rests.
     for (s.patch.modules.items) |m| switch (m.kind) {
         .tuner => if (m.state.tuner.dirty.swap(false, .acquire)) return true,
+        .midi_scope => if (m.state.events.changed()) return true,
+        .pulse_follow => if (m.state.pulse_follow.changed()) return true,
         .cv_in => if (m.state.cv_in.changed()) return true,
         else => {},
     };

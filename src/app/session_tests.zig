@@ -1319,14 +1319,14 @@ test "native poly sound bank restores one editable device and plays held notes" 
             peak = @max(peak, @reduce(.Max, @abs(frame)));
         }
         try expect(peak > 0.0001 and peak < 1);
-        if (write) |v| if (std.mem.eql(u8, v, "1") or (std.mem.eql(u8, v, "struck") and (m.kind == .keys or m.kind == .mallet))) {
-            const path = try std.fmt.allocPrint(alloc, "Instruments/Poly/{s}/Sounds/{s}.symbiosis", .{ if (m.kind == .keys) "Keys" else if (m.kind == .mallet) "Mallet" else if (m.kind == .artemis) "Artemis" else if (m.kind == .octavia) "Octavia" else if (m.kind == .traveler) "Traveler" else if (m.kind == .leto) "LETO" else "CERES", patch.name });
+        if (write) |v| if (std.mem.eql(u8, v, "1") or (std.mem.eql(u8, v, "helix") and m.kind == .helix_f8) or (std.mem.eql(u8, v, "struck") and (m.kind == .keys or m.kind == .mallet))) {
+            const path = try std.fmt.allocPrint(alloc, "Instruments/Poly/{s}/Sounds/{s}.symbiosis", .{ if (m.kind == .keys) "Keys" else if (m.kind == .mallet) "Mallet" else if (m.kind == .helix_f8) "Helix" else if (m.kind == .artemis) "Artemis" else if (m.kind == .octavia) "Octavia" else if (m.kind == .traveler) "Traveler" else if (m.kind == .leto) "LETO" else "CERES", patch.name });
             defer alloc.free(path);
             try Project.save(std.testing.io, alloc, path, text);
         };
         count += 1;
     }
-    try equal(56, count);
+    try equal(64, count);
 }
 
 test "native poly assignment preserves keys and arpeggiates by pitch across blocks" {
@@ -1459,8 +1459,8 @@ test "native poly collections retain their complete instrument when opened from 
     }
 }
 
-test "native poly Keys and Mallet sustain all sixteen cards through live filter changes" {
-    for ([_]Module.Kind{ .keys, .mallet }) |kind| {
+test "native poly Keys, Mallet and Helix F8 sustain all sixteen cards through live control changes" {
+    for ([_]Module.Kind{ .keys, .mallet, .helix_f8 }) |kind| {
         const s = try Session.create(alloc, 48000);
         defer s.destroy();
         const m = try s.load(0, .{ .kind = kind }, null);
@@ -1472,7 +1472,10 @@ test "native poly Keys and Mallet sustain all sixteen cards through live filter 
         try equal(16, x.poly);
         for (0..16) |i| try expect(s.engine.inbox.push(.{ .time = 0, .on = false, .pitch = @intCast(40 + 2 * i), .velocity = 0 }));
         for (0..8) |style| {
-            try expect(m.setNamed("FILTER", @intCast(style)));
+            if (kind == .helix_f8) {
+                try expect(m.setNamed("ENGINE", @intCast(style)));
+                try expect(m.setNamed("MORPH", @intCast(style * 14)));
+            } else try expect(m.setNamed("FILTER", @intCast(style)));
             s.engine.render(&frames);
             for (&x.cards) |*card| try expect(card.held);
             var peak: f32 = 0;

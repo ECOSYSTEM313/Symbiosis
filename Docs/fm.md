@@ -1,8 +1,8 @@
-# **MEGA FM — Next-Generation Native Zig FM Synthesizer**
+# Native FM design notes
 
-For our native Zig DAW, I want to approach FM synthesis as an entire modular synthesis environment rather than simply recreating a Yamaha DX7.
+[Helix F8](../Instruments/Poly/Helix/README.md) is the playable instrument in **Instruments → Poly**. It offers 16 voices, eight operators, 32 morphable routings and eight programs. The instrument guide lists the controls that ship. These design notes also explore future features. The digital and analog stages are models without hardware calibration.
 
-We should combine the best architectural concepts from the Yamaha DX and FS1R families, Native Instruments FM8, Elektron Digitone, Ableton Operator, Korg opsix and modern modular synthesis, while introducing our own analog circuit models, spectral processing and procedural modulation systems.
+## Research directions
 
 **The central design principle: every operator is an independent synthesizer that can modulate any other operator.**
 

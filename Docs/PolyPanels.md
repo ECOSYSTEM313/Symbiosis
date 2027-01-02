@@ -4,7 +4,7 @@
 
 Select an image to open the original at full resolution.
 
-[Keys](#keys) · [Mallet](#mallet) · [Artemis 16](#artemis-16) · [Octavia 12](#octavia-12) · [Traveler 01](#traveler-01)
+[Keys](#keys) · [Mallet](#mallet) · [Helix F8](#helix-f8) · [Artemis 16](#artemis-16) · [Octavia 12](#octavia-12) · [Traveler 01](#traveler-01)
 
 [LETO X Poly](#leto-x-poly) · [CERES 01](#ceres-01) · [MegaParsec](#megaparsec) · [Nimbus](#nimbus) · [Felucca](#felucca)
 
@@ -21,6 +21,14 @@ Select an image to open the original at full resolution.
 [Guide](../Instruments/Poly/Mallet/README.md) · [All panels](#poly-panels)
 
 [![Mallet — Expanded](../Instruments/Poly/Mallet/Expanded.png)](../Instruments/Poly/Mallet/Expanded.png)
+
+## Helix F8
+
+[Guide](../Instruments/Poly/Helix/README.md) · [All panels](#poly-panels)
+
+[![Helix F8 — Expanded](../Instruments/Poly/Helix/Expanded.png)](../Instruments/Poly/Helix/Expanded.png)
+
+[![Helix F8 — Panel](../Instruments/Poly/Helix/Panel.png)](../Instruments/Poly/Helix/Panel.png)
 
 ## Artemis 16
 

@@ -1,4 +1,4 @@
-//! Main-thread pad edits for DRUM CANYON. Each gesture publishes once.
+//! Main-thread pad edits for Drum Station. Each gesture publishes once.
 //! The caller marks history in the same way as for a single pad edit.
 const std = @import("std");
 const Wolf = @import("drums").Wolf16;
@@ -51,6 +51,13 @@ fn place(p: *Patch, src: *const Module, dst: u8) !*Module {
 }
 
 fn mix(rack: *Module, a: usize, b: usize, exchange: bool) void {
+    for (0..Drum.slots * 2) |i| {
+        const src = Drum.insert(a, 0) + i;
+        const dst = Drum.insert(b, 0) + i;
+        const old = rack.get(dst);
+        rack.set(dst, rack.get(src));
+        if (exchange) rack.set(src, old);
+    }
     for (Drum.controls) |base| {
         const src = Drum.control(base, a);
         const dst = Drum.control(base, b);
@@ -147,13 +154,14 @@ fn attack(x: []const i16, grid: usize, radius: usize, rate: usize) usize {
     return cut;
 }
 
+pub const slice_counts = [_]u8{ 2, 4, 8, 16, 32, 48, 64, 128 };
+
 /// Absolute source frames for the waveform and the actual cut. Element zero
 /// starts the trim and element count is its exclusive end. Always ascending.
 pub fn boundaries(src: *const Module, count: usize, mode: Mode) ![Drum.pads + 1]usize {
-    switch (count) {
-        2, 4, 8, 16, 32, 48 => {},
-        else => return error.NotEnoughPads,
-    }
+    for (slice_counts) |size| {
+        if (size == count) break;
+    } else return error.NotEnoughPads;
     const w = Session.sampler(src) orelse return error.NoPadSample;
     const own = w.latest orelse return error.NoPadSample;
     if (src.get(knob("source")) != @backingInt(Wolf.Source.own)) return error.NoPadSample;

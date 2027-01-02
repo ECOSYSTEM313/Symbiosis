@@ -83,7 +83,7 @@ pub const Live = struct {
     octave: i32 = 3,
     /// Where the steps in sight begin, in ticks, and the drum pad that they are about.
     at: u32 = 0,
-    pad: u6 = 0,
+    pad: u8 = 0,
     /// The lowest pad of the drum rack on the steps page.
     kit: i32 = 0,
     hold: ?Hold = null,
@@ -735,7 +735,7 @@ const Key = union(enum) {
     none,
     alias,
     /// A key, and how hard it is, unless that is up to the pad.
-    note: struct { pitch: u7, velocity: u7 = 0, root: bool = false, drum: ?u6 = null },
+    note: struct { pitch: u7, velocity: u7 = 0, root: bool = false, drum: ?u8 = null },
     /// One of the velocities of the chosen drum.
     hard: struct { pitch: u7, velocity: u7 },
     /// A step of the chosen drum.
@@ -748,7 +748,7 @@ fn drumKit(s: *const Session) ?*const Module {
 /// remain unchanged, including GM aliases from older projects.
 fn gridPitch(kit: ?*const Module, pitch: u7) u7 {
     const m = kit orelse return pitch;
-    return if (m.kind == .drums) @intCast(Drum.first_key + Drum.padFor(m, pitch)) else pitch;
+    return if (m.kind == .drums) Drum.keyOf(@intCast(Drum.padFor(m, pitch))) else pitch;
 }
 /// The key of a clip: its root, and its scale by its number.
 fn scaleOf(s: *const Session) struct { i32, chrono.music.PitchSet } {
@@ -773,7 +773,7 @@ fn keyAt(s: *const Session, kit: ?*const Module, live: *const Live, column: u8, 
     }
     const local: usize = if (size[1] < 4) @as(usize, column / 4) * size[1] * 4 + @as(usize, up) * 4 + column % 4 else if (up < 4 and column < 4) @as(usize, up) * 4 + column else {
         if (live.pad >= Session.padCount(kit.?)) return .none;
-        const chosen: u7 = @intCast(Drum.first_key + @as(usize, live.pad));
+        const chosen: u7 = Drum.keyOf(@intCast(@as(usize, live.pad)));
         if (gridPitch(kit, chosen) != chosen) return .alias;
         if (up < 4 and column < 8) return .{ .hard = .{ .pitch = chosen, .velocity = @intCast((@as(u32, up) * 4 + column - 3) * 127 / 16) } };
         if (size[0] >= 16) return if (column >= 8) .{ .step = @as(u32, row) * (size[0] - 8) + column - 8 } else .none;
@@ -781,7 +781,7 @@ fn keyAt(s: *const Session, kit: ?*const Module, live: *const Live, column: u8, 
     };
     const pad = @as(usize, live.pad / Drum.bank) * Drum.bank + local;
     if (pad >= Session.padCount(kit.?)) return .none;
-    const pitch: u7 = @intCast(Drum.first_key + pad);
+    const pitch: u7 = Drum.keyOf(@intCast(pad));
     if (gridPitch(kit, pitch) != pitch) return .alias;
     return .{ .note = .{ .pitch = pitch, .drum = @intCast(pad) } };
 }
@@ -793,7 +793,7 @@ fn layoutKey(s: *const Session, kit: ?*const Module, live: *const Live, p: [2]u8
     return keyAt(s, kit, live, p[0], p[1]);
 }
 pub fn selectedPitch(s: *const Session, kit: ?*const Module, live: *const Live) ?u7 {
-    if (kit) |m| return if (live.pad < Session.padCount(m)) @intCast(Drum.first_key + @as(usize, live.pad)) else null;
+    if (kit) |m| return if (live.pad < Session.padCount(m)) Drum.keyOf(@intCast(@as(usize, live.pad))) else null;
     return pitchOf(s, live.octave, live.degree);
 }
 /// How many steps of the chosen drum are in sight beside its pads.
@@ -810,7 +810,7 @@ fn rowPitch(s: *const Session, kit: ?*const Module, live: *const Live, row: u8) 
     const up = @as(i32, live.model().grid()[1]) - 1 - row;
     if (kit == null) return pitchOf(s, live.octave, up);
     const pad = live.kit + up;
-    return if (pad >= 0 and pad < Session.padCount(kit.?)) @intCast(Drum.first_key + pad) else null;
+    return if (pad >= 0 and pad < Session.padCount(kit.?)) Drum.keyOf(@intCast(pad)) else null;
 }
 /// How long everything is that is in sight.
 fn sight(ui: *const Ui, live: *const Live) u32 {
@@ -1036,10 +1036,10 @@ fn turn(ui: *Ui, s: *Session, m: *Midi, live: *Live, i: usize, c: *const Remote.
 }
 // Push labels the right-hand buttons in descending order, with 1/4 at the bottom.
 const divisions = [_]u32{ 80, 120, 160, 240, 320, 480, 640, 960 };
-fn padBanks(kit: *const Module) u6 {
+fn padBanks(kit: *const Module) u8 {
     return (Session.padCount(kit) - 1) / Drum.bank + 1;
 }
-fn choosePad(ui: *Ui, s: *Session, live: *Live, kit: *const Module, requested: u6) void {
+fn choosePad(ui: *Ui, s: *Session, live: *Live, kit: *const Module, requested: u8) void {
     // A hardware kit may have a partial last bank.
     const pad = @min(requested, Session.padCount(kit) - 1);
     if (live.pad != pad or live.drum_id != kit.id) live.bank = 0;
@@ -1056,7 +1056,7 @@ fn followPad(s: *Session, live: *Live) void {
     const kit = drumKit(s);
     if (live.melodic) live.page = if (kit != null) .keys else .steps;
     if (kit) |rack| {
-        const pad: u6 = @intCast(@min(Session.padCount(rack) - 1, rack.chosen));
+        const pad: u8 = @intCast(@min(Session.padCount(rack) - 1, rack.chosen));
         if (rack.id != live.drum_id or live.pad != pad) {
             live.drum_id = rack.id;
             live.pad = pad;
@@ -1351,7 +1351,7 @@ fn move(ui: *Ui, s: *Session, live: *Live, across: i32, below: i32, far: bool) v
             if (drumKit(s)) |rack| {
                 if (live.page == .keys) {
                     const bank = std.math.clamp(@as(i32, live.pad / Drum.bank) - below, 0, @as(i32, padBanks(rack)) - 1);
-                    const pad: u6 = @intCast(@min(bank * Drum.bank + live.pad % Drum.bank, Session.padCount(rack) - 1));
+                    const pad: u8 = @intCast(@min(bank * Drum.bank + live.pad % Drum.bank, Session.padCount(rack) - 1));
                     if (live.push1()) {
                         choosePad(ui, s, live, rack, pad);
                     } else {

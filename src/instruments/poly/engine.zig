@@ -13,7 +13,9 @@ fn fl(x: anytype) f32 {
     return @floatFromInt(x);
 }
 const Traveler = @import("traveler.zig");
+const Helix = @import("helix.zig");
 const Body = union(enum) {
+    helix_f8: Helix.Voice,
     none,
     keys: @import("keys.zig").Voice,
     mallet: @import("mallet.zig").Voice,
@@ -81,6 +83,7 @@ used: usize = 0,
 poly: usize = 0,
 mode: i32 = -1,
 p: [60]f32 = undefined,
+helix: Helix.Plan = undefined,
 choir: Traveler.Choir = .{},
 lfo: f32 = 0,
 clock: f64 = 0,
@@ -106,6 +109,7 @@ fn prepare(x: *Self, m: *Module, in: *const Module.Inputs, ctx: *const sig.Conte
     _ = x.keys.retune(ctx.tuning);
     _ = m.follow(ctx.frames);
     for (x.p[0..m.about.params.len], m.about.params, 0..) |*p, desc, j| p.* = if (desc.log) @exp2(m.smooth[j]) else m.smooth[j];
+    if (m.kind == .helix_f8) x.helix.set(&x.p, m.rate);
     const limit: usize = @intCast(m.nearest(0));
     const mode = m.nearest(1);
     const used = switch (mode) {
@@ -128,6 +132,7 @@ fn prepare(x: *Self, m: *Module, in: *const Module.Inputs, ctx: *const sig.Conte
         for (&x.cards, 0..) |*v, k| {
             v.* = .{ .drift = fl(k) / 8, .seed = @as(u32, @intCast(k + 1)) *% 2654435761 };
             v.body = switch (m.kind) {
+                .helix_f8 => .{ .helix_f8 = .{} },
                 .keys => .{ .keys = .{ .seed = v.seed } },
                 .mallet => .{ .mallet = .{ .seed = v.seed } },
                 else => .none,
@@ -230,10 +235,11 @@ pub fn process(x: *Self, m: *Module, in: *const Module.Inputs, ctx: *const sig.C
                 .keys, .mallet => blk: {
                     const raw = switch (v.body) {
                         inline .keys, .mallet => |*model| model.tick(p, sr, hz, lf, start, gate, v.velocity, v.pressure, engine),
-                        .none => unreachable,
+                        .none, .helix_f8 => unreachable,
                     };
                     break :blk v.voicing.tick(style, sr, raw, fc, p[25], p[26]);
                 },
+                .helix_f8 => v.body.helix_f8.tick(&x.helix, p, sr, hz, fc, lf, contour, start, gate, v.velocity, v.pressure),
                 .artemis => v.artemis.tick(p, sr, hz, fc, lf, contour, v.pressure, start, engine),
                 .octavia => v.octavia.tick(p, sr, hz, fc, lf, start, engine),
                 .traveler => v.traveler.tick(p, sr, hz, fc, lf, x.choir.phase(v.note), start, v.velocity, v.pressure),

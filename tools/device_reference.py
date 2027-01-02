@@ -59,6 +59,24 @@ def folded(settings):
             for key, first, last, name, value in rows]
 
 
+def pad_settings(settings):
+    """Combine matching columns across banks without merging the three inserts."""
+    groups = {}
+    for name, value in settings:
+        m = re.fullmatch(r"(.+?) (\d+)(?:\.(\d+))?", name)
+        if not m:
+            yield name, value
+            continue
+        groups.setdefault((m[1], m[3], value), []).append(int(m[2]))
+    for (control, slot, value), pads in groups.items():
+        suffix = f" · slot {slot}" if slot else ""
+        if pads == list(range(pads[0], pads[-1] + 1)) and len(pads) > 1:
+            yield f"{control} {pads[0]} to {pads[-1]}{suffix}", value
+        else:
+            for pad in pads:
+                yield f"{control} {pad}{suffix}", value
+
+
 def cell(text):
     return text.replace("|", "\\|")
 
@@ -87,6 +105,7 @@ poly = dict(zip(
     "keys mallet artemis octavia traveler leto ceres mega_parsec nimbus ion_p8 wave16 cl1_morph reef".split(),
     ["Keys", "Mallet", "Artemis 16", "Octavia 12", "Traveler 01", "LETO X Poly",
      "CERES 01", "MegaParsec", "Nimbus", "Ion P8", "Wave 16", "CL1 Morph", "Coral Reef 12"]))
+poly["helix_f8"] = "Helix F8"
 poly.update({k: "Felucca" for k in shelf_of if k.startswith("fm1_")})
 
 
@@ -94,6 +113,8 @@ def panel(device):
     kind = device["kind"]
     if (root / "Docs" / "EffectPanels" / (kind + ".png")).is_file():
         return "EffectPanels.md#" + kind
+    if kind == "drums":
+        return "DrumStation.md"
     if kind in poly:
         return "PolyPanels.md#" + anchor(poly[kind])
     title = device["title"].split(",")[0]
@@ -127,7 +148,8 @@ for shelf in order:
             out.append(f"**Out:** {d['out']}")
         if d["settings"]:
             out += ["", "| Setting | Values |", "| --- | --- |"]
-            out += [f"| {cell(n)} | {cell(v)} |" for n, v in folded(d["settings"])]
+            group = pad_settings if d["kind"] == "drums" else folded
+            out += [f"| {cell(n)} | {cell(v)} |" for n, v in group(d["settings"])]
 
 (root / "Docs/DEVICE_REFERENCE.md").write_text("\n".join(out) + "\n")
 print(sum(map(len, shelves.values())), "devices")

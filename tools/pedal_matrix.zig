@@ -1,10 +1,9 @@
 //! Offline factory-chain test. Run from the repository root using the
-//! command in src/fx/Pedals/Modern/README.md. Reads only the three factory
+//! command in src/fx/Pedals/Modern/README.md. Reads only the four factory
 //! directories and sends no output to an audio device or recording.
 const std = @import("std");
 const fx = @import("fx");
 const Pair = fx.dsp.Pair;
-const Drive = fx.Effect(.cinder_x);
 const Echo = fx.Effect(.spiral_d2);
 const Chorus = fx.Effect(.velvet_sky80);
 
@@ -44,11 +43,18 @@ fn readBank(comptime kind: fx.Kind, arena: std.mem.Allocator, io: std.Io, path: 
 }
 
 pub fn main(init: std.process.Init) !void {
-    const alloc = std.heap.smp_allocator;
     const arena = init.arena.allocator();
     const drives = try readBank(.cinder_x, arena, init.io, "src/fx/Pedals/Modern/CinderX/Presets");
+    const metal = try readBank(.fang_x, arena, init.io, "src/fx/Pedals/Modern/FangX/Presets");
     const delays = try readBank(.spiral_d2, arena, init.io, "src/fx/Pedals/Modern/SpiralD2/Presets");
     const ensembles = try readBank(.velvet_sky80, arena, init.io, "src/fx/80s/VelvetSky80/Presets");
+    try check(.cinder_x, arena, init.io, drives, delays, ensembles);
+    try check(.fang_x, arena, init.io, metal, delays, ensembles);
+}
+
+fn check(comptime kind: fx.Kind, arena: std.mem.Allocator, io: std.Io, drives: []const Bank(kind), delays: []const Bank(.spiral_d2), ensembles: []const Bank(.velvet_sky80)) !void {
+    const Drive = fx.Effect(kind);
+    const alloc = std.heap.smp_allocator;
     const frames = 64;
     var clock = fx.Clock{ .rate = 48000, .tempo = 126, .frames = frames, .playing = true, .step = 126.0 / 60.0 / 48000.0 };
     var input: [frames]Pair = undefined;
@@ -75,7 +81,7 @@ pub fn main(init: std.process.Init) !void {
         var tail: f32 = 0;
         var noise: fx.dsp.Noise = .{};
         clock.position = 0;
-        const start = std.Io.Clock.awake.now(init.io);
+        const start = std.Io.Clock.awake.now(io);
         for (0..blocks) |k| {
             for (&input) |*v| v.* = if (k < 240 and k % 70 < 28) .{ noise.next() * 0.15, noise.next() * 0.12 } else @splat(0);
             a.begin(&drive.values, &clock);
@@ -92,7 +98,7 @@ pub fn main(init: std.process.Init) !void {
             }
             clock.position += clock.step * frames;
         }
-        const ns: f64 = @floatFromInt(start.durationTo(std.Io.Clock.awake.now(init.io)).toNanoseconds());
+        const ns: f64 = @floatFromInt(start.durationTo(std.Io.Clock.awake.now(io)).toNanoseconds());
         times[count] = ns / blocks / 1000;
         if (peak > 1) {
             std.debug.print("Peak {d:.3} for {s} / {s} / {s}\n", .{ peak, drive.name, delay.name, ensemble.name });
@@ -105,6 +111,6 @@ pub fn main(init: std.process.Init) !void {
         count += 1;
     };
     std.mem.sort(f64, times[0..count], {}, std.sort.asc(f64));
-    std.debug.print("{d} combinations, {d} over unity, peaks {d:.4}..{d:.4}, min tail peak {d:.6}, median {d:.1} us / 64 frames, p95 {d:.1} us\n", .{ count, over, quietest, largest, quietest_tail, times[count / 2], times[(count * 95) / 100] });
+    std.debug.print(@tagName(kind) ++ " {d} combinations, {d} over unity, peaks {d:.4}..{d:.4}, min tail peak {d:.6}, median {d:.1} us / 64 frames, p95 {d:.1} us\n", .{ count, over, quietest, largest, quietest_tail, times[count / 2], times[(count * 95) / 100] });
     if (over != 0) return error.OverUnity;
 }

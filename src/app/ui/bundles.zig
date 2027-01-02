@@ -44,6 +44,7 @@ known: bool = false,
 pub const Press = union(enum) {
     /// Begins to choose, or thinks better of it.
     choose,
+    box_track,
     pick: u32,
     join,
     /// The panel itself, which can be dragged.
@@ -115,6 +116,15 @@ pub fn press(ui: *Ui, s: *Session, what: Press, x: i32, y: i32, twice: bool) voi
     const b = &ui.bundles;
     if (what != .keep) b.twice = 0;
     switch (what) {
+        .box_track => if (!twice and !ui.view_locked) {
+            const number = Bundle.boxTrack(s, Ui.devices.strip(ui, s)) catch |err| return ui.say(err);
+            b.facing = 0;
+            b.picking = false;
+            b.many = 0;
+            ui.focus = .{ .device = Bundle.first(s, number).?.id };
+            show(ui, s, number);
+            ui.status = "Track rack folded. OPEN reveals the chains. PANEL selects controls, SPLIT leaves the wiring in place.";
+        },
         .choose => {
             b.picking = !b.picking;
             b.many = 0;
@@ -221,8 +231,14 @@ pub fn settle(ui: *Ui, s: *const Session) void {
 pub fn bar(ui: *Ui, x: i32, y: i32) i32 {
     const b = &ui.bundles;
     if (!b.picking) {
-        ui.small(x, y, 108, 20, "MAKE A MODULE", color, false, .{ .bundle = .choose });
-        return x + 116;
+        const main = ui.areas().main;
+        const space = main.x + main.w - x;
+        const wide = space >= 198;
+        const w: i32 = if (wide) 108 else 58;
+        ui.small(x, y, w, 20, if (wide) "MAKE A MODULE" else "MODULE", color, false, .{ .bundle = .choose });
+        if (space < w + 85) return x + w + 8;
+        ui.small(x + w + 4, y, 80, 20, "BOX TRACK", if (ui.view_locked) style.off else color, false, .{ .bundle = .box_track });
+        return x + w + 92;
     }
     var buf: [32]u8 = undefined;
     ui.small(x, y, 70, 20, style.print(&buf, "JOIN  {d}", .{b.many}), if (b.many < 2) style.off else color, b.many >= 2, .{ .bundle = .join });

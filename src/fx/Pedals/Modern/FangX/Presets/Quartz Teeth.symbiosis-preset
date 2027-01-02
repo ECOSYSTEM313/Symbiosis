@@ -1,0 +1,25 @@
+{
+  "symbiosis_preset": 1,
+  "device": {
+    "id": 0,
+    "kind": "fang_x",
+    "row": 0,
+    "settings": [
+      {"name": "CORE", "value": 3},
+      {"name": "GATE", "value": 2},
+      {"name": "VOICE", "value": 1},
+      {"name": "GAIN", "value": 63},
+      {"name": "TIGHT", "value": 85},
+      {"name": "THRESH DB", "value": -33},
+      {"name": "RELEASE MS", "value": 23},
+      {"name": "LOW DB", "value": 2},
+      {"name": "MID HZ", "value": 1350},
+      {"name": "MID DB", "value": 3},
+      {"name": "HIGH DB", "value": 1},
+      {"name": "PRESENCE", "value": 63},
+      {"name": "LEVEL DB", "value": -57},
+      {"name": "CV AMT", "value": 34},
+      {"name": "MIX", "value": 100}
+    ]
+  }
+}

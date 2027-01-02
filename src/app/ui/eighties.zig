@@ -21,7 +21,7 @@ pub fn forKind(k: Module.Kind) ?Self {
         .cut_bloom80 => face(0x383137, 0xff7759, 0xffaf61, "GATED AMBIENCE", "CUT BLOOM 80"),
         .reel_mist80 => face(0x362935, 0xfc6095, 0xff935c, "MEMORY SAMPLER", "REEL MIST 80"),
         .vesper80 => face(0x292c33, 0xf1c56f, 0xffad65, "DIGITAL REVERBERATOR", "VESPER R12"),
-        .board_split => face(0x29372e, 0xffcf73, 0x9cf8af, "DUAL AMP SEND", "BOARD SPLIT"),
+        .board_split => face(0x29372e, 0xffcf73, 0x9cf8af, "DUAL AMP SEND", "PEDALBOARD"),
         .board_return => face(0x332a2e, 0xffb880, 0x9cf8af, "STEREO MIXER", "BOARD RETURN"),
         .velvet_sky80 => face(0x282437, 0xe1b788, 0x93eae6, "STEREO ENSEMBLE", "VELVET SKY 80"),
         .arc_flange80 => face(0x26314b, 0xf299ca, 0x71f4f8, "CLOCKED STEREO DELAY", "ARC FLANGE 80"),

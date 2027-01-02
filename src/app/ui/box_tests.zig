@@ -84,6 +84,11 @@ test "the groovebox mutes pads, chooses levels, tightens hits and asks for the e
 
     try t.click(key(.bank_b));
     try equal(1, s.patch.find(id).?.chosen / Drum.bank);
+    try t.click(key(.bank_d));
+    try equal(3, s.patch.find(id).?.chosen / Drum.bank);
+    try t.click(key(.shift));
+    try t.click(key(.bank_d));
+    try equal(7, s.patch.find(id).?.chosen / Drum.bank);
     try t.click(key(.menu));
     try expect(t.ui.wants != null and t.ui.wants.? == .menu);
     t.ui.wants = null;

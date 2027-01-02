@@ -107,7 +107,7 @@ fn sortOf(kind: Module.Kind) Sort {
         .space => .space,
         .pitch, .voice => .pitch,
         .strips => .strip,
-        .modern_pedals => if (kind == .cinder_x) .drive else .space,
+        .modern_pedals => if (kind == .spiral_d2) .space else .drive,
         .seventies => switch (kind) {
             .wah701 => .tone,
             .vibe701, .chorus701 => .motion,
@@ -125,7 +125,7 @@ fn sortOf(kind: Module.Kind) Sort {
 /// Those that need a part of the window that plug-ins do not have, or notes that go out.
 fn stays(kind: Module.Kind) bool {
     return switch (kind) {
-        .board_split, .board_return, .starling, .tuner, .macros, .protein_osc, .protein_effect, .plugin, .pigeon, .sample_keys, .courier => true,
+        .midi_scope, .mpe_bend, .pulse_follow, .send_return, .board_split, .board_return, .starling, .tuner, .macros, .protein_osc, .protein_effect, .plugin, .pigeon, .sample_keys, .courier => true,
         else => false,
     };
 }

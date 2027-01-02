@@ -89,6 +89,11 @@ pub fn sound(alloc: std.mem.Allocator, rack: *const Module, from: *const Module)
     const pad: usize = from.pad;
     m.set(Drum.control(Drum.level, pad), 100);
     for ([_]usize{ Drum.attack, Drum.sustain }) |base| m.set(Drum.control(base, pad), rack.get(Drum.control(base, pad)));
+    // The exported one-shot carries the pad's sound. Leave its mixer settings to the box.
+    for (0..Drum.slots * 2) |j| {
+        const i = Drum.insert(pad, 0) + j;
+        m.set(i, rack.get(i));
+    }
 
     const in = try alloc.create(Module.Inputs);
     defer alloc.destroy(in);
@@ -99,7 +104,7 @@ pub fn sound(alloc: std.mem.Allocator, rack: *const Module, from: *const Module)
     var notes = sig.Notes{};
     in.note_count = 1;
     in.notes[0] = &notes;
-    const key: u7 = @intCast(Drum.first_key + pad);
+    const key: u7 = Drum.keyOf(@intCast(pad));
     _ = notes.push(.{ .frame = 0, .pitch = key, .lane = Track.drum_lane, .on = true, .velocity = 127, .drum = true });
 
     var out: std.ArrayList(sig.Pair) = .empty;

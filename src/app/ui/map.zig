@@ -228,7 +228,7 @@ pub fn visit(ui: *Ui, s: *Session, to: Target) void {
         .setting => |x| {
             open(ui, s, x.id);
             const m = s.patch.find(x.id) orelse return;
-            if (m.kind == .drums and x.index < Drum.legacy) m.chosen = @intCast(Drum.padAt(x.index));
+            if (m.kind == .drums and x.index < m.params.len and x.index != Drum.legacy) m.chosen = @intCast(Drum.padAt(x.index));
         },
         .power => |id| open(ui, s, id),
         .clip => |x| if (stripOf(s, x.id)) |i| {

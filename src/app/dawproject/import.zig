@@ -95,7 +95,7 @@ pub fn read(io: std.Io, alloc: A, rate: f64, path: Text, installed: ?Installed) 
         const kit = job.drums[row.idx] and !job.pitched[row.idx];
         _ = try s.load(row.idx, .{ .kind = if (kit) .drums else .reef }, null);
         if (!job.voiced[row.idx]) try job.r.warn("{s} · notes will play through {s}.", .{
-            s.strips.items[row.idx].name.text(), if (kit) "DRUM CANYON" else "the built-in Coral Reef synth",
+            s.strips.items[row.idx].name.text(), if (kit) "Drum Station" else "the built-in Coral Reef synth",
         });
     }
     try result.summary.finish(true);

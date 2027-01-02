@@ -32,7 +32,7 @@ Added on 30 December: [**THEN** on clips](GUIDE.md#what-comes-after-a-clip), [ei
 - [Set List preflight](STAGE.md#check-the-set-before-a-show) checks the loaded project and current device state on request. Tests cover unavailable outputs, muted monitoring, stage MIDI, section timing, missing or interrupted backups, audio references and plug-in failures. Soundcheck the actual outputs and pedals before performing.
 - [Settings](GUIDE.md#settings) keeps device and library preferences on the Mac. The CV tests use a simulated interface. They exercise calibration over Set List and shutdown when the controls disappear.
 - Saved folder availability checks run in the background. Tests simulate blocked drives and tab changes. Adding a folder, opening Finder and indexing drum samples can still wait on the filesystem.
-- [DJ Music](GUIDE.md#prepare-a-set) retries failed analysis and preserves the original preparation when relinking an unedited duplicate of the same recording. DRUM CANYON accepts ordinary folders whose names end in “library”.
+- [DJ Music](GUIDE.md#prepare-a-set) retries failed analysis and preserves the original preparation when relinking an unedited duplicate of the same recording. Drum Station accepts ordinary folders whose names end in “library”.
 - [Recovery](GUIDE.md#after-a-sudden-end) writes the last state between two versions, brings unfinished recordings back and opens a song without its plug-ins. Tests cut the program off in the middle of writing, of recovering and of opening. The questions at the start have not been tried by crashing the real app.
 - [Windows are painted by the graphics processor](GPU.md). Tests compare whole windows with the old way, pixel by pixel, and take the graphics processor away while a window is open. It ran in the real app on one Mac, an M3 Pro. Other chips and a second display have not been tried.
 - The [Linux player](PLATFORMS.md#linux-performance-setup) was tried in a virtual machine next to the build before it: a take whose name is taken, a disk that fills up while recording, the status it ends with, a program that listens to MIDI Out without reading, another sender that leaves MIDI In, and panel keys that only the player gets. A real box, interface and panel have not been tried.
@@ -108,7 +108,7 @@ Added on 30 December: [**THEN** on clips](GUIDE.md#what-comes-after-a-clip), [ei
 | [CL1 clip analysis](../CL1/Guides/Analysis.md) | Offline Drums and Rest split, Pitch and Voice to MIDI, bends, cancellation, undo and project recall | Preview. Compare with Watershed and Starling on unrelated songs, isolated vocals and instruments. Check drum bleed and count MIDI corrections per minute. |
 | Sync | MIDI Clock and MIDI time code in and out, SynQ, which shares tempo and beat with optional Start/Stop | Machine control; time code was never tried with a tape or video program |
 | Song lanes | Follow the song through empty bars | Editing several lanes at once, and gaps that give control back to the clip |
-| [Cables to controls](GUIDE.md#cv-on-device-controls) | Each of the first 128 controls of a device takes a cable, and a test keeps their order so that saved cables stay where they were | Later controls, as most settings of pads 17 to 32 on DRUM CANYON, only by way of a macro |
+| [Cables to controls](GUIDE.md#cv-on-device-controls) | Each of the first 128 controls of a device takes a cable, and a test keeps their order so that saved cables stay where they were | Later controls, as most settings of pads 17 to 32 on Drum Station, only by way of a macro |
 | Own devices in other hosts | Parameters, state and presets | A host that kept automation of **SOUND** or **MODEL** of Wolf 16 from a build before 28 December reads other choices from it now, because both lists have grown |
 
 ## Roadmap progress
@@ -137,7 +137,9 @@ What to build next for speed and workflow, with measurements, stands in the [rev
 
 What we took from Csound and other libraries, and what is still to be built from them, stands in [Features to build in Zig](NATIVE_FEATURES.md).
 
-Sound ideas from the other documents that are still open: a looper, a drawbar organ as an instrument, wavetables that you draw, a tape sampler, and slides and arpeggios as tracker commands.
+[Loop Loom](LoopLoom.md) records and overdubs stereo loops in memory. [Drum Station](DrumStation.md) supports three native inserts on every pad. [Out & Back and Pulse Pilot](LiveTools.md) have simulated loop and pulse tests. Physical round-trip measurements and clock trials are still open.
+
+Other open ideas include a drawbar organ, drawing wavetables, a tape sampler and tracker commands for slides and arpeggios.
 
 ## Before anybody calls it 1.0
 

@@ -270,3 +270,115 @@ test "opening a core device exposes its full panel inside a folded premade" {
     try expect(ui.faceplates and Bundle.hidden(s, id) == null);
     _ = try t.spot(.{ .title = id });
 }
+
+test "box track folds both amp chains without touching external cables, owners or existing boxes" {
+    const t = try Test.init();
+    defer t.deinit();
+    const s = t.s;
+    const ui = t.ui;
+    ui.low = false;
+    ui.side = false;
+    ui.view = .rack;
+    ui.screen.resize(1500, 900);
+    const original = try add(s, .grotto);
+    const i = try s.addTrack(.audio);
+    const independent = try s.loose(i, .{ .premade = .will_o_wisp }, 2);
+    const untouched = Bundle.of(s, independent.id).?.number;
+    const split = try s.load(i, .{ .kind = .board_split }, null);
+    const macros = try s.load(i, .{ .kind = .macros }, null);
+    s.strips.items[i].name = .from("Stage pair");
+    ui.select(s, i);
+    const before = try alloc.dupe(@import("../../rack/patch.zig").Cable, s.patch.cables.items);
+    defer alloc.free(before);
+    try t.click(.{ .bundle = .box_track });
+    const n = Bundle.top(s);
+    try expect(n > untouched and Bundle.first(s, original) != null);
+    try equal(untouched, Bundle.of(s, independent.id).?.number);
+    try same("Stage pair", Bundle.first(s, n).?.bundle.name.text());
+    try expect(Bundle.of(s, macros.id).?.has(7));
+    try expect(Bundle.of(s, split.id).?.has(3));
+    var ids: [Bundle.most]u32 = undefined;
+    const members = Bundle.members(s, n, &ids);
+    try equal(7, members.len);
+    for (members) |id| try equal(n, Bundle.hidden(s, id).?);
+    try expect(Bundle.of(s, s.goal(i).id) == null);
+    try expect(Bundle.of(s, s.strips.items[i].module.id) == null);
+    try std.testing.expectEqualSlices(@import("../../rack/patch.zig").Cable, before, s.patch.cables.items);
+    _ = try t.spot(.{ .knob = .{ .id = macros.id, .index = 0 } });
+    try t.click(.{ .bundle = .{ .open = n } });
+    try expect(Bundle.hidden(s, split.id) == null);
+    try t.click(.{ .bundle = .{ .fold = n } });
+    try equal(n, Bundle.hidden(s, split.id).?);
+    const saved = try Project.write(alloc, s);
+    defer alloc.free(saved);
+    const again = try Project.read(alloc, 48000, saved);
+    defer again.destroy();
+    try equal(n, Bundle.hidden(again, split.id).?);
+    try expect(Bundle.of(again, macros.id).?.has(7));
+    try equal(members.len, Bundle.members(again, n, &ids).len);
+    Bundle.dissolve(s, n);
+    try std.testing.expectEqualSlices(@import("../../rack/patch.zig").Cable, before, s.patch.cables.items);
+}
+
+test "box track includes MIDI devices and both zone layers, and rejects a partial group" {
+    const s = try Session.create(alloc, 48000);
+    defer s.destroy();
+    const i = try s.addTrack(.midi);
+    const arp = try s.load(i, .{ .kind = .arpeggiator }, null);
+    try std.testing.expectError(error.NeedsMore, Bundle.boxTrack(s, i));
+    try expect(Bundle.of(s, arp.id) == null);
+    const a = try s.load(i, .{ .kind = .helix_f8 }, null);
+    const zones = try s.divide(i);
+    const b = try s.layer(i, 1, .{ .kind = .keys });
+    const n = try Bundle.boxTrack(s, i);
+    try equal(n, Bundle.hidden(s, arp.id).?);
+    try equal(n, Bundle.hidden(s, a.id).?);
+    try equal(n, Bundle.hidden(s, b.id).?);
+    try equal(n, Bundle.hidden(s, zones.id).?);
+    try expect(Bundle.of(s, zones.id).?.has(@import("../../rack/zones.zig").mode));
+    try expect(Bundle.of(s, partOf(s, n, .blend).id).?.has(1));
+    try equal(a.id, s.heardBy(zones.id, 0).?.id);
+    try equal(b.id, s.heardBy(zones.id, 1).?.id);
+    try std.testing.expectError(error.NeedsMore, Bundle.boxTrack(s, i));
+}
+
+test "box track exports a patchable panel and a connected chain with remapped macro destinations" {
+    const s = try Session.create(alloc, 48000);
+    defer s.destroy();
+    const i = try s.addTrack(.audio);
+    const splitter = try s.load(i, .{ .kind = .board_split }, null);
+    const macros = try s.load(i, .{ .kind = .macros }, null);
+    try s.patch.lead(.{ .from = macros.id, .macro = 0, .to = splitter.id, .index = 3 });
+    const n = try Bundle.boxTrack(s, i);
+    const premade_text = try Project.writePremade(alloc, s, n);
+    defer alloc.free(premade_text);
+    const chain = try Project.writeChain(alloc, s, splitter.id);
+    defer alloc.free(chain);
+    const copy = try Session.create(alloc, 48000);
+    defer copy.destroy();
+    const kept = try Project.takePremade(alloc, copy, premade_text, "Standalone", 2, 0);
+    const first = Bundle.hidden(copy, kept.id).?;
+    var boundary: [Bundle.widest]Bundle.Jack = undefined;
+    const in = Bundle.jacks(copy, first, false, &boundary);
+    try equal(1, in.len);
+    try equal(partOf(copy, first, .board_split).id, in[0].id);
+    const out = Bundle.jacks(copy, first, true, &boundary);
+    try equal(1, out.len);
+    try equal(partOf(copy, first, .macros).id, out[0].id);
+    const restored = try Project.takeChain(alloc, copy, chain, "Connected");
+    const second = Bundle.hidden(copy, restored).?;
+    try expect(first != second);
+    for ([_]u32{ first, second }) |number| {
+        const send = partOf(copy, number, .board_split).id;
+        const macro = partOf(copy, number, .macros).id;
+        const link = copy.patch.leader(send, 3) orelse return error.NoMacro;
+        try equal(macro, link.from);
+        const ret = partOf(copy, number, .board_return).id;
+        var branches: [2]bool = .{ false, false };
+        for (copy.patch.cables.items) |c| if (c.to == ret and c.input < 2) {
+            try expect(Bundle.within(copy, number, c.from));
+            branches[c.input] = true;
+        };
+        try expect(branches[0] and branches[1]);
+    }
+}

@@ -33,9 +33,13 @@ A picture has two pixels for each point. Scale those that are wider than 2000 pi
 
 Look at each picture before it replaces an old one. Those with a state of their own, such as takes, lyrics, a DJ set or hardware, are not in here and were made by hand.
 
+## Drum Station
+
+For [the pad grid](../../Docs/DrumStation.png), follow steps 1–2 above with [drum_station.zig](drum_station.zig), run `CL1/Tools/zig build test-app -Doptimize=Debug -- "Drum Station picture"`, then run `ffmpeg -y -i /tmp/symbiosis-pictures/drum-station.ppm -vf scale=2000:-1:flags=lanczos -frames:v 1 Docs/DrumStation.png`.
+
 ## Native effects
 
-[eighties.zig](eighties.zig) draws both panel sizes for all thirteen 80s effects, eight 70s pedals, two modern pedals, Board Split and Board Return, three selected preamps, the chamber and D1 Pressure. In a disposable source copy use the same import described above with this file in place of `devices.zig`. The test writes cropped PPM images directly. On macOS, run the following from that copy.
+[eighties.zig](eighties.zig) draws both panel sizes for all thirteen 80s effects, eight 70s pedals, three modern pedals, Pedalboard and Board Return, three selected preamps, the chamber and D1 Pressure. It also renders the wide live tools and Transient D15. In a disposable source copy use the same import described above with this file in place of `devices.zig`. The test writes cropped PPM images directly. On macOS, run the following from that copy.
 
 ```sh
 mkdir -p /tmp/symbiosis-pictures /tmp/symbiosis-png
@@ -46,6 +50,7 @@ sips -s format png /tmp/symbiosis-pictures/*.ppm --out /tmp/symbiosis-png
 Compare the full and 3U titles, parameter labels, socket rows and values at native size before copying the PNGs into [EffectPanels](../../Docs/EffectPanels/). For the starter pictures use the executable built by `CL1/Tools/zig build install`.
 
 ```sh
+zig-out/Symbiosis.app/Contents/MacOS/Symbiosis picture /tmp/neon-current.bmp 0 rack-zoom=90 devices 2220x986 "src/fx/Pedals/Modern/Neon Current.symbiosis"
 zig-out/Symbiosis.app/Contents/MacOS/Symbiosis picture /tmp/signal-garden.bmp 0 rack-zoom=75 devices 2610x978 "src/fx/Pedals/Signal Garden.symbiosis"
 zig-out/Symbiosis.app/Contents/MacOS/Symbiosis picture /tmp/witch-king-tide.bmp 0 rack-zoom=105 devices 2496x967 "src/fx/Pedals/70s/Witch King Tide.symbiosis"
 zig-out/Symbiosis.app/Contents/MacOS/Symbiosis picture /tmp/chain.bmp 0 rack-zoom=55 devices 1960x712 "CL1/CL1 Signal Chain.symbiosis"

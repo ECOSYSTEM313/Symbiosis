@@ -197,6 +197,10 @@ fn inside(s: *const Session, x: Fold, out: *[most_knobs]Which) []const Which {
                 n += 1;
             };
             if (s.patch.onPad(p.id, @intCast(p.index))) |synth| addKnobs(s, synth, Drum.onPad(Module.synthOf(synth.kind).?, synth.params.len), out, &n);
+            if (m.kind == .drums) for (0..Drum.slots * 2) |j| {
+                out[n] = .{ .knob = .{ .id = p.id, .index = @intCast(Drum.insert(p.index, 0) + j) } };
+                n += 1;
+            };
         },
     }
     return out[0..n];

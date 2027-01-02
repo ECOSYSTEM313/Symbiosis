@@ -72,7 +72,7 @@ pub fn view(p: *Steps, s: *const Session) View {
     }
     const pages = (c.steps - 1) / width + 1;
     p.page = @min(p.page, pages - 1);
-    const alias = m != null and row(m, @intCast(Drum.first_key + p.lane)) != p.lane;
+    const alias = m != null and row(m, Drum.keyOf(@intCast(p.lane))) != p.lane;
     var v = View{
         .enabled = c.sequencer,
         .page = p.page,
@@ -124,7 +124,7 @@ pub fn press(p: *Steps, s: *Session, a: Action) void {
             } else if (!c.add(.{
                 .start = @intCast(step * ticks),
                 .length = ticks,
-                .pitch = @intCast(if (p.kit != null) Drum.first_key + v.lane else v.lane),
+                .pitch = if (p.kit != null) Drum.keyOf(v.lane) else @intCast(v.lane),
                 .velocity = 100,
                 .lane = p.keys,
             })) return;
@@ -191,7 +191,7 @@ test "performance steps follow drum pad aliases and leave other voices intact" {
     try equal(chord, c.notes()[0]);
     p.press(s, .{ .lane = 127 });
     p.press(s, .{ .step = 1 });
-    try equal(83, c.notes()[1].pitch);
+    try equal(Drum.keyOf(Drum.pads - 1), c.notes()[1].pitch);
     try equal(Track.drum_lane, c.notes()[1].lane);
 }
 

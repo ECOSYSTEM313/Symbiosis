@@ -406,6 +406,7 @@ pub const Plan = struct {
     outputs: []*Module = &.{},
     tracks: []*Module = &.{},
     /// Those that play instruments outside.
+    loopers: []*Module = &.{},
     pigeons: []*Module = &.{},
     couriers: []*Module = &.{},
     taps: []Tap = &.{},
@@ -1165,6 +1166,7 @@ fn build(p: *const Patch, scratch: std.mem.Allocator, policy: Policy) !*Plan {
     const groups = try a.alloc(Group, w.groups);
     var outputs: std.ArrayList(*Module) = .empty;
     var tracks: std.ArrayList(*Module) = .empty;
+    var loopers: std.ArrayList(*Module) = .empty;
     var pigeons: std.ArrayList(*Module) = .empty;
     var couriers: std.ArrayList(*Module) = .empty;
     var taps: std.ArrayList(Tap) = .empty;
@@ -1233,6 +1235,7 @@ fn build(p: *const Patch, scratch: std.mem.Allocator, policy: Policy) !*Plan {
                     if (in.len > 0) try feeds.append(a, .{ .track = items[v], .edges = in, .late = try a.alloc(u32, in.len) });
                 } else try taps.append(a, .{ .tape = items[v], .edges = in });
             }
+            if (items[v].kind == .loop_loom) try loopers.append(a, items[v]);
             if (items[v].kind == .pigeon) try pigeons.append(a, items[v]);
             if (items[v].kind == .courier) try couriers.append(a, items[v]);
             if (items[v].kind == .out or items[v].kind == .outward) try outputs.append(a, items[v]);
@@ -1242,6 +1245,7 @@ fn build(p: *const Patch, scratch: std.mem.Allocator, policy: Policy) !*Plan {
     }
     plan.outputs = outputs.items;
     plan.tracks = tracks.items;
+    plan.loopers = loopers.items;
     plan.pigeons = pigeons.items;
     plan.couriers = couriers.items;
     plan.taps = taps.items;
@@ -1291,7 +1295,7 @@ fn hold(a: std.mem.Allocator, scratch: std.mem.Allocator, plan: *Plan, groups: [
                 };
             }
             try h.late.put(scratch, n.module, n.ready);
-            if (n.ready > n.late or n.module.kind == .plugin or n.module.kind == .limiter or h.changes(n.edges)) try h.adjustable.put(scratch, n.module, {});
+            if (n.ready > n.late or n.module.kind == .plugin or n.module.kind == .send_return or n.module.kind == .limiter or h.changes(n.edges)) try h.adjustable.put(scratch, n.module, {});
             if (n.module.kind == .out) plan.late = @max(plan.late, n.ready);
         }
     };

@@ -6,7 +6,7 @@
 
 [Pedal gallery](../../../../Docs/EffectPanels.md#70s-pedals) · [Fuzz701 source](fuzz701.zig) · [Wah701 source](wah701.zig)
 
-In **Audio effects → Pedals → 70s**, drop a pedal onto a track. The silver footswitch toggles the same bypass as the header. The orange lamp means processing is on. Use the triangle to choose a preset.
+In **Audio effects → Pedalboard → 70s**, drop a pedal onto a track. The silver footswitch toggles the same bypass as the header. The orange lamp means processing is on. Use the triangle to choose a preset.
 
 [Play both on Witch King](../README.md#play-both-pedals) with a dynamic stereo delay. Try **Wah701 → Fuzz701** for a pick-sensitive sweep that drives the distortion. Reverse the order for a stronger resonant peak. Distorted notes often have less variation in level, so lower SENS until the filter moves again.
 

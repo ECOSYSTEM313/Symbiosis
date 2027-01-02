@@ -660,13 +660,13 @@ test "the panel says what has changed since a version, and what each one has bro
     t.ui.mark(t.s);
     r.wait();
     const report = &r.x.since.?.report;
-    try same("Tempo 141, new track DRUM CANYON", report.brief);
+    try same("Tempo 141, new track Drum Station", report.brief);
     try equal(t.s.strips.items.len, report.columns.len);
     try equal(.new, report.columns[1].fate);
     // While one is looked at, it is still the song that it is compared with.
     r.hit(enter);
     r.wait();
-    try same("Tempo 141, new track DRUM CANYON", r.x.since.?.report.brief);
+    try same("Tempo 141, new track Drum Station", r.x.since.?.report.brief);
     r.hit(escape);
     // One that nobody can read says so, and is not asked again and again.
     const path = try r.v.place.pathOf(alloc, r.v.chosen().?);

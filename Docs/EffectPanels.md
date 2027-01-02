@@ -2,15 +2,75 @@
 
 [Back to the device index](../README.md#audio-devices) · [Device reference](DEVICE_REFERENCE.md) · [Poly panels](PolyPanels.md) · [Rack panels](RackPanels.md)
 
-Choose a family, then select a panel to open its full-resolution image. To see the same controls in Symbiosis, open **Audio effects** in the browser, add the device to a track and select **Rack → Wide**.
+Choose a family, then select a panel to open its full-resolution image. To see the same controls in Symbiosis, search for its name in the browser, add the device to a track and select **Rack → Wide**.
 
 | [Compressors](#compressors) | [Preamps](#preamps) | [Delays](#delays) | [Reverbs](#reverbs) |
 | :---: | :---: | :---: | :---: |
 | <a href="#compressors"><img src="EffectPanels/sirius.png" width="192" alt="Compressors"></a> | <a href="#preamps"><img src="EffectPanels/preamp-three-stage.png" width="192" alt="Preamps"></a> | <a href="#delays"><img src="EffectPanels/cricket.png" width="192" alt="Delays"></a> | <a href="#reverbs"><img src="EffectPanels/frozen_lake.png" width="192" alt="Reverbs"></a> |
 
-These screenshots show 90 native devices in the running interface. Settings and meter readings are examples. [Open the 80s FX collection](#80s-fx) to compare wide and 3U panels. For exact ranges, defaults and jack types, see the [device reference](DEVICE_REFERENCE.md).
+These screenshots show native devices in the running interface. Settings and meter readings are examples. [Open the 80s FX collection](#80s-fx) to compare wide and 3U panels. For exact ranges, defaults and jack types, see the [device reference](DEVICE_REFERENCE.md).
 
-[Board routing](#pedalboard-routing) · [Pedals · 70s](#70s-pedals) · [Pedals · Modern](#modern-pedals) · [80s FX](#80s-fx)
+[Live tools](#live-tools) · [Board routing](#pedalboard-routing) · [Pedalboard · 70s](#70s-pedals) · [Pedalboard · Modern](#modern-pedals) · [80s FX](#80s-fx)
+
+## Live tools
+
+[Routing and timing guide](LiveTools.md) · [Fold a parallel rack](TrackBoxes.md)
+
+<a id="loop_loom"></a>
+
+#### Loop Loom
+
+Record a phrase with **REC**, close the loop with **PLAY** and layer a second take with **DUB**. [Capture a performance](LoopLoom.md).
+
+[![Loop Loom wide panel](EffectPanels/loop_loom.png)](EffectPanels/loop_loom.png)
+
+<a id="send_return"></a>
+
+#### Out & Back
+
+Send audio to a dedicated hardware pair. Use **Auto** as a starting point and **TRIM SMP** for the extra delay through your device. [Check the loop](LiveTools.md#out--back).
+
+[![Out & Back wide panel](EffectPanels/send_return.png)](EffectPanels/send_return.png)
+
+<a id="midi_scope"></a>
+
+#### Note Glass
+
+See the most recent notes and controller movements. Use **Hold** to freeze the display while playing.
+
+[![Note Glass wide panel](EffectPanels/midi_scope.png)](EffectPanels/midi_scope.png)
+
+<a id="mpe_bend"></a>
+
+#### Touch Map
+
+Shape pressure, slide, bend and timbre independently. Place [Note Glass after it](LiveTools.md#note-glass-and-touch-map) to check the values.
+
+[![Touch Map wide panel](EffectPanels/mpe_bend.png)](EffectPanels/mpe_bend.png)
+
+<a id="pulse_follow"></a>
+
+#### Pulse Pilot
+
+Connect a pulse source and match **PPQN**. Set **FOLLOW** to Tempo to drive the song speed. [Set up a clock](LiveTools.md#pulse-pilot).
+
+[![Pulse Pilot wide panel](EffectPanels/pulse_follow.png)](EffectPanels/pulse_follow.png)
+
+<a id="lathe"></a>
+
+#### Groove Dust
+
+Add a little **WOW** for pitch drift. Raise **DUST** or **HISS** to bring up surface noise.
+
+[![Groove Dust wide panel](EffectPanels/lathe.png)](EffectPanels/lathe.png)
+
+<a id="delay"></a>
+
+#### Delay T10
+
+Choose **Samples** or **cm** for a small offset between paths. [Compare the units](LiveTools.md#delay-t10-and-transient-d15).
+
+[![Delay T10 wide panel](EffectPanels/delay.png)](EffectPanels/delay.png)
 
 ## Pedalboard routing
 
@@ -18,13 +78,13 @@ These screenshots show 90 native devices in the running interface. Settings and 
 
 <a id="board_split"></a>
 
-#### Board Split
+#### Pedalboard
 
-Double-click **Board Split** under **Audio effects → Pedals** to build two amp paths. **NEXT** selects where the next device goes. Try **B In** for a separate drive tone or **Loop A** for a phaser before the speaker.
+Double-click **Pedalboard** under **Audio effects → Pedalboard** to build two amp paths. **NEXT** selects where the next device goes. Try **B In** for a separate drive tone or **Loop A** for a phaser before the speaker.
 
 [3U panel](EffectPanels/board_split-3u.png) · [Device guide](../src/fx/Pedals/README.md#build-your-own-board)
 
-[![Board Split wide panel](EffectPanels/board_split.png)](EffectPanels/board_split.png)
+[![Pedalboard wide panel](EffectPanels/board_split.png)](EffectPanels/board_split.png)
 
 <a id="board_return"></a>
 
@@ -38,7 +98,7 @@ Turn **MIX** fully left for amp A or right for amp B. In Blend, 50 gives both eq
 
 ## 70s pedals
 
-Open **Audio effects → Pedals → 70s**. Click the silver footswitch to bypass a pedal. Its orange lamp and the power dot always show the same state. The triangle opens the factory presets for each pedal. [Play both pedals on Witch King](../src/fx/Pedals/README.md#play-both-pedals).
+Open **Audio effects → Pedalboard → 70s**. Click the silver footswitch to bypass a pedal. Its orange lamp and the power dot always show the same state. The triangle opens the factory presets for each pedal. [Play both pedals on Witch King](../src/fx/Pedals/README.md#play-both-pedals).
 
 <a id="fuzz701"></a>
 
@@ -122,7 +182,17 @@ Start with **Harbor Glass**. For dry sound on the left and a moving delay on the
 
 ## Modern pedals
 
-Open **Audio effects → Pedals → Modern**. The light ring around the footswitch shows bypass state. Click the triangle for a preset or try both pedals with a stereo rack in [Neon Current](../src/fx/Pedals/Modern/README.md).
+Open **Audio effects → Pedalboard → Modern**. The light ring around the footswitch shows bypass state. Click the triangle for a preset or try Cinder X and Spiral D2 with a stereo rack in [Neon Current](../src/fx/Pedals/Modern/README.md).
+
+<a id="fang_x"></a>
+
+#### Fang X
+
+Try **Rift Valley** for a scooped sound. Move MID HZ to find the right space for the guitar. TIGHT cuts bass going into the distortion. LOW DB brings the bottom back after clipping.
+
+[3U panel](EffectPanels/fang_x-3u.png) · [Device guide](../src/fx/Pedals/Modern/FangX/README.md)
+
+[![Fang X wide panel](EffectPanels/fang_x.png)](EffectPanels/fang_x.png)
 
 <a id="cinder_x"></a>
 
@@ -544,7 +614,7 @@ Compare integrated loudness with the three-second and 0.4-second readings. `MEAS
 
 #### Transient D15
 
-Use `AMOUNT` for a fast adjustment to the attack. Patch a control signal into the panel to vary it over time.
+Use **AMOUNT** for a quick adjustment. Switch **BANDS** to **Three** to adjust low, mid and high attacks independently. [Set up the crossovers](LiveTools.md#delay-t10-and-transient-d15).
 
 [![Transient D15 rack panel](EffectPanels/transient.png)](EffectPanels/transient.png)
 

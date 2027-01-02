@@ -398,7 +398,7 @@ pub fn draw(ui: *Ui, s: *const Session, a: style.Area) void {
         g.rect(x, yy, 3, h - 4, color);
         var title_buf: [Label.room + 8]u8 = undefined;
         const name = if (d.fresh) (if (part.role) |r| switch (r) {
-            .drums => "DRUM CANYON",
+            .drums => "Drum Station",
             .bass => Module.describe(.sh101).name,
             .melody => @import("../voice.zig").name(.string),
             .chords => Module.describe(.reef).name,

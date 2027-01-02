@@ -127,7 +127,7 @@ fn destinations(s: *const Session, i: usize) Destinations {
             out.muted = true;
             continue;
         }
-        if (to.kind == .outward) out.external = true;
+        if (to.kind == .outward or to.kind == .send_return and to.get(0) != 0) out.external = true;
         seen.set(at);
         const t = for (s.strips.items, 0..) |*x, t| {
             if (x.channel == to) break t;

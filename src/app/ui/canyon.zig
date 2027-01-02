@@ -22,6 +22,7 @@ pub const Cell = struct { pad: u8, step: u16 };
 pub const Press = union(enum) {
     open: u32,
     bank: Ui.Setting,
+    fx_move: Ui.Setting,
     sound,
     pads,
     cell: Cell,
@@ -159,8 +160,13 @@ pub fn sample(ui: *Ui, s: *Session, path: []const u8) !void {
     try ui.receive(s, &.{path}, .{ .pad = .{ .id = rack.id, .index = rack.chosen } });
 }
 
-pub fn wheel(ui: *Ui, dy: i32) void {
-    if (ui.canyon.pads or ui.canyon.box.on) return;
+pub fn wheel(ui: *Ui, s: *Session, dy: i32) void {
+    if (ui.canyon.box.on or dy == 0) return;
+    if (ui.canyon.pads) {
+        const rack = kitOf(ui, s) orelse return;
+        const bank = std.math.clamp(@divTrunc(ui.canyon.first_row, Drum.bank) + std.math.sign(dy), 0, Drum.banks - 1);
+        return press(ui, s, .{ .bank = .{ .id = rack.id, .index = @intCast(bank) } }, 0, false);
+    }
     ui.canyon.first_row = std.math.clamp(ui.canyon.first_row + dy, 0, Drum.pads - 1);
 }
 
@@ -201,6 +207,19 @@ pub fn press(ui: *Ui, s: *Session, p: Press, y: i32, twice: bool) void {
     const v = &ui.canyon;
     switch (p) {
         .open => |id| return open(ui, s, id),
+        .fx_move => |target| {
+            const m = s.patch.find(target.id) orelse return;
+            if (m.kind != .drums or target.index >= Drum.slots or twice) return;
+            const a = Drum.insert(m.chosen, target.index);
+            const b = Drum.insert(m.chosen, if (target.index == 0) 1 else target.index - 1);
+            for (0..2) |j| {
+                const old = m.get(a + j);
+                m.set(a + j, m.get(b + j));
+                m.set(b + j, old);
+            }
+            s.balance();
+            return;
+        },
         .bank => |target| {
             const m = s.patch.find(target.id) orelse return;
             if (m.kind != .drums or target.index >= Drum.pads / Drum.bank) return;
@@ -239,7 +258,7 @@ pub fn press(ui: *Ui, s: *Session, p: Press, y: i32, twice: bool) void {
     }
     const rack = kitOf(ui, s) orelse return;
     switch (p) {
-        .open, .new_kit, .samples, .synths, .bank, .sound, .box => unreachable,
+        .open, .new_kit, .samples, .synths, .bank, .fx_move, .sound, .box => unreachable,
         .pads => {
             v.pads = !v.pads;
             v.first_row = @divTrunc(v.first_row, Drum.bank) * Drum.bank;
@@ -322,7 +341,7 @@ pub fn paint(ui: *Ui, s: *const Session, c: *Clip, key: Cell, erase: bool) bool 
         c.count -= 1;
     } else {
         if (erase) return false;
-        if (Drum.padFor(rack, @intCast(Drum.first_key + key.pad)) != key.pad) {
+        if (Drum.padFor(rack, Drum.keyOf(@intCast(key.pad))) != key.pad) {
             ui.status = Tracker.alias_warning;
             return false;
         }
@@ -334,7 +353,7 @@ pub fn paint(ui: *Ui, s: *const Session, c: *Clip, key: Cell, erase: bool) bool 
                 return false;
             };
         }
-        if (!c.add(.{ .start = @as(u32, key.step) * ticks, .length = ticks, .lane = lane, .pitch = @intCast(Drum.first_key + key.pad), .velocity = ui.canyon.box.velocity })) {
+        if (!c.add(.{ .start = @as(u32, key.step) * ticks, .length = ticks, .lane = lane, .pitch = Drum.keyOf(@intCast(key.pad)), .velocity = ui.canyon.box.velocity })) {
             ui.status = "This clip is full.";
             return false;
         }
@@ -446,11 +465,11 @@ fn tools(ui: *Ui, m: *const Module, c: ?*const Clip, d: style.Area) void {
     const g = &ui.screen;
     const y = d.y + 34;
     g.rect(d.x + 16, y + 2, 4, 18, style.drums);
-    g.text(.body, d.x + 28, y + 4, style.bright, "DRUM CANYON");
+    g.text(.body, d.x + 28, y + 4, style.bright, "DRUM STATION");
     const right = d.x + d.w - 16;
-    for ([_][]const u8{ "A  01-16", "B  17-32", "C  33-48" }, 0..) |label, b| {
+    for (0..Drum.banks) |b| {
         const active = @divTrunc(v.first_row, Drum.bank) == b;
-        button(ui, d.x + 139 + @as(i32, @intCast(b)) * 72, y, 67, label, active, .{ .bank = .{ .id = m.id, .index = b } });
+        button(ui, d.x + 139 + @as(i32, @intCast(b)) * 26, y, 23, &.{'A' + @as(u8, @intCast(b))}, active, .{ .bank = .{ .id = m.id, .index = b } });
     }
     button(ui, d.x + 356, y, 69, "PAD SOUND", false, .sound);
     button(ui, d.x + 430, y, 77, if (v.pads) "STEPS" else "PAD GRID", v.pads, .pads);
@@ -459,7 +478,7 @@ fn tools(ui: *Ui, m: *const Module, c: ?*const Clip, d: style.Area) void {
     button(ui, right - 337, y, 64, "SAMPLES", browsing(ui) and !v.synths_first, .samples);
     ui.small(right - 268, y, 64, 22, "FOLDERS", style.teal, false, .{ .preferences = .{ .page = .drums } });
     if (v.pads) {
-        g.text(.body, d.x + 18, y + 34, style.dim, "Drop a sample for Wolf 16 or drag a drum synth onto a pad. Tap to select and play.");
+        g.text(.body, d.x + 18, y + 34, style.dim, "Drop samples for Wolf 16 or drag in a synth. Scroll banks. Tap a pad to play.");
     } else if (c) |clip| {
         const labels = fields;
         var x = d.x + 16;
@@ -534,8 +553,12 @@ fn sampleTools(ui: *Ui, s: *const Session, m: *const Module, d: style.Area) void
     g.rect(x + 372, y, 1, 22, style.edge);
     button(ui, x + 388, y, 54, "EQUAL", v.mode == .equal, .{ .mode = .equal });
     button(ui, x + 448, y, 66, "ATTACKS", v.mode == .attacks, .{ .mode = .attacks });
-    for ([_]u8{ 2, 4, 8, 16, 32, 48 }, 0..) |n, i| {
-        button(ui, x + 520 + @as(i32, @intCast(i)) * 24, y, 22, style.print(&buf, "{d}", .{n}), n == v.pieces, .{ .pieces = n });
+    // Give the new three-digit count room without moving Slice or the waveform.
+    var left = x + 520;
+    for (Kit.slice_counts) |n| {
+        const width: i32 = if (n < 10) 12 else if (n < 100) 18 else 22;
+        button(ui, left, y, width, style.print(&buf, "{d}", .{n}), n == v.pieces, .{ .pieces = n });
+        left += width + 2;
     }
     ui.small(x + 668, y, 66, 22, "SLICE", style.drums, false, .{ .canyon = .slice });
     if (src) |pad| if (Session.sampler(pad)) |wolf| {
@@ -583,7 +606,45 @@ fn drawTile(ui: *Ui, c: *const Clip, t: Tile, key: Cell, box: style.Area, playin
 fn padGrid(ui: *Ui, s: *const Session, rack: *const Module, d: style.Area, solo: bool) void {
     const g = &ui.screen;
     const bank: u8 = @intCast(@divTrunc(ui.canyon.first_row, Drum.bank));
-    const w = @divTrunc(d.w - 24, 4);
+    const Panel = @import("panel.zig");
+    const sidebar: i32 = if (d.w >= 800 and d.h >= 302) 226 else 0;
+    if (sidebar != 0) {
+        const sx = d.x + d.w - sidebar;
+        const sy = d.y + 92;
+        const height = d.h - 140;
+        g.rect(sx, sy, sidebar - 16, height, style.panel);
+        g.rect(sx, sy, sidebar - 16, 3, style.drums);
+        var text: [40]u8 = undefined;
+        g.text(.body, sx + 12, sy + 10, style.bright, style.print(&text, "PAD {d}   /   MIDI {d}", .{ rack.chosen + 1, Drum.keyOf(rack.chosen) }));
+        Panel.padEffects(ui, rack, sx + 12, sy + 33);
+        if (height >= 196) {
+            Panel.padSwitch(ui, rack, Drum.control(Drum.mute, rack.chosen), sx + 12, sy + 164, 86, 24, "MUTE");
+            Panel.padSwitch(ui, rack, Drum.control(Drum.solo, rack.chosen), sx + 104, sy + 164, 92, 24, "SOLO");
+        }
+        if (height >= 264) {
+            const src = s.patch.onPad(rack.id, rack.chosen);
+            if (src != null and src.?.kind == .wolf16) {
+                const wolf = src.?;
+                g.text(.small, sx + 12, sy + 197, style.teal, "WOLF 16  /  ENVELOPE");
+                for (0..4) |j| Panel.setting(ui, s, wolf, 6 + j, sx + 5 + @as(i32, @intCast(j)) * 50, sy + 213);
+                if (height >= 329) {
+                    Panel.setting(ui, s, wolf, 25, sx + 5, sy + 272);
+                    Panel.setting(ui, s, wolf, 11, sx + 105, sy + 272);
+                    Panel.setting(ui, s, wolf, 12, sx + 155, sy + 272);
+                }
+                if (height >= 388) {
+                    Panel.setting(ui, s, wolf, 26, sx + 5, sy + 331);
+                    Panel.setting(ui, s, wolf, 5, sx + 55, sy + 331);
+                    Panel.setting(ui, s, wolf, 1, sx + 155, sy + 331);
+                }
+            } else {
+                button(ui, sx + 12, sy + 209, 86, "< SYNTH", false, .synths);
+                button(ui, sx + 104, sy + 209, 92, "SAMPLES", false, .samples);
+                button(ui, sx + 12, sy + 237, 184, if (src == null) "OPEN EMPTY PAD" else "EDIT SOUND", false, .sound);
+            }
+        }
+    }
+    const w = @divTrunc(d.w - sidebar - 24, 4);
     const h = @divTrunc(d.h - 132, 4);
     if (h < 10) return;
     // Low keys at the lower left, like a 4 by 4 controller.
@@ -604,9 +665,9 @@ fn padGrid(ui: *Ui, s: *const Session, rack: *const Module, d: style.Area, solo:
         g.frame(x, y, w - 8, h - 7, if (chosen) style.drums else style.edge);
         g.rect(x, y, 4, h - 7, accent);
         g.text(.body, x + 16, mid - 7, if (chosen) style.drums else ink, style.print(&buf, "{d:0>2}", .{pad + 1}));
-        g.text(.body, x + 48, mid - 7, ink, if (voice) |m| style.brief(&buf, Drum.padTitle(m, &name), @intCast(@max(4, @divTrunc(w - 68, 8)))) else "+  Drop sound");
+        g.text(.body, x + 49, mid - 7, ink, if (voice) |m| style.brief(&buf, Drum.padTitle(m, &name), @intCast(@max(4, @divTrunc(w - 68, 8)))) else if (w >= 160) "+ Drop sound" else "+ Load");
         if (h >= 78) {
-            g.text(.small, x + 16, y + 10, style.dim, style.print(&buf, "KEY {d}", .{pad + Drum.first_key}));
+            g.text(.small, x + 16, y + 10, style.dim, style.print(&buf, "KEY {d}", .{Drum.keyOf(pad)}));
             g.text(.small, x + w - 56, y + 10, style.dim, if (muted) "MUTE" else if (is_solo) "SOLO" else if (voice) |m| switch (m.kind) {
                 .wolf16 => "WOLF",
                 .drumskin => "SKIN",
@@ -618,6 +679,10 @@ fn padGrid(ui: *Ui, s: *const Session, rack: *const Module, d: style.Area, solo:
                 else => "SYNTH",
             } else "");
         }
+        if (h >= 65) for (0..Drum.slots) |j| {
+            const active = rack.nearest(Drum.insert(pad, j)) != 0;
+            g.rect(x + 16 + 13 * @as(i32, @intCast(j)), y + h - 20, 10, 3, if (active) style.teal else style.edge);
+        };
         if (voice) |m| {
             const level = std.math.clamp(@as(f32, @bitCast(m.level.load(.monotonic))), 0, 1);
             g.rect(x + 4, y + h - 11, @intFromFloat(level * @as(f32, @floatFromInt(w - 12))), 4, style.teal);
@@ -636,7 +701,7 @@ pub fn draw(ui: *Ui, s: *const Session) void {
     const rack = kitOf(ui, s) orelse {
         const x = d.x + @divTrunc(d.w, 2);
         const y = d.y + @divTrunc(d.h, 2);
-        g.center(.body, x, y - 24, style.drums, "DRUM CANYON", 1);
+        g.center(.body, x, y - 24, style.drums, "DRUM STATION", 1);
         g.center(.body, x, y, style.bright, "Choose a track with a drum rack.", 0);
         if (!s.time.front) ui.button(x - 84, y + 18, 168, "NEW DRUM TRACK", style.drums, false, .{ .canyon = .new_kit });
         return;

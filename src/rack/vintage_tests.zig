@@ -416,7 +416,7 @@ fn moving(key: Ready) bool {
         if (role == .piano or role == .percussion) return true;
     }
     return switch (key) {
-        .dark_hive, .daphne_ex, .leto_stab, .leto_cascade, .ceres_relay, .ceres_lattice, .artemis_loom, .artemis_bit, .traveler_spire => true,
+        .dark_hive, .daphne_ex, .leto_stab, .leto_cascade, .ceres_relay, .ceres_lattice, .artemis_loom, .artemis_bit, .helix_grid, .traveler_spire => true,
         else => false,
     };
 }

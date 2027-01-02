@@ -1,10 +1,12 @@
-# DRUM CANYON
+# Drum Station starter kit
 
-[Open the editor guide](GUIDE.md#drum-canyon) · [Mixer measurements](Optimization.md#graph-and-playback-benchmarks)
+[Open the full 128-pad guide](DrumStation.md) · [Pad effects](DrumStation.md#shape-one-pad-with-effects)
+
+[Open the editor guide](GUIDE.md#drum-station) · [Mixer measurements](Optimization.md#graph-and-playback-benchmarks)
 
 ## Play the 48-pad kit
 
-Open [Canyon48.symbiosis](Canyon48.symbiosis), select **DRUMS** and press **PAD GRID**. The bottom left is the lowest note of each bank. All three banks sound together. Switching banks changes which pads you see. The clip starts empty so you can record or enter your own performance.
+Open [Canyon48.symbiosis](Canyon48.symbiosis), select **DRUMS** and press **PAD GRID**. The bottom left is the lowest note of each bank. The starter uses banks A–C of eight. All banks sound together. Switching banks changes which pads you see. The clip starts empty so you can record or enter your own performance.
 
 ![The first sixteen pads, with pitch and shell labels](../src/app/assets/canyon48.png)
 
@@ -14,10 +16,10 @@ Open [Canyon48.symbiosis](Canyon48.symbiosis), select **DRUMS** and press **PAD 
 | B | 17–32 | 52–67 | Fifteen Grain drums played by independent Wolf 16 samplers. Pad 32 is free |
 | C | 33–48 | 68–83 | A mixed percussion bank with a Comet gong on 48. Pads 43–47 are free |
 
-- Drag a recording onto an empty pad or any step in its row. This creates a Wolf 16 on that pad and leaves your notes alone. Several files fill consecutive pads across bank boundaries, stopping at pad 48. Dropping onto an occupied pad replaces its sound. Undo restores the earlier kit.
+- Drag a recording onto an empty pad or any step in its row. This creates a Wolf 16 on that pad and leaves your notes alone. Several files fill consecutive pads across bank boundaries, stopping at pad 128. Dropping onto an occupied pad replaces its sound. Undo restores the earlier kit.
 - **SYNTHS** puts the drum instruments at the top of the browser. Drag one onto a pad. **SAMPLES** switches to the drum sample collection. **FOLDERS** manages the locations that appear there.
 - Tap a pad to hear it. **PAD SOUND** opens the rack controls. The mixer’s **ATTACK** changes the strike and **SUSTAIN** changes the body and tail. Both work on every instrument. Start at zero, try a small attack boost and cut sustain to shorten a roomy sound. Adjust **LEVEL** to leave headroom. The two controls share a stereo detector and bypass at zero. The extreme settings reach about ±12 dB.
-- **STEPS** opens the sequencer. **EQUAL** divides a trimmed sample evenly. **ATTACKS** looks for nearby transients. Choose 2, 4, 8, 16, 32 or 48 pieces and press **SLICE**. Start on pad 1 to use all 48. You can review the cut lines and cancel before replacing occupied neighbors.
+- **STEPS** opens the sequencer. **EQUAL** divides a trimmed sample evenly. **ATTACKS** looks for nearby transients. Choose 2, 4, 8, 16, 32, 48, 64 or 128 pieces and press **SLICE**. Start on pad 1 to use all 128. You can review the cut lines and cancel before replacing occupied neighbors.
 
 ## Choose an instrument
 
@@ -50,7 +52,7 @@ Select a field above the steps and drag vertically on an existing hit. Double-cl
 | 8–11 | 1/4 through 4/4 | One chosen pass in four |
 | 12, 13 | 1/8, 8/8 | First or last of each eight |
 
-The condition is checked before chance. Group 0 keeps the independent rolls used by older clips. Groups 1–7 share a roll per pass. The calculation is deterministic, so restarting from the same point repeats the decisions. **REPEATS** divides an accepted hit into up to 16 strikes. Chance gates the entire roll. Offset, reverse, delay, velocity and length stay with that hit. The tracker, piano roll, performance steps and DRUM CANYON edit the same underlying clip.
+The condition is checked before chance. Group 0 keeps the independent rolls used by older clips. Groups 1–7 share a roll per pass. The calculation is deterministic, so restarting from the same point repeats the decisions. **REPEATS** divides an accepted hit into up to 16 strikes. Chance gates the entire roll. Offset, reverse, delay, velocity and length stay with that hit. The tracker, piano roll, performance steps and Drum Station edit the same underlying clip.
 
 ## Perform with macros
 
@@ -58,7 +60,7 @@ Use **CONTROLS → MY BANKS**. **Shape** links eight macros to 69 parameters acr
 
 ![The eight performance macros](../src/app/assets/canyon48-controls.png)
 
-New kits use consecutive MIDI keys 36–83. Projects from the 16-pad era keep their original General MIDI percussion aliases while an upper pad is empty. Assigning a sound takes over just that key, including notes already recorded on it. Clearing the pad restores its alias. Load a sound first to write steps on one of those keys. On compatible pad controllers, use Up and Down in Keys to switch banks.
+Kits start at MIDI key 36, wrap after 127 and finish at 35. Projects from the 16-pad era keep their original General MIDI percussion aliases while an upper pad is empty. Assigning a sound takes over just that key, including notes already recorded on it. Clearing the pad restores its alias. Load a sound first to write steps on one of those keys. On compatible pad controllers, use Up and Down in Keys to switch banks.
 
 ## Workflow review
 
@@ -66,8 +68,8 @@ These references cover pad editing, sampling and sequencing. The table tracks wh
 
 | Reference workflow | Starting point in Symbiosis | What changed | Remaining difference |
 | --- | --- | --- | --- |
-| [Pad chains and mixer controls](https://www.ableton.com/en/live-manual/12/instrument-drum-and-effect-racks/) bring the pad, effect routing and choke groups together. [Audio slicing](https://www.ableton.com/en/live-manual/12/converting-audio-to-midi/) maps regions to individual notes. | 16 pads with a drum synth or Wolf 16, level, pan and four choke groups. | Mute and solo are available on the rack and every grid row. Multiple pads can solo together. Users can copy, move or exchange sounds with their mixer settings. | A pad still has one sound source. Independent effects chains and return sends per pad would allow parallel processing inside the kit. |
-| [Sample mapping](https://docs.native-instruments.com/ni-tech-manuals/maschine-software-manual/en/sampling-and-sample-mapping) offers multiple ways to set slice boundaries. [Controller performance](https://docs.native-instruments.com/online-guides/maschine-mk3-manual/en/playing-on-the-controller) includes held note repeat. | Dropping several files filled consecutive pads. Wolf 16 could trim an individual recording. | One recording can fill 2, 4, 8, 16, 32 or 48 pads. The preview and the committed cuts use the same frame positions. Repeats can be set per hit. | Manual slice handles, pressure-controlled live rolls and per-pad velocity layers remain open. |
+| [Pad chains and mixer controls](https://www.ableton.com/en/live-manual/12/instrument-drum-and-effect-racks/) bring the pad, effect routing and choke groups together. [Audio slicing](https://www.ableton.com/en/live-manual/12/converting-audio-to-midi/) maps regions to individual notes. | 16 pads with a drum synth or Wolf 16, level, pan and four choke groups. | Mute and solo are available on the rack and every grid row. Multiple pads can solo together. Users can copy, move or exchange sounds with their mixer settings. | A pad still has one sound source. Each pad accepts three independent inserts from nine processors. Use the track rack for plug-ins or parallel returns. |
+| [Sample mapping](https://docs.native-instruments.com/ni-tech-manuals/maschine-software-manual/en/sampling-and-sample-mapping) offers multiple ways to set slice boundaries. [Controller performance](https://docs.native-instruments.com/online-guides/maschine-mk3-manual/en/playing-on-the-controller) includes held note repeat. | Dropping several files filled consecutive pads. Wolf 16 could trim an individual recording. | One recording can fill 2, 4, 8, 16, 32, 48, 64 or 128 pads. The preview and the committed cuts use the same frame positions. Repeats can be set per hit. | Manual slice handles, pressure-controlled live rolls and per-pad velocity layers remain open. |
 | [Sample editing](https://cdn.inmusicbrands.com/Software/37/MPC%20Software%20v3.7%20-%20Beta%20User%20Guide%20-%20RevA.pdf#page=159) and [mapping cuts across a kit](https://support.akaipro.com/en/support/solutions/articles/69000859300-mpc-series-convert-your-chopped-samples-into-a-drum-program) make a recording playable across pads. | The user had to prepare a separate file per pad. | Slice a trimmed region in playback order. Each pad has independent audio, pitch, envelope and other sampler controls. Replacement of occupied destinations requires confirmation. | The cuts become separate sounds. Linked regions with shared, adjustable boundaries remain open. |
 | [Per-step pattern controls](https://www.elektron.se/media/2026/08/Octatrack-MKII-User-Manual_ENG_OS1.40C_260827.pdf#page=66) let individual triggers change parameters, including events without a note. | The tracker already stored delay, chance, repeats, offset and direction per hit. | The pad grid exposes those fields alongside velocity and duration. Moving a hit across another note preserves both. | Arbitrary device parameter locks and standalone lock triggers require additional playback semantics. Clip automation remains available. |
 | [Step sequencing](https://support.apple.com/en-ke/guide/logicpro/lgcpf8b9a06c/mac) provides separate edit modes across a pattern. | A keyboard-oriented tracker and a general piano roll. | Paint or erase hits in one drag. Pick a property to compare and change it across all occupied cells. Pages follow playback or stay on the chosen section. | This view uses sixteenths. The tracker offers other divisions. Independent loop lengths and rates per row remain open. |

@@ -35,7 +35,7 @@ A drum module should be clear to anyone who has patched one before. New ones kee
 - `Notes` is the cable of a track or a sequencer. `KEY` picks one key of it.
 - `Gate` strikes when it rises. If nothing is in `Velo`, the height of the gate is the force. This way one cable from Millipede carries hit and accent.
 - `Pitch` is one unit per octave and is added to the knob. `KEYS` on `Follow` also lets the notes play melodies.
-- On a pad of Drum Canyon, both are off. There the key chooses the pad.
+- On a pad of Drum Station, both are off. There the key chooses the pad.
 
 **Knobs,** in reading order: kind of sound, `PITCH`, `SWEEP`, `FALL MS`, `DECAY MS`, what is special about this drum, `LEVEL`, `KEYS`, `KEY`. The shared ones are made in [strike.zig](../src/drums/strike.zig), so that they have the same names, units and curves.
 

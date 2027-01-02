@@ -106,6 +106,7 @@ fn strays(s: *const Session) bool {
 /// Something in the rack listens to the audio input, or plays an instrument outside.
 fn hears(s: *const Session) bool {
     for (s.patch.cables.items) |c| switch (s.patch.find(c.from).?.kind) {
+        .send_return => if (s.patch.find(c.from).?.get(0) != 0) return true,
         .input, .cv_in => return true,
         else => {},
     };

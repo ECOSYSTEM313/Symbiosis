@@ -133,7 +133,7 @@ test "Wolf 16 sounds like the original" {
         var p = drums.Wolf16.Parameters{ .one_shot = 0 };
         inline for (@typeInfo(drums.Wolf16.Parameters).@"struct".field_names) |name| {
             // The original has one machine only, which stays the default.
-            const newer = comptime for ([_][]const u8{ "source", "one_shot", "model", "loop", "loop_from", "loop_to", "loop_fade", "touch" }) |x| {
+            const newer = comptime for ([_][]const u8{ "source", "one_shot", "model", "loop", "loop_from", "loop_to", "loop_fade", "touch", "filter_mode", "filter_env" }) |x| {
                 if (std.mem.eql(u8, name, x)) break true;
             } else false;
             if (newer) continue;

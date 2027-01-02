@@ -1,4 +1,4 @@
-//! Push follows the same pad as the rack panel and Drum Canyon.
+//! Push follows the same pad as the rack panel and Drum Station.
 const std = @import("std");
 const Ui = @import("../ui.zig");
 const Session = @import("../session.zig");
@@ -15,7 +15,7 @@ pub const Status = struct {
     sound: ?*const Module = null,
 };
 
-pub fn status(s: *const Session, kit: *const Module, pad: u6) Status {
+pub fn status(s: *const Session, kit: *const Module, pad: u8) Status {
     if (kit.kind == .pigeon and pad < Session.padCount(kit))
         return .{ .present = true, .chosen = kit.chosen == pad };
     if (kit.kind != .drums or pad >= Drum.pads) return .{};
@@ -29,7 +29,7 @@ pub fn status(s: *const Session, kit: *const Module, pad: u6) Status {
     };
 }
 
-pub fn name(s: *const Session, kit: *const Module, pad: u6, buf: *[48]u8) []const u8 {
+pub fn name(s: *const Session, kit: *const Module, pad: u8, buf: *[48]u8) []const u8 {
     if (kit.kind == .pigeon and pad < Session.padCount(kit))
         return Session.externalPadName(kit, pad, buf);
     const sound = status(s, kit, pad).sound orelse return "Empty";
@@ -37,7 +37,7 @@ pub fn name(s: *const Session, kit: *const Module, pad: u6, buf: *[48]u8) []cons
 }
 
 /// MIDI already sounds the hit. Selecting the pad must never audition it again.
-pub fn choose(ui: *Ui, s: *Session, kit: *Module, pad: u6) void {
+pub fn choose(ui: *Ui, s: *Session, kit: *Module, pad: u8) void {
     if (kit.kind == .pigeon and pad < Session.padCount(kit)) {
         kit.chosen = pad;
         return;
@@ -51,7 +51,7 @@ pub fn choose(ui: *Ui, s: *Session, kit: *Module, pad: u6) void {
     Canyon.press(ui, s, .{ .bank = .{ .id = kit.id, .index = pad / Drum.bank } }, 0, false);
 }
 
-pub fn toggle(s: *Session, kit: *Module, pad: u6, solo: bool) void {
+pub fn toggle(s: *Session, kit: *Module, pad: u8, solo: bool) void {
     if (kit.kind != .drums or pad >= Drum.pads) return;
     const index = Drum.control(if (solo) Drum.solo else Drum.mute, pad);
     Hands.pick(s, .{ .id = kit.id, .index = @intCast(index) }, @intFromBool(kit.baseNearest(index) == 0));
@@ -90,7 +90,7 @@ fn shortcut(sound: *const Module, count: usize, column: usize) ?usize {
 
 /// Bank zero is always available, even while waiting for a sample. The
 /// following banks mirror the sound's panel, including the three shortcuts.
-pub fn banks(s: *const Session, kit: *const Module, pad: u6) usize {
+pub fn banks(s: *const Session, kit: *const Module, pad: u8) usize {
     if (kit.kind != .drums or pad >= Drum.pads) return 0;
     const sound = s.patch.onPad(kit.id, pad) orelse return 1;
     const count = Drum.onPad(Module.synthOf(sound.kind).?, sound.params.len);
@@ -99,7 +99,7 @@ pub fn banks(s: *const Session, kit: *const Module, pad: u6) usize {
     return 1 + (visible + 7) / 8;
 }
 
-pub fn knob(s: *const Session, kit: *const Module, pad: u6, bank: usize, column: u8) ?Hands.Knob {
+pub fn knob(s: *const Session, kit: *const Module, pad: u8, bank: usize, column: u8) ?Hands.Knob {
     if (kit.kind != .drums or pad >= Drum.pads or column >= 8) return null;
     if (bank == 0 and column < mix.len) return .{ .id = kit.id, .index = @intCast(Drum.control(mix[column], pad)) };
     const sound = s.patch.onPad(kit.id, pad) orelse return null;
@@ -118,7 +118,7 @@ pub fn knob(s: *const Session, kit: *const Module, pad: u6, bank: usize, column:
     return null;
 }
 
-test "Push drums select the last pad in Canyon without a second hit and switch just its mute and solo" {
+test "Push drums select the last pad in Drum Station without a second hit and switch just its mute and solo" {
     const t = try @import("tests.zig").Test.init();
     defer t.deinit();
     const s = t.s;
@@ -143,7 +143,7 @@ test "Push drums select the last pad in Canyon without a second hit and switch j
     try std.testing.expect(!status(s, kit, 15).mute and !status(s, kit, 15).solo);
     toggle(s, kit, pad, false);
     try std.testing.expect(!status(s, kit, pad).mute and status(s, kit, pad).solo);
-    choose(t.ui, s, kit, 48);
+    choose(t.ui, s, kit, Drum.pads);
     try std.testing.expectEqual(pad, kit.chosen);
 }
 

@@ -29,7 +29,7 @@ Requires **Zig 0.17.1** (and Apple Command Line Tools on macOS). On the first ma
 > **More platform guides:** [Windows & Linux setup](PLATFORMS.md) · [Real-time scheduling, pedals & mini-PC appliance](Realtime_Scheduling.md) (`zig build test-realtime test-pedal test-appliance`) · [Hardware tools & handhelds](HARDWARE_TOOLS.md).  
 > It opens with a small song to play with. **File > New** gives you two empty MIDI tracks and two audio tracks.
 
-![The desktop grid with eight tracks, a mixer, Drum Canyon and buttons for Touch Grid and Quick Mix](../src/app/assets/grid-desktop.png)
+![The desktop grid with eight tracks, a mixer, Drum Station and buttons for Touch Grid and Quick Mix](../src/app/assets/grid-desktop.png)
 
 **New to Symbiosis?** Read the [user manual](USER_MANUAL.md). The [device reference](DEVICE_REFERENCE.md) lists every device with its jacks and settings.
 
@@ -67,7 +67,7 @@ Requires **Zig 0.17.1** (and Apple Command Line Tools on macOS). On the first ma
 - **Watershed**, which separates a recording into voice, drums, bass and the remaining instruments
 - **Starling**, which hears the notes in a sound and writes them down, or plays an instrument with them while you sing
 - **Automation** of every knob, fader, send and wheel, drawn with the mouse or recorded while you turn it
-- **Over 100 audio effects**, return tracks, and 48 pads for 24 drum synths and Wolf 16 samplers
+- **Over 100 audio effects**, return tracks, and 128 pads for 24 drum synths and Wolf 16 samplers
 - [**Ion P8**](IonP8/README.md) gives each of eight voices four dual-oscillator cards. Try the [eight-note demo](IonP8/Ion%20P8.symbiosis) and open **CARDS** to edit their filters and envelopes.
 - [**Wave 16**](Wave16/README.md) plays 16 voices with dual wavetable oscillators, four-way unison, spectral warping, two LFOs and an expandable editor.
 - **MegaParsec** eight-slot hybrid synthesizer with six oscillator engines, Karplus-Strong & Modal Brigade resonators, 30 LFOs, 62 modulation routes, arpeggiator, `Excite` audio input and 6-node feedback bus
@@ -124,9 +124,9 @@ Requires **Zig 0.17.1** (and Apple Command Line Tools on macOS). On the first ma
 | | | |
 | --- | --- | --- |
 | ![Vela 08](../src/app/assets/vela-08.png)<br>**Vela 08** — Circuit-modeled analog monosynth | ![Coral Reef](../src/app/assets/reef.png)<br>**Coral Reef** — Full 61-key divide-down polyphonic synth | ![Celestial](../src/app/assets/celestial.png)<br>**Celestial** — 12-track classic analog circuit collection |
-| ![Cabinets](../src/app/assets/cabinets.png)<br>**Cabinets** — Modular vintage voice-card instrument rigs | ![DRUM CANYON 16](../src/app/assets/canyon.png)<br>**DRUM CANYON** — Synthesized & sampled drum pad grid | ![DRUM CANYON Rack](../src/app/assets/canyon-rack.png)<br>**DRUM CANYON Devices** — Per-pad synthesis & mixer chain |
-| ![DRUM CANYON 48](../src/app/assets/canyon48.png)<br>**DRUM CANYON 48** — 48-pad drum & pitched percussion matrix | ![DRUM CANYON 48 Rack](../src/app/assets/canyon48-rack.png)<br>**48-Pad Strip** — Dust/Pulsar drum synths & transient shaping | ![DRUM CANYON 48 Controls](../src/app/assets/canyon48-controls.png)<br>**48-Pad Controls** — Macro & performance pad controls |
-| ![DRUM CANYON 48 Steps](../src/app/assets/canyon48-steps.png)<br>**48-Pad Steps** — Integrated step sequencing for drum kits | ![FM-1](../src/app/assets/fm1.png)<br>**FM-1 Pocket** — Hardware-paired FM synthesizer engine | ![FM-1 Panel](../src/app/assets/fm1-panel.png)<br>**FM-1 Panel** — Companion performance surface for FM-1 |
+| ![Cabinets](../src/app/assets/cabinets.png)<br>**Cabinets** — Modular vintage voice-card instrument rigs | ![Drum Station](../src/app/assets/canyon.png)<br>**Drum Station** — Synthesized & sampled drum pad grid | ![Drum Station Rack](../src/app/assets/canyon-rack.png)<br>**Drum Station Devices** — Per-pad synthesis & mixer chain |
+| ![Drum Station](DrumStation.png)<br>**Drum Station** — 128-pad drum & pitched percussion matrix | ![Drum Station Rack](../src/app/assets/canyon48-rack.png)<br>**Pad Strip** — Dust/Pulsar drum synths & transient shaping | ![Drum Station Controls](../src/app/assets/canyon48-controls.png)<br>**Pad Controls** — Macro & performance pad controls |
+| ![Drum Station Steps](../src/app/assets/canyon48-steps.png)<br>**Pad Steps** — Integrated step sequencing for drum kits | ![FM-1](../src/app/assets/fm1.png)<br>**FM-1 Pocket** — Hardware-paired FM synthesizer engine | ![FM-1 Panel](../src/app/assets/fm1-panel.png)<br>**FM-1 Panel** — Companion performance surface for FM-1 |
 | ![FM-1 Studio](../src/app/assets/fm1-studio.png)<br>**FM-1 Studio** — Multi-track FM-1 hardware + DAW starter | ![Zones](../src/app/assets/zones.png)<br>**Zones** — Keyboard splits & multi-instrument layering | |
 
 ### 6. Modular Rack, Motion, Plug-ins & Protein Lab
@@ -178,7 +178,7 @@ Press **⌘,** or choose **Symbiosis > Settings…**. You can also click **SETTI
 | [MIDI](#midi-devices) | Choose what each port plays, controls or syncs. Set timing offsets, takeover and controller surfaces. **RESCAN MIDI** checks for newly connected devices. |
 | [DJ Music](#prepare-a-set) | Add collection folders, including subfolders, and **RESCAN** after adding music. |
 | [Plug-ins](#plug-ins) | Add trusted folders containing VST3 or CLAP bundles. **RESCAN** also retries plug-ins that previously failed to open. |
-| [DRUM CANYON](#drum-canyon) | Add kit and sample folders to **Drum samples** in the browser. Use **REFRESH** after changing files on disk. |
+| [Drum Station](#drum-station) | Add kit and sample folders to **Drum samples** in the browser. Use **REFRESH** after changing files on disk. |
 | [Look](#skins) | Choose a skin for the window, a track or a device, change its colors and parts, and keep skins of your own. |
 
 On any folder page, use **+ ADD FOLDERS** or drop folders from Finder. Each list holds up to 64 folders. Symbiosis checks saved locations in the background when you open a page. You can switch pages or close Settings while a drive says **CHECKING**. **FINDER** opens a connected folder. **REMOVE** takes a folder off the list without deleting any files. Disconnected drives stay listed. Reconnect the drive and rescan or refresh.
@@ -236,7 +236,7 @@ Drag the edge above the lower part to give it more room. **BROWSER** and **DETAI
 - A **sound** becomes a clip on an audio track. On a MIDI track it becomes a sampler, and on a drum pad a drum. Files from the Finder work the same way.
 - Dropped **beside the tracks**, it gets a track of its own.
 - A click on a sound plays it, unless you switch off **▶** beside the search field. **+ Add a folder** adds more places to look for sounds.
-- Beside a name, the browser says what it is. The search knows that and the usual words too, so `compressor` finds Boa and `drum rack` finds DRUM CANYON.
+- Beside a name, the browser says what it is. The search knows that and the usual words too, so `compressor` finds Boa and `drum rack` finds Drum Station.
 
 ### Views and performance lock
 
@@ -877,26 +877,30 @@ Connect an Xbox controller to your Mac, by Bluetooth or cable, and it works on t
 
 Out among the clips, the cross goes from one to the next, **A** opens one or makes a new one in an empty place, and **Y** launches it.
 
-### DRUM CANYON
+<a id="drum-canyon"></a>
 
-Open [Canyon48.symbiosis](Canyon48.symbiosis) for a playable kit with 40 sounds, eight free slots and a blank clip. Use **DRUMS → PAD GRID** to play the three banks. **CONTROLS** gives you eight performance macros, a mix bank, Wolf controls and instrument controls. See the [kit guide and workflow review](DRUM_CANYON.md).
+### Drum Station
 
-![DRUM CANYON pad grid with pitched drums and two free pads](../src/app/assets/canyon48.png)
+[Drum Station](DrumStation.md) keeps the original Drum Canyon pad grid, Steps and Box views. Each pad has three insert slots. Choose a processor, drag the amount and use its arrow to change the order. See the [Wolf 16 envelope and multimode filter](DrumStation.md#play-and-shape-wolf-16).
 
-Click **FOLDERS** to choose [sample locations](#settings). **SAMPLES** opens the **Drum samples** shelf. With preview on, click a sample to audition it. Drag it onto a pad, or double-click it while DRUM CANYON is open to load the selected pad. Removing a sample folder leaves loaded pads and the regular **Sounds** folders alone.
+Open [Canyon48.symbiosis](Canyon48.symbiosis) for a playable kit with 40 sounds in the first three banks, 88 free slots and a blank clip. Use **DRUMS → PAD GRID** to play the kit. **CONTROLS** gives you eight performance macros, a mix bank, Wolf controls and instrument controls. See the [kit guide and workflow review](DRUM_CANYON.md).
+
+![Drum Station with the sampler and pad effects](DrumStation.png)
+
+Click **FOLDERS** to choose [sample locations](#settings). **SAMPLES** opens the **Drum samples** shelf. With preview on, click a sample to audition it. Drag it onto a pad, or double-click it while Drum Station is open to load the selected pad. Removing a sample folder leaves loaded pads and the regular **Sounds** folders alone.
 
 Choose **DRUMS** beside **CLIP** or **STEPS** on the drum rack. In the Grid you can choose **NEW DRUM TRACK** if the current track has no kit. This gives you a separate track and an empty clip. The editor also works on an open MIDI block in the Timeline.
 
-- **Load a sound.** Banks **A**, **B** and **C** cover pads 1–16, 17–32 and 33–48. Drag a file onto a pad, its name or a step in its row to load Wolf 16. **SYNTHS** opens the drum instruments for the same gesture. **PAD SOUND** shows the selected instrument and its mixer. **STEPS** returns from the pad grid to the sequencer.
+- **Load a sound.** Banks **A–H** each hold 16 pads. The first three banks keep the original note assignments. Drag a file onto a pad, its name or a step in its row to load Wolf 16. **SYNTHS** opens the drum instruments for the same gesture. **PAD SOUND** shows the selected instrument and its mixer. **STEPS** returns from the pad grid to the sequencer.
 - **Play and mix.** Click a pad name to audition it. **M** mutes that pad. **S** solos any combination of pads. Mute takes priority. Both controls accept MIDI mapping, macro links and clip automation. The view lock leaves the pads and steps playable.
 - **Write.** In **HITS**, click or drag along a row. Starting on an empty step adds hits. Starting on a hit erases them. The whole drag undoes together. Each page covers 16 sixteenths. The arrows park the editor on a page and **FOLLOW** brings it back to playback.
 - **Edit a performance.** Choose **VELOCITY**, **CHANCE**, **REPEATS**, **LATE**, **LENGTH** or **OFFSET**, then drag a hit up or down. Double-click resets that property. **LATE** delays the start within one step, in percent. **LENGTH** counts steps. Up to 16 repeats share that duration. **OFFSET** and **REVERSE** control a sampler on that hit. A **+** marks multiple hits in the cell. The earliest played note is edited first.
 - **Vary a pattern.** Drag a hit in **CYCLE** to play it on particular passes. **4/4** means the fourth pass of each four. **GROUP** gives hits a shared chance roll. Put the same group and chance on a whole fill to keep its hits together. Double-click either field to reset it.
 - **Use the existing clip.** These are the same notes you see in the tracker and piano roll. Outlined hits come from the clip sequencer. **DRUMS TO NOTES** makes the drum part of this pass editable and leaves the other lanes running.
-- **Chop a recording.** Drop a file on a pad name. Set the trim on the sampler in **DEVICES**. Back in **DRUMS**, pick **EQUAL** or **ATTACKS** and choose 2, 4, 8, 16, 32 or 48 pieces. Yellow lines preview the cuts. **SLICE** starts on the selected pad and fills successive pads in playback order. Choose a lower pad if the last piece would fall past 48. You can cancel before overwriting another sound or undo the whole operation afterwards.
-- **Rearrange the kit.** Pick a pad and use the arrows beside **TO** to choose the destination. **COPY** makes a separate sound. **SWAP** exchanges sounds or moves one to an empty pad. Mixer settings travel with the sounds. The notes stay on their keys.
+- **Chop a recording.** Drop a file on a pad name. Set the trim on the sampler in **DEVICES**. Back in **DRUMS**, pick **EQUAL** or **ATTACKS** and choose 2, 4, 8, 16, 32, 48, 64 or 128 pieces. Yellow lines preview the cuts. **SLICE** starts on the selected pad and fills successive pads in playback order. Choose a lower pad if the last piece would fall past 128. You can cancel before overwriting another sound or undo the whole operation afterwards.
+- **Rearrange the kit.** Pick a pad and use the arrows beside **TO** to choose the destination. **COPY** makes a separate sound. **SWAP** exchanges sounds or moves one to an empty pad. Mixer settings and pad effects travel with the sounds. The notes stay on their keys.
 
-New kit presets go to `~/Music/Symbiosis/Presets/DRUM CANYON`. Presets from the former folder still appear under **Legacy /**. Existing songs keep their saved track names. See the [workflow comparison and remaining gaps](DRUM_CANYON.md).
+New kit presets go to `~/Music/Symbiosis/Presets/Drum Station`. Presets from the former folder still appear under **Legacy /**. Existing songs keep their saved track names. See the [workflow comparison and remaining gaps](DRUM_CANYON.md).
 
 ### The groovebox
 
@@ -1088,7 +1092,7 @@ If no beat is clear enough, the song comes in as it is and you set the tempo by 
 
 ### Slices
 
-**SLICE** cuts what a clip plays into pieces. Each gets a pad of a new [DRUM CANYON](#drum-canyon) on a new track, and a MIDI clip beside the old one plays them where they were. Move, leave out or repeat the hits in the piano roll, the drum steps or the tracker, or put another sound on a pad.
+**SLICE** cuts what a clip plays into pieces. Each gets a pad of a new [Drum Station](#drum-station) on a new track, and a MIDI clip beside the old one plays them where they were. Move, leave out or repeat the hits in the piano roll, the drum steps or the tracker, or put another sound on a pad.
 
 ![A clip about to be sliced, with the number of pieces for each way of cutting](../src/app/assets/slice.png)
 
@@ -1344,7 +1348,7 @@ Browse [Poly, Mono and Modular](../Instruments/README.md) under Instruments. Pol
 | Tidepool, Baobab, Firefly, Lantern | [Four more](#eight-more-polysynths): organ, strings and brass from one divider, four oscillators on one note, bent wavetables, and added partials |
 | [Cabinets](#cabinets) | Eight patchable instruments built around three-oscillator banks, ring modulation, crossed envelopes and linear FM |
 | [Celestial](#celestial) | Twelve playable analog patches, from single-voice basses and leads to eight-voice organs, pads and bells |
-| [DRUM CANYON](#drum-canyon) | 48 drum pads for keys 36 to 83, each with a drum synth or a sound of yours |
+| [Drum Station](#drum-station) | 128 drum pads for keys 36–127 and 0–35, each with a drum synth or a sound of yours |
 
 Those from Delphi to Condor, the eight from Hornbill to Lantern, Kelp Forest, those from Bluebell to Marsh Frogs, and the voices are made of [rack modules](#vintage-circuits). **CABLES** shows how, and you can change everything. They have eight voice cards, and two settings of their **Voices** module say how the keys share them. **CARDS** picks among the cards that have nothing to do: the one that has rested longest, the next one around, the lowest, any one, or the one that played this key before. **KEEP** says which keys go on sounding when all cards are busy: those pressed last, the lowest, the highest, or those that were there first. With one voice, that is the order of keys of an old monophonic synthesizer.
 
@@ -1475,9 +1479,9 @@ Twelve oscillators run at the top, one for each note of the scale, and below eac
 
 ### Drums
 
-![DRUM CANYON in Devices with a Dust Kick, pad mixer and transient controls](../src/app/assets/canyon48-rack.png)
+![Drum Station in Devices with a Dust Kick, pad mixer and transient controls](../src/app/assets/canyon48-rack.png)
 
-Click a [DRUM CANYON](#drum-canyon) pad to play it and show its settings. The arrows put another synth on it or leave it empty. **LEVEL** and **PAN** belong to the pad. A hit silences the other pads with the same **CHOKE** number, as a closed hi-hat does with an open one. The pad mixer’s **ATTACK** and **SUSTAIN** shape the strike and tail of samples and synths. Old kits keep General MIDI aliases until you load a sound on the corresponding upper pad.
+Click a [Drum Station](#drum-station) pad to play it and show its settings. The arrows put another synth on it or leave it empty. **LEVEL** and **PAN** belong to the pad. A hit silences the other pads with the same **CHOKE** number, as a closed hi-hat does with an open one. The pad mixer’s **ATTACK** and **SUSTAIN** shape the strike and tail of samples and synths. Old kits keep General MIDI aliases until you load a sound on the corresponding upper pad.
 
 Fifteen of the synths are ports of plug-ins by the same author. Each of them also works on its own:
 
@@ -1570,7 +1574,7 @@ What it took from older sampling keyboards, and the free instruments it was trie
 
 ![Eight drum modules in housings of different decades, and the drum machine Barnyard with its step grid](../src/app/assets/drums.png)
 
-Find the circuit-modeled drums on the **Drums** shelf. Each is an instrument for a track, a pad in Drum Canyon and a module with jacks. How they work is in [Drum modules](DRUM_MODULES.md).
+Find the circuit-modeled drums on the **Drums** shelf. Each is an instrument for a track, a pad in Drum Station and a module with jacks. How they work is in [Drum modules](DRUM_MODULES.md).
 
 | Module | What you hear |
 | --- | --- |
@@ -1593,11 +1597,11 @@ Find the circuit-modeled drums on the **Drums** shelf. Each is an instrument for
 
 **Millipede** is the drum sequencer: eight rows of sixteen steps.
 
-1. Drag it into the rack and connect **1** to the **Gate** of a drum, **2** to the next, and so on. **Notes** plays all rows on one cable instead, for example into Drum Canyon.
+1. Drag it into the rack and connect **1** to the **Gate** of a drum, **2** to the next, and so on. **Notes** plays all rows on one cable instead, for example into Drum Station.
 2. Click a step for a hit, again for a loud one, and again to clear it. Drag to draw several. A click on the name of a row mutes it.
 3. **PATTERN** switches between A, B, C and D. **CHAIN** plays two or all four in turn.
 
-It runs with the song. **SYNC** sets the length of a step, and a cable in **Clock** drives it from another module. **SWING**, **ACCENT** and **CHANCE** apply to all rows. For drum patterns in clips, with repeats and a chance for every hit, use the [pattern editor of Drum Canyon](#drum-canyon).
+It runs with the song. **SYNC** sets the length of a step, and a cable in **Clock** drives it from another module. **SWING**, **ACCENT** and **CHANCE** apply to all rows. For drum patterns in clips, with repeats and a chance for every hit, use the [pattern editor of Drum Station](#drum-station).
 
 **Barnyard**, under [Premade modules](#premade-modules), is Millipede with eight drums and a mixer behind one panel. Connect **Out** and press play.
 
@@ -1640,11 +1644,11 @@ In the rack, each zone is a jack with notes, so it can also lead to a MIDI effec
 
 ## Audio effects
 
-Double-click [Board Split](EffectPanels.md#board_split) in **Audio effects → Pedals** to build a [dual amp board](../src/fx/Pedals/README.md) on the selected track. In the rack, set NEXT to **B In** and double-click a fuzz, then select **Loop A** and add a modulation pedal. Compare both sounds by turning MIX on Board Return. Set NEXT back to Auto for normal placement.
+Double-click [Pedalboard](EffectPanels.md#board_split) in **Audio effects → Pedalboard** to build a [dual amp board](../src/fx/Pedals/README.md) on the selected track. In the rack, set NEXT to **B In** and double-click a fuzz, then select **Loop A** and add a modulation pedal. Compare both sounds by turning MIX on Board Return. Set NEXT back to Auto for normal placement.
 
-Open **Audio effects → Pedals → 70s** for [eight stompboxes](EffectPanels.md#70s-pedals). Drag Wah701 to the left of Fuzz701 for a sweep that follows the original attack. Reverse them to filter the harmonics after clipping. Click the silver footswitch to switch a pedal out. All eight pedals report 23 frames each for delay compensation. See the [circuit and control guide](../src/fx/Pedals/70s/README.md).
+Open **Audio effects → Pedalboard → 70s** for [eight stompboxes](EffectPanels.md#70s-pedals). Drag Wah701 to the left of Fuzz701 for a sweep that follows the original attack. Reverse them to filter the harmonics after clipping. Click the silver footswitch to switch a pedal out. All eight pedals report 23 frames each for delay compensation. See the [circuit and control guide](../src/fx/Pedals/70s/README.md).
 
-In **Audio effects → Pedals → Modern**, add [Cinder X](EffectPanels.md#cinder_x) and [Spiral D2](EffectPanels.md#spiral_d2). Try **Copper Crown** and **Echo Lace**, then add [Velvet Sky 80](EffectPanels.md#velvet_sky80) from **80s FX**. The [Neon Current starter](../src/fx/Pedals/Modern/README.md) has all three wired and ready to play.
+In **Audio effects → Pedalboard → Modern**, add [Cinder X](EffectPanels.md#cinder_x) and [Spiral D2](EffectPanels.md#spiral_d2). Try **Copper Crown** and **Echo Lace**, then add [Velvet Sky 80](EffectPanels.md#velvet_sky80) from **80s FX**. The [Neon Current starter](../src/fx/Pedals/Modern/README.md) has all three wired and ready to play.
 
 Open **Audio effects → 80s FX** for the [thirteen stereo processors](EffectPanels.md#80s-fx). The [rack guide](../src/fx/80s/README.md) explains the routing, the 40 built-in presets and the fourteen programs in ECOFX 4. The same settings work in both Wide and 3U layouts.
 
@@ -2299,7 +2303,7 @@ Open [CV Modulation](CV%20Modulation.symbiosis) in **Rack** and hold a key. The 
 
 At +25%, a signal of +1 moves a control by a quarter of its range. Negative depth reverses the direction. The movements add together on top of the knob, macro or automation value, then stop at the control's limits. A frequency control follows its logarithmic scale and choices move in whole steps. Use the dedicated pitch, gate and modulation jacks for per-voice or audio-rate signals. A shared control takes the average of the source voices once per processing block of up to 64 samples.
 
-Plug-ins use **JACKS** for assigning parameters. Macros keep their own CV inputs. Hardware routing, monitoring, master output and fixed settings stay manual. A cable can name the first 128 controls of a device. On [DRUM CANYON](DRUM_CANYON.md) these are all controls of pads 1 to 16 and the levels of pads 17 to 32. Link any other pad control to a [macro](#macros) and patch the macro's CV input. Cable switches and depths travel with a song or chain preset. Songs using the new wiring require project format 22, and chains using it require chain format 2.
+Plug-ins use **JACKS** for assigning parameters. Macros keep their own CV inputs. Hardware routing, monitoring, master output and fixed settings stay manual. A cable can name the first 128 controls of a device. On [Drum Station](DRUM_CANYON.md) these are all mixer controls of pads 1 to 16 and the levels of pads 17 to 32. Link any other pad control to a [macro](#macros) and patch the macro's CV input. Cable switches and depths travel with a song or chain preset. Songs using the new wiring require project format 22, and chains using it require chain format 2.
 
 ### Rack modules
 
@@ -2691,7 +2695,7 @@ Start with an empty device or one of 43 examples in **LAB → NEW** or the brows
 
 **LAB+** on Shuffle S6, Stutter P4, Polar J2, Compand C8, Shift R8, Fan Q7, Gate Echo D4, Burst C01, Hammerhead K24, Clap K04 and Flecks T16 builds a separate Protein on the same rack row. It captures the shared knob settings and opens the patch for editing. The original keeps playing through its cables. Connect the new device in **RACK** when you want to use it.
 
-On Drum Canyon, choose a supported pad and click **LAB+** on the kit in Rack. On [Push 1](PUSH_1.md), **Shift + Device** does the same in drum Note mode. These four starters isolate parts of the original devices so you can edit them independently.
+On Drum Station, choose a supported pad and click **LAB+** on the kit in Rack. On [Push 1](PUSH_1.md), **Shift + Device** does the same in drum Note mode. These four starters isolate parts of the original devices so you can edit them independently.
 
 | Rack device | Protein | What it takes from the device |
 | --- | --- | --- |
@@ -2951,7 +2955,7 @@ The available pages depend on the profile. Some devices reach the mixer with a s
 | Page | |
 | --- | --- |
 | **Clips** | A pad launches its clip, and an empty one stops the track. What plays is green, what waits blinks, and what records is red |
-| **Keys** | The open track is played in the key of its clip, and the root is lit. Up and Down switch between three banks of 16 drum pads. Larger grids also offer 16 velocity levels and steps for the selected drum |
+| **Keys** | The open track is played in the key of its clip, and the root is lit. Up and Down switch between eight banks of 16 drum pads. Larger grids also offer 16 velocity levels and steps for the selected drum |
 | **Steps** | One column for each step of the open clip. A pad writes a note or takes it away. Hold one and press another one to its right, and the note goes on until there |
 | **Mixer** | A bar of pads for each track: its level, its side, two sends, or its switches. The buttons beside the rows choose which |
 
@@ -3621,7 +3625,7 @@ Every drum device in Symbiosis. Most take notes, a gate and velocity, and send a
 
 | Device | What it does | Key controls |
 | --- | --- | --- |
-| DRUM CANYON | Rack of 48 pads over three banks, each with level, pan, choke groups, and mute and solo. | LEVEL, PAN, CHOKE, ATTACK and SUSTAIN |
+| Drum Station | 128 pads in eight banks with individual effects, level, pan, choke, mute and solo. | LEVEL, PAN, CHOKE, ATTACK and SUSTAIN |
 | Wolf 16 | Sampler for drum pads with your own samples, eight original sounds and fifteen Grain drums. | SOUND, START and END, MODEL, LOOP |
 | Millipede | Drum sequencer: eight rows of sixteen steps and four patterns, with a clock input. | SYNC, RATE HZ, CHAIN, SWING |
 | Barnyard | Premade drum machine: Millipede with eight drums and a mixer on one panel. | Out, steps, SWING |

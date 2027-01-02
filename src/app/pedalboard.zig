@@ -11,7 +11,7 @@ const Jack = struct { m: *Module, input: u8 = 0 };
 
 fn suggested(kind: Module.Kind) ?Route {
     return switch (kind) {
-        .wah701, .boost701, .fuzz701, .fuzz702, .fuzz703, .drive701, .fuzz_pedals, .pedal, .cinder_x => .front,
+        .wah701, .boost701, .fuzz701, .fuzz702, .fuzz703, .drive701, .fuzz_pedals, .pedal, .cinder_x, .fang_x => .front,
         .vibe701, .chorus701, .arc_flange80 => .loop_a,
         .tide_relay80, .spiral_d2, .velvet_sky80 => .out,
         else => null,
@@ -119,7 +119,7 @@ fn set(m: *Module, name: []const u8, value: i32) void {
     std.debug.assert(ok);
 }
 
-/// Adding Board Split to a track expands one undoable edit into two sends,
+/// Adding Pedalboard to a track expands one undoable edit into two sends,
 /// two independently editable amp paths and a return. Reuse an existing
 /// amp/cab on A and keep any post-cab processors after the return.
 pub fn build(s: *Session, track: usize, before: ?u32) !*Module {

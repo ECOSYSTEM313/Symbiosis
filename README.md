@@ -6,7 +6,7 @@ A music workstation built around clips, a timeline and a modular rack. The full 
 
 You set the timing, the dynamics and the arrangement. The sequencers and modulation devices follow rules that you set. Stem separation, [CL1 clip analysis](CL1/Guides/Analysis.md) and the [CL1 Morph instrument](CL1/README.md#cl1-morph) run locally on your Mac.
 
-![The desktop grid with eight tracks, a mixer, Drum Canyon and buttons for Touch Grid and Quick Mix](src/app/assets/grid-desktop.png)
+![The desktop grid with eight tracks, a mixer, Drum Station and buttons for Touch Grid and Quick Mix](src/app/assets/grid-desktop.png)
 
 Symbiosis is not finished. It is built from source, the app is not yet signed or notarized for distribution, and much of it has not been tried with real hardware. [Feature readiness](Docs/READINESS.md) says what works, what is untried and what is missing.
 
@@ -96,7 +96,7 @@ Drag from the browser to where a sound should play, or double-click it. **⌘P**
 | [minilogue xd](Docs/MINILOGUE_XD_MIDI.md) | Korg USB MIDI, track mapping and the [oscillator library](hardware/minilogue-xd/units/README.md) |
 | DJ Music | Folders with your music |
 | Plug-ins | Extra folders with VST3 or CLAP bundles that you trust |
-| Drum Canyon | Folders with kits and samples |
+| Drum Station | Folders with kits and samples |
 | Look | Skins and their parts |
 
 The lists are shared by all songs on the same Mac. A project cannot add a plug-in folder.
@@ -197,13 +197,16 @@ Many instruments are patches of rack modules, so every cable can be changed. The
 | **Wolf 16** | 16-bit sampler with several models of old samplers, loops and velocity layers |
 | [**Ion P8**](Docs/IonP8/README.md) | Eight voices with four dual-oscillator cards apiece, local filters and ADSRs, paired main filters, 64 modulation routes and 16 programs |
 | [**Wave 16**](Docs/Wave16/README.md) | 36 factory programs, two wavetable oscillators, spectral warping, MPE, 32 modulation routes and WAV import |
+| [**Helix F8**](Instruments/Poly/Helix/README.md) | 16 voices, eight FM operators, 32 morphable routings and eight programs |
 | **MegaParsec, Nimbus** | A large eight-slot hybrid synth and a vector pad |
 | **Pulsar 8, Felucca** | Small synths shared with the FM-1 hardware |
 | **Homing Pigeon** | A hardware synth outside the computer, as the instrument of a track |
 
-**Drums.** **DRUM CANYON** is a rack of 48 pads. Each takes one of the drum synths or a sound of yours, with its own level, pan and choke group. The step editor has velocity, chance, repeats and lateness. The drum synths include kicks, snares, claps, hats, chip and FM drums, effects, physical models and eleven circuits after classic machines. **Millipede** is a drum sequencer for the rack, and **Barnyard** puts eight drums and a step grid behind one panel. See [Drum Canyon](Docs/DRUM_CANYON.md) and [drum modules](Docs/DRUM_MODULES.md).
+**[Drum Station](Docs/DrumStation.md)** keeps the Drum Canyon 4×4 grid and Steps editor. Switch banks A–H to play all 128 pads. Drop a sound onto a pad for Wolf 16 or choose a native drum voice. Each pad has three reorderable effects, level, pan and a choke group. The step editor has velocity, chance, repeats and lateness. The drum synths include kicks, snares, claps, hats, chip and FM drums, effects, physical models and eleven circuits after classic machines. **Millipede** is a drum sequencer for the rack, and **Barnyard** puts eight drums and a step grid behind one panel. See the [starter kit](Docs/DRUM_CANYON.md) and [drum modules](Docs/DRUM_MODULES.md).
 
-![The pads of DRUM CANYON with pitched drums](src/app/assets/canyon48.png)
+[![Drum Station with Wolf 16 and three pad effects](Docs/DrumStation.png)](Docs/DrumStation.md)
+
+**Live setup.** [Loop Loom](Docs/LoopLoom.md) records and overdubs a stereo loop. [Out & Back](Docs/LiveTools.md) connects a hardware effect with delay compensation. [Box Track](Docs/TrackBoxes.md) folds a parallel patch into one rack panel. [View the live tools](Docs/EffectPanels.md#live-tools).
 
 The instruments use independent circuit and acoustic models. The [design notes](Docs/NativeNames.md) explain how we name and document them.
 
@@ -213,8 +216,8 @@ Drag an effect onto a track, a return, a group or the master. The sound passes f
 
 | Kind | Devices |
 | --- | --- |
-| [Pedals → 70s](src/fx/Pedals/70s/README.md) | Eight pedals, 18 factory presets and two editable amp sends. [Play Signal Garden](src/fx/Pedals/README.md#signal-garden). |
-| [Pedals → Modern](src/fx/Pedals/Modern/README.md) | Cinder X stereo drive and Spiral D2 dual delay, with ten presets. [Play Neon Current](src/fx/Pedals/Modern/Neon%20Current.symbiosis). |
+| [Pedalboard → 70s](src/fx/Pedals/70s/README.md) | Eight pedals, 18 factory presets and two editable amp sends. [Play Signal Garden](src/fx/Pedals/README.md#signal-garden). |
+| [Pedalboard → Modern](src/fx/Pedals/Modern/README.md) | Cinder X drive, Fang X metal distortion and Spiral D2 dual delay, with 14 presets. [Play Neon Current](src/fx/Pedals/Modern/Neon%20Current.symbiosis). |
 | [80s FX](src/fx/80s/README.md) | Velvet Sky 80, Arc Flange 80, Tide Relay 80, Glass Nave 80, Cut Bloom 80, Canal Loop 80 and seven more stereo rack effects |
 | Dynamics | Boa D01, Vintage D02, Airlock D08 (gate), Firmament D09 (limiter), Tidemark D14 (loudness meter), and fourteen compressors named after stars |
 | EQ and filters | Peaks E08 (8 bands, with old equalizer models), Rivers E03, Passive E12, Moon Tide E14, Cube E16 |
@@ -298,7 +301,7 @@ Choose **View → Mappings** to open the manufacturer folders in the left browse
 - **[Hardware widgets](Docs/Widgets/README.md)** put MIDI messages, a pad sequencer and audio returns on a track. Edit JSON to design your own controls.
 - **[Launch Control XL](Docs/LAUNCH_CONTROL_XL.md)** gives you A Mix and B Device. Both layers can learn their own targets. MIDI maps stay with the source input even when multiple controllers send the same CC. [Open the XL starter](Docs/Open%20Launch%20Control%20XL.command).
 - **[Akai APC64](Docs/APC64.md)** uses its DAW port for Session, steps, touch strips and OLED. **[monome Grid and Arc](Docs/MONOME.md)** use a macOS serialosc bridge. Both integrations have simulated tests and await hardware checks. [Open the controller build](Docs/Open%20Controllers.command).
-- **[Push 1](Docs/PUSH_1.md)** launches clips, pages through eight scenes with Octave −/+, and sequences melodic MIDI or Drum Canyon. **Shift + Note** splits the melodic grid into 32 steps and 32 playing pads. [Eight-track session](Docs/Push%201%20Session.symbiosis) · [Printable control map](Docs/Push%201%20Quick%20Reference.pdf).
+- **[Push 1](Docs/PUSH_1.md)** launches clips, pages through eight scenes with Octave −/+, and sequences melodic MIDI or Drum Station. **Shift + Note** splits the melodic grid into 32 steps and 32 playing pads. [Eight-track session](Docs/Push%201%20Session.symbiosis) · [Printable control map](Docs/Push%201%20Quick%20Reference.pdf).
 - **Sync.** MIDI clock in and out, and SynQ, our own network sync: a shared tempo and beat with no leader, with optional start and stop.
 - **Nearby.** Bluetooth instruments and controllers, and other computers over Ethernet or Wi-Fi. A tablet, a controller or a computer that you follow asks once for the code on its screen. **Nothing on the network is encrypted, so use it on a network of your own.** [Guide](Docs/NEARBY.md).
 - **Tablets and phones.** An instrument of their own that can take over the song on your computer, over Wi-Fi or USB. A first version that you build yourself. [Guide](Docs/TABLETS.md).
@@ -446,7 +449,7 @@ Effects, drums and samplers. [Browse the full-size effects panels](Docs/EffectPa
 | <a href="Docs/EffectPanels.md#mockingbird"><img src="Docs/EffectPanels/mockingbird.png" alt="Pitch and resonance" width="220"></a> | [Pitch and resonance](Docs/EffectPanels.md#mockingbird) · [Reference](Docs/DEVICE_REFERENCE.md#pitch-and-resonance) | Pitch and echo controls. |
 | <a href="Docs/DEVICE_REFERENCE.md#voice"><img src="src/app/assets/voices.png" alt="Voice effects" width="220"></a> | [Voice effects](Docs/DEVICE_REFERENCE.md#voice) | Vocoder, talk box, speech. |
 | <a href="Docs/USER_MANUAL.md#dice-stutter-and-repeat"><img src="src/app/assets/dice.png" alt="DICE" width="220"></a> | [DICE](Docs/USER_MANUAL.md#dice-stutter-and-repeat) | Stutter and beat repeat. |
-| <a href="Docs/DRUM_CANYON.md"><img src="src/app/assets/canyon48.png" alt="DRUM CANYON" width="220"></a> | [DRUM CANYON](Docs/DRUM_CANYON.md) | 48 drum pads. |
+| <a href="Docs/DrumStation.md"><img src="Docs/DrumStation.png" alt="Drum Station" width="220"></a> | [Drum Station](Docs/DrumStation.md) | 128 pads, each with three insert slots. |
 | <a href="Docs/DRUM_MODULES.md"><img src="src/app/assets/drums.png" alt="Drum modules" width="220"></a> | [Drum modules](Docs/DRUM_MODULES.md) | Drum circuits and sequencer. |
 | <a href="Docs/SliceX4/README.md"><img src="Docs/SliceX4/Panel.png" alt="Slice X4" width="220"></a> | [Slice X4](Docs/SliceX4/README.md) | Four-row loop slicer. |
 | <a href="Docs/SAMPLING_KEYBOARDS.md"><img src="src/app/assets/sample-keys.png" alt="Sample Keys E1" width="220"></a> | [Sample Keys E1](Docs/SAMPLING_KEYBOARDS.md) | Play your own samples. |
@@ -454,11 +457,21 @@ Effects, drums and samplers. [Browse the full-size effects panels](Docs/EffectPa
 <!-- effect-previews -->
 
 <details>
+<summary>Live tools · 7 panels</summary>
+
+| | | | |
+| :---: | :---: | :---: | :---: |
+| <a href="Docs/EffectPanels.md#loop_loom"><img width="185" src="Docs/EffectPanels/loop_loom.png" alt="Loop Loom"><br>Loop Loom</a> | <a href="Docs/EffectPanels.md#send_return"><img width="185" src="Docs/EffectPanels/send_return.png" alt="Out & Back"><br>Out & Back</a> | <a href="Docs/EffectPanels.md#midi_scope"><img width="185" src="Docs/EffectPanels/midi_scope.png" alt="Note Glass"><br>Note Glass</a> | <a href="Docs/EffectPanels.md#mpe_bend"><img width="185" src="Docs/EffectPanels/mpe_bend.png" alt="Touch Map"><br>Touch Map</a> |
+| <a href="Docs/EffectPanels.md#pulse_follow"><img width="185" src="Docs/EffectPanels/pulse_follow.png" alt="Pulse Pilot"><br>Pulse Pilot</a> | <a href="Docs/EffectPanels.md#lathe"><img width="185" src="Docs/EffectPanels/lathe.png" alt="Groove Dust"><br>Groove Dust</a> | <a href="Docs/EffectPanels.md#delay"><img width="185" src="Docs/EffectPanels/delay.png" alt="Delay T10"><br>Delay T10</a> |  |
+
+</details>
+
+<details>
 <summary>Pedalboard routing · 2 panels</summary>
 
 | | | | |
 | :---: | :---: | :---: | :---: |
-| <a href="Docs/EffectPanels.md#board_split"><img width="185" src="Docs/EffectPanels/board_split.png" alt="Board Split"><br>Board Split</a> | <a href="Docs/EffectPanels.md#board_return"><img width="185" src="Docs/EffectPanels/board_return.png" alt="Board Return"><br>Board Return</a> |  |  |
+| <a href="Docs/EffectPanels.md#board_split"><img width="185" src="Docs/EffectPanels/board_split.png" alt="Pedalboard"><br>Pedalboard</a> | <a href="Docs/EffectPanels.md#board_return"><img width="185" src="Docs/EffectPanels/board_return.png" alt="Board Return"><br>Board Return</a> |  |  |
 
 </details>
 
@@ -473,11 +486,11 @@ Effects, drums and samplers. [Browse the full-size effects panels](Docs/EffectPa
 </details>
 
 <details>
-<summary>Modern pedals · 2 panels</summary>
+<summary>Modern pedals · 3 panels</summary>
 
 | | | | |
 | :---: | :---: | :---: | :---: |
-| <a href="Docs/EffectPanels.md#cinder_x"><img width="185" src="Docs/EffectPanels/cinder_x.png" alt="Cinder X"><br>Cinder X</a> | <a href="Docs/EffectPanels.md#spiral_d2"><img width="185" src="Docs/EffectPanels/spiral_d2.png" alt="Spiral D2"><br>Spiral D2</a> |  |  |
+| <a href="Docs/EffectPanels.md#fang_x"><img width="185" src="Docs/EffectPanels/fang_x.png" alt="Fang X"><br>Fang X</a> | <a href="Docs/EffectPanels.md#cinder_x"><img width="185" src="Docs/EffectPanels/cinder_x.png" alt="Cinder X"><br>Cinder X</a> | <a href="Docs/EffectPanels.md#spiral_d2"><img width="185" src="Docs/EffectPanels/spiral_d2.png" alt="Spiral D2"><br>Spiral D2</a> |  |
 
 </details>
 
@@ -614,6 +627,7 @@ Polyphonic instruments. [All poly models](Instruments/Poly/README.md). Select a 
 | --- | --- | --- |
 | <a href="Docs/PolyPanels.md#keys"><img src="Docs/PanelPreviews/poly-keys.png" alt="Keys" width="220"></a> | [Keys](Instruments/Poly/Keys/README.md) | Grand, upright, tine, reed, stage, FM and analog pianos. |
 | <a href="Docs/PolyPanels.md#mallet"><img src="Docs/PanelPreviews/poly-mallet.png" alt="Mallet" width="220"></a> | [Mallet](Instruments/Poly/Mallet/README.md) | Impact and brush into two resonators per key. |
+| <a href="Docs/PolyPanels.md#helix-f8"><img src="Docs/PanelPreviews/poly-helix-f8.png" alt="Helix F8" width="220"></a> | [Helix F8](Instruments/Poly/Helix/README.md) | Eight-operator FM with 32 routings. |
 | <a href="Docs/PolyPanels.md#artemis-16"><img src="Docs/PanelPreviews/poly-artemis-16.png" alt="Artemis 16" width="220"></a> | [Artemis 16](Instruments/Poly/Artemis/README.md) | Phase distortion. |
 | <a href="Docs/PolyPanels.md#octavia-12"><img src="Docs/PanelPreviews/poly-octavia-12.png" alt="Octavia 12" width="220"></a> | [Octavia 12](Instruments/Poly/Octavia/README.md) | Cross-modulation. |
 | <a href="Docs/PolyPanels.md#traveler-01"><img src="Docs/PanelPreviews/poly-traveler-01.png" alt="Traveler 01" width="220"></a> | [Traveler 01](Instruments/Poly/Traveler/README.md) | Keyboard poly with eight programs. |

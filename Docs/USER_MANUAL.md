@@ -68,7 +68,7 @@ Symbiosis opens with a small song. Press **Space** to hear it, and **Space** aga
 2. **Play it.** Play your MIDI keyboard, or press **M** and play on the keys **A** to **;**. **Z** and **X** change the octave.
 3. **Make a clip.** Double-click an empty place in the column of the track. Click **▶** on the clip to launch it.
 4. **Write notes.** With the clip open below, click **NOTES** and double-click in the piano roll to write a note. Or click **● REC** at the top and play.
-5. **Add drums.** Select the other MIDI track, double-click **DRUM CANYON** in the browser, and choose **DRUMS** beside **CLIP**. Click along a row to write hits.
+5. **Add drums.** Select the other MIDI track, double-click **Drum Station** in the browser, and choose **DRUMS** beside **CLIP**. Click along a row to write hits.
 6. **Add an effect.** Drag an effect from **Audio effects** onto the track, for example **Temple R01**, a reverb.
 7. **Save.** Press **⌘S**.
 
@@ -285,9 +285,9 @@ The number of notes is chosen in the header of the device (**MONO**, **2** to **
 
 ### Drums
 
-![The DRUM CANYON pad grid](../src/app/assets/canyon48.png)
+[![The Drum Station pad grid](DrumStation.png)](DrumStation.md)
 
-**DRUM CANYON** has 48 pads. Each takes a drum synth or a sound of yours. Drag a file on a pad. Pads with the same **CHOKE** number silence each other. In **DRUMS**, write hits and then edit their velocity, chance, repeats, lateness and length.
+**[Drum Station](DrumStation.md)** has eight banks of 16 pads with three insert effects per pad. Each takes a drum synth or a sound of yours. Drag a file onto a pad to create a Wolf 16. Open **PAD SOUND** for the full envelope and filter. Pads with the same **CHOKE** number silence each other. In **DRUMS**, write hits and then edit their velocity, chance, repeats, lateness and length.
 
 ### Your own samples
 
@@ -324,11 +324,13 @@ There are also eight sequencers that move on their own, such as **Gravity Seq** 
 
 ## 10. Audio effects
 
-Double-click **Board Split** in **Audio effects → Pedals** to wire up two amps and cabinets. Set NEXT to choose the destination of new effects. [Signal Garden](../src/fx/Pedals/README.md#signal-garden) has a playable bass project and an audio track chain.
+For a live setup, try [Loop Loom](LoopLoom.md), [hardware inserts and MIDI tools](LiveTools.md), or [Box Track](TrackBoxes.md) to fold a patch.
 
-For [the eight stompboxes](EffectPanels.md#70s-pedals), open **Audio effects → Pedals → 70s**. Choose a preset with the triangle and click the silver footswitch for bypass. Set Wah701 **SWEEP** and **LFO** to zero and automate **BASE HZ** for manual wah.
+Double-click **Pedalboard** in **Audio effects → Pedalboard** to wire up two amps and cabinets. Set NEXT to choose the destination of new effects. [Signal Garden](../src/fx/Pedals/README.md#signal-garden) has a playable bass project and an audio track chain.
 
-Open **Audio effects → Pedals → Modern** for [Cinder X and Spiral D2](EffectPanels.md#modern-pedals). With Board Split on Auto, Cinder X feeds both amps and Spiral D2 repeats their combined output. Select **Loop B** before adding the delay for echoes on B alone.
+For [the eight stompboxes](EffectPanels.md#70s-pedals), open **Audio effects → Pedalboard → 70s**. Choose a preset with the triangle and click the silver footswitch for bypass. Set Wah701 **SWEEP** and **LFO** to zero and automate **BASE HZ** for manual wah.
+
+Open **Audio effects → Pedalboard → Modern** for [Cinder X, Fang X and Spiral D2](EffectPanels.md#modern-pedals). With Pedalboard on Auto, Cinder X and Fang X feed both amps and Spiral D2 repeats their combined output. Select **Loop B** before adding the delay for echoes on B alone.
 
 For the thirteen [80s FX rack processors](EffectPanels.md#80s-fx), open **Audio effects → 80s FX**. Change the first selector to choose a program or mode. The small triangle beside the power switch opens the preset browser. Live loops and frozen tails are temporary. Record a return before closing the session if you want to keep that audio.
 
@@ -338,9 +340,9 @@ Drag an effect onto a track, a return, a group or the master. Order matters: the
 
 | Shelf | Examples |
 | --- | --- |
-| Pedals | [Board Split](EffectPanels.md#board_split), [Board Return](EffectPanels.md#board_return) |
-| Pedals → 70s | [Three fuzzes, boost, distortion, envelope wah, phaser and chorus](EffectPanels.md#70s-pedals) |
-| Pedals → Modern | [Cinder X](EffectPanels.md#cinder_x), [Spiral D2](EffectPanels.md#spiral_d2) |
+| Pedalboard | [Pedalboard](EffectPanels.md#board_split), [Board Return](EffectPanels.md#board_return) |
+| Pedalboard → 70s | [Three fuzzes, boost, distortion, envelope wah, phaser and chorus](EffectPanels.md#70s-pedals) |
+| Pedalboard → Modern | [Cinder X](EffectPanels.md#cinder_x), [Fang X](EffectPanels.md#fang_x), [Spiral D2](EffectPanels.md#spiral_d2) |
 | 80s FX | [Velvet Sky 80](EffectPanels.md#velvet_sky80), [Arc Flange 80](EffectPanels.md#arc_flange80), [Tide Relay 80](EffectPanels.md#tide_relay80), [Cut Bloom 80](EffectPanels.md#cut_bloom80), [Canal Loop 80](EffectPanels.md#canal_loop80), [Dusk Choir 80](EffectPanels.md#dusk_choir80), [Glass Nave 80](EffectPanels.md#glass_nave80) |
 | Dynamics | Boa D01 (compressor), Vintage D02, Airlock D08 (gate), Firmament D09 (limiter), Tidemark D14 (loudness meter), Hush D18 (noise reduction), the star compressors |
 | EQ and filters | Peaks E08 (8 bands), Rivers E03 (3 bands), Passive E12, Moon Tide E14 (moving filter) |
@@ -485,7 +487,7 @@ Use the [controller profiles](CONTROLLER_PROFILES.md) to pick the control port f
 
 For [APC64](APC64.md), enable **MAP** and **LIGHTS** on **APC64 DAW**. Press **Session** for clips or **Fixed** for steps. Keep **APC64 Notes** for expressive playing. For [monome Grid and Arc](MONOME.md), start the serialosc bridge. Both integrations still need physical validation.
 
-On the [original Push](PUSH_1.md), **Session** launches clips. **Select + pad** opens a clip silently. **Octave −/+** pages down or up eight scenes. On a melodic track, press **Note** to play, **Note** again to sequence, or **Shift + Note** to split the grid between steps and playing pads. On a drum track, press **Note** to play 16 drums, try 16 velocities and edit 32 steps. **Shift + Device** opens a Protein for a supported sound. [Print the map](Push%201%20Quick%20Reference.pdf) or [open a session with all 48 pads filled](Push%201%20Session.symbiosis).
+On the [original Push](PUSH_1.md), **Session** launches clips. **Select + pad** opens a clip silently. **Octave −/+** pages down or up eight scenes. On a melodic track, press **Note** to play, **Note** again to sequence, or **Shift + Note** to split the grid between steps and playing pads. On a drum track, press **Note** to play 16 drums, try 16 velocities and edit 32 steps. **Shift + Device** opens a Protein for a supported sound. [Print the map](Push%201%20Quick%20Reference.pdf) or [open a session with the first 48 pads filled](Push%201%20Session.symbiosis).
 
 In **Controls → Widget**, drop a [hardware widget](Widgets/README.md) to build a track with a custom panel, step sequencer and audio return.
 

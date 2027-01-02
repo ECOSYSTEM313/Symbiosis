@@ -45,7 +45,7 @@ const Rack = struct {
     }
 };
 
-test "DRUM CANYON leaves old parameter IDs intact and supports multiple solos and an automated mute" {
+test "Drum Station leaves old parameter IDs intact and supports multiple solos and an automated mute" {
     var r = try Rack.init();
     defer r.deinit();
     for ([_]usize{ 0, 6, 10, 15 }) |i| try r.add(i);
@@ -69,7 +69,7 @@ test "DRUM CANYON leaves old parameter IDs intact and supports multiple solos an
     try expect(r.awake(10));
 }
 
-test "DRUM CANYON live mute and solo fade a playing voice to sleep, then a fresh hit can sound" {
+test "Drum Station live mute and solo fade a playing voice to sleep, then a fresh hit can sound" {
     for ([_]usize{ Drum.mute + 10, Drum.solo + 6 }) |control| {
         var r = try Rack.init();
         defer r.deinit();
@@ -97,7 +97,7 @@ test "DRUM CANYON live mute and solo fade a playing voice to sleep, then a fresh
     }
 }
 
-test "DRUM CANYON muted and empty pads cannot choke or silence another pad" {
+test "Drum Station muted and empty pads cannot choke or silence another pad" {
     var r = try Rack.init();
     defer r.deinit();
     try r.add(6);
@@ -118,7 +118,7 @@ test "DRUM CANYON muted and empty pads cannot choke or silence another pad" {
     try expect(!r.awake(10) and r.awake(6));
 }
 
-test "DRUM CANYON orders a full cable and late strikes across cables with stable ties and split blocks" {
+test "Drum Station orders a full cable and late strikes across cables with stable ties and split blocks" {
     var r = try Rack.init();
     defer r.deinit();
     try r.add(6);
@@ -139,7 +139,7 @@ test "DRUM CANYON orders a full cable and late strikes across cables with stable
     try expect(r.awake(10) and !r.awake(6));
 }
 
-test "DRUM CANYON follows a ringing voice through a pad swap during a mute" {
+test "Drum Station follows a ringing voice through a pad swap during a mute" {
     var r = try Rack.init();
     defer r.deinit();
     try r.add(6);
@@ -157,7 +157,7 @@ test "DRUM CANYON follows a ringing voice through a pad swap during a mute" {
     try equal(0, r.pads[6].?.level.load(.monotonic));
 }
 
-test "DRUM CANYON retires an empty sampler on a short audio callback" {
+test "Drum Station retires an empty sampler on a short audio callback" {
     var r = try Rack.init();
     defer r.deinit();
     r.pads[0] = try Module.create(alloc, .wolf16, 2, 48000);
@@ -167,13 +167,13 @@ test "DRUM CANYON retires an empty sampler on a short audio callback" {
     try expect(!r.awake(0));
 }
 
-test "48 pad mixer controls have unique reversible indices including automation beyond 255" {
+test "128 pad mixer controls have unique reversible indices including automation beyond 255" {
     var r = try Rack.init();
     defer r.deinit();
-    try equal(48, Drum.pads);
+    try equal(128, Drum.pads);
     var seen: [Drum.legacy]bool = @splat(false);
     for (0..Drum.pads) |i| {
-        try equal(i, Drum.padOf(@intCast(Drum.first_key + i)));
+        try equal(i, Drum.padOf(Drum.keyOf(@intCast(i))));
         for (Drum.controls) |base| {
             const k = Drum.control(base, i);
             try expect(!seen[k] and r.m.moves(k));
@@ -197,17 +197,17 @@ test "48 pad mixer controls have unique reversible indices including automation 
 test "48 simultaneous notes, high mouse bits and split callbacks reach independent voices" {
     var r = try Rack.init();
     defer r.deinit();
-    for (0..Drum.pads) |i| {
+    for (0..48) |i| {
         try r.add(i);
-        try r.note(i % 2, @intCast(Drum.first_key + i), @intCast(i), true);
+        try r.note(i % 2, Drum.keyOf(@intCast(i)), @intCast(i), true);
     }
     r.run(0, 27);
-    for (0..Drum.pads) |i| try equal(i < 27, r.awake(i));
+    for (0..48) |i| try equal(i < 27, r.awake(i));
     r.run(27, sig.block);
-    for (0..Drum.pads) |i| try expect(r.awake(i));
+    for (0..48) |i| try expect(r.awake(i));
     r.m.set(Drum.control(Drum.solo, 47), 1);
     r.blocks(12);
-    for (0..Drum.pads) |i| try equal(i == 47, r.awake(i));
+    for (0..48) |i| try equal(i == 47, r.awake(i));
     r.m.set(Drum.control(Drum.solo, 47), 0);
     r.m.set(Drum.control(Drum.choke, 47), 2);
     r.m.set(Drum.control(Drum.choke, 16), 2);
@@ -316,4 +316,45 @@ test "per-pad attack shapes the leading edge and sustain shapes the tail of a Wo
     r.m.set(Drum.control(Drum.sustain, 47), 0);
     r.blocks(10);
     for (r.m.out[0].audio.data[0]) |x| try equal(x[0], x[1]);
+}
+
+test "Drum Station upper click word triggers pad 128 independently and effects run in series" {
+    const Session = @import("../app/session.zig");
+    var wave: [4096]f32 = undefined;
+    for (&wave, 0..) |*x, i| x.* = 0.13 * @sin(0.14 * @as(f32, @floatFromInt(i)));
+    var r = try Rack.init();
+    defer r.deinit();
+    for ([_]usize{ 0, 127 }) |pad| {
+        const m = try Module.create(alloc, .wolf16, @intCast(2 + pad), 48000);
+        r.pads[pad] = m;
+        m.parent = r.m.id;
+        m.pad = @intCast(pad);
+        Session.setSample(m, try .init(alloc, "Vector", 48000, &wave));
+        r.m.set(Drum.control(Drum.side, pad), if (pad == 0) -100 else 100);
+        Drum.audition(r.m, pad);
+    }
+    r.blocks(1);
+    try expect(r.awake(0) and r.awake(127));
+    for (r.m.out[0].audio.data[0]) |x| try equal(x[0], x[1]);
+    const a = Drum.insert(127, 0);
+    const b = Drum.insert(127, 1);
+    try equal(127, Drum.padAt(b + 1));
+    try equal(127, Drum.padAt(Drum.insert(127, 2) + 1));
+    r.m.set(a, 1);
+    r.m.set(a + 1, 100);
+    r.m.set(b, 2);
+    r.m.set(b + 1, 100);
+    r.blocks(1);
+    var difference: f32 = 0;
+    for (r.m.out[0].audio.data[0]) |x| {
+        const driven = 12 * x[0] / (1 + @abs(12 * x[0])) * 0.67;
+        try std.testing.expectApproxEqAbs(@sin(driven * 10) * 0.64, x[1], 0.0001);
+        difference += @abs(x[0] - x[1]);
+    }
+    try expect(difference > 1);
+    for (1..Drum.fx_names.len) |kind| {
+        r.m.set(Drum.insert(127, 2), @intCast(kind));
+        r.blocks(1);
+        for (r.m.out[0].audio.data[0]) |x| try expect(std.math.isFinite(x[1]) and @abs(x[1]) < 8);
+    }
 }

@@ -10,6 +10,7 @@ const Track = @import("track.zig");
 pub const Tape = @import("tape.zig");
 const Voices = @import("voices.zig");
 const Voltage = @import("voltage.zig");
+const Live = @import("live_tools.zig");
 const CvInput = @import("cv_input.zig");
 const drums = @import("drums");
 const fx = @import("fx");
@@ -48,7 +49,7 @@ const Pair = sig.Pair;
 const both = sig.both;
 const Module = @This();
 
-pub const Kind = enum { track, tape, arpeggiator, chord, scale, pitch, velocity, random, chance, note_length, note_echo, ratchet, euclid, flyway, voices, analog, fm, space, wavetable, terrain, granular, string, chip, arcade, katydid, aspen_grove, opal, ruby, tumbleweed, lark, ammonite, lyrebird, taproot, driftwood, gossamer, bulrush, chameleon, model_d, vesta1_vco, cem3340, ssm2030, discrete_vco, juno_dco, acid_vco, ms_vco, cem3394, sh101, reef, filter, z1_filter, ladder, vesta1_vcf, ssm2040, cem3320, sem_vcf, pole_vcf, ir3109, diode_ladder, korg35, adsr, rc_envelope, cem3310, vesta1_env, swoop, amp, ba662, cem3360, poly_mod, vector_mixer, vector_path, noise, ring_mod, fiddlehead, moonflower, foothills, dandelion, icicle, resin, mangrove, toad, walrus, shale, lamprey, rainfall, butte, dual_scope, coin_gate, volt_recorder, clock_multiplier, orb_weaver, cicada, stepping_stones, beaver, estuary, whirlpool, braided_river, dragonfly, beehive, centipede, switchback, crossroads, burst_gate, melody_walker, quad_phase_lfo, twin_tied_filter, mix, delay, input, outward, grain, channel, out, drums, vampyre, mutant_snare, dark_wizard, monster_clap, monster_hat, butterfly_snare, butterfly_fm, butterfly_fx, ton618, tree_of_life, water_temple, stone_temple, neutron_death, butterfly_nest, wolf16, bullfrog, comet, pine_cone, scorpion, lfo, color, transient, eq8, eq3, passive_eq, auto_filter, filter_bank, filter_cube, tuned_bands, utility, compressor, vintage_comp, dual_compressor, five_band_comp, spectral_comp, river_stone, drawn_ducker, procyon, sirius, polaris, regulus, scorpius, altair, spica, algol, capella, canopus, deneb, arcturus, perseids, almanac, gate, limiter, microdynamics, clipper, bass_manager, multiband, drum_bus, console, loudness, preamp, tape_machine, saturator, kiln, pedal, fuzz_pedals, tube_amp, mic_cabinet, twin_buttes, two_whales, wildfire, crusher, bit_logic, garnet, erosion, chorus, bbd_chorus, tall_grass, flanger, jet_stream, tape_wobble, phaser, auto_pan, maple_seed, drawn_steps, shifter, echo, twin_delay, pollen, echo_canyon, oil_can, horizon80, cricket, mockingbird, reverb, crystal_caves, great_basin, cistern, frozen_lake, hot_spring, chamber, vesper80, fossil, sapphire, spectral_freeze, beat_repeat, dice, memory_scramble, time_bender, resonators, cobweb, body, vocoder, vox330, howler, nightingale, dawn, kelpie, still_water, denoiser, foghorn, utterance, narrator, pitch_map, amethyst, wolf_space, elder_bus, z1_chain, starling, protein_osc, protein_filter, protein_effect, protein_control, plugin, tuner, macros, zones, blend, universal_lfo, curve_lab, wave_morph, phase_bank, random_walk, function_generator, rhythm_shaper, harmonic_lfo, motion_field, gravity, orbit, pendulum, swarm, springs, wind, ripple, attractor, logistic, fractal, cellular, reaction, henon, topology, chaos_network, evolution, forest, colony, mycelium, predator, migration, growth, emergence, gravity_seq, markov_seq, memory_seq, euclid_seq, orbit_seq, phase_seq, cell_seq, phrase_seq, motion_mixer, quantizer, slew, comparator, math_lab, audio_analysis, state_grid, mod_matrix, pigeon, courier, cv_out, cv_in, trident, geyser, spillway, headwaters, dust_kick, dust_snare, dust_hat, pulsar_kick, pulsar_snare, drumskin, fm1_pocket, fm1_analog, fm1_lofi, fm1_noise, fm1_phase, fm1_trio, fm1_wheel, mega_parsec, nimbus, bare_vcf, logic_vcf, bridge_vcf, gas_tubes, tributary, river_delta, confluence, hammerhead, cowbird, razorbill, hailstone, starfall, taiga, gale, cinder, mantis, locust, coyote, boar, millipede, ricochet, flecks, shift_r8, fan_q7, gate_echo_d4, shuffle_s6, stutter_p4, polar_j2, compand_c8, cl1_morph, cl1_repeat, cl1_memory, rev, c2_saturation, c3_dynamics, wave16, slice_x4, ion_p8, c4_forge, d1_pressure, twin_lag, prism_cv, vesta1_steps, vesta1_relay, pluto1_vco, pluto1_vcf, pales3_tide, pales3_rise, pales3_glow, pales3_kite, pales3_dune, pales3_orbit, pales3_trace, pales3_mirage, pales3_prism, sample_keys, cardea6, fons4, consus7_random, consus7_vco, consus7_vca, consus7_ring, consus7_lpf, consus7_formant, consus7_stage, consus7_contour, consus7_hold, consus7_mixer, vu_core, vu_phase, vu_wave, vu_motion, vu_vector, vu_fold, vu_twin, vu_gate, vu_cloud, mn_core, mn_relay, mn_memory, mn_filter, rm_strike, rm_string, rm_bridge, rm_body, rm_saw, rm_contour, rm_bus, rm_sum, rm_poles, rm_modes, rm_gain, pr_core, pr_mix, pr_filter, pr_env, pr_amp, ap_core, ap_env, ap_window, ap_return, ap_motion, ap_space, leto, ceres, traveler, octavia, kf_hornet, kf_house, kf_bee, kf_ant, artemis, keys, mallet, fx_core, fx_air, fx_ring, fx_poles, fx_modes, fx_env, fx_gain, ve_core, ve_slope, ve_step, ve_math, ve_fold, ve_q, ve_phase, ve_gain, dx_osc, dx_lfo, dx_env, dx_sum, dx_vcf, dx_vca, st_osc, st_lfo, st_env, st_mix, st_vcf, st_vca, sc_osc, sc_lfo, sc_hold, sc_env, sc_ring, sc_vcf, sc_multi, sc_vca, de_motor, de_film, de_relay, de_pad, de_bank, de_life, de_bus, de_key, de_spring, de_tape, b21_bank, b21_voc, b21_caps, b21_asr, b21_phase, b21_shift, b21_osc, b21_shape, b21_clip, b21_ladder, b21_gain, b21_env, b21_svf, b21_noise, b21_hold, b21_pll, b21_walk, b21_rect, b21_clock, b21_seq, b21_quant, b21_cells, b21_matrix, dl_source, dl_env, dl_filter, ecofx4, harmonize80, copper_air80, cut_bloom80, dusk_choir80, reel_mist80, glass_nave80, canal_loop80, tide_relay80, fuzz701, wah701, arc_flange80, boost701, fuzz702, fuzz703, drive701, vibe701, chorus701, board_split, board_return, cinder_x, spiral_d2, velvet_sky80 };
+pub const Kind = enum { track, tape, arpeggiator, chord, scale, pitch, velocity, random, chance, note_length, note_echo, ratchet, euclid, flyway, voices, analog, fm, space, wavetable, terrain, granular, string, chip, arcade, katydid, aspen_grove, opal, ruby, tumbleweed, lark, ammonite, lyrebird, taproot, driftwood, gossamer, bulrush, chameleon, model_d, vesta1_vco, cem3340, ssm2030, discrete_vco, juno_dco, acid_vco, ms_vco, cem3394, sh101, reef, filter, z1_filter, ladder, vesta1_vcf, ssm2040, cem3320, sem_vcf, pole_vcf, ir3109, diode_ladder, korg35, adsr, rc_envelope, cem3310, vesta1_env, swoop, amp, ba662, cem3360, poly_mod, vector_mixer, vector_path, noise, ring_mod, fiddlehead, moonflower, foothills, dandelion, icicle, resin, mangrove, toad, walrus, shale, lamprey, rainfall, butte, dual_scope, coin_gate, volt_recorder, clock_multiplier, orb_weaver, cicada, stepping_stones, beaver, estuary, whirlpool, braided_river, dragonfly, beehive, centipede, switchback, crossroads, burst_gate, melody_walker, quad_phase_lfo, twin_tied_filter, mix, delay, input, outward, grain, channel, out, drums, vampyre, mutant_snare, dark_wizard, monster_clap, monster_hat, butterfly_snare, butterfly_fm, butterfly_fx, ton618, tree_of_life, water_temple, stone_temple, neutron_death, butterfly_nest, wolf16, bullfrog, comet, pine_cone, scorpion, lfo, color, transient, eq8, eq3, passive_eq, auto_filter, filter_bank, filter_cube, tuned_bands, utility, compressor, vintage_comp, dual_compressor, five_band_comp, spectral_comp, river_stone, drawn_ducker, procyon, sirius, polaris, regulus, scorpius, altair, spica, algol, capella, canopus, deneb, arcturus, perseids, almanac, gate, limiter, microdynamics, clipper, bass_manager, multiband, drum_bus, console, loudness, preamp, tape_machine, saturator, kiln, pedal, fuzz_pedals, tube_amp, mic_cabinet, twin_buttes, two_whales, wildfire, crusher, bit_logic, garnet, erosion, chorus, bbd_chorus, tall_grass, flanger, jet_stream, tape_wobble, phaser, auto_pan, maple_seed, drawn_steps, shifter, echo, twin_delay, pollen, echo_canyon, oil_can, horizon80, cricket, mockingbird, reverb, crystal_caves, great_basin, cistern, frozen_lake, hot_spring, chamber, vesper80, fossil, sapphire, spectral_freeze, beat_repeat, dice, memory_scramble, time_bender, resonators, cobweb, body, vocoder, vox330, howler, nightingale, dawn, kelpie, still_water, denoiser, foghorn, utterance, narrator, pitch_map, amethyst, wolf_space, elder_bus, z1_chain, starling, protein_osc, protein_filter, protein_effect, protein_control, plugin, tuner, macros, zones, blend, universal_lfo, curve_lab, wave_morph, phase_bank, random_walk, function_generator, rhythm_shaper, harmonic_lfo, motion_field, gravity, orbit, pendulum, swarm, springs, wind, ripple, attractor, logistic, fractal, cellular, reaction, henon, topology, chaos_network, evolution, forest, colony, mycelium, predator, migration, growth, emergence, gravity_seq, markov_seq, memory_seq, euclid_seq, orbit_seq, phase_seq, cell_seq, phrase_seq, motion_mixer, quantizer, slew, comparator, math_lab, audio_analysis, state_grid, mod_matrix, pigeon, courier, cv_out, cv_in, trident, geyser, spillway, headwaters, dust_kick, dust_snare, dust_hat, pulsar_kick, pulsar_snare, drumskin, fm1_pocket, fm1_analog, fm1_lofi, fm1_noise, fm1_phase, fm1_trio, fm1_wheel, mega_parsec, nimbus, bare_vcf, logic_vcf, bridge_vcf, gas_tubes, tributary, river_delta, confluence, hammerhead, cowbird, razorbill, hailstone, starfall, taiga, gale, cinder, mantis, locust, coyote, boar, millipede, ricochet, flecks, shift_r8, fan_q7, gate_echo_d4, shuffle_s6, stutter_p4, polar_j2, compand_c8, cl1_morph, cl1_repeat, cl1_memory, rev, c2_saturation, c3_dynamics, wave16, slice_x4, ion_p8, c4_forge, d1_pressure, twin_lag, prism_cv, vesta1_steps, vesta1_relay, pluto1_vco, pluto1_vcf, pales3_tide, pales3_rise, pales3_glow, pales3_kite, pales3_dune, pales3_orbit, pales3_trace, pales3_mirage, pales3_prism, sample_keys, cardea6, fons4, consus7_random, consus7_vco, consus7_vca, consus7_ring, consus7_lpf, consus7_formant, consus7_stage, consus7_contour, consus7_hold, consus7_mixer, vu_core, vu_phase, vu_wave, vu_motion, vu_vector, vu_fold, vu_twin, vu_gate, vu_cloud, mn_core, mn_relay, mn_memory, mn_filter, rm_strike, rm_string, rm_bridge, rm_body, rm_saw, rm_contour, rm_bus, rm_sum, rm_poles, rm_modes, rm_gain, pr_core, pr_mix, pr_filter, pr_env, pr_amp, ap_core, ap_env, ap_window, ap_return, ap_motion, ap_space, leto, ceres, traveler, octavia, kf_hornet, kf_house, kf_bee, kf_ant, artemis, keys, mallet, fx_core, fx_air, fx_ring, fx_poles, fx_modes, fx_env, fx_gain, ve_core, ve_slope, ve_step, ve_math, ve_fold, ve_q, ve_phase, ve_gain, dx_osc, dx_lfo, dx_env, dx_sum, dx_vcf, dx_vca, st_osc, st_lfo, st_env, st_mix, st_vcf, st_vca, sc_osc, sc_lfo, sc_hold, sc_env, sc_ring, sc_vcf, sc_multi, sc_vca, de_motor, de_film, de_relay, de_pad, de_bank, de_life, de_bus, de_key, de_spring, de_tape, b21_bank, b21_voc, b21_caps, b21_asr, b21_phase, b21_shift, b21_osc, b21_shape, b21_clip, b21_ladder, b21_gain, b21_env, b21_svf, b21_noise, b21_hold, b21_pll, b21_walk, b21_rect, b21_clock, b21_seq, b21_quant, b21_cells, b21_matrix, dl_source, dl_env, dl_filter, ecofx4, harmonize80, copper_air80, cut_bloom80, dusk_choir80, reel_mist80, glass_nave80, canal_loop80, tide_relay80, fuzz701, wah701, arc_flange80, boost701, fuzz702, fuzz703, drive701, vibe701, chorus701, board_split, board_return, cinder_x, spiral_d2, velvet_sky80, loop_loom, fang_x, lathe, helix_f8, send_return, midi_scope, mpe_bend, pulse_follow };
 
 /// Names that songs saved before the rename still carry, and the kind they now are.
 pub const retired_kinds = [_]struct { old: [:0]const u8, now: Kind }{
@@ -555,7 +556,19 @@ const table = std.enums.EnumArray(Kind, Descriptor).initDefault(blk: {
     .input = .{ .name = "Audio in", .in = &.{}, .out = &.{ audio("1/2"), audio("1"), audio("2"), audio("3/4"), audio("3"), audio("4") }, .params = &.{ range("GAIN DB", -36, 36, 0), held(choice("CHANNELS", &banks, 0)) } },
     // Reserve the old jack numbers to retain cables from earlier projects.
     .outward = .{ .name = "Audio out", .what = "Audio only", .in = &.{ audio("In"), cv("CV1 off"), cv("CV2 off") }, .out = &.{audio("Out")}, .params = &.{ held(choice("OUTPUT", &pair_names, 0)), range("GAIN DB", -60, 12, 0) } },
-    .delay = .{ .name = "Delay", .in = &.{audio("In")}, .out = &.{audio("Out")}, .params = &.{range("TIME MS", 1, 1000, 330)} },
+    .delay = .{ .name = "Delay", .words = "alignment sample samples time distance speaker microphone", .in = &.{audio("In")}, .out = &.{audio("Out")}, .params = &.{ range("TIME MS", 1, 1000, 330), choice("UNIT", &.{ "ms", "Samples", "cm" }, 0), range("SAMPLES", 0, 384000, 0), range("CM", 0, 34300, 0) } },
+    .send_return = .{ .name = "Out & Back", .what = "Hardware loop", .words = "external audio effect hardware insert round trip delay compensation pdc outboard send return", .in = &.{audio("In")}, .out = &.{audio("Out")}, .params = &.{
+        held(choice("MODE", &.{ "Off", "Auto", "Manual" }, 0)), held(choice("SEND", &pair_names, 1)), held(choice("RETURN", &pair_names, 1)), range("SEND DB", -60, 12, -12), range("BACK DB", -60, 12, 0), held(range("TRIM SMP", -48000, 192000, 0)), range("MIX", 0, 100, 100),
+    } },
+    .pulse_follow = .{ .name = "Pulse Pilot", .what = "Follow CV", .words = "cv clock in ppqn pulse tempo follow sync modular", .in = &.{cv("Pulse")}, .out = &.{ cv("Edge"), cv("BPM/300") }, .params = &.{
+        held(choice("FOLLOW", &.{ "Off", "Tempo" }, 0)), held(choice("PPQN", &.{ "1", "2", "4", "8", "12", "24", "48" }, 2)), range("THRESH", 1, 100, 50), range("SMOOTH", 0, 100, 50),
+    } },
+    .midi_scope = .{ .name = "Note Glass", .what = "Event monitor", .words = "midi monitor input controller cc pressure pitch notes velocity lane channel expression mpe", .in = &.{notes("Notes")}, .out = &.{ notes("All"), notes("Melody"), notes("Bass"), notes("Chords"), notes("Drums") }, .params = &.{
+        choice("DISPLAY", &.{ "Live", "Hold" }, 0), choice("EVENTS", &.{ "All", "Notes", "Control" }, 0),
+    } },
+    .mpe_bend = .{ .name = "Touch Map", .what = "MPE curves", .words = "mpe control per note expression pressure slide timbre pitch bend reshape", .in = &.{notes("Notes")}, .out = &.{ notes("All"), notes("Melody"), notes("Bass"), notes("Chords"), notes("Drums") }, .params = &.{
+        range("PRESS", 0, 200, 100), range("P CURVE", -100, 100, 0), range("SLIDE", 0, 200, 100), range("S CURVE", -100, 100, 0), range("BEND", -200, 200, 100), range("B CURVE", -100, 100, 0), range("TIMBRE", 0, 200, 100), range("T CURVE", -100, 100, 0),
+    } },
     .grain = .{ .name = "Grain", .what = "Granular synth", .words = "sample cloud freeze time stretch speed fit rhythm loop grid ratchet swing glitch", .in = &.{ notes("Notes"), cv("Position") }, .out = &.{audio("Out")}, .params = &grain_params },
     .fm1_pocket = Pocket.about(0),
     .fm1_analog = Pocket.about(1),
@@ -569,6 +582,7 @@ const table = std.enums.EnumArray(Kind, Descriptor).initDefault(blk: {
     .cl1_morph = .{ .name = "CL1 Morph", .what = "S5 neural morph instrument", .words = "S5 physical string analog FM wavetable neural poly synth", .in = &.{notes("Notes")}, .out = &.{audio("Out")}, .params = &Cl1Morph.params },
     .keys = .{ .name = "Keys", .what = "Acoustic and electric pianos", .words = "poly keys piano grand upright acoustic physical model tine reed stage grand piezo fm electric ep analog", .in = &.{ notes("Notes"), cv("Pitch"), cv("Cutoff") }, .out = &.{audio("Out")}, .params = &PolyKeys.P.keys },
     .mallet = .{ .name = "Mallet", .what = "Two modal resonators", .words = "poly mallet percussion resonator model beam marimba vibraphone drum skin string plate tube bell tine brush noise", .in = &.{ notes("Notes"), cv("Pitch"), cv("Cutoff") }, .out = &.{audio("Out")}, .params = &PolyKeys.P.mallet },
+    .helix_f8 = .{ .name = "Helix F8", .what = "8-operator FM poly", .words = "helix f8 fm operator phase algorithm morph digital poly pad keys lead bass arp", .in = &.{ notes("Notes"), cv("Pitch"), cv("Cutoff") }, .out = &.{audio("Out")}, .params = &PolyKeys.P.helix_f8 },
     .artemis = .{ .name = "Artemis 16", .what = "Phase distortion poly", .words = "artemis phase distortion pd ipd digital hybrid ring poly keys lead pad bass arp", .in = &.{ notes("Notes"), cv("Pitch"), cv("Cutoff") }, .out = &.{audio("Out")}, .params = &PolyKeys.P.artemis },
     .octavia = .{ .name = "Octavia 12", .what = "Dual VCO polysynth", .words = "octavia dual vco four pole sync analog poly lead pad bass arp", .in = &.{ notes("Notes"), cv("Pitch"), cv("Cutoff") }, .out = &.{audio("Out")}, .params = &PolyKeys.P.octavia },
     .traveler = .{ .name = "Traveler 01", .what = "Orchestral polysynth", .words = "traveler dco orchestra strings brass piano divide down virtual analog poly lead bass pad arp", .in = &.{ notes("Notes"), cv("Pitch"), cv("Cutoff") }, .out = &.{audio("Out")}, .params = &PolyKeys.P.traveler },
@@ -591,7 +605,7 @@ const table = std.enums.EnumArray(Kind, Descriptor).initDefault(blk: {
     .color = .{ .name = "Color", .what = "Tubes and iron", .words = "saturation transformer tape drive", .in = &.{ audio("In"), cv("Drive") }, .out = &.{audio("Out")}, .params = &.{
         choice("MODEL", &synth.Color.names, 0), .{ .name = "DRIVE DB", .max = 300, .initial = 60, .digits = 1 }, range("CV AMT", -100, 100, 50), range("TONE", -100, 100, 0), knob("CHAR", 50), knob("MIX", 100),
     } },
-    .transient = .{ .name = "Transient", .words = "attack shaper punch", .in = &.{ audio("In"), cv("Amount") }, .out = &.{ audio("Out"), cv("Hit") }, .params = &.{ range("AMOUNT", -100, 100, 50), range("CV AMT", -100, 100, 50) } },
+    .transient = .{ .name = "Transient", .words = "attack shaper punch multiband envelope transient", .in = &.{ audio("In"), cv("Amount") }, .out = &.{ audio("Out"), cv("Hit") }, .params = &.{ range("AMOUNT", -100, 100, 50), range("CV AMT", -100, 100, 50), choice("BANDS", &.{ "Wide", "Three" }, 0), curved("LOW HZ", 40, 900, 180), curved("HIGH HZ", 1000, 14000, 3500), range("LOW", -100, 100, 50), range("MID", -100, 100, 50), range("HIGH", -100, 100, 50) } },
     .protein_osc = .{ .name = "Protein osc", .what = "Build it yourself", .words = "protein code patch oscillator custom edit script", .in = &.{ cv("Pitch"), cv("Gate"), cv("FM"), cv("Mod") }, .out = &.{audio("Out")}, .params = &protein_params },
     .protein_filter = .{ .name = "Protein filter", .what = "Build it yourself", .words = "protein code patch custom edit script", .in = &.{ audio("In"), cv("Cutoff"), cv("Pitch"), cv("Mod") }, .out = &.{audio("Out")}, .params = &protein_params },
     .protein_effect = .{ .name = "Protein effect", .what = "Build it yourself", .words = "protein code patch custom edit script", .in = &.{ audio("In"), audio("Side"), cv("Mod") }, .out = &.{audio("Out")}, .params = &protein_params },
@@ -603,7 +617,7 @@ const table = std.enums.EnumArray(Kind, Descriptor).initDefault(blk: {
     .courier = Courier.about,
     .cv_out = Voltage.about,
     .cv_in = CvInput.about,
-    .board_split = .{ .name = "Board Split", .what = "Dual amp sends", .words = "pedalboard splitter mono stereo bass guitar loop wet dry parallel crossover", .in = &.{audio("In")}, .out = &.{ audio("A"), audio("B") }, .params = &.{
+    .board_split = .{ .name = "Pedalboard", .what = "Dual amp sends", .words = "pedalboard splitter mono stereo bass guitar loop wet dry parallel crossover", .in = &.{audio("In")}, .out = &.{ audio("A"), audio("B") }, .params = &.{
         choice("MODE", &.{ "Stereo", "Mono", "L/R", "Low/High", "Mid/Side" }, 0), held(choice("NEXT", &.{ "Auto", "Front", "A In", "B In", "Loop A", "Loop B", "Out" }, 0)), curved("SPLIT HZ", 40, 4000, 240), knob("SEND A", 100), knob("SEND B", 100), knob("MIX", 100),
     } },
     .board_return = .{ .name = "Board Return", .what = "Amp mixer", .words = "pedalboard dual amp parallel wet dry summing stereo decode", .in = &.{ audio("A"), audio("B") }, .out = &.{audio("Out")}, .params = &.{
@@ -614,7 +628,7 @@ const table = std.enums.EnumArray(Kind, Descriptor).initDefault(blk: {
     .slice_x4 = SliceX4.about,
     .dice = Dice.about,
     .plugin = .{ .name = "Plugin", .in = &Plugin.ins, .out = &Plugin.outs, .params = &Plugin.params },
-    .drums = .{ .name = "DRUM CANYON", .what = "48 drum pads", .words = "drum rack kit machine sampler menagerie transient shaper", .in = &.{notes("Notes")}, .out = &.{audio("Out")}, .params = &Drum.rack_params },
+    .drums = .{ .name = "Drum Station", .what = "128 drum pads", .words = "drum rack kit machine sampler menagerie drum canyon transient shaper wolf 16 pads station fx chains", .in = &.{notes("Notes")}, .out = &.{audio("Out")}, .params = &Drum.rack_params },
 });
 const drum_table = blk: {
     @setEvalBranchQuota(10000);
@@ -786,7 +800,7 @@ pub fn describe(kind: Kind) *const Descriptor {
 pub fn voiceIndex(kind: Kind) ?u16 {
     return switch (kind) {
         .cl1_morph => Cl1Morph.voice_limit,
-        inline .voices, .keys, .mallet, .artemis, .octavia, .traveler, .leto, .ceres, .ion_p8, .wave16, .mega_parsec, .nimbus, .sample_keys, .sh101, .grain, .reef, .wolf16, .fm1_pocket, .fm1_analog, .fm1_lofi, .fm1_noise, .fm1_phase, .fm1_trio, .fm1_wheel => |k| comptime for (describe(k).params, 0..) |p, i| {
+        inline .voices, .keys, .mallet, .helix_f8, .artemis, .octavia, .traveler, .leto, .ceres, .ion_p8, .wave16, .mega_parsec, .nimbus, .sample_keys, .sh101, .grain, .reef, .wolf16, .fm1_pocket, .fm1_analog, .fm1_lofi, .fm1_noise, .fm1_phase, .fm1_trio, .fm1_wheel => |k| comptime for (describe(k).params, 0..) |p, i| {
             if (std.mem.eql(u8, p.name, "VOICES")) break @as(u16, @intCast(i));
         } else @compileError("Missing VOICES parameter for " ++ @tagName(k)),
         else => null,
@@ -862,16 +876,16 @@ pub fn oscillates(kind: Kind) bool {
 /// Takes notes in and gives notes out, so it can stand behind a track.
 pub fn device(kind: Kind) bool {
     if (motionOf(kind)) |k| return k.family() == .event;
-    return kind == .courier or midiOf(kind) != null;
+    return kind == .mpe_bend or kind == .midi_scope or kind == .courier or midiOf(kind) != null;
 }
 /// Sound goes in at the first jack and comes out changed at the first jack, so
 /// it can stand in the middle of a cable.
 pub fn inserts(kind: Kind) bool {
-    return kind == .board_split or kind == .board_return or kind == .color or kind == .transient or kind == .starling or kind == .slice_x4 or kind == .dice or kind == .tuner or kind == .macros or kind == .protein_effect or kind == .fiddlehead or kind == .moonflower or kind == .compand_c8 or fxOf(kind) != null;
+    return kind == .send_return or kind == .board_split or kind == .board_return or kind == .color or kind == .transient or kind == .starling or kind == .slice_x4 or kind == .dice or kind == .tuner or kind == .macros or kind == .protein_effect or kind == .fiddlehead or kind == .moonflower or kind == .compand_c8 or fxOf(kind) != null;
 }
 /// Plays notes by itself, so it can stand between the two.
 pub fn instrument(kind: Kind) bool {
-    return kind == .keys or kind == .mallet or kind == .artemis or kind == .octavia or kind == .traveler or kind == .leto or kind == .ceres or kind == .grain or kind == .ion_p8 or kind == .wave16 or kind == .mega_parsec or kind == .cl1_morph or kind == .nimbus or kind == .sample_keys or kind == .sh101 or kind == .reef or std.mem.findScalar(Kind, &Pocket.kinds, kind) != null or kind == .drums or kind == .pigeon or synthOf(kind) != null;
+    return kind == .keys or kind == .mallet or kind == .helix_f8 or kind == .artemis or kind == .octavia or kind == .traveler or kind == .leto or kind == .ceres or kind == .grain or kind == .ion_p8 or kind == .wave16 or kind == .mega_parsec or kind == .cl1_morph or kind == .nimbus or kind == .sample_keys or kind == .sh101 or kind == .reef or std.mem.findScalar(Kind, &Pocket.kinds, kind) != null or kind == .drums or kind == .pigeon or synthOf(kind) != null;
 }
 /// The same as `inserts` for a module that exists: a plugin says what it is once it is loaded.
 pub fn effect(m: *const Module) bool {
@@ -910,6 +924,7 @@ pub fn is(m: *const Module, x: *const Nature) bool {
 /// Main thread: how many frames later the sound comes out than it goes in.
 pub fn late(m: *const Module) u32 {
     if (m.off.load(.monotonic)) return 0;
+    if (m.kind == .send_return) return m.state.send_return.late(m);
     if (m.kind == .plugin) return m.state.plugin.behind();
     if (m.kind == .pigeon) return m.state.pigeon.late(m);
     var values: [64]f32 = undefined;
@@ -1105,6 +1120,9 @@ const State = union(enum) {
     mix: [4]Glide,
     input: Glide,
     outward: Glide,
+    send_return: Live.Insert,
+    events: Live.Events,
+    pulse_follow: Live.Pulse,
     cv_out: Voltage,
     cv_in: CvInput,
     delay: Delay,
@@ -1158,7 +1176,7 @@ const State = union(enum) {
     protein: *Protein,
     lfo: [sig.voices]f32,
     color: struct { channels: [2]synth.Color = @splat(.{}), setup: synth.Color.Setup = undefined },
-    transient: struct { stage: synth.Transient = .{}, setup: synth.Transient.Setup },
+    transient: struct { stage: synth.Transient = .{}, setup: synth.Transient.Setup, bands: [3]synth.Transient = @splat(.{}), low: Pair = both(0), body: Pair = both(0) },
 };
 
 /// What arrives at a module. The plan fills it in before each call.
@@ -1377,6 +1395,9 @@ pub fn create(alloc: std.mem.Allocator, kind: Kind, id: u32, rate: f32) !*Module
         .mix => .{ .mix = @splat(.{}) },
         .input => .{ .input = .{} },
         .outward => .{ .outward = .{} },
+        .send_return => .{ .send_return = try Live.Insert.init(alloc, rate) },
+        .midi_scope, .mpe_bend => .{ .events = .{} },
+        .pulse_follow => .{ .pulse_follow = .{} },
         .cv_out => .{ .cv_out = .{} },
         .cv_in => .{ .cv_in = .{} },
         .delay => blk: {
@@ -1392,7 +1413,7 @@ pub fn create(alloc: std.mem.Allocator, kind: Kind, id: u32, rate: f32) !*Module
         },
         .mega_parsec => if (comptime !here(.mega_parsec)) return error.LeftOut else .{ .mega_parsec = try Parsec.create(alloc, id) },
         .cl1_morph => if (comptime !here(.cl1_morph)) return error.LeftOut else .{ .cl1_morph = try Cl1Morph.create(alloc, rate) },
-        .keys, .mallet, .artemis, .octavia, .traveler, .leto, .ceres => .{ .poly_keys = try PolyKeys.create(alloc) },
+        .keys, .mallet, .helix_f8, .artemis, .octavia, .traveler, .leto, .ceres => .{ .poly_keys = try PolyKeys.create(alloc) },
         .ion_p8 => if (comptime !here(.ion_p8)) return error.LeftOut else .{ .ion_p8 = try IonP8.create(alloc, rate) },
         .wave16 => if (comptime !here(.wave16)) return error.LeftOut else .{ .wave16 = try Wave16.create(alloc, id) },
         .nimbus => if (comptime !here(.nimbus)) return error.LeftOut else .{ .nimbus = try Nimbus.create(alloc, id) },
@@ -1471,6 +1492,8 @@ pub fn release(m: *Module) void {
             if (g.mine) |x| x.destroy();
             m.alloc.destroy(g);
         },
+        .send_return => |d| m.alloc.free(d.dry),
+        .pulse_follow, .events => {},
         .delay => |d| m.alloc.free(d.line),
         .track => |t| {
             t.score.relay.deinit();
@@ -1633,7 +1656,7 @@ pub fn cvInput(m: *const Module, i: usize) ?u8 {
     const p = m.about.params[i];
     if (p.min >= p.max) return null;
     switch (m.kind) {
-        .track, .tape, .input, .out, .outward, .cv_in, .cv_out, .pigeon, .courier, .plugin, .macros => return null,
+        .track, .tape, .input, .out, .send_return, .midi_scope, .pulse_follow, .outward, .cv_in, .cv_out, .pigeon, .courier, .plugin, .macros => return null,
         .protein_control, .protein_osc, .protein_effect, .protein_filter => return null,
         .channel => if (p.labels != null) return null,
         else => {},
@@ -1828,6 +1851,9 @@ pub fn process(m: *Module, in: *const Inputs, ctx: *const sig.Context, from: usi
                 for (ways, m.out[0..ways.len]) |way, *o| o.audio.data[0][i] = if (ctx.input) |*x| channelsOf(x, .{ first + way[0], first + way[1] }, i) * gain else both(0);
             }
         },
+        .events => |*ev| ev.process(m, in, ctx.frames),
+        .pulse_follow => |*pulse| pulse.process(m, in, ctx, from, to),
+        .send_return => |*insert| insert.process(m, in, ctx, from, to),
         .outward => |*g| {
             const goal = @exp2(m.heard(1) / 6.0206);
             for (from..to) |i| {
@@ -1836,7 +1862,12 @@ pub fn process(m: *Module, in: *const Inputs, ctx: *const sig.Context, from: usi
         },
         .delay => |*d| for (from..to) |i| {
             d.line[d.head] = finite(in.sum(0, i));
-            const time = @max(1, d.time.next(m.heard(0) * m.rate / 1000, m.rate));
+            // Fixed offsets are intentional delay, outside host PDC.
+            const time = switch (m.nearest(1)) {
+                1 => @min(m.rate, m.heard(2)),
+                2 => @min(m.rate, m.heard(3) * m.rate / 34300),
+                else => @max(1, d.time.next(m.heard(0) * m.rate / 1000, m.rate)),
+            };
             const whole: usize = @intFromFloat(time);
             const n = d.line.len;
             const a = d.line[(d.head + n - @min(whole, n - 1)) % n];
@@ -1945,8 +1976,22 @@ pub fn process(m: *Module, in: *const Inputs, ctx: *const sig.Context, from: usi
             if (from == 0) _ = m.follow(ctx.frames);
             for (from..to) |i| {
                 const amount = std.math.clamp(m.smooth[0] * 0.01 + finite(in.sum(1, i))[0] * m.smooth[1] * 0.01, -1, 1);
-                m.out[0].audio.data[0][i] = t.stage.tick(&t.setup, finite(in.sum(0, i)), amount);
-                m.out[1].cv.data[0][i] = @max(0, t.stage.contrast);
+                const dry = finite(in.sum(0, i));
+                if (m.nearest(2) == 0) {
+                    m.out[0].audio.data[0][i] = t.stage.tick(&t.setup, dry, amount);
+                    m.out[1].cv.data[0][i] = @max(0, t.stage.contrast);
+                } else {
+                    t.low += (dry - t.low) * both(1 - @exp(-std.math.tau * m.smooth[3] / m.rate));
+                    t.body += (dry - t.body) * both(1 - @exp(-std.math.tau * m.smooth[4] / m.rate));
+                    var y = both(0);
+                    var hit: f32 = 0;
+                    for ([_]Pair{ t.low, t.body - t.low, dry - t.body }, &t.bands, 0..) |band, *gate_stage, k| {
+                        y += gate_stage.tick(&t.setup, band, std.math.clamp(2 * amount * m.smooth[5 + k] * 0.01, -1, 1));
+                        hit = @max(hit, gate_stage.contrast);
+                    }
+                    m.out[0].audio.data[0][i] = finite(y);
+                    m.out[1].cv.data[0][i] = hit;
+                }
             }
         },
     }

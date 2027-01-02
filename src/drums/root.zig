@@ -1,4 +1,4 @@
-//! Standalone instruments and sampler voices for DRUM CANYON.
+//! Standalone instruments and sampler voices for Drum Station.
 const std = @import("std");
 pub const Control = @import("control.zig");
 pub const Vampyre = @import("vampyre.zig");

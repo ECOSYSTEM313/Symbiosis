@@ -115,7 +115,7 @@ test "DAWproject exchange preserves a trimmed drum loop, scene and automation th
     var job = try fixture(path, xml);
     defer job.deinit();
     try testing.expect(std.mem.find(u8, job.report(), "Foreign instrument") != null);
-    try testing.expect(std.mem.find(u8, job.report(), "DRUM CANYON") != null);
+    try testing.expect(std.mem.find(u8, job.report(), "Drum Station") != null);
     const s = try job.take();
     defer s.destroy();
     try testing.expectError(error.AlreadyImported, job.take());

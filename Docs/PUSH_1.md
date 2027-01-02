@@ -107,11 +107,11 @@ The four display lines show the selection, values, page and bank. Touch an encod
 | Bottom right, 4 × 4 | Play the selected drum at 16 fixed velocities, from 7 at the bottom left to 127 at the top right. |
 | Upper half, 4 × 8 | Toggle steps 1–32 for the selected drum. Read left to right from the top. Use Left and Right for other pages. |
 | Right-side buttons, bottom to top | Choose 1/4, 1/4T, 1/8, 1/8T, 1/16, 1/16T, 1/32 or 1/32T. At 1/16 the 32 steps cover two bars of 4/4. |
-| Octave, Up/Down or touch strip | Change banks A, B and C. Each contains 16 pads. |
+| Octave, Up/Down or touch strip | Change banks A–H. Each contains 16 pads. |
 | Accent | Toggle full velocity for the playing pads and new steps. The fixed velocities stay available. |
 | Swing | Delay new offbeat steps by up to half a step. Existing hits keep their timing. |
 
-The selection follows Drum Canyon in both directions. White marks the chosen drum, red marks mute, blue marks solo and unused pads stay dark. On older kits with GM aliases, use the original pad for each sound.
+The selection follows Drum Station in both directions. White marks the chosen drum, red marks mute, blue marks solo and unused pads stay dark. On older kits with GM aliases, use the original pad for each sound.
 
 **Note** on a drum track selects device controls. The first five encoders adjust level, pan, attack, sustain and choke. The remaining three follow the sound, preferring tuning, decay and tone where available. **In / Out** pages through the rest of its controls. The screen names each one.
 

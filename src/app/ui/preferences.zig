@@ -339,7 +339,7 @@ pub fn draw(ui: *Ui, s: *const Session) void {
     _ = ui.cvOff(w - 192, 15);
     button(ui, w - 94, 11, 74, "DONE", style.teal, true, .close);
     var at: i32 = 20;
-    for (std.enums.values(Page), [_][]const u8{ "AUDIO", "MIDI", "SH-4d", "MINILOGUE XD", "PRO-800", "SYNTHS", "DJ MUSIC", "PLUG-INS", "DRUM CANYON", "LOOK" }, [_]i32{ 58, 54, 60, 100, 68, 62, 71, 72, 96, 52 }) |target, label, width| {
+    for (std.enums.values(Page), [_][]const u8{ "AUDIO", "MIDI", "SH-4d", "MINILOGUE XD", "PRO-800", "SYNTHS", "DJ MUSIC", "PLUG-INS", "Drum Station", "LOOK" }, [_]i32{ 58, 54, 60, 100, 68, 62, 71, 72, 96, 52 }) |target, label, width| {
         const active = target == page;
         button(ui, at, 60, width, label, if (active) style.teal else style.dim, active, .{ .page = target });
         at += width + 6;
@@ -386,7 +386,7 @@ pub fn draw(ui: *Ui, s: *const Session) void {
         .xd => "Use KBD/KNOB and SOUND. Loading the oscillator, selecting a slot and arming controls are separate actions.",
         .sh4d => "Audio and MIDI are independent. Select each device once. Reconnecting the same interface restores its routes.",
         .look => Ui.Dresser.hint,
-        .drums => "In DRUM CANYON, use SAMPLES to audition sounds. Drag to a pad or double-click to load the selected pad.",
+        .drums => "In Drum Station, use SAMPLES to audition sounds. Drag to a pad or double-click to load the selected pad.",
     };
     const said = ui.status.len > 0;
     g.text(.body, 20, g.h - 27, if (said) style.cv else style.dim, style.fit(if (said) ui.status else hint, style.body(w - 126)));
