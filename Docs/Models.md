@@ -364,45 +364,57 @@ Browse the [thirteen native processors](../src/fx/80s/README.md) by sound and co
 | Chorale P12 | Harmony singers |
 | Kelpie P13 | Voice disguise |
 
-## K · Drum voices
+## Drum voices
+
+[Studio 46 and Circuit 16](../Instruments/Drums/README.md) include playable projects and pad maps. Find these sounds in **Drums → Drum synths**. The letters distinguish circuits (X), electronic voices (E) and physical models (P).
 
 | Model | Type |
 | --- | --- |
 | Drum Station | [128-pad drum rack with three inserts per pad](DrumStation.md) |
-| Vampyre K01 | Kick |
-| Mutant K02 | Snare |
-| Wizard K03 | Snare |
-| Clap K04 | Analog clap |
-| Hat K05 | Metallic hat |
-| Cambria K06 | Chip drums |
-| Moth FM K07 | FM drums |
-| Moth FX K08 | Arcade effects |
-| Sylva K09 | Animal voices |
-| Tide K10 | Water |
-| Basalt K11 | Struck stone |
-| Neutron K12 | Impacts |
-| Nest K13 | 28 drums |
-| Bullfrog K14 | Drum skin |
-| Comet K15 | Cymbals, gongs |
-| Pine Cone K16 | Shakers, bells |
-| Scorpion K17 | Added tones |
-| Dust Kick K18 | Analog kick |
-| Dust SD K19 | Analog snare |
-| Dust Hat K20 | Metallic hat |
-| Pulsar BD K21 | Tuned FM kick |
-| Pulsar SD K22 | Tuned FM snare |
-| Drumskin K23 | Acoustic drum |
-| Hammerhead K24 | Three kicks |
-| Cowbird K25 | Bell, rim, snare |
-| Razorbill K26 | Folded FM drum |
-| Hailstone K27 | Swept tom |
-| Starfall K28 | Disco tom |
-| Taiga K29 | Howling drum |
-| Gale K30 | Windy tone |
-| Cinder K31 | Starved tube drum |
-| Mantis K32 | Chip FM drums |
-| Locust K33 | Chip cymbals |
-| Coyote K34 | Stiff looped skin |
-| Boar K35 | Six-tone drum |
 | Millipede | Drum sequencer |
-| TON 618 | Impacts |
+| Analog Kick X1 | Compact pitch envelope, drive and beater |
+| Analog Kick X2 | Resonant bass voice with a fast pitch transient |
+| LPG Kick X1 | Low-pass gate shapes the tail |
+| Kick Trio X1 | Struck, bent and tight bass circuits |
+| FM Kick E1 | Tuned FM transient over a pitched body |
+| Analog Snare X1 | Bright noise and a short body |
+| Analog Snare X2 | Two resonances with filtered wire noise |
+| Analog Snare X3 | Early drum machine pitch sweep |
+| Skin Snare P1 | Head, shell and wire interactions |
+| FM Snare E1 | FM body with independently shaped noise |
+| Analog Clap X1 | Layer up to twelve hands |
+| Analog Clap X2 | Staggered noise bursts and a maraca option |
+| Analog Hat X1 | Metallic ticks with adjustable length |
+| Analog Hat X2 | Seven open and closed hat models |
+| Analog Metal X1 | Open and closed hats, crash and bell |
+| Bell Rim X1 | Bell, rimshot or compact snare |
+| Analog Toms X1 | Select tom, conga, rim or clave |
+| Sweep Tom X1 | Sweep a filtered tone against a click |
+| Disco Tom X2 | Ring modulation and laser sweeps |
+| Skin Drum P1 | Choose tom, snare or bass shell |
+| Membrane P2 | Coupled drum heads and resonant shell |
+| String Drum P3 | Dispersive string or stiff bar |
+| Cymbal Gong P1 | Plates, rides, crashes and gongs |
+| Shaker P1 | Particle collisions, bells and scrapes |
+| Stone P1 | Struck stone resonances |
+| Water P1 | Water drops and splashes |
+| Animal FX E1 | Animal calls and percussive chirps |
+| Optical Perc E1 | Sixteen clocked harmonic rings |
+| Additive E1 | Fold and detune individual partials |
+| Fold FM E1 | Folded through-zero modulation |
+| Chip Drum E1 | Digital drum chip voices |
+| FM Drum E2 | Electronic FM percussion |
+| Chip FM E3 | Four-operator FM and stepped conversion |
+| Chip Metal E1 | Phase-bit hats, cymbal and snare |
+| Arcade FX E1 | Arcade sound effects |
+| Drum Bank E1 | Choose one of 28 percussion models |
+| Resonant X1 | Amplifier slew and resonance |
+| Noise Drum X1 | Noise modulation and wind |
+| Tube Drum X1 | Starved gain with recovery |
+| Metal Fold X2 | Six oscillators and a wavefolder |
+| Impact E1 | Heavy impact source |
+| Impact E2 | Layered synthetic impacts |
+| Macro Kick E1 | Three macro controls for pitch drop, sweep and drive |
+| Macro Snare E1 | Two skins mixed with filtered wire noise |
+| Macro Hat E1 | Six pulse ratios with an adjustable noise blend |
+| Modal Bell P1 | Twelve struck modes morph from bar to plate |

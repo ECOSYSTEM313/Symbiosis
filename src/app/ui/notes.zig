@@ -777,6 +777,10 @@ pub fn nextPage(ui: *Ui) void {
 fn applyTool(ui: *Ui, s: *Session, tool: Tool, fine: bool) void {
     const c = clipOf(s) orelse return;
     if (ui.drag == .notes) return;
+    switch (tool) {
+        .legato, .third, .fifth, .octave => if (Ui.Chrono.rhythmOnly(s, s.open.strip)) return,
+        else => {},
+    }
     ui.focus = .notes;
     const first = marked(s) orelse {
         ui.status = if (c.sequencer) "Select played notes first. TO NOTES makes the sequencer editable." else "Select notes in the piano roll first.";
@@ -1324,7 +1328,7 @@ fn drawKeys(ui: *Ui, s: *const Session, f: Area, color: u32) void {
     const x = f.x - keys_w;
     const cursor = Control.cursor(ui, s);
     // Above the keys: hold to the key of the song, and show the other clips of the row.
-    ui.small(x, f.y - 19, 23, 17, "KEY", if (n.keyed) style.teal else style.dim, n.keyed, .in_key);
+    if (!Ui.Chrono.rhythmOnly(s, s.open.strip)) ui.small(x, f.y - 19, 23, 17, "KEY", if (n.keyed) style.teal else style.dim, n.keyed, .in_key);
     ui.small(x + 25, f.y - 19, 23, 17, "ROW", if (n.others) style.teal else style.dim, n.others, .others);
     ui.within(.{ .x = x, .y = f.y, .w = keys_w, .h = f.h });
     ui.hit(x, f.y, keys_w, f.h, .piano);

@@ -358,3 +358,31 @@ test "Drum Station upper click word triggers pad 128 independently and effects r
         for (r.m.out[0].audio.data[0]) |x| try expect(std.math.isFinite(x[1]) and @abs(x[1]) < 8);
     }
 }
+
+test "Drum Station hears each drum synth as one centered mono source before pad effects" {
+    const voices = @import("drums").titles.voices;
+    for (voices, 0..) |voice, i| {
+        errdefer std.debug.print("Pad voice {s}\n", .{voice.name});
+        var r = try Rack.init();
+        defer r.deinit();
+        const kind = Module.drum(voice.kind);
+        try equal(voice.kind, Module.synthOf(kind).?);
+        try std.testing.expectEqualStrings(voice.name, Module.describe(kind).name);
+        const pad = Drum.pads - 1 - i;
+        const m = try Module.create(alloc, kind, 2, 48000);
+        r.pads[pad] = m;
+        m.parent = r.m.id;
+        m.pad = @intCast(pad);
+        Drum.audition(r.m, pad);
+        var peak: f32 = 0;
+        for (0..(9600 / sig.block + 1)) |_| {
+            r.run(0, sig.block);
+            for (r.m.out[0].audio.data[0]) |v| {
+                try expect(std.math.isFinite(v[0]));
+                try equal(v[0], v[1]);
+                peak = @max(peak, @abs(v[0]));
+            }
+        }
+        try expect(peak > 0.00001);
+    }
+}

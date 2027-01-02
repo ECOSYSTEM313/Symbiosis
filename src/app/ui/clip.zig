@@ -165,6 +165,14 @@ pub fn span(s: *const Session) i32 {
     const n = steps(s);
     return @divTrunc(n + @divTrunc(n, 8) + 16, 16) * 16;
 }
+/// A drum assignment limits the generator, while hand-played parts on
+/// other lanes still need their editor.
+fn firstLane(c: *const Track.Clip, rhythm: bool) usize {
+    if (!rhythm) return 0;
+    for (c.notes()) |n| if (n.lane != Track.drum_lane) return 0;
+    return Track.drum_lane;
+}
+
 /// What is on the buttons above the clip. The automation has a sheet, but
 /// how wide its buttons are does not depend on it.
 pub fn equip(t: *Tools, ui: *const Ui, s: *const Session, entry: *const Session.Slot, sheet: ?*const editor.Sheet) void {
@@ -210,7 +218,10 @@ pub fn equip(t: *Tools, ui: *const Ui, s: *const Session, entry: *const Session.
     switch (entry.body) {
         .notes => |*own| {
             const c = &own.clip;
+            const rhythm = Ui.Chrono.rhythmOnly(s, s.open.strip);
+            const first = firstLane(c, rhythm);
             if (tracking or scoring or ui.roll.on) for (chrono.Pattern.names, 0..) |name, i| {
+                if (i < first) continue;
                 t.add(.{ .group = .tools, .least = if (piano) 48 else 80, .label = t.upper(name), .color = style.lanes[i], .lit = i == s.lane(), .action = .{ .lane_of = i } });
             };
             const freeze: Tools.Item = .{ .group = .tools, .least = if (piano) 64 else 90, .label = "TO NOTES", .color = style.teal, .action = if (c.sequencer) .freeze else null };
@@ -230,8 +241,9 @@ pub fn equip(t: *Tools, ui: *const Ui, s: *const Session, entry: *const Session.
                 t.add(.{ .group = .tools, .least = 38, .label = "LEN+", .color = style.bright, .action = .{ .note_tool = .longer } });
                 // Unless there is room for all of them, a click on the first word turns to
                 // the next ones. They are no wider, so that the rest stays where it is.
-                const all = ui.areas().detail.w - 32 >= notes.all_tools;
+                const all = rhythm or ui.areas().detail.w - 32 >= notes.all_tools;
                 for (std.enums.values(notes.Page), [_][]const u8{ "STABS", "EDIT", "ADD" }) |page, name| {
+                    if (rhythm and page == .add) continue;
                     if (!all and ui.roll.page != page) continue;
                     t.add(.{ .group = .tools, .least = 42, .label = name, .color = if (page == .edit) style.bright else style.cv, .sort = if (all) .words else .button, .lit = !all, .action = if (all) null else .next_tools, .apart = true });
                     switch (page) {
@@ -242,7 +254,7 @@ pub fn equip(t: *Tools, ui: *const Ui, s: *const Session, entry: *const Session.
                             t.add(.{ .group = .tools, .least = 42, .label = "CLAVE", .color = style.cv, .action = .{ .note_tool = .clave } });
                         },
                         .edit => {
-                            t.add(.{ .group = .tools, .least = 52, .label = "LEGATO", .color = style.bright, .action = .{ .note_tool = .legato } });
+                            if (!rhythm) t.add(.{ .group = .tools, .least = 52, .label = "LEGATO", .color = style.bright, .action = .{ .note_tool = .legato } });
                             t.add(.{ .group = .tools, .least = 58, .label = "REVERSE", .color = style.bright, .action = .{ .note_tool = .reverse } });
                             t.add(.{ .group = .tools, .least = 66, .label = "HUMANIZE", .color = style.bright, .action = .{ .note_tool = .humanize } });
                         },
@@ -268,7 +280,7 @@ pub fn equip(t: *Tools, ui: *const Ui, s: *const Session, entry: *const Session.
             t.add(.{ .group = .tools, .least = 62, .label = "CLEAR", .color = style.red, .action = if (Session.played(c)) .clear else null });
             // When the toolbar already wraps, the spare ends of its two rows
             // fit full key selectors. Short lanes keep their pitch range.
-            if (c.sequencer and t.rows(ui.areas().detail.w - 32) == 2) {
+            if (!rhythm and c.sequencer and t.rows(ui.areas().detail.w - 32) == 2) {
                 for ([_]Tools.Group{ .length, .tools }, 0..) |group, lane| {
                     t.add(.{ .group = group, .least = 284, .label = t.upper(chrono.Pattern.names[lane]), .apart = true, .sort = .own, .action = .{ .generator_key = .{ .lane = lane, .field = .toggle } } });
                 }
@@ -849,7 +861,7 @@ pub const GeneratorKey = struct {
 
 pub fn keyPress(ui: *Ui, s: *Session, action: GeneratorKey) void {
     const c = &(s.slot() orelse return).clip;
-    if (action.lane >= c.pattern.keys.len) return;
+    if (action.lane >= c.pattern.keys.len or !Ui.Chrono.permitsLane(s, action.lane)) return;
     const slot = &c.pattern.keys[action.lane];
     var key = slot.* orelse chrono.Pattern.Key{ .tonic = c.settings.root, .scale = c.settings.scale };
     switch (action.field) {
@@ -945,13 +957,15 @@ fn drawNotes(ui: *Ui, s: *const Session, own: *const Session.Notes, r: Area, key
     const long = c.length();
     const start = passOf(s, c) * long;
     const written = ui.work.sequenceAt(c, passOf(s, c), songOrigin(s));
-    const lane_h = @divTrunc(r.h, Track.lanes);
+    const rhythm = Ui.Chrono.rhythmOnly(s, s.open.strip);
+    const first = firstLane(c, rhythm);
+    const lane_h = @divTrunc(r.h, @as(i32, @intCast(Track.lanes - first)));
     ui.within(r);
     lines(ui, s, r, Track.ticks_per_step);
     var line = Line{ .g = g, .scale = scale(ui, s), .now = if (at) |t| t - @as(f64, @floatFromInt(start)) else null, .tall = lane_h * 2 };
-    for (0..Track.lanes) |lane| {
-        const y: i32 = r.y + @as(i32, @intCast(lane)) * lane_h;
-        if (lane > 0) g.fine(r.x * 2, y * 2, r.w * 2, 1, style.edge);
+    for (first..Track.lanes) |lane| {
+        const y: i32 = r.y + @as(i32, @intCast(lane - first)) * lane_h;
+        if (lane > first) g.fine(r.x * 2, y * 2, r.w * 2, 1, style.edge);
         ui.hit(r.x, y, r.w, lane_h, .{ .notes_of = lane });
         // How the wheels of the lane move, behind its notes. Those of single
         // keys are only seen in the piano roll.
@@ -962,7 +976,7 @@ fn drawNotes(ui: *Ui, s: *const Session, own: *const Session.Notes, r: Area, key
             if (w.knob) break;
             if (w.lane == lane and w.key() == null) editor.trace(ui, curve, line.scale, .{ .x = r.x, .y = y + 2, .w = r.w, .h = lane_h - 4 }, Screen.mix(style.panel, style.lanes[lane], 3, 8), 2);
         }
-        const key_height = if (keys_in_lanes and c.sequencer and lane < c.pattern.keys.len) @min(22, lane_h - 11) else 0;
+        const key_height = if (!rhythm and keys_in_lanes and c.sequencer and lane < c.pattern.keys.len) @min(22, lane_h - 11) else 0;
         const reserve = @max(0, key_height - 14);
         line.top = y + reserve;
         line.tall = (lane_h - reserve) * 2;
@@ -974,6 +988,7 @@ fn drawNotes(ui: *Ui, s: *const Session, own: *const Session.Notes, r: Area, key
         for (c.notes()) |n| if (n.lane == lane) line.note(n.pitch, n.start, if (n.start < long) @min(n.start + n.length, long) else n.start + n.length, if (n.start < long) style.bright else style.edge);
         const off = c.silent >> @intCast(lane) & 1 != 0;
         g.text(.small, r.x + 5, y + 1, if (!off and lane == s.lane()) style.lanes[lane] else style.dim, chrono.Pattern.names[lane]);
+        if (rhythm and lane != Track.drum_lane) continue;
         ui.hit(r.x, y, 48, 15, .{ .voice = lane });
         if (off) g.text(.small, r.x + 50, y + 1, style.dim, "off") else if (c.sequencer) {
             g.text(.small, r.x + 50, y + 1, style.dim, chrono.Flavor.alternate_names[lane][own.takes[lane]]);

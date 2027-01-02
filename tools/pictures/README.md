@@ -35,7 +35,19 @@ Look at each picture before it replaces an old one. Those with a state of their 
 
 ## Drum Station
 
-For [the pad grid](../../Docs/DrumStation.png), follow steps 1–2 above with [drum_station.zig](drum_station.zig), run `CL1/Tools/zig build test-app -Doptimize=Debug -- "Drum Station picture"`, then run `ffmpeg -y -i /tmp/symbiosis-pictures/drum-station.ppm -vf scale=2000:-1:flags=lanczos -frames:v 1 Docs/DrumStation.png`.
+To capture [the grid](../../Docs/DrumStation.png), [rack strip](../../Docs/DrumStationStrip.png) and [touch sequencer](../../Docs/DrumStationTouch.png), follow steps 1–2 above with [drum_station.zig](drum_station.zig), then run
+
+```sh
+CL1/Tools/zig build test-app -Doptimize=Debug -- "Drum Station picture"
+for view in grid strip touch; do
+  case "$view" in
+    grid) suffix= tag= ;;
+    strip) suffix=-strip tag=Strip ;;
+    touch) suffix=-touch tag=Touch ;;
+  esac
+  ffmpeg -y -i "/tmp/symbiosis-pictures/drum-station$suffix.ppm" -vf scale=2000:-1:flags=lanczos -frames:v 1 "Docs/DrumStation$tag.png"
+done
+```
 
 ## Native effects
 

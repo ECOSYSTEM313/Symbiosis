@@ -377,7 +377,7 @@ test "our devices have names of their own, and are found by what they are" {
     for (all, 0..) |kind, i| {
         const shelf = Browser.shelfOf(kind) orelse continue;
         const effect = shelf == .midi or shelf.above() == .effects or shelf.above() == .pedals;
-        if (shelf != .instruments and shelf != .poly and shelf != .mono and shelf != .drums and !effect) continue;
+        if (shelf != .instruments and shelf != .poly and shelf != .mono and shelf != .drums and shelf != .drum_synths and !effect) continue;
         const name = Module.describe(kind).name;
         errdefer std.debug.print("{s}\n", .{name});
         for (taken) |x| try expect(!std.ascii.eqlIgnoreCase(x, name));
@@ -385,11 +385,14 @@ test "our devices have names of their own, and are found by what they are" {
         // So much fits into the mixer.
         if (effect) try expect(name.len <= 13);
     }
-    // The Poly and 80s FX families distinguish shared numbers by full name.
+    // Drum suffixes count variants of a sound, like Analog Kick X1 and Analog Snare X1.
+    // The Poly and 80s FX families also distinguish shared numbers by full name.
     // Other model codes still identify one device across the catalog.
     for (all, 0..) |kind, i| {
+        if (Browser.shelfOf(kind) == .drum_synths) continue;
         const mine = code(Module.describe(kind).name) orelse continue;
         for (all[0..i]) |other| {
+            if (Browser.shelfOf(other) == .drum_synths) continue;
             const theirs = code(Module.describe(other).name) orelse continue;
             if (for (numbered) |pair| {
                 if (std.mem.findScalar(Module.Kind, pair, kind) != null and std.mem.findScalar(Module.Kind, pair, other) != null) break true;

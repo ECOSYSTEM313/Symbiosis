@@ -99,7 +99,7 @@ fn sortOf(kind: Module.Kind) Sort {
     if (kind == .wolf16) return .sampler;
     return switch (Browser.shelfOf(kind).?) {
         .poly, .mono, .instruments, .sources, .vintage => .synth,
-        .drums => .drum,
+        .drums, .drum_synths => .drum,
         .dynamics => .dynamics,
         .tone => .tone,
         .drive => .drive,

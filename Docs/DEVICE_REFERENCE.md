@@ -11,6 +11,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 - [Poly](#poly)
 - [Mono](#mono)
 - [Drums](#drums)
+- [Drum synths](#drum-synths)
 - [MIDI effects](#midi-effects)
 - [Dynamics](#dynamics)
 - [EQ and filters](#eq-and-filters)
@@ -2425,7 +2426,30 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | INSERT 1 to 128 · slot 3 | Off*, Drive, Fold, Crush, Low pass, High pass, Band pass, Punch, Squash, Ring |
 | AMOUNT 1 to 128 · slot 3 | 0 to 100, 50 |
 
-### Vampyre K01, Kick
+### Millipede, Drum sequencer
+
+**In:** Clock (cv), Reset (cv)<br>
+**Out:** Notes (notes), 1 (cv), 2 (cv), 3 (cv), 4 (cv), 5 (cv), 6 (cv), 7 (cv), 8 (cv), Accent (cv)
+
+| Setting | Values |
+| --- | --- |
+| SYNC | Off, 1/32, 1/16*, 1/8, 1/4, 1/2, 1/1, 2/1, 4/1, 8/1 |
+| RATE HZ | 0.05 to 50, 4 |
+| RUN | With song*, Always |
+| PATTERN | A*, B, C, D |
+| CHAIN | Off*, Pair, A to D |
+| STEPS | 1 to 16, 16 |
+| SWING | 0 to 100, 0 |
+| LENGTH | 1 to 100, 50 |
+| ACCENT | 0 to 100, 60 |
+| CHANCE | 0 to 100, 100 |
+| KEYS | Drum map*, 36 to 43 |
+
+## Drum synths
+
+[Find a sound by pad](../Instruments/Drums/README.md#studio-46) · [Open Drum Station](DrumStation.md)
+
+### LPG Kick X1, Kick
 
 **In:** Notes (notes), Gate (cv), Velo (cv)<br>
 **Out:** Out (audio)
@@ -2459,7 +2483,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | OUTPUT | 0 to 100, 82 |
 | KEY | 0 to 127, 0 |
 
-### Mutant K02, Snare
+### Skin Snare P1
 
 **In:** Notes (notes), Gate (cv), Velo (cv)<br>
 **Out:** Out (audio)
@@ -2494,7 +2518,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | OUTPUT | 0 to 100, 82 |
 | KEY | 0 to 127, 0 |
 
-### Wizard K03, Snare
+### Analog Snare X3, Snare
 
 **In:** Notes (notes), Gate (cv), Velo (cv)<br>
 **Out:** Out (audio)
@@ -2528,7 +2552,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | OUTPUT | 0 to 100, 82 |
 | KEY | 0 to 127, 0 |
 
-### Clap K04, Analog clap
+### Analog Clap X1
 
 **In:** Notes (notes), Gate (cv), Velo (cv)<br>
 **Out:** Out (audio)
@@ -2560,7 +2584,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | OUTPUT | 0 to 100, 85 |
 | KEY | 0 to 127, 0 |
 
-### Hat K05, Metallic hat
+### Analog Hat X2
 
 **In:** Notes (notes), Gate (cv), Velo (cv)<br>
 **Out:** Out (audio)
@@ -2580,7 +2604,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | PLAY | By key*, Closed, Open |
 | KEY | 0 to 127, 0 |
 
-### Cambria K06, Chip drums
+### Chip Drum E1, Chip drums
 
 **In:** Notes (notes), Gate (cv), Velo (cv)<br>
 **Out:** Out (audio)
@@ -2605,7 +2629,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | PLAY | By key*, Voice |
 | KEY | 0 to 127, 0 |
 
-### Moth FM K07, FM drums
+### FM Drum E2, FM drums
 
 **In:** Notes (notes), Gate (cv), Velo (cv)<br>
 **Out:** Out (audio)
@@ -2631,7 +2655,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | OUTPUT | 0 to 100, 82 |
 | KEY | 0 to 127, 0 |
 
-### Moth FX K08, Arcade effects
+### Arcade FX E1, Arcade effects
 
 **In:** Notes (notes), Gate (cv), Velo (cv)<br>
 **Out:** Out (audio)
@@ -2664,7 +2688,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | OUTPUT | 0 to 100, 82 |
 | KEY | 0 to 127, 0 |
 
-### TON 618, Impacts
+### Impact E1, Impacts
 
 **In:** Notes (notes), Gate (cv), Velo (cv)<br>
 **Out:** Out (audio)
@@ -2699,7 +2723,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | OUTPUT | 0 to 100, 82 |
 | KEY | 0 to 127, 0 |
 
-### Sylva K09, Animal voices
+### Animal FX E1, Animal voices
 
 **In:** Notes (notes), Gate (cv), Velo (cv)<br>
 **Out:** Out (audio)
@@ -2720,7 +2744,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | OUTPUT | 0 to 100, 82 |
 | KEY | 0 to 127, 0 |
 
-### Tide K10, Water
+### Water P1, Water
 
 **In:** Notes (notes), Gate (cv), Velo (cv)<br>
 **Out:** Out (audio)
@@ -2749,7 +2773,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | OUTPUT | 0 to 100, 82 |
 | KEY | 0 to 127, 0 |
 
-### Basalt K11, Struck stone
+### Stone P1, Struck stone
 
 **In:** Notes (notes), Gate (cv), Velo (cv)<br>
 **Out:** Out (audio)
@@ -2773,7 +2797,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | OUTPUT | 0 to 100, 82 |
 | KEY | 0 to 127, 0 |
 
-### Neutron K12, Impacts
+### Impact E2, Impacts
 
 **In:** Notes (notes), Gate (cv), Velo (cv)<br>
 **Out:** Out (audio)
@@ -2806,7 +2830,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | OUTPUT | 0 to 100, 82 |
 | KEY | 0 to 127, 0 |
 
-### Nest K13, 28 drums
+### Drum Bank E1, 28 drums
 
 **In:** Notes (notes), Gate (cv), Velo (cv)<br>
 **Out:** Out (audio)
@@ -2831,7 +2855,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | FILT ENV | -100 to 100, 0 |
 | KEY | 0 to 127, 0 |
 
-### Bullfrog K14, Drum skin
+### Membrane P2, Drum skin
 
 **In:** Notes (notes), Gate (cv), Velo (cv)<br>
 **Out:** Out (audio)
@@ -2853,7 +2877,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | LEVEL | 0 to 100, 80 |
 | KEY | 0 to 127, 0 |
 
-### Comet K15, Cymbals, gongs
+### Cymbal Gong P1, Cymbals, gongs
 
 **In:** Notes (notes), Gate (cv), Velo (cv)<br>
 **Out:** Out (audio)
@@ -2873,7 +2897,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | LEVEL | 0 to 100, 80 |
 | KEY | 0 to 127, 0 |
 
-### Pine Cone K16, Shakers, bells
+### Shaker P1, Shakers, bells
 
 **In:** Notes (notes), Gate (cv), Velo (cv)<br>
 **Out:** Out (audio)
@@ -2892,7 +2916,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | LEVEL | 0 to 100, 80 |
 | KEY | 0 to 127, 0 |
 
-### Scorpion K17, Added tones
+### Additive E1, Added tones
 
 **In:** Notes (notes), Gate (cv), Velo (cv)<br>
 **Out:** Out (audio)
@@ -2915,7 +2939,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | LEVEL | 0 to 100, 80 |
 | KEY | 0 to 127, 0 |
 
-### Dust Kick K18, Analog kick
+### Analog Kick X1, Analog kick
 
 **In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)<br>
 **Out:** Out (audio)
@@ -2929,7 +2953,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | LEVEL | 0 to 100, 80 |
 | KEY | 0 to 127, 0 |
 
-### Dust SD K19, Analog snare
+### Analog Snare X1, Analog snare
 
 **In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)<br>
 **Out:** Out (audio)
@@ -2943,7 +2967,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | LEVEL | 0 to 100, 80 |
 | KEY | 0 to 127, 0 |
 
-### Dust Hat K20, Metallic hat
+### Analog Hat X1, Metallic hat
 
 **In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)<br>
 **Out:** Out (audio)
@@ -2956,7 +2980,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | LEVEL | 0 to 100, 80 |
 | KEY | 0 to 127, 0 |
 
-### Pulsar BD K21, Tuned FM kick
+### FM Kick E1, Tuned FM kick
 
 **In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)<br>
 **Out:** Out (audio)
@@ -2975,7 +2999,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | LEVEL | 0 to 100, 80 |
 | KEY | 0 to 127, 0 |
 
-### Pulsar SD K22, Tuned FM snare
+### FM Snare E1, Tuned FM snare
 
 **In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)<br>
 **Out:** Out (audio)
@@ -2994,7 +3018,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | LEVEL | 0 to 100, 80 |
 | KEY | 0 to 127, 0 |
 
-### Drumskin K23, Acoustic drum
+### Skin Drum P1, Acoustic drum
 
 **In:** Notes (notes), Gate (cv), Velo (cv)<br>
 **Out:** Out (audio)
@@ -3009,7 +3033,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | LEVEL | 0 to 100, 80 |
 | KEY | 0 to 127, 0 |
 
-### Hammerhead K24, Three kicks
+### Kick Trio X1, Three kicks
 
 **In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)<br>
 **Out:** Out (audio)
@@ -3028,7 +3052,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | KEYS | Fixed*, Follow |
 | KEY | 0 to 127, 0 |
 
-### Cowbird K25, Bell, rim, snare
+### Bell Rim X1, Bell, rim, snare
 
 **In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)<br>
 **Out:** Out (audio)
@@ -3046,7 +3070,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | KEYS | Fixed*, Follow |
 | KEY | 0 to 127, 0 |
 
-### Razorbill K26, Folded FM drum
+### Fold FM E1, Folded FM drum
 
 **In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)<br>
 **Out:** Out (audio)
@@ -3068,7 +3092,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | KEYS | Fixed*, Follow |
 | KEY | 0 to 127, 0 |
 
-### Hailstone K27, Swept tom
+### Sweep Tom X1, Swept tom
 
 **In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)<br>
 **Out:** Out (audio)
@@ -3088,7 +3112,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | KEYS | Fixed*, Follow |
 | KEY | 0 to 127, 0 |
 
-### Starfall K28, Disco tom
+### Disco Tom X2, Disco tom
 
 **In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)<br>
 **Out:** Out (audio)
@@ -3110,7 +3134,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | KEYS | Fixed*, Follow |
 | KEY | 0 to 127, 0 |
 
-### Taiga K29, Howling drum
+### Resonant X1, Howling drum
 
 **In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)<br>
 **Out:** Out (audio)
@@ -3129,7 +3153,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | KEYS | Fixed*, Follow |
 | KEY | 0 to 127, 0 |
 
-### Gale K30, Windy tone
+### Noise Drum X1, Windy tone
 
 **In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)<br>
 **Out:** Out (audio)
@@ -3147,7 +3171,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | KEYS | Fixed*, Follow |
 | KEY | 0 to 127, 0 |
 
-### Cinder K31, Starved tube drum
+### Tube Drum X1, Starved tube drum
 
 **In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)<br>
 **Out:** Out (audio)
@@ -3167,7 +3191,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | KEYS | Fixed*, Follow |
 | KEY | 0 to 127, 0 |
 
-### Mantis K32, Chip FM drums
+### Chip FM E3, Chip FM drums
 
 **In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)<br>
 **Out:** Out (audio)
@@ -3186,7 +3210,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | KEYS | Fixed*, Follow |
 | KEY | 0 to 127, 0 |
 
-### Locust K33, Chip cymbals
+### Chip Metal E1, Chip cymbals
 
 **In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)<br>
 **Out:** Out (audio)
@@ -3205,7 +3229,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | KEYS | Fixed*, Follow |
 | KEY | 0 to 127, 0 |
 
-### Coyote K34, Stiff looped skin
+### String Drum P3, Stiff looped skin
 
 **In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)<br>
 **Out:** Out (audio)
@@ -3223,7 +3247,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | KEYS | Fixed*, Follow |
 | KEY | 0 to 127, 0 |
 
-### Boar K35, Six-tone drum
+### Metal Fold X2, Six-tone drum
 
 **In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)<br>
 **Out:** Out (audio)
@@ -3242,24 +3266,198 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | KEYS | Fixed*, Follow |
 | KEY | 0 to 127, 0 |
 
-### Millipede, Drum sequencer
+### Optical Perc E1, Optical polyrhythms
 
-**In:** Clock (cv), Reset (cv)<br>
-**Out:** Notes (notes), 1 (cv), 2 (cv), 3 (cv), 4 (cv), 5 (cv), 6 (cv), 7 (cv), 8 (cv), Accent (cv)
+**In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)<br>
+**Out:** Out (audio)
 
 | Setting | Values |
 | --- | --- |
-| SYNC | Off, 1/32, 1/16*, 1/8, 1/4, 1/2, 1/1, 2/1, 4/1, 8/1 |
-| RATE HZ | 0.05 to 50, 4 |
-| RUN | With song*, Always |
-| PATTERN | A*, B, C, D |
-| CHAIN | Off*, Pair, A to D |
-| STEPS | 1 to 16, 16 |
-| SWING | 0 to 100, 0 |
-| LENGTH | 1 to 100, 50 |
-| ACCENT | 0 to 100, 60 |
-| CHANCE | 0 to 100, 100 |
-| KEYS | Drum map*, 36 to 43 |
+| RINGS | 3+5+7*, All, Odds, Evens, Octaves, Custom |
+| PITCH HZ | 24 to 440, 65 |
+| CYCLE HZ | 0.25 to 30, 1 |
+| TURNS | 1 to 4, 1 |
+| SYNC | Straight*, Half step |
+| OPEN | 10 to 95, 34 |
+| BLUR | 0 to 100, 45 |
+| TILT | 0 to 100, 60 |
+| WOW | 0 to 100, 12 |
+| DRIVE | 0 to 100, 35 |
+| RING 1-4 | Off, 1, 2, 1+2, 3*, 1+3, 2+3, 1+2+3, 4, 1+4, 2+4, 1+2+4, 3+4, 1+3+4, 2+3+4, 1+2+3+4 |
+| RING 5-8 | Off, 5, 6, 5+6, 7, 5+7*, 6+7, 5+6+7, 8, 5+8, 6+8, 5+6+8, 7+8, 5+7+8, 6+7+8, 5+6+7+8 |
+| RING 9-12 | Off*, 9, 10, 9+10, 11, 9+11, 10+11, 9+10+11, 12, 9+12, 10+12, 9+10+12, 11+12, 9+11+12, 10+11+12, 9+10+11+12 |
+| RING 13-16 | Off*, 13, 14, 13+14, 15, 13+15, 14+15, 13+14+15, 16, 13+16, 14+16, 13+14+16, 15+16, 13+15+16, 14+15+16, 13+14+15+16 |
+| LEVEL | 0 to 100, 80 |
+| KEYS | Fixed*, Follow |
+| KEY | 0 to 127, 0 |
+
+### Analog Kick X2, Switched bridge kick
+
+**In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)<br>
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| PITCH HZ | 22 to 175, 50 |
+| DECAY MS | 80 to 4000, 1020 |
+| SWEEP | 0 to 100, 85 |
+| SWITCH MS | 1 to 35, 4 |
+| KNOCK | 0 to 100, 32 |
+| TONE HZ | 220 to 9800, 3500 |
+| LOSS | 0 to 100, 24 |
+| ACCENT | 0 to 100, 50 |
+| DRIVE | 0 to 100, 25 |
+| LEVEL | 0 to 100, 80 |
+| KEYS | Fixed*, Follow |
+| KEY | 0 to 127, 0 |
+
+### Analog Snare X2, Two bridges and wire
+
+**In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)<br>
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| PITCH HZ | 80 to 440, 180 |
+| UPPER HZ | 130 to 920, 330 |
+| DECAY MS | 25 to 850, 180 |
+| UPPER | 0 to 100, 38 |
+| SNAP | 0 to 100, 57 |
+| WIRE MS | 25 to 1200, 250 |
+| COLOR | 0 to 100, 60 |
+| ACCENT | 0 to 100, 50 |
+| DRIVE | 0 to 100, 25 |
+| LEVEL | 0 to 100, 80 |
+| KEYS | Fixed*, Follow |
+| KEY | 0 to 127, 0 |
+
+### Analog Clap X2, Handclap, maraca
+
+**In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)<br>
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| SOUND | Clap*, Maraca |
+| BURSTS | 2 to 8, 4 |
+| SPACE MS | 3 to 28, 11 |
+| BURST MS | 6 to 65, 21 |
+| TAIL MS | 45 to 900, 180 |
+| ROOM | 0 to 100, 47 |
+| COLOR | 0 to 100, 50 |
+| ACCENT | 0 to 100, 50 |
+| DRIVE | 0 to 100, 25 |
+| LEVEL | 0 to 100, 80 |
+| KEYS | Fixed*, Follow |
+| KEY | 0 to 127, 0 |
+
+### Analog Metal X1, Hats, cymbal, bell
+
+**In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)<br>
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| SOUND | Closed*, Open, Crash, Bell |
+| TUNE | -2 to 2, 0 |
+| DECAY MS | 60 to 1900, 450 |
+| SPREAD | 0 to 100, 50 |
+| BODY | 0 to 100, 40 |
+| SHINE | 0 to 100, 55 |
+| GRIT | 0 to 100, 30 |
+| ACCENT | 0 to 100, 50 |
+| DRIVE | 0 to 100, 25 |
+| LEVEL | 0 to 100, 80 |
+| KEYS | Fixed*, Follow |
+| KEY | 0 to 127, 0 |
+
+### Analog Toms X1, Tom, conga, rim, clave
+
+**In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)<br>
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| SOUND | Low tom*, Mid tom, High tom, Low conga, Mid conga, High conga, Rim, Clave |
+| TUNE | -2 to 2, 0 |
+| LIFE % | 10 to 350, 100 |
+| BEND | 0 to 100, 50 |
+| STICK | 0 to 100, 50 |
+| SHELL | 0 to 100, 36 |
+| LOSS | 0 to 100, 35 |
+| ACCENT | 0 to 100, 50 |
+| DRIVE | 0 to 100, 25 |
+| LEVEL | 0 to 100, 80 |
+| KEYS | Fixed*, Follow |
+| KEY | 0 to 127, 0 |
+
+### Macro Kick E1, Pitched body
+
+**In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)<br>
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| PITCH HZ | 24 to 200, 54 |
+| DECAY MS | 20 to 2400, 460 |
+| DROP | 0 to 100, 30 |
+| SWEEP | 0 to 100, 50 |
+| DRIVE | 0 to 100, 50 |
+| ACCENT | 0 to 100, 25 |
+| LEVEL | 0 to 100, 80 |
+| KEYS | Fixed*, Follow |
+| KEY | 0 to 127, 0 |
+
+### Macro Snare E1, Skin + wire
+
+**In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)<br>
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| PITCH HZ | 24 to 2000, 190 |
+| DECAY MS | 20 to 2400, 210 |
+| RATIO | 0 to 100, 30 |
+| WIRES | 0 to 100, 50 |
+| RATTLE | 0 to 100, 50 |
+| ACCENT | 0 to 100, 25 |
+| LEVEL | 0 to 100, 80 |
+| KEYS | Fixed*, Follow |
+| KEY | 0 to 127, 0 |
+
+### Macro Hat E1, Metal + noise
+
+**In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)<br>
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| PITCH HZ | 24 to 2000, 390 |
+| DECAY MS | 20 to 2400, 170 |
+| METALS | 0 to 100, 30 |
+| BRIGHT | 0 to 100, 50 |
+| NOISE | 0 to 100, 50 |
+| ACCENT | 0 to 100, 25 |
+| LEVEL | 0 to 100, 80 |
+| KEYS | Fixed*, Follow |
+| KEY | 0 to 127, 0 |
+
+### Modal Bell P1, Struck modes
+
+**In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)<br>
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| PITCH HZ | 24 to 2000, 510 |
+| DECAY MS | 20 to 2400, 680 |
+| PLACE | 0 to 100, 30 |
+| BRIGHT | 0 to 100, 50 |
+| SHAPE | 0 to 100, 50 |
+| ACCENT | 0 to 100, 25 |
+| LEVEL | 0 to 100, 80 |
+| KEYS | Fixed*, Follow |
+| KEY | 0 to 127, 0 |
 
 ## MIDI effects
 

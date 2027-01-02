@@ -603,7 +603,7 @@ fn turn(ui: *Ui, s: *Session, to: Target, want: bool) void {
             .click => ui.toggleClick(s),
             else => {},
         },
-        .lane => |i| s.toggleLane(i),
+        .lane => |i| if (Ui.Chrono.permitsLane(s, i)) s.toggleLane(i),
         .takes => |deed| if (deed == .record) ui.recordTakes(s) else ui.say(Session.Takes.do(s, deed)),
         .bounce => Ui.Exports.press(ui, s),
         .apart => |way| Ui.Streams.press(ui, s, if (!want) .stop else switch (way) {

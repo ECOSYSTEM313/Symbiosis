@@ -7,6 +7,7 @@ const Module = @import("../../rack/module.zig");
 const Label = @import("../../rack/label.zig");
 const Layout = @import("../../performance/layout.zig");
 const Bindings = @import("../../performance/bindings.zig");
+const Drum = @import("../../rack/drum.zig");
 const Steps = @import("../../performance/steps.zig");
 const style = @import("style.zig");
 const Area = style.Area;
@@ -299,7 +300,10 @@ pub fn press(ui: *Ui, s: *Session, p: Press, a: Area, x: i32, y: i32, twice: boo
         },
         .clip => |by| ui.step(s, 0, by),
         .launch => if (s.at(s.open) != null) s.launch(s.open),
-        .sequence => |action| b.steps.press(s, action),
+        .sequence => |action| {
+            b.steps.press(s, action);
+            if (action == .lane) if (b.steps.kit) |id| if (s.patch.find(id)) |m| Ui.Canyon.select(ui, m, b.steps.lane);
+        },
         .widget => |action| Widget.press(ui, s, action, a, x, y, twice),
     }
 }
@@ -612,6 +616,57 @@ fn mixer(ui: *Ui, s: *const Session, a: Area) void {
     }
 }
 
+// On a drum lane, keep instrument selection and all 16 steps in reach together.
+// The underlying Step commands are also used by external performance controls.
+fn drumSequence(ui: *Ui, s: *const Session, rack: *const Module, v: Steps.View, a: Area) void {
+    const g = &ui.screen;
+    const panel = Ui.panel;
+    const first = v.lane / Drum.bank * Drum.bank;
+    const space = @divTrunc(a.w * 55, 100);
+    const x = a.x;
+    const right = a.x + a.w;
+    const top = a.y + 56;
+    const left = x + space + 12;
+    const y = top + 51;
+    const height = a.h - 168;
+    const bottom = a.y + a.h - 50;
+    var buf: [48]u8 = undefined;
+    const bank_w = @divTrunc(space, Drum.banks);
+    for (0..Drum.banks) |i| {
+        const bx = x + @as(i32, @intCast(i)) * bank_w;
+        ui.plate(bx, top, bank_w - 4, 43, .body, &.{'A' + @as(u8, @intCast(i))}, style.drums, first / Drum.bank == i, .{ .canyon = .{ .bank = .{ .id = rack.id, .index = i } } });
+    }
+    const step_w = right - left;
+    const pad_w = space - 60;
+    const solo = panel.anySolo(s, rack);
+    panel.overview(ui, s, rack, .{ .x = x, .y = y + 1, .w = 48, .h = height - 7 }, first, Drum.bank, v.lane);
+    var note: [8]u8 = undefined;
+    g.text(.body, left, top + 4, style.teal, style.print(&buf, "STEPS   {d} – {d}", .{ v.page * 16 + 1, (v.page + 1) * 16 }));
+    g.text(.small, left, top + 25, style.dim, style.print(&buf, "{s}   /   MIDI {d}", .{ panel.pitchName(&note, v.lane), Drum.keyOf(v.lane) }));
+    ui.plate(right - 124, top, 124, 43, .body, "DRUM GRID", style.teal, false, .{ .canyon = .{ .open = rack.id } });
+    for (0..Drum.bank) |i| {
+        const row: i32 = @intCast(i / 4);
+        const pad_row = 3 - row;
+        const pad = first + i;
+        const tile = column(.{ .x = x + 54, .y = y + @divTrunc(pad_row * height, 4), .w = pad_w + 5, .h = @divTrunc((pad_row + 1) * height, 4) - @divTrunc(pad_row * height, 4) - 5 }, i % 4, 4);
+        panel.padTile(ui, s, rack, pad, tile, v.lane, solo);
+        const area = column(.{ .x = left - 3, .y = y + @divTrunc(row * height, 4), .w = step_w + 6, .h = @divTrunc((row + 1) * height, 4) - @divTrunc(row * height, 4) - 5 }, i % 4, 4);
+        const bit = @as(u16, 1) << @intCast(i);
+        const on = v.bits & bit != 0;
+        const enabled = v.valid & bit != 0;
+        const tint: u32 = if (i % 4 == 0) style.raised else style.panel;
+        g.rect(area.x, area.y, area.w, area.h, if (!enabled) style.deep else if (on) style.teal else tint);
+        g.center(if (area.h >= 70) .stage else .value, midpoint(area), area.y + @divTrunc(area.h, 2), if (!enabled) style.edge else if (on) style.back else style.dim, style.print(&buf, "{d:0>2}", .{v.page * 16 + i + 1}), 0);
+        if (v.cursor != null and v.cursor.? == i) g.rect(area.x, area.y + area.h - 6, area.w, 6, style.cv);
+        if (enabled) ui.hit(area.x, area.y, area.w, area.h, .{ .board = .{ .sequence = .{ .step = @intCast(i) } } });
+    }
+    ui.plate(x, bottom, 128, 47, .body, "PAD SOUND", style.drums, false, .{ .canyon = .sound });
+    button(ui, x + 138, bottom, 165, 47, if (v.enabled) "CLIP SEQ   ON" else "CLIP SEQ   OFF", style.cv, v.enabled, .{ .sequence = .sequence });
+    button(ui, left, bottom, 72, 47, "←", style.dim, false, .{ .sequence = .{ .page = -1 } });
+    g.center(.value, left + @divTrunc(step_w, 2), bottom + 23, style.bright, style.print(&buf, "PAGE {d} / {d}", .{ v.page + 1, v.pages }), 0);
+    button(ui, right - 72, bottom, 72, 47, "→", style.dim, false, .{ .sequence = .{ .page = 1 } });
+}
+
 fn sequence(ui: *Ui, s: *const Session, a: Area) void {
     const g = &ui.screen;
     const v = ui.controls_page.steps.view(s);
@@ -632,6 +687,9 @@ fn sequence(ui: *Ui, s: *const Session, a: Area) void {
         g.center(.value, midpoint(a), y + @divTrunc(a.h, 2), style.dim, v.name.text(), 0);
         return;
     }
+    if (a.w >= 760 and a.h >= 312) if (s.drumPads()) |rack| {
+        if (rack.kind == .drums) return drumSequence(ui, s, rack, v, a);
+    };
     for (0..16) |i| {
         const h = @divTrunc(a.h - 140, 2);
         const area = column(.{ .x = x - 3, .w = a.w + 6, .y = y + 62 + @as(i32, @intCast(i / 8)) * h, .h = h - 8 }, i % 8, 8);

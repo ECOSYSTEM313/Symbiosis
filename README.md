@@ -202,9 +202,15 @@ Many instruments are patches of rack modules, so every cable can be changed. The
 | **Pulsar 8, Felucca** | Small synths shared with the FM-1 hardware |
 | **Homing Pigeon** | A hardware synth outside the computer, as the instrument of a track |
 
-**[Drum Station](Docs/DrumStation.md)** keeps the Drum Canyon 4×4 grid and Steps editor. Switch banks A–H to play all 128 pads. Drop a sound onto a pad for Wolf 16 or choose a native drum voice. Each pad has three reorderable effects, level, pan and a choke group. The step editor has velocity, chance, repeats and lateness. The drum synths include kicks, snares, claps, hats, chip and FM drums, effects, physical models and eleven circuits after classic machines. **Millipede** is a drum sequencer for the rack, and **Barnyard** puts eight drums and a step grid behind one panel. See the [starter kit](Docs/DRUM_CANYON.md) and [drum modules](Docs/DRUM_MODULES.md).
+**[Drum Station](Docs/DrumStation.md)** puts 128 pads on a map beside the compact four-column grid. Drag a recording onto a pad for Wolf 16 or choose from **[46 drum synths](Instruments/Drums/README.md)**. Each pad has three reorderable effects, level, pan and a choke group. Write hits in the Drum Canyon lanes, tap the touch sequencer or use the clip editor. [Chrono](Docs/ChronoDrums.md) shows rhythm and groove tools for drum clips.
 
-[![Drum Station with Wolf 16 and three pad effects](Docs/DrumStation.png)](Docs/DrumStation.md)
+[![Compact Drum Station rack with mute, preview, solo and a map of all eight banks](Docs/DrumStationStrip.png)](Docs/DrumStation.md)
+
+| [![Expanded grid](Docs/DrumStation.png)](Docs/DrumStation.md) | [![Touch sequencer](Docs/DrumStationTouch.png)](Docs/DrumStation.md#sequence-by-touch) |
+| --- | --- |
+| [Studio 46](Instruments/Drums/Studio%2046.symbiosis) · One of each synth | [Circuit 16](Instruments/Drums/Circuit%2016.symbiosis) · Analog percussion |
+
+[Original starter kit](Docs/DRUM_CANYON.md) · [Drum circuits, Millipede and Barnyard](Docs/DRUM_MODULES.md)
 
 **Live setup.** [Loop Loom](Docs/LoopLoom.md) records and overdubs a stereo loop. [Out & Back](Docs/LiveTools.md) connects a hardware effect with delay compensation. [Box Track](Docs/TrackBoxes.md) folds a parallel patch into one rack panel. [View the live tools](Docs/EffectPanels.md#live-tools).
 

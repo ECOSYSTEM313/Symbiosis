@@ -287,7 +287,7 @@ The number of notes is chosen in the header of the device (**MONO**, **2** to **
 
 [![The Drum Station pad grid](DrumStation.png)](DrumStation.md)
 
-**[Drum Station](DrumStation.md)** has eight banks of 16 pads with three insert effects per pad. Each takes a drum synth or a sound of yours. Drag a file onto a pad to create a Wolf 16. Open **PAD SOUND** for the full envelope and filter. Pads with the same **CHOKE** number silence each other. In **DRUMS**, write hits and then edit their velocity, chance, repeats, lateness and length.
+**[Drum Station](DrumStation.md)** has eight banks of 16 pads with three insert effects per pad. Each takes a drum synth or a sound of yours. Press **SYNTHS** to browse [46 drum synths](../Instruments/Drums/README.md) or drag a file onto a pad to create a Wolf 16. Press **TOUCH** for large steps or [**CHRONO**](ChronoDrums.md) for rhythm generators. Open **PAD SOUND** for the full envelope and filter. Pads with the same **CHOKE** number silence each other. In **DRUMS**, write hits and then edit their velocity, chance, repeats, lateness and length.
 
 ### Your own samples
 

@@ -332,6 +332,7 @@ const Parts = struct {
         synth.addAnonymousImport("z1", .{ .root_source_file = b.path("tests/z1.txt") });
         const drums = module(b, "src/drums/root.zig", target, optimize);
         drums.addImport("grain", grain);
+        drums.addImport("synth", synth);
         drums.addAnonymousImport("reference", .{ .root_source_file = b.path("tests/drums.txt") });
         drums.addAnonymousImport("nest", .{ .root_source_file = b.path("tests/nest.txt") });
         for ([_][]const u8{ "wolf", "wolf-brr" }) |name| drums.addAnonymousImport(name, .{ .root_source_file = b.path(b.fmt("tests/{s}.txt", .{name})) });

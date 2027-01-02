@@ -440,3 +440,68 @@ test "Drum Station scrolls banks, loads Wolf on the final pad and saves its reor
     try equal(amount, next.get(index - 1));
     try equal(1, reloaded.patch.onPad(next.id, 127).?.get(25));
 }
+
+test "Drum Station map scrolls and drags silently, with independent mute, preview and solo on a compact tile" {
+    const t = try blank();
+    defer t.deinit();
+    const s = t.s;
+    const ui = t.ui;
+    const rack = Ui.notes.kitOf(s).?;
+    const id = rack.id;
+    ui.screen.resize(1000, 640);
+    try t.click(.{ .canyon = .sound });
+    const low = Ui.Action{ .canyon = .{ .locate = .{ .id = id, .index = 0 } } };
+    const high = Ui.Action{ .canyon = .{ .locate = .{ .id = id, .index = 127 } } };
+    try t.pull(low, high);
+    try equal(127, rack.chosen);
+    try equal(0, rack.poked.load(.monotonic));
+    try equal(0, rack.state.drums.high_hits.load(.monotonic));
+    const at = try t.spot(high);
+    ui.wheel(s, at[0], at[1], 0, -1);
+    try equal(111, rack.chosen);
+    try t.click(low);
+    try t.click(.{ .canyon = .{ .preview_pad = .{ .id = id, .index = 2 } } });
+    try equal(0, rack.chosen);
+    try equal(1 << 2, rack.poked.load(.monotonic));
+    for ([_]usize{ Drum.mute, Drum.solo }) |control| {
+        const k = Drum.control(control, 2);
+        try t.click(.{ .choice = .{ .setting = .{ .id = id, .index = k }, .by = 1 } });
+        try equal(1, rack.get(k));
+        try equal(0, rack.get(Drum.control(control, 0)));
+    }
+    try t.click(.{ .canyon = .{ .open = id } });
+    try t.click(high);
+    _ = try t.spot(cell(127, 0));
+    try t.click(.{ .canyon = .pads });
+    ui.screen.resize(1280, 800);
+    _ = try t.spot(.{ .pad = .{ .id = id, .index = 96 } });
+    _ = try t.spot(.{ .pad = .{ .id = id, .index = 127 } });
+    try t.click(.{ .pad = .{ .id = id, .index = 96 } });
+    try t.click(.{ .canyon = .pads });
+    _ = try t.spot(cell(96, 0));
+}
+
+test "Drum Station touch steps address the selected kit pad, bank H and the shared clip" {
+    const t = try blank();
+    defer t.deinit();
+    const s = t.s;
+    const ui = t.ui;
+    const id = Ui.notes.kitOf(s).?.id;
+    ui.screen.resize(1000, 640);
+    try t.click(.{ .pad = .{ .id = id, .index = 5 } });
+    try t.click(.{ .canyon = .{ .touch = id } });
+    try equal(.controls, ui.view);
+    try equal(5, ui.controls_page.steps.lane);
+    try t.click(.{ .canyon = .{ .bank = .{ .id = id, .index = 7 } } });
+    try t.click(.{ .pad = .{ .id = id, .index = 127 } });
+    try equal(127, ui.controls_page.steps.lane);
+    try t.click(.{ .board = .{ .sequence = .{ .step = 14 } } });
+    const c = &s.slot().?.clip;
+    try equal(1, c.count);
+    try equal(Drum.keyOf(127), c.notes()[0].pitch);
+    try equal(14 * Track.ticks_per_step, c.notes()[0].start);
+    try t.click(.{ .canyon = .{ .open = id } });
+    try equal(.canyon, ui.tab);
+    try t.click(cell(127, 14));
+    try equal(0, c.count);
+}

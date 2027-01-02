@@ -11,9 +11,30 @@ const Drum = @This();
 const Param = Module.Param;
 const Inputs = Module.Inputs;
 
+/// Show the selected instrument on each pad. The device header keeps the
+/// full engine name even when several pads use variants of the same engine.
+pub fn padVariant(m: *const Module, compact: bool) ?[]const u8 {
+    switch (m.kind) {
+        .relay_skin, .relay_clap, .relay_metal => {
+            const choice: usize = @intCast(m.nearest(0));
+            if (m.kind == .relay_metal and choice < 2) return if (choice == 0)
+                (if (compact) "Cl hat" else "Closed hat")
+            else
+                "Open hat";
+            if (compact and m.kind == .relay_skin) {
+                const names = [_][]const u8{ "Lo tom", "Mid tom", "Hi tom", "Lo conga", "Md conga", "Hi conga", "Rim", "Clave" };
+                return names[choice];
+            }
+            return m.about.params[0].labels.?[choice];
+        },
+        else => return null,
+    }
+}
+
 /// Short, distinguishable performance names. A kit often has several copies
 /// of a single voice with different pitches, shells or decay times.
 pub fn padTitle(m: *const Module, buf: *[48]u8) []const u8 {
+    if (padVariant(m, false)) |sound| return sound;
     const title = m.title();
     switch (m.kind) {
         .wolf16 => {
@@ -227,8 +248,8 @@ fn next(d: *Drum, gain: f32, patience: f32) Pair {
     }
     const y = Pair{ @floatCast(x[0]), @floatCast(x[1]) } * both(gain);
     d.faint = if (@reduce(.Max, @abs(y)) > 0.0005) 0 else d.faint + 1;
-    // A sampler knows when it is done, and its sounds may have pauses.
-    if (d.faint > patience and d.synth != .wolf16) d.awake = false;
+    // Both can contain intentional silence between events. Their own clocks end playback.
+    if (d.faint > patience and d.synth != .wolf16 and d.synth != .prism_16) d.awake = false;
     return y;
 }
 fn stop(d: *Drum) void {
@@ -433,7 +454,10 @@ const Pad = struct {
                 }
             }
             const gain = Pair{ p.gain[0].next(left, m.rate), p.gain[1].next(right, m.rate) };
-            const dry = d.next(trim, 0.5 * m.rate);
+            // One mono excitation per synth pad. Stereo samples and the
+            // stereo insert chain retain their channels before the pan stage.
+            const frame = d.next(trim, 0.5 * m.rate);
+            const dry = if (d.synth == .wolf16) frame else both(0.5 * (frame[0] + frame[1]));
             var wet = if (shaping) p.shaper.next(dry, time) else dry;
             for (&p.chain) |*fx| wet = fx.process(wet, m.rate, time);
             const y = wet * gain * both(p.fade);

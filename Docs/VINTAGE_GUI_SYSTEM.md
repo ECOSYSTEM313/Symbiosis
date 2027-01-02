@@ -92,12 +92,12 @@ The drum modules of 2026-12-30 begin in a skin that suits the time of their circ
 
 | Module | Skin | Module | Skin |
 | --- | --- | --- | --- |
-| Hammerhead | Ember | Gale | Polar Night |
-| Cowbird | Amber Glow | Cinder | Volcano |
-| Razorbill | Silver | Mantis | Midnight |
-| Hailstone | Graphite | Locust | Clear Dark |
-| Starfall | Neon | Coyote | Walnut |
-| Taiga | Blue Steel | Millipede | Rack Grey |
+| Kick Trio X1 | Ember | Noise Drum X1 | Polar Night |
+| Bell Rim X1 | Amber Glow | Tube Drum X1 | Volcano |
+| Fold FM E1 | Silver | Chip FM E3 | Midnight |
+| Sweep Tom X1 | Graphite | Chip Metal E1 | Clear Dark |
+| Disco Tom X2 | Neon | String Drum P3 | Walnut |
+| Resonant X1 | Blue Steel | Millipede | Rack Grey |
 
 - A skin that you choose for the module goes over its housing. Taking the skin off gives it the look of its track.
 - A song only stores a skin if it is not the housing. The sign `-` stands for "no housing".

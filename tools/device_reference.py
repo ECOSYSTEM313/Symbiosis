@@ -23,7 +23,7 @@ titles = dict(re.findall(r'^\s*\.(\w+) => "([^"]+)",', browser, re.M))
 for key in ("seventies", "modern_pedals"):
     titles[key] = f'{titles["pedals"]} · {titles[key]}'
 
-order = ["instruments", "poly", "mono", "drums", "midi", "dynamics", "tone", "drive", "motion", "space",
+order = ["instruments", "poly", "mono", "drums", "drum_synths", "midi", "dynamics", "tone", "drive", "motion", "space",
          "pitch", "eighties", "pedals", "seventies", "modern_pedals", "voice", "strips", "sources", "filters", "vintage", "control",
          "generators", "nature", "chaos", "life", "processors", "tools", "proteins"]
 
@@ -138,6 +138,8 @@ for shelf in order:
     if shelf == "poly":
         out += ['', '<a id="instruments"></a>']
     out += ["", f"## {titles[shelf]}"]
+    if shelf == "drum_synths":
+        out += ["", "[Find a sound by pad](../Instruments/Drums/README.md#studio-46) · [Open Drum Station](DrumStation.md)"]
     for d in shelves[shelf]:
         out += ["", f"### {d['title']}", ""]
         if picture := panel(d):

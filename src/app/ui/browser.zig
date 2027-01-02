@@ -26,6 +26,7 @@ pub const Shelf = enum {
     mappings,
     instruments,
     drums,
+    drum_synths,
     drum_samples,
     midi,
     effects,
@@ -73,6 +74,7 @@ pub const Shelf = enum {
             .mappings => "Mappings",
             .instruments => "Instruments",
             .drums => "Drums",
+            .drum_synths => "Drum synths",
             .drum_samples => "Drum samples",
             .midi => "MIDI effects",
             .effects => "Audio effects",
@@ -123,6 +125,7 @@ pub const Shelf = enum {
             .mappings, .instruments, .drums, .drum_samples, .midi, .effects, .modules, .premade, .proteins, .plugins, .sounds, .songs => null,
             .dynamics, .tone, .drive, .motion, .space, .pitch, .eighties, .pedals, .voice, .strips => .effects,
             .seventies, .modern_pedals => .pedals,
+            .drum_synths => .drums,
             .celestial, .cabinets, .poly, .mono, .modular => .instruments,
             .lead, .pad, .arp, .bass, .piano, .percussion => .poly,
             .sources, .filters, .vintage, .control, .tools, .generators, .nature, .chaos, .life, .processors => .modules,
@@ -157,7 +160,8 @@ pub fn shelfOf(kind: Module.Kind) ?Shelf {
         .track, .tape, .channel, .out, .plugin => null,
         .sh101 => .mono,
         .keys, .mallet, .helix_f8, .artemis, .octavia, .traveler, .leto, .ceres, .ion_p8, .wave16, .mega_parsec, .nimbus, .sample_keys, .cl1_morph, .reef, .grain, .wolf16, .pigeon, .fm1_pocket, .fm1_analog, .fm1_lofi, .fm1_noise, .fm1_phase, .fm1_trio, .fm1_wheel => .poly,
-        .drums, .vampyre, .mutant_snare, .dark_wizard, .monster_clap, .monster_hat, .butterfly_snare, .butterfly_fm, .butterfly_fx, .ton618, .tree_of_life, .water_temple, .stone_temple, .neutron_death, .butterfly_nest, .bullfrog, .comet, .pine_cone, .scorpion, .dust_kick, .dust_snare, .dust_hat, .pulsar_kick, .pulsar_snare, .drumskin, .hammerhead, .cowbird, .razorbill, .hailstone, .starfall, .taiga, .gale, .cinder, .mantis, .locust, .coyote, .boar, .millipede => .drums,
+        .drums, .millipede => .drums,
+        .vampyre, .mutant_snare, .dark_wizard, .monster_clap, .monster_hat, .butterfly_snare, .butterfly_fm, .butterfly_fx, .ton618, .tree_of_life, .water_temple, .stone_temple, .neutron_death, .butterfly_nest, .bullfrog, .comet, .pine_cone, .scorpion, .dust_kick, .dust_snare, .dust_hat, .pulsar_kick, .pulsar_snare, .drumskin, .hammerhead, .cowbird, .razorbill, .hailstone, .starfall, .taiga, .gale, .cinder, .mantis, .locust, .coyote, .boar, .prism_16, .relay_kick, .relay_snare, .relay_clap, .relay_metal, .relay_skin, .macro_kick, .macro_snare, .macro_hat, .macro_bell => .drum_synths,
         .midi_scope, .mpe_bend, .arpeggiator, .chord, .scale, .pitch, .velocity, .random, .chance, .note_length, .note_echo, .ratchet, .euclid, .flyway, .courier, .zones => .midi,
         .compressor, .d1_pressure, .vintage_comp, .dual_compressor, .five_band_comp, .spectral_comp, .river_stone, .drawn_ducker, .procyon, .sirius, .polaris, .regulus, .scorpius, .altair, .spica, .algol, .capella, .canopus, .deneb, .arcturus, .perseids, .almanac, .gate, .denoiser, .limiter, .microdynamics, .clipper, .multiband, .drum_bus, .loudness, .transient, .utility, .macros => .dynamics,
         .eq8, .eq3, .passive_eq, .auto_filter, .filter_bank, .filter_cube, .tuned_bands, .bass_manager, .moonflower, .icicle, .resin, .mangrove, .toad, .walrus, .shale, .lamprey => .tone,
@@ -448,6 +452,17 @@ const Walk = struct {
         if (!w.fold(.{ .shelf = x }, x.name(), b.open.contains(x))) return;
         w.depth += 1;
         defer w.depth -= 1;
+        // The rack stays visible even when the voice collection is expanded.
+        if (x == .drums) {
+            for ([_]Module.Kind{ .drums, .millipede }) |k| w.item(.{ .item = .{ .kind = k } }, x.name());
+            w.shelf(.drum_synths);
+            return;
+        }
+        if (x == .drum_synths) {
+            const drum_voices = @import("drums").titles.voices;
+            for (drum_voices) |voice_info| w.item(.{ .item = .{ .kind = Module.drum(voice_info.kind) } }, x.name());
+            return;
+        }
         for (std.enums.values(Shelf)) |y| if (y.above() == x) w.shelf(y);
         for (kinds) |k| if (shelfOf(k) == x) w.item(.{ .item = .{ .kind = k } }, x.name());
         switch (x) {

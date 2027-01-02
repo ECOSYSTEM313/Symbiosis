@@ -134,7 +134,7 @@ Requires **Zig 0.17.1** (and Apple Command Line Tools on macOS). On the first ma
 | | | |
 | --- | --- | --- |
 | ![Modular Rack](../src/app/assets/rack.png)<br>**The Rack** — Freeform audio, CV & note cable patching | ![CV Cables](../src/app/assets/cv-cables.png)<br>**Parameter CV** — Bipolar depth & muted rack cables | ![Wavetable & Granular](../src/app/assets/waves.png)<br>**Wavetable & Granular** — Custom sample tables & grain clouds |
-| ![West Coast](../src/app/assets/west.png)<br>**West Coast Modules** — Complex oscs, folders & low-pass gates | ![Driftwood](../src/app/assets/driftwood.png)<br>**Driftwood** — Modal & physical bar/string resonators | ![Physical Models](../src/app/assets/played.png)<br>**Bowed & Blown** — Gossamer, Bulrush, Bullfrog, Comet & Pine Cone |
+| ![West Coast](../src/app/assets/west.png)<br>**West Coast Modules** — Complex oscs, folders & low-pass gates | ![Driftwood](../src/app/assets/driftwood.png)<br>**Driftwood** — Modal & physical bar/string resonators | ![Physical Models](../src/app/assets/played.png)<br>**Bowed & Blown** — Gossamer, Bulrush, Membrane P2, Cymbal Gong P1 & Shaker P1 |
 | [![Glowworm](EffectPanels/preamp-three-stage.png)](EffectPanels.md#preamp)<br>**Glowworm** — Thirteen preamp circuits | ![Clocks & Routers](../src/app/assets/works.png)<br>**Clock & Logic** — Orb Weaver, Cicada, Stepping Stones & rivers | ![Modular Wilds](../src/app/assets/wilds.png)<br>**Modular Wilds** — Beehive, Dragonfly, Centipede & Crossroads |
 | ![Modular Marsh](../src/app/assets/marsh.png)<br>**Modular Marsh** — Burst C01, Walker C02, Quad LFO C03 & Tied VCF F05 | ![Four Winds Vector](../src/app/assets/vector.png)<br>**Four Winds** — 2D vector synthesis & voice path mixer | ![Motion](../src/app/assets/motion.png)<br>**Motion** — Physics, chaos, gravity sequencers & Mod Matrix |
 | ![Macros](../src/app/assets/macros.png)<br>**Macros** — Multi-target parameter reins & scaling | ![Plug-in Patch Bay](../src/app/assets/patchbay.png)<br>**Plug-in Patch Bay** — Expose AU/CLAP/VST3 params & meters as jacks | ![Guest Plug-in](../src/app/assets/guest.png)<br>**Exported Plug-ins** — 185 Symbiosis devices as VST3/CLAP/AU |
@@ -1479,29 +1479,29 @@ Twelve oscillators run at the top, one for each note of the scale, and below eac
 
 ### Drums
 
-![Drum Station in Devices with a Dust Kick, pad mixer and transient controls](../src/app/assets/canyon48-rack.png)
+[![Drum Station with the pad map, mixer, effects and Wolf 16](DrumStationStrip.png)](DrumStation.md)
 
 Click a [Drum Station](#drum-station) pad to play it and show its settings. The arrows put another synth on it or leave it empty. **LEVEL** and **PAN** belong to the pad. A hit silences the other pads with the same **CHOKE** number, as a closed hi-hat does with an open one. The pad mixer’s **ATTACK** and **SUSTAIN** shape the strike and tail of samples and synths. Old kits keep General MIDI aliases until you load a sound on the corresponding upper pad.
 
-Fifteen of the synths are ports of plug-ins by the same author. Each of them also works on its own:
+Open **Drums → Drum synths** for all 46 voices. [Studio 46 and Circuit 16](../Instruments/Drums/README.md) are ready to play. **TOUCH** opens the large step buttons. On drum-only tracks, [Chrono](ChronoDrums.md) shows rhythm and groove tools. Several of the original voices began as independent plug-ins.
 
 | Synth | Sound |
 | --- | --- |
-| [Vampyre](https://github.com/deastrobooking/VAMPYRE) | Kick on a low-pass gate |
-| [Mutant K02](https://github.com/deastrobooking/Snare), [Wizard K03](https://github.com/deastrobooking/DARK_WIZARD) | Snares |
-| [Clap K04](https://github.com/deastrobooking/Monster_Clap) | Clap of up to twelve layers |
-| [Hat K05](https://github.com/deastrobooking/MONSTER_HAT) | Closed and open hi-hat in seven flavours |
-| [Cambria K06](https://github.com/deastrobooking/BUTTERFLY-SNARE), [Moth FM K07](https://github.com/deastrobooking/BUTTERFLY_FM), [Moth FX K08](https://github.com/deastrobooking/BUTTERFLY-FX) | Sound chips: whole kits, four-operator FM, arcade effects |
-| [TON 618](https://github.com/deastrobooking/TON_618), [Neutron K12](https://github.com/deastrobooking/Neutron_Death) | Impacts |
-| [Sylva K09](https://github.com/deastrobooking/TREEOFLIFE) | Animal voices |
-| [Tide K10](https://github.com/deastrobooking/Water_Temple), [Basalt K11](https://github.com/deastrobooking/STONE_TEMPLE) | Water and struck stone |
-| [Nest K13](https://github.com/deastrobooking/BUTTERFLY_NEST) | Choose among 28 drum voices with **MODEL**, including struck objects, a plucked string, a bongo and analog drum kits. Box Elder has the same 28 voices and an output filter |
+| [LPG Kick X1](https://github.com/deastrobooking/VAMPYRE) | Kick on a low-pass gate |
+| [Skin Snare P1](https://github.com/deastrobooking/Snare), [Analog Snare X3](https://github.com/deastrobooking/DARK_WIZARD) | Snares |
+| [Analog Clap X1](https://github.com/deastrobooking/Monster_Clap) | Clap of up to twelve layers |
+| [Analog Hat X2](https://github.com/deastrobooking/MONSTER_HAT) | Closed and open hi-hat in seven flavours |
+| [Chip Drum E1](https://github.com/deastrobooking/BUTTERFLY-SNARE), [FM Drum E2](https://github.com/deastrobooking/BUTTERFLY_FM), [Arcade FX E1](https://github.com/deastrobooking/BUTTERFLY-FX) | Sound chips: whole kits, four-operator FM, arcade effects |
+| [Impact E1](https://github.com/deastrobooking/TON_618), [Impact E2](https://github.com/deastrobooking/Neutron_Death) | Impacts |
+| [Animal FX E1](https://github.com/deastrobooking/TREEOFLIFE) | Animal voices |
+| [Water P1](https://github.com/deastrobooking/Water_Temple), [Stone P1](https://github.com/deastrobooking/STONE_TEMPLE) | Water and struck stone |
+| [Drum Bank E1](https://github.com/deastrobooking/BUTTERFLY_NEST) | Choose among 28 drum voices with **MODEL**, including struck objects, a plucked string, a bongo and analog drum kits. Box Elder has the same 28 voices and an output filter |
 | [Wolf 16](https://github.com/deastrobooking/Wolf-16-Sampler) | A sampler with eight original sounds, fifteen Grain drums and your own samples |
-| Dust Kick K18, Dust SD K19, Dust Hat K20 | Compact vintage voices with pitch and decay. Shape the beater, snare snap or metallic partials |
-| Pulsar BD K21, Pulsar SD K22 | Tune the body with **ROOT**, **OCTAVE** and **CENTS**. Set the attack with **FM**, **RATIO** and **FM MS** |
-| Drumskin K23 | Modeled tom, snare or bass drum. Adjust strike position, stick hardness and decay |
+| Analog Kick X1, Analog Snare X1, Analog Hat X1 | Compact vintage voices with pitch and decay. Shape the beater, snare snap or metallic partials |
+| FM Kick E1, FM Snare E1 | Tune the body with **ROOT**, **OCTAVE** and **CENTS**. Set the attack with **FM**, **RATIO** and **FM MS** |
+| Skin Drum P1 | Modeled tom, snare or bass drum. Adjust strike position, stick hardness and decay |
 
-Three more are [physical models](#strings-pipes-and-things-that-are-hit) and have no original: **Bullfrog**, a drum skin, **Comet**, cymbals and gongs, and **Pine Cone**, things that are shaken. **Scorpion** adds up to eight tones that fall and fade, each in its own time, and folds them together. **TONES OF** lays them as those of a string, a skin, metal or glass. It makes kicks, toms, cowbells and hats, and much between them.
+Three more are [physical models](#strings-pipes-and-things-that-are-hit) and have no original: **Membrane P2**, a drum skin, **Cymbal Gong P1**, cymbals and gongs, and **Shaker P1**, things that are shaken. **Scorpion** adds up to eight tones that fall and fade, each in its own time, and folds them together. **TONES OF** lays them as those of a string, a skin, metal or glass. It makes kicks, toms, cowbells and hats, and much between them.
 
 **Your own samples:** drop them on the pads or on a Wolf 16, or open them with **LOAD**. On a pad, several files fill the pads that follow. Besides sound files it reads the raw `.brr` blocks of the console.
 
@@ -1578,18 +1578,18 @@ Find the circuit-modeled drums on the **Drums** shelf. Each is an instrument for
 
 | Module | What you hear |
 | --- | --- |
-| Hammerhead K24 | Three kicks. **Struck** booms, **Bent** knocks and **Tight** is short and exact. **HOLD MS** keeps the pitch up before it falls |
-| Cowbird K25 | A cowbell, a rim shot and a snare. **SPREAD** moves their two tones apart |
-| Razorbill K26 | Metal, wood and lasers. **RATIO** and **INDEX** choose which, **FOLD** makes it harder |
-| Hailstone K27 | An electronic tom of the eighties |
-| Starfall K28 | Disco toms and lasers. **LFO HZ** goes up to 2 kHz |
-| Taiga K29 | A dark drum with a filter that howls and tears |
-| Gale K30 | A tone with wind in it. Slow wind rattles, fast wind hisses |
-| Cinder K31 | A tube that starves. It chokes on loud hits and recovers over **BACK MS** |
-| Boar K35 | Six oscillators into a folder. **SPREAD** takes them from a tone to clang |
-| Mantis K32 | Eight sounds of an FM chip, from kick to clang, with the rough output of an old console |
-| Locust K33 | Hats, a cymbal and a snare from such a chip |
-| Coyote K34 | A skin or a stiff bar. **STRETCH** moves the overtones apart, **PLACE** is where it is hit |
+| Kick Trio X1 | Three kicks. **Struck** booms, **Bent** knocks and **Tight** is short and exact. **HOLD MS** keeps the pitch up before it falls |
+| Bell Rim X1 | A cowbell, a rim shot and a snare. **SPREAD** moves their two tones apart |
+| Fold FM E1 | Metal, wood and lasers. **RATIO** and **INDEX** choose which, **FOLD** makes it harder |
+| Sweep Tom X1 | An electronic tom of the eighties |
+| Disco Tom X2 | Disco toms and lasers. **LFO HZ** goes up to 2 kHz |
+| Resonant X1 | A dark drum with a filter that howls and tears |
+| Noise Drum X1 | A tone with wind in it. Slow wind rattles, fast wind hisses |
+| Tube Drum X1 | A tube that starves. It chokes on loud hits and recovers over **BACK MS** |
+| Metal Fold X2 | Six oscillators into a folder. **SPREAD** takes them from a tone to clang |
+| Chip FM E3 | Eight sounds of an FM chip, from kick to clang, with the rough output of an old console |
+| Chip Metal E1 | Hats, a cymbal and a snare from such a chip |
+| String Drum P3 | A skin or a stiff bar. **STRETCH** moves the overtones apart, **PLACE** is where it is hit |
 
 - **Every one has the same jacks:** **Notes**, **Gate**, **Velo** and **Pitch**. A gate strikes it, and without a cable in **Velo** the height of the gate is the force.
 - Set **KEYS** to **Follow** to play melodies on it. On **Fixed**, every note has the pitch of the knob.
@@ -2436,15 +2436,15 @@ Start with a simple waveform. Add harmonics by folding it, build undertones by d
 
 ### Strings, pipes and things that are hit
 
-![Gossamer with a bowed wave, Bulrush with a reed on a cone, Bullfrog, Comet and Pine Cone](../src/app/assets/played.png)
+![Gossamer with a bowed wave, Bulrush with a reed on a cone, Membrane P2, Cymbal Gong P1 and Shaker P1](../src/app/assets/played.png)
 
 Nothing in these is a recording or a wave from a table. Each works out how a thing moves, and the picture shows the wave that comes of it.
 
 - **Gossamer** is a string. Two waves run along it, and a **Finger**, a **Hammer** or a **Bow** meets them where **PLACE** says. A hammer of felt is thrown off by the waves that come back, and a bow holds the string until it slips. **STIFF** pulls the high tones apart as in a piano. With up to three **STRINGS** on one **BRIDGE**, a note first fades quickly and then rings on. **BODY** puts it on a guitar, a violin, a cello, a soundboard or a banjo.
 - **Bulrush** is a pipe. A **Reed** on a **Straight** bore gives the hollow sound of a clarinet, on a **Cone** the full one of a saxophone. **Lips** make a horn of it, and an **Air jet** a flute or, on a stopped pipe, a pan flute. **BREATH** is how hard it is blown, and **BLARE** lets loud waves grow steep on their way, as in brass. The pipe corrects its own pitch the way a player does.
-- **Bullfrog** is a round skin. In the middle a hit only sounds the few tones that move there, towards the rim more of them. Hard hits begin higher, by as much as **BEND** says. **KETTLE** pulls the tones towards the clear pitch of timpani, and **WIRES** make a snare of it.
-- **Comet** is thin metal with 64 tones. **WASH** lets the wide swing of the low ones pass their strength on to higher ones. So a hard hit gets brighter after it has begun, a soft mallet makes a tam-tam open slowly, and a soft hit does neither. **GLIDE** bends a gong, and **SIZZLE** adds rivets.
-- **Pine Cone** is what beads do in a gourd: a shake puts something in, and they hit at random until it is used up. **THING** is a maraca, a shaker, a cabasa, a tambourine, sleigh bells, a guiro, a rain stick or wind chimes. **MOVE MS** is how long the hand takes, **BACK** how strong the way back is.
+- **Membrane P2** is a round skin. In the middle a hit only sounds the few tones that move there, towards the rim more of them. Hard hits begin higher, by as much as **BEND** says. **KETTLE** pulls the tones towards the clear pitch of timpani, and **WIRES** make a snare of it.
+- **Cymbal Gong P1** is thin metal with 64 tones. **WASH** lets the wide swing of the low ones pass their strength on to higher ones. So a hard hit gets brighter after it has begun, a soft mallet makes a tam-tam open slowly, and a soft hit does neither. **GLIDE** bends a gong, and **SIZZLE** adds rivets.
+- **Shaker P1** is what beads do in a gourd: a shake puts something in, and they hit at random until it is used up. **THING** is a maraca, a shaker, a cabasa, a tambourine, sleigh bells, a guiro, a rain stick or wind chimes. **MOVE MS** is how long the hand takes, **BACK** how strong the way back is.
 
 ### Chameleon
 
@@ -2693,15 +2693,15 @@ Start with an empty device or one of 43 examples in **LAB → NEW** or the brows
 
 ![Polar J2 Lab in Phase Workshop with its blocks, cables and editable source](../src/app/assets/phase-workshop.png)
 
-**LAB+** on Shuffle S6, Stutter P4, Polar J2, Compand C8, Shift R8, Fan Q7, Gate Echo D4, Burst C01, Hammerhead K24, Clap K04 and Flecks T16 builds a separate Protein on the same rack row. It captures the shared knob settings and opens the patch for editing. The original keeps playing through its cables. Connect the new device in **RACK** when you want to use it.
+**LAB+** on Shuffle S6, Stutter P4, Polar J2, Compand C8, Shift R8, Fan Q7, Gate Echo D4, Burst C01, Kick Trio X1, Analog Clap X1 and Flecks T16 builds a separate Protein on the same rack row. It captures the shared knob settings and opens the patch for editing. The original keeps playing through its cables. Connect the new device in **RACK** when you want to use it.
 
 On Drum Station, choose a supported pad and click **LAB+** on the kit in Rack. On [Push 1](PUSH_1.md), **Shift + Device** does the same in drum Note mode. These four starters isolate parts of the original devices so you can edit them independently.
 
 | Rack device | Protein | What it takes from the device |
 | --- | --- | --- |
 | Burst C01 | Burst C01 Lab | Pulse count, width and gap. A synced gap becomes milliseconds at the current tempo. Set **BEATS** to zero for external triggers. |
-| Hammerhead K24 | Clay Pot | Pitch, sweep, hold, fall and decay. Try reshaping the fall by adding a fourth argument to `drop`. |
-| Clap K04 | Rain Clap | Number of hands and tail length. Change **GAP** to separate the individual strikes. |
+| Kick Trio X1 | Clay Pot | Pitch, sweep, hold, fall and decay. Try reshaping the fall by adding a fourth argument to `drop`. |
+| Analog Clap X1 | Rain Clap | Number of hands and tail length. Change **GAP** to separate the individual strikes. |
 | [Flecks T16](EffectPanels.md#flecks) | Backscatter | Threshold as a linear amplitude, grain length, reverse probability and mix level. A delayed trigger places the attack near the middle of each grain. |
 
 Each starter has a single output. The comments in **CODE** explain how to choose a signal or turn off the built-in test modulation. Shift R8 Lab uses **STEPS** as the starting tap on an eight-stage register. Gate Echo D4 Lab takes its starting delay in milliseconds at the current tempo, up to two seconds. Set **BEATS** to zero on that starter to use only external gates.
@@ -3188,7 +3188,7 @@ If the end came while a song was being opened, one of its plug-ins may be the re
 - **The audio thread never waits, allocates or frees.** MIDI has a thread of its own, and notes carry the time at which they are heard. The clock of an audio input drifts against that of the output, and the input is resampled to follow it.
 - **A clock is a line.** The ticks of a MIDI clock come a little too early or too late. The song glides along the straight line through the last two beats of them, and a quicker line tells when the tempo has really changed. A tick that gets lost on the way is counted when the next ones prove that it is missing, so the song does not stay behind.
 - **A silent rack rests.** After ten seconds of silence while stopped, the modules pause until a key, a knob, a cable or Play wakes them. Voices that nobody hears are skipped, and a pad only costs time while it sounds.
-- **The sound is checked against the original.** [tests/gliese-710.txt](../tests/gliese-710.txt) holds the output of GLIESE_710 for 374 settings, written by [tests/gliese-710.cpp](../tests/gliese-710.cpp). [tests/drums.txt](../tests/drums.txt) does the same for the drum synths, with 91 settings from [tests/drums.cpp](../tests/drums.cpp), and [tests/nest.txt](../tests/nest.txt) for Nest K13, with 84 from [tests/nest.cpp](../tests/nest.cpp). [tests/spectre.txt](../tests/spectre.txt) covers the parts of Spectre-Filter and comes from [tests/spectre.rs](../tests/spectre.rs). [tests/z1.txt](../tests/z1.txt) covers the parts of Z1, with 356 settings from [tests/z1.cpp](../tests/z1.cpp), and [tests/z1-chain.txt](../tests/z1-chain.txt) its effects, with 48 from [tests/z1-chain.cpp](../tests/z1-chain.cpp). [tests/caves.txt](../tests/caves.txt), [tests/elder.txt](../tests/elder.txt), [tests/wolf-space.txt](../tests/wolf-space.txt), [tests/wolf-brr.txt](../tests/wolf-brr.txt) and [tests/wolf.txt](../tests/wolf.txt) cover Caves R02, Box Elder and Wolf 16, with 120 settings and 128 blocks of samples from the C++ files beside them. The other effects, the MIDI effects and the vintage circuits are not ports. Their tests measure what they do. The loudness meter is held against tones from EBU Tech 3341 and 3342.
+- **The sound is checked against the original.** [tests/gliese-710.txt](../tests/gliese-710.txt) holds the output of GLIESE_710 for 374 settings, written by [tests/gliese-710.cpp](../tests/gliese-710.cpp). [tests/drums.txt](../tests/drums.txt) does the same for the drum synths, with 91 settings from [tests/drums.cpp](../tests/drums.cpp), and [tests/nest.txt](../tests/nest.txt) for Drum Bank E1, with 84 from [tests/nest.cpp](../tests/nest.cpp). [tests/spectre.txt](../tests/spectre.txt) covers the parts of Spectre-Filter and comes from [tests/spectre.rs](../tests/spectre.rs). [tests/z1.txt](../tests/z1.txt) covers the parts of Z1, with 356 settings from [tests/z1.cpp](../tests/z1.cpp), and [tests/z1-chain.txt](../tests/z1-chain.txt) its effects, with 48 from [tests/z1-chain.cpp](../tests/z1-chain.cpp). [tests/caves.txt](../tests/caves.txt), [tests/elder.txt](../tests/elder.txt), [tests/wolf-space.txt](../tests/wolf-space.txt), [tests/wolf-brr.txt](../tests/wolf-brr.txt) and [tests/wolf.txt](../tests/wolf.txt) cover Caves R02, Box Elder and Wolf 16, with 120 settings and 128 blocks of samples from the C++ files beside them. The other effects, the MIDI effects and the vintage circuits are not ports. Their tests measure what they do. The loudness meter is held against tones from EBU Tech 3341 and 3342.
 
 ### What differs from the originals
 
@@ -3247,7 +3247,7 @@ If the end came while a song was being opened, one of its plug-ins may be the re
 - Ricochet draws on the bouncing delay idea in [Bram’s Bouncy](https://github.com/bdejong/smartelectronix). Flecks draws on the pulses and microsplices in [DISC_X](https://github.com/deastrobooking/DISC_X). Both use native Zig processing. Flecks can play eight cuts at once. If all eight are busy, a strike can still update Position while the cuts finish.
 - DICE was checked with tests and has not been judged by ear. It cannot be played from a keyboard, its shortest repeat is 1/64, and it keeps a slice of at most four seconds.
 - Bowed strings of Driftwood have twelve tones and one bow, so they sound more like a simple string than a violin. Gossamer comes closer.
-- Gossamer, Bulrush, Bullfrog, Comet and Pine Cone follow published models of such instruments, with values that were chosen and not measured from one. Bulrush has no finger holes: every note is a whole pipe of another length. Blown very hard, some notes on a cone jump an octave up. The lowest bowed strings can do so too. A Gossamer moves in one direction only, and cannot be touched along its length.
+- Gossamer, Bulrush, Membrane P2, Cymbal Gong P1 and Shaker P1 follow published models of such instruments, with values that were chosen and not measured from one. Bulrush has no finger holes: every note is a whole pipe of another length. Blown very hard, some notes on a cone jump an octave up. The lowest bowed strings can do so too. A Gossamer moves in one direction only, and cannot be touched along its length.
 - The [old equalizers](#old-equalizers) run at the rate of the session, so a hard drive on bright sounds folds back some overtones. In the channel, the lowest and highest places of some switches are out of reach of the knobs. Songs with one of them, or with a captured mix, need this version.
 - The [voice effects](#voices) were measured with made-up vowels and a computer voice, and nobody has judged them by ear yet. Philomel P11 and Chorale P12 leave chords and very rough voices as they are, where they find no single pitch. Utterance P14 rounds its numbers by tables of our own, and its table of speech sounds is made from vowel figures and guesses, not from any toy. The vowels of Howler P10 are averages of men from a study of 1952. Its horns, tubes and microphones, the banks of Magpie and the machines of Foghorn have values that were chosen and not measured from devices.
 - Opal, Ruby, Garnet, Sapphire and Amethyst follow published methods, with values that were chosen by calculation and tests. Garnet works on both sides together and finds its waves in their sum. Sapphire uses the same ball-shaped head for everybody.
@@ -3565,61 +3565,76 @@ All sequencers share CLOCK (Off to 8/1), RATE HZ, SEED, SCALE, ROOT, LOW KEY, SP
 
 Every drum device in Symbiosis. Most take notes, a gate and velocity, and send audio to **Out**. The drum modules that begin with a hit also take **Pitch**. Settings named in capitals are the knobs in the app.
 
+#### Circuit, optical and macro percussion
+
+| Device | What it does | Key controls |
+| --- | --- | --- |
+| Analog Kick X2 | A momentary tuning switch adds a knock to a resonant bass drum. | SWEEP, SWITCH MS, KNOCK, LOSS |
+| Analog Snare X2 | Two resonances with a separate wire envelope. | UPPER HZ, SNAP, WIRE MS |
+| Analog Clap X2 | Up to eight separate bursts or a maraca. | SOUND, BURSTS, SPACE MS, ROOM |
+| Analog Metal X1 | Closed and open hats, crash and bell. | SOUND, SPREAD, SHINE, GRIT |
+| Analog Toms X1 | Three toms, three congas, rim and clave. | SOUND, BEND, STICK, SHELL |
+| Optical Perc E1 | Sixteen optical rings pair harmonics with pulse counts. | RINGS, CYCLE HZ, TURNS, BLUR |
+| Macro Kick E1 | Struck macro oscillator with a pitch transient. | DROP, SWEEP, DRIVE |
+| Macro Snare E1 | Mix two skins and filtered wire noise. | RATIO, WIRES, RATTLE |
+| Macro Hat E1 | Balance pulse oscillators and noise. | METALS, BRIGHT, NOISE |
+| Modal Bell P1 | Move from a bar to a struck plate. | PLACE, BRIGHT, SHAPE |
+
 #### Synthesised kicks, snares and hats
 
 | Device | What it does | Key controls |
 | --- | --- | --- |
-| Vampyre K01 | Kick built on a low-pass gate, with a choice of four models. | MODEL, TUNE, DROP, SUB |
-| Mutant K02 [Mutant Snare] | Snare with four models, from dry to bloom to snap. | MODEL, TUNE, TENSION, WIRES |
-| Wizard K03 [Dark Wizard] | Snare with four models, from dry and snappy to dusty. | MODEL, TUNE, WIRE, NOISE |
-| Hat K05 [Monster Hat] | Closed and open hi-hat in seven flavours. | MODEL, OPEN DEC, CLOSED D, METALLIC |
-| Dust Kick K18 | Compact analog-style kick with pitch and decay. | PITCH HZ, DECAY MS, BEND, BEATER |
-| Dust SD K19 | Compact analog-style snare with a resonant body and noise. | PITCH HZ, DECAY MS, SNAP, TONE |
-| Dust Hat K20 | Compact metallic hi-hat; short decay for closed, long for open. | PITCH HZ, DECAY MS, METAL |
-| Pulsar BD K21 | Kick with a tuned FM body and oversampled FM. | ROOT, OCTAVE, FM MS, BEND |
-| Pulsar SD K22 | Snare with a tuned FM body and a wire layer. | ROOT, OCTAVE, FM, WIRES |
-| Hammerhead K24 | Three kick circuits: a struck network, a bent triangle and a tight sweep. | CORE, PITCH HZ, SWEEP, HOLD MS |
+| LPG Kick X1 | Kick built on a low-pass gate, with a choice of four models. | MODEL, TUNE, DROP, SUB |
+| Skin Snare P1 | Snare with four models, from dry to bloom to snap. | MODEL, TUNE, TENSION, WIRES |
+| Analog Snare X3 | Snare with four models, from dry and snappy to dusty. | MODEL, TUNE, WIRE, NOISE |
+| Analog Hat X2 | Closed and open hi-hat in seven flavours. | MODEL, OPEN DEC, CLOSED D, METALLIC |
+| Analog Kick X1 | Compact analog-style kick with pitch and decay. | PITCH HZ, DECAY MS, BEND, BEATER |
+| Analog Snare X1 | Compact analog-style snare with a resonant body and noise. | PITCH HZ, DECAY MS, SNAP, TONE |
+| Analog Hat X1 | Compact metallic hi-hat; short decay for closed, long for open. | PITCH HZ, DECAY MS, METAL |
+| FM Kick E1 | Kick with a tuned FM body and oversampled FM. | ROOT, OCTAVE, FM MS, BEND |
+| FM Snare E1 | Snare with a tuned FM body and a wire layer. | ROOT, OCTAVE, FM, WIRES |
+| Kick Trio X1 | Three kick circuits: a struck network, a bent triangle and a tight sweep. | CORE, PITCH HZ, SWEEP, HOLD MS |
 
 #### Clap, FM and chip drums
 
 | Device | What it does | Key controls |
 | --- | --- | --- |
-| Clap K04 [Monster Clap] | Clap made of up to twelve layered bursts, with optional room. | MODEL, LAYERS, SPREAD, SIZE |
-| Cambria K06 [Butterfly Snare] | Chip-style drums with kick, snare, tom, hat, clap and zap voices. | MODEL, VOICE, SWEEP, BITS |
-| Moth FM K07 [Butterfly FM] | Four-operator FM drums: kick, snare, tom, hat, clap and FX voices. | MODEL, VOICE, FM, FEEDBACK |
-| Moth FX K08 [Butterfly FX] | Arcade effects: lasers, blasts, coins and shards. | MODEL, TUNE, SWEEP, MOTION |
-| Mantis K32 | Chip FM drums from four operators in whole-number steps, with eight sounds. | SOUND, PITCH, WAVE, OUTPUT |
-| Locust K33 | Chip-style cymbals made from the phase bits of such a chip. | SOUND, PITCH HZ, SPREAD, NOISE |
-| Razorbill K26 | Folded FM drum built from two sines that pass through zero. | WAY, PITCH HZ, INDEX, FOLD |
+| Analog Clap X1 | Clap made of up to twelve layered bursts, with optional room. | MODEL, LAYERS, SPREAD, SIZE |
+| Chip Drum E1 | Chip-style drums with kick, snare, tom, hat, clap and zap voices. | MODEL, VOICE, SWEEP, BITS |
+| FM Drum E2 | Four-operator FM drums: kick, snare, tom, hat, clap and FX voices. | MODEL, VOICE, FM, FEEDBACK |
+| Arcade FX E1 | Arcade effects: lasers, blasts, coins and shards. | MODEL, TUNE, SWEEP, MOTION |
+| Chip FM E3 | Chip FM drums from four operators in whole-number steps, with eight sounds. | SOUND, PITCH, WAVE, OUTPUT |
+| Chip Metal E1 | Chip-style cymbals made from the phase bits of such a chip. | SOUND, PITCH HZ, SPREAD, NOISE |
+| Fold FM E1 | Folded FM drum built from two sines that pass through zero. | WAY, PITCH HZ, INDEX, FOLD |
 
 #### Sound-effect and impact drums
 
 | Device | What it does | Key controls |
 | --- | --- | --- |
-| TON 618 | Impact drum with energy, a jet burst and a resonant body. | ENERGY, JET, BODY, RATIO |
-| Neutron K12 [Neutron Death] | Impact drum built from a particle model, with four models from stable to singularity. | MODEL, MASS, HORIZON, IMPACT |
-| Sylva K09 [Tree of Life] | Animal voices: bird syrinx, insect, mammal larynx and reptile hiss. | FAMILY, SPECIES, GESTURE, CHAOS |
-| Scorpion K17 | Up to eight falling tones added together; kicks, toms, cowbells and hats. | TONES OF, WAVE, TONES, FOLD |
-| Starfall K28 | Disco tom whose slow oscillator sweeps from 0.1 Hz to 2 kHz. | WAVE, SWEEP, LFO HZ, RING |
-| Gale K30 | Windy tone where noise moves the frequency through zero. | WIND, WIND HZ, SWEEP, NOISE |
-| Cinder K31 | Starved tube drum whose voltage sags on loud hits and recovers. | STARVE, SAG, BACK MS, CHAOS |
-| Taiga K29 | Howling drum whose too-slow filter tears on loud hits. | HOWL, CUTOFF, F SWEEP, NOISE |
-| Hailstone K27 | Swept tom with a four-pole filter that closes with the hit. | SWEEP, FALL MS, CUTOFF, F SWEEP |
-| Boar K35 | Six oscillators added together and folded, with a stick of noise. | SPREAD, SHAPE, FOLD, ATTACK |
-| Cowbird K25 | Bell, rim shot or two-tone snare, chosen by SOUND. | SOUND, PITCH, SPREAD, SNAP |
-| Tide K10 [Water Temple] | Water sounds, or kick, snare, hat, rock, wave and hand slap. | VOICE, SIZE, WAVE, CAVITATE |
-| Basalt K11 [Stone Temple] | Struck stone in granite, slate, quartz or obsidian, or morphed between them. | STONE, MORPH, HARDNESS, STRIKE |
+| Impact E1 | Impact drum with energy, a jet burst and a resonant body. | ENERGY, JET, BODY, RATIO |
+| Impact E2 | Impact drum built from a particle model, with four models from stable to singularity. | MODEL, MASS, HORIZON, IMPACT |
+| Animal FX E1 | Animal voices: bird syrinx, insect, mammal larynx and reptile hiss. | FAMILY, SPECIES, GESTURE, CHAOS |
+| Additive E1 | Up to eight falling tones added together; kicks, toms, cowbells and hats. | TONES OF, WAVE, TONES, FOLD |
+| Disco Tom X2 | Disco tom whose slow oscillator sweeps from 0.1 Hz to 2 kHz. | WAVE, SWEEP, LFO HZ, RING |
+| Noise Drum X1 | Windy tone where noise moves the frequency through zero. | WIND, WIND HZ, SWEEP, NOISE |
+| Tube Drum X1 | Starved tube drum whose voltage sags on loud hits and recovers. | STARVE, SAG, BACK MS, CHAOS |
+| Resonant X1 | Howling drum whose too-slow filter tears on loud hits. | HOWL, CUTOFF, F SWEEP, NOISE |
+| Sweep Tom X1 | Swept tom with a four-pole filter that closes with the hit. | SWEEP, FALL MS, CUTOFF, F SWEEP |
+| Metal Fold X2 | Six oscillators added together and folded, with a stick of noise. | SPREAD, SHAPE, FOLD, ATTACK |
+| Bell Rim X1 | Bell, rim shot or two-tone snare, chosen by SOUND. | SOUND, PITCH, SPREAD, SNAP |
+| Water P1 | Water sounds, or kick, snare, hat, rock, wave and hand slap. | VOICE, SIZE, WAVE, CAVITATE |
+| Stone P1 | Struck stone in granite, slate, quartz or obsidian, or morphed between them. | STONE, MORPH, HARDNESS, STRIKE |
 
 #### Acoustic and physical drums
 
 | Device | What it does | Key controls |
 | --- | --- | --- |
-| Bullfrog K14 | Round drum skin with hard hits that begin higher; can be made into a snare. | PITCH HZ, BEND, KETTLE, WIRES |
-| Drumskin K23 | Modelled tom, snare or bass drum with stick and strike position. | SHELL, PITCH HZ, STICK, POSITION |
-| Coyote K34 | Stiff looped skin whose overtones spread as on a stiff bar. | TENSION, STRETCH, DAMP, PLACE |
-| Nest K13 [Butterfly Nest] | Twenty-eight drums in one, chosen with MODEL: struck objects, a string, a bongo and classic analog kits. | MODEL, OBJECT, MATERIAL, STRIKER |
-| Comet K15 | Thin metal with 64 tones for cymbals and gongs. | METAL, WASH, GLIDE, SIZZLE |
-| Pine Cone K16 | Shakers, bells and beads in a gourd, chosen with THING. | THING, BEADS, MOVE MS, BACK |
+| Membrane P2 | Round drum skin with hard hits that begin higher; can be made into a snare. | PITCH HZ, BEND, KETTLE, WIRES |
+| Skin Drum P1 | Modelled tom, snare or bass drum with stick and strike position. | SHELL, PITCH HZ, STICK, POSITION |
+| String Drum P3 | Stiff looped skin whose overtones spread as on a stiff bar. | TENSION, STRETCH, DAMP, PLACE |
+| Drum Bank E1 | Twenty-eight drums in one, chosen with MODEL: struck objects, a string, a bongo and classic analog kits. | MODEL, OBJECT, MATERIAL, STRIKER |
+| Cymbal Gong P1 | Thin metal with 64 tones for cymbals and gongs. | METAL, WASH, GLIDE, SIZZLE |
+| Shaker P1 | Shakers, bells and beads in a gourd, chosen with THING. | THING, BEADS, MOVE MS, BACK |
 
 #### Drum machines and the pad rack
 

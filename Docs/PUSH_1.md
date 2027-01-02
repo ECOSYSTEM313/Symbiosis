@@ -32,9 +32,9 @@ The first column is **Canyon 48**. Select any of the other seven columns and pre
 
 | Drum bank | What to try |
 | --- | --- |
-| A | Start with the kick and snare on pads 1 and 2. Pads 3 and 4 share a choke group. The clap on 13 and Hammerhead on 16 have **LAB+** starters. |
+| A | Start with the kick and snare on pads 1 and 2. Pads 3 and 4 share a choke group. The clap on 13 and Kick Trio X1 on 16 have **LAB+** starters. |
 | B | Sixteen Wolf 16 pads use built-in sounds. Select one and turn encoders 6–8 for tune, decay and cutoff. |
-| C | Try percussion and effects including Basalt K11 on 5, Scorpion K17 on 8 and Starfall K28 on 15. |
+| C | Try percussion and effects including Stone P1 on 5, Additive E1 on 8 and Disco Tom X2 on 15. |
 
 ## Session
 
@@ -120,7 +120,7 @@ The selection follows Drum Station in both directions. White marks the chosen dr
 - **Session** or **Volume** puts eight track levels on the encoders. **Pan & Send** selects pan, **Browse** selects send A and **Shift + Pan & Send** selects send B. The master and tempo encoders keep their jobs.
 - **Track** shows the mixer on the pads. Use the right buttons from the top for level, pan, send A, send B, stop, mute, solo and arm. Each column addresses a track. Press Session to return.
 - **Device** puts the selected device on the encoders. **In / Out** changes banks. **Add Effect / Add Track** steps to the previous or next device.
-- **Shift + Device** opens an editable Protein for a device with **LAB+**. In drum Note mode it uses the selected sound. On the template, select **A13** for Clap K04 or **A16** for Hammerhead K24. Both are in the top row of the lower-left square, at opposite ends. Try changing **HANDS** in Rain Clap or **BEND** in Clay Pot. The original sound keeps its cables. Connect the new Protein in Rack to hear it in the song.
+- **Shift + Device** opens an editable Protein for a device with **LAB+**. In drum Note mode it uses the selected sound. On the template, select **A13** for Analog Clap X1 or **A16** for Kick Trio X1. Both are in the top row of the lower-left square, at opposite ends. Try changing **HANDS** in Rain Clap or **BEND** in Clay Pot. The original sound keeps its cables. Connect the new Protein in Rack to hear it in the song.
 
 ## Checking a controller
 

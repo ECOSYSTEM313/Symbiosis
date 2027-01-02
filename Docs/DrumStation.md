@@ -1,10 +1,20 @@
 # Drum Station
 
-Use **DRUMS** in the clip editor or **STEPS** on a Drum Station rack. The step lanes, 4×4 pad grid and Box view edit the same kit and MIDI clip. Opening the editor keeps the existing sequencer workflow. Choose **PAD GRID** to play the pads and inspect a sound.
+Use **DRUMS** in the clip editor or **STEPS** on a Drum Station rack to open the familiar step lanes. **PAD GRID** puts the kit and the sound inspector side by side. **TOUCH** opens the performance controls. All three views and **BOX** share the same kit and MIDI clip.
+
+![Drum Station rack strip with compact pads, a bank map, three inserts and Wolf 16 controls](DrumStationStrip.png)
+
+The small map on the left shows all 128 pads. The outline marks the visible range. Click or drag there to select a pad silently, or scroll over the pads to move one bank at a time. The rack shows 16 pads. The expanded grid fits two adjacent banks in eight rows when the window is tall enough.
+
+Tap a pad’s name to select and play it. Tap **▶** to hear a different pad while keeping the one you’re editing selected. **M** mutes the pad and **S** solos it. Empty pads show their assigned note.
 
 ![Drum Station in Symbiosis with Wolf 16 selected on pad 8, showing its envelope, filter and three insert effects](DrumStation.png)
 
 ## Build a kit
+
+Choose **Studio 46**, **Circuit 16** or **Empty 128** from Drum Station’s preset menu. [The drum library](../Instruments/Drums/README.md) lists each pad, its MIDI key and a link to the sound model. Save your kit before replacing it.
+
+For guided composition, open [Chrono’s drum editor](ChronoDrums.md). On drum-only tracks the clip controls focus on rhythm and groove. You can also sequence pads from the [hardware grid](PUSH_1.md).
 
 Double-click **Drum Station** under **Drums** or open [the original starter kit](Canyon48.symbiosis). Its 40 sounds occupy banks A–C. [See the kit map and step controls](DRUM_CANYON.md).
 
@@ -14,6 +24,16 @@ Double-click **Drum Station** under **Drums** or open [the original starter kit]
 4. Choose **STEPS** to write hits, edit velocity or add repeats. **COPY** and **SWAP** carry the voice, mixer and insert settings together. The destination selector appears along the bottom.
 
 Trim a sample, choose **EQUAL** or **ATTACKS** and check the slice markers. With pad 1 selected, **128** and **SLICE** fill all eight banks. The editor asks before replacing occupied neighbors. A shorter cut can start on any pad with enough space after it.
+
+## Sequence by touch
+
+Select a pad and press **TOUCH** on the rack or in the editor. In **Controls → Steps**, choose a bank on the left and tap the sound you want to sequence. The 16 numbered buttons on the right toggle hits for that pad, reading left to right from the top row. The arrows below them move between pages of the clip. The arrows next to **SCENE** switch clips.
+
+![Drum Station touch page with four rows of pads beside a sixteen-step pattern for pad 8](DrumStationTouch.png)
+
+Use **LAUNCH** to hear the clip. **DRUM GRID** returns to the step lanes for detailed editing. **PAD SOUND** opens the rack controls for the selected pad. The compact step layout stays available on small screens and on tracks without Drum Station.
+
+On a track with multiple drum racks, the performance controls follow the first connected kit. Use **STEPS** on another rack to reach that kit’s own grid. The racks share the clip.
 
 ## Play and shape Wolf 16
 

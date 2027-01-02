@@ -9,12 +9,13 @@ import argparse
 root = Path(__file__).resolve().parents[1]
 docs = root / "Docs"
 pages = ["EffectPanels.md", "PolyPanels.md", "RackPanels.md", "DEVICE_REFERENCE.md", "CircuitBench.md",
-         "DrumStation.md", "TrackBoxes.md", "LoopLoom.md", "LiveTools.md"]
+         "DrumStation.md", "ChronoDrums.md", "TrackBoxes.md", "LoopLoom.md", "LiveTools.md"]
 files_lab = list((root / "tools" / "circuit_lab").glob("*.md"))
 fx = root / "src" / "fx" / "80s"
 files_lab.extend(p for p in fx.rglob("*.md") if "clap-1.2.6" not in p.parts)
 files_lab.extend((root / "src/fx/Pedals").rglob("*.md"))
 files_lab.append(docs / "NativeNames.md")
+files_lab.extend([root / "Instruments/Drums/README.md", root / "src/drums/README.md"])
 files_lab.extend((docs / "EQS").glob("*.md"))
 files = files_lab + [docs / f for f in pages] + [root / "README.md"]
 files.extend((root / "Rack").glob("*/*.md"))

@@ -26,6 +26,145 @@ fn open() !Test {
     return t;
 }
 
+fn openKit() !Test {
+    const t = try open();
+    errdefer t.deinit();
+    try t.s.addStrip(.drums);
+    try t.s.newClip(.{ .strip = 1, .scene = 0 });
+    t.ui.draw(t.s);
+    return t;
+}
+
+test "Chrono drum steps offer rhythm and groove only, including stale direct actions" {
+    const t = try openKit();
+    defer t.deinit();
+    const s = t.s;
+    const ui = t.ui;
+    const c = &s.slot().?.clip;
+    try equal(3, ui.chrono.lane);
+    try t.gone(.{ .row = .key });
+    try t.gone(.{ .row = .follow });
+    try t.gone(.{ .players = .toggle });
+    _ = try t.spot(.{ .row = .tempo });
+    try t.gone(press(.{ .adjust = .{ .field = .pitch, .by = 1 } }));
+    const version = c.version;
+    for ([_]Chrono.Source{
+        .{ .lane = 0, .kind = .melody },
+        .{ .lane = 1, .kind = .bass },
+        .{ .lane = 2, .kind = .chords },
+        .{ .lane = 2, .kind = .formula },
+        .{ .lane = 3, .kind = .compose },
+    }) |src| {
+        try t.gone(press(.{ .catalog = src }));
+        Chrono.press(ui, s, .{ .catalog = src }, false);
+        Chrono.press(ui, s, .{ .change = .{ .source = src, .by = 1 } }, false);
+        try expect(ui.chrono.catalog == null);
+    }
+    Ui.Row.press(ui, s, .{ .root = 1 }, 0, 0, false);
+    Ui.Players.press(ui, s, .toggle);
+    Ui.clip.keyPress(ui, s, .{ .lane = 0, .field = .toggle });
+    try expect(!ui.players.open and s.scene_settings[0].key == null and c.pattern.keys[0] == null);
+    for (0..3) |lane| {
+        try t.gone(cell(@intCast(lane), 0));
+        try t.gone(.{ .voice = lane });
+        Chrono.press(ui, s, .{ .lane = @intCast(lane) }, false);
+        Chrono.press(ui, s, .{ .cell = .{ .lane = @intCast(lane), .step = 2 } }, false);
+        try expect(!c.pattern.cells[lane][2].manual);
+    }
+    try equal(version, c.version);
+    try equal(3, ui.chrono.lane);
+    for ([_]Chrono.Source{ .{ .lane = 3, .kind = .rhythm }, .{ .lane = 3, .kind = .groove } }) |src| {
+        try t.click(press(.{ .catalog = src }));
+        try t.click(press(.{ .use = 1 }));
+    }
+    try expect(c.sequencer);
+    try equal(1, c.pattern.generator.lanes[3].rhythm.?);
+    try equal(1, c.pattern.generator.lanes[3].groove.?);
+    try t.click(.{ .tab = .clip });
+    try t.gone(.{ .generator_key = .{ .lane = 0, .field = .root, .by = 1 } });
+    try t.gone(.{ .voice = 0 });
+    _ = try t.spot(.{ .voice = 3 });
+    ui.unroll(s, true);
+    try t.gone(.{ .lane_of = 0 });
+    _ = try t.spot(.{ .lane_of = 3 });
+    try t.gone(.in_key);
+    try t.gone(.{ .note_tool = .legato });
+    try t.gone(.{ .note_tool = .third });
+    _ = try t.spot(.{ .note_tool = .quarters });
+    _ = try t.spot(.{ .note_tool = .humanize });
+}
+
+test "Chrono drum pads preserve stacked hits, locks and hand-played MIDI through undo and file recall" {
+    const t = try openKit();
+    defer t.deinit();
+    const s = t.s;
+    const c = &s.slot().?.clip;
+    c.pattern.cells[3][2] = .{ .manual = true };
+    try expect(c.add(.{ .start = 112, .length = 121, .pitch = 42, .velocity = 80, .lane = 3 }));
+    try s.history.mark(s);
+    const kick = press(.{ .hit = .{ .row = 0, .step = 2 } });
+    const snare = press(.{ .hit = .{ .row = 1, .step = 2 } });
+    const hat = press(.{ .hit = .{ .row = 2, .step = 2 } });
+    try t.click(kick);
+    try t.click(snare);
+    try t.click(hat);
+    try t.click(press(.{ .adjust = .{ .field = .velocity, .by = -4 } }));
+    const triple = c.pattern.cells[3][2];
+    try equal(3, triple.count);
+    try equal(36, triple.pitch(0));
+    try equal(38, triple.pitch(1));
+    try equal(42, triple.pitch(2));
+    try equal(100, triple.velocity(0));
+    try equal(96, triple.velocity(2));
+    try t.click(press(.{ .pad = .{ .row = 2, .by = 1 } }));
+    try t.click(hat);
+    try equal(triple, c.pattern.cells[3][2]);
+    try t.click(press(.lock));
+    try t.click(kick);
+    try equal(3, c.pattern.cells[3][2].count);
+    try t.click(press(.lock));
+    try t.click(snare);
+    try equal(2, c.pattern.cells[3][2].count);
+    try equal(42, c.pattern.cells[3][2].pitch(1));
+    t.ui.command(s, .undo);
+    try equal(triple, s.slot().?.clip.pattern.cells[3][2]);
+    const text = try Project.write(alloc, s);
+    defer alloc.free(text);
+    const copy = try Project.read(alloc, 44100, text);
+    defer copy.destroy();
+    try equal(triple, copy.slot().?.clip.pattern.cells[3][2]);
+    try equal(112, copy.slot().?.clip.notes()[0].start);
+}
+
+test "Chrono mixed racks keep all lanes until a drum part is assigned and recover from stale catalogs" {
+    const t = try open();
+    defer t.deinit();
+    const ui = t.ui;
+    const s = t.s;
+    s.pickLane(3);
+    const src = Chrono.Source{ .lane = 0, .kind = .melody };
+    try t.click(press(.{ .catalog = src }));
+    s.setRole(0, 0, .drums);
+    Chrono.press(ui, s, .{ .use = 1 }, false);
+    try expect(s.slot().?.clip.pattern.generator.lanes[0].melody == null);
+    try t.gone(cell(0, 0));
+    try equal(3, ui.chrono.lane);
+    try expect(ui.chrono.catalog == null);
+    try t.click(press(.{ .overview = true }));
+    try t.click(press(.{ .scope = .row }));
+    try t.click(press(.{ .assign = null }));
+    try t.click(press(.{ .overview = false }));
+    for (0..4) |lane| _ = try t.spot(cell(@intCast(lane), 0));
+    _ = try t.spot(.{ .row = .key });
+    try t.click(press(.{ .overview = true }));
+    try s.addStrip(.drums);
+    try s.blankClip(.{ .strip = 1, .scene = 0 });
+    s.pick(0);
+    Chrono.press(ui, s, .{ .cell = .{ .lane = 0, .step = 2, .strip = 1 } }, false);
+    try equal(0, s.open.strip);
+    try expect(!s.strips.items[1].clips[0].?.body.notes.clip.pattern.cells[0][2].manual);
+}
+
 test "Chrono edits four lanes on the small layout, keeps played notes and restores steps through undo" {
     const t = try open();
     defer t.deinit();

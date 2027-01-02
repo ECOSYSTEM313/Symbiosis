@@ -88,6 +88,10 @@ pub fn press(ui: *Ui, s: *Session, p: Press, x: i32, y: i32, twice: bool) void {
         return;
     }
     if (s.time.front) return;
+    if (Ui.Chrono.rhythmView(ui, s)) switch (p) {
+        .key, .root, .scale, .follow, .copy, .paste => return,
+        else => {},
+    };
     const scene = s.open.scene;
     switch (p) {
         .lens => |lens| {
@@ -211,25 +215,34 @@ pub fn draw(ui: *Ui, s: *const Session) void {
     }
     g.text(.body, x, top + 4, style.teal, style.print(&buf, "ROW {d}", .{scene + 1}));
     ui.small(x + 72, top, 98, 22, "▶ PLAY ROW", style.teal, false, .{ .scene = scene });
-    const k = row.key orelse home(s);
-    const color = if (row.key == null) style.dim else style.lanes[0];
-    button(ui, x + 188, top, 80, if (row.key == null) "KEY OFF" else "ROW KEY", color, row.key != null, .key);
-    button(ui, x + 272, top, 22, "-", color, false, .{ .root = -1 });
-    g.center(.small, x + 312, top + 11, color, music.roots[k.tonic], 0);
-    button(ui, x + 330, top, 22, "+", color, false, .{ .root = 1 });
-    button(ui, x + 360, top, 22, "-", color, false, .{ .scale = -1 });
-    g.center(.small, x + 453, top + 11, color, style.fit(music.scales[k.scale], 21), 0);
-    button(ui, x + 524, top, 22, "+", color, false, .{ .scale = 1 });
+    const rhythm = Ui.Chrono.rhythmView(ui, s);
+    if (rhythm) {
+        if (ui.players.open) ui.players.close();
+        g.text(.body, x + 188, top + 4, style.drums, "DRUMS   /   RHYTHM + GROOVE");
+        g.text(.small, x, y + 5, style.dim, "TRACKS opens shared row settings and other instruments.");
+    } else {
+        const k = row.key orelse home(s);
+        const color = if (row.key == null) style.dim else style.lanes[0];
+        button(ui, x + 188, top, 80, if (row.key == null) "KEY OFF" else "ROW KEY", color, row.key != null, .key);
+        button(ui, x + 272, top, 22, "-", color, false, .{ .root = -1 });
+        g.center(.small, x + 312, top + 11, color, music.roots[k.tonic], 0);
+        button(ui, x + 330, top, 22, "+", color, false, .{ .root = 1 });
+        button(ui, x + 360, top, 22, "-", color, false, .{ .scale = -1 });
+        g.center(.small, x + 453, top + 11, color, style.fit(music.scales[k.scale], 21), 0);
+        button(ui, x + 524, top, 22, "+", color, false, .{ .scale = 1 });
+    }
     button(ui, x + 566, top, 82, if (row.tempo == null) "BPM OFF" else "ROW BPM", style.audio, row.tempo != null, .tempo);
     button(ui, x + 652, top, 22, "-", style.audio, false, .{ .bpm = -1 });
     button(ui, x + 678, top, 76, style.print(&buf, "{d:.2}", .{row.tempo orelse tempo(s)}), if (row.tempo == null) style.dim else style.bright, false, .drag);
     button(ui, x + 758, top, 22, "+", style.audio, false, .{ .bpm = 1 });
     button(ui, right - 126, top, 126, "DUPLICATE ROW", style.teal, false, .duplicate);
-    button(ui, x, y, 82, "COPY SET", style.bright, false, .copy);
-    button(ui, x + 88, y, 82, "PASTE SET", if (ui.row.clipboard == null) style.off else style.teal, false, .paste);
-    button(ui, x + 188, y, 132, "FOLLOW CHORDS", style.lanes[2], row.follow_chords, .follow);
-    ui.small(x + 326, y, 108, 22, "EDIT CHORDS", style.lanes[2], false, .{ .tab = .chords });
-    if (ui.row.view.lens == .steps) ui.small(right - 126, y, 126, 22, if (ui.players.job != null) "PLAYERS  / MIDI" else "PLAYERS", 0xf2bc7f, ui.players.open, .{ .players = .toggle });
+    if (!rhythm) {
+        button(ui, x, y, 82, "COPY SET", style.bright, false, .copy);
+        button(ui, x + 88, y, 82, "PASTE SET", if (ui.row.clipboard == null) style.off else style.teal, false, .paste);
+        button(ui, x + 188, y, 132, "FOLLOW CHORDS", style.lanes[2], row.follow_chords, .follow);
+        ui.small(x + 326, y, 108, 22, "EDIT CHORDS", style.lanes[2], false, .{ .tab = .chords });
+        if (ui.row.view.lens == .steps) ui.small(right - 126, y, 126, 22, if (ui.players.job != null) "PLAYERS  / MIDI" else "PLAYERS", 0xf2bc7f, ui.players.open, .{ .players = .toggle });
+    }
     const external = s.engine.host != null or s.engine.follow.load(.acquire) or s.engine.synq.on();
     const hint = if (row.tempo != null and external)
         "External sync controls the tempo. The row BPM is saved."
@@ -237,8 +250,10 @@ pub fn draw(ui: *Ui, s: *const Session) void {
         "Stage controls the tempo. The row BPM is saved."
     else if (row.tempo != null and s.time.tempos.items.len > 0)
         "The timeline tempo map takes priority over row BPM."
-    else if (row.follow_chords)
+    else if (row.follow_chords and !rhythm)
         if (s.chords.on()) "Song chords guide unpinned lanes in the row key." else "Waiting for a progression in CHORDS."
+    else if (rhythm)
+        "Drag BPM for launch tempo."
     else
         "Drag BPM for launch tempo. Hold Shift to adjust by 0.01 BPM.";
     for ([_]View.Lens{ .steps, .roll, .notes }, [_][]const u8{ "STEPS", "ROLL", "NOTES" }, 0..) |lens, word, i| {

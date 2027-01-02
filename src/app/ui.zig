@@ -1657,7 +1657,7 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
             }
         },
         .pad => |p| if (s.patch.find(p.id)) |m| {
-            m.chosen = @intCast(p.index);
+            Canyon.select(ui, m, p.index);
             Drum.audition(m, p.index);
         },
         .synth => |c| if (s.patch.find(c.id)) |m| {
@@ -1728,6 +1728,7 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
         .quantize => ui.nextLaunchTiming(s),
         .others => notes.showOthers(ui, s),
         .in_key => {
+            if (Chrono.rhythmOnly(s, s.open.strip)) return;
             ui.roll.keyed = !ui.roll.keyed;
             var tonic: [4]u8 = undefined;
             const k = Score.rowKey(s) orelse Score.keyOf(s);
@@ -1746,11 +1747,11 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
                 .second => t.second = @fromBackingInt(@intCast((@as(usize, @backingInt(t.second)) + 1) % std.enums.values(Then.Act).len)),
             }
         },
-        .voice => |i| s.toggleLane(i),
+        .voice => |i| if (Chrono.permitsLane(s, i)) s.toggleLane(i),
         .style => |by| s.nextStyle(by),
         .seed => s.newSeed(),
         .part => s.nextPart(),
-        .take => |i| s.nextTake(i),
+        .take => |i| if (Chrono.permitsLane(s, i)) s.nextTake(i),
         .sequencer => s.toggleSequencer(),
         .snap => s.snap = !s.snap,
         .clear => s.clearPlayed(),
@@ -2367,7 +2368,7 @@ pub fn aim(ui: *Ui, s: *const Session, what: Carried, x: i32, y: i32) ?Goal {
         .rack, .lab, .dj, .controls => null,
     } else null;
     if (cargo == .file or cargo == .synth) {
-        if (h.action == .pad) return .{ .to = .{ .pad = h.action.pad }, .at = h.at };
+        if (Canyon.targetOf(s, h.action)) |pad| return .{ .to = .{ .pad = pad }, .at = h.at };
         if (h.action == .canyon and h.action.canyon == .cell) {
             const rack_id = (Canyon.kitOf(ui, s) orelse return null).id;
             return .{ .to = .{ .pad = .{ .id = rack_id, .index = h.action.canyon.cell.pad } }, .at = h.at };
@@ -3216,6 +3217,7 @@ pub fn wheel(ui: *Ui, s: *Session, x: i32, y: i32, dx: i32, dy: i32) void {
     if (ui.finder.on) return Finder.wheel(ui, dy);
     if (Board.covers(ui, s, x, y)) return;
     if (ui.expandedClip() and ui.areas().main.has(x, y)) return;
+    if (@abs(dy) > @abs(dx) and Canyon.wheelAt(ui, s, x, y, dy)) return;
     const a = ui.areas();
     // Drawing brings back what went too far.
     if (a.side.has(x, y) and Cables.active(ui)) return Cables.scroll(ui, dy);

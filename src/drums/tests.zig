@@ -574,3 +574,29 @@ test "a pack finds the sound for the key and the strength, at its pitch, and equ
     s.press(1, 30, 1, 8);
     try expect(!s.isActive());
 }
+
+test "default drum pads have headroom on a second strike across sample rates" {
+    for ([_]usize{ 44100, 48000, 96000 }) |rate| {
+        for (drums.titles.voices) |voice| {
+            const s = try Synth.create(alloc, voice.kind, @floatFromInt(rate));
+            defer s.destroy(alloc);
+            const controls = drums.controls(voice.kind);
+            var values: [32]i32 = undefined;
+            for (controls, 0..) |c, i| values[i] = c.initial;
+            s.set(values[0..controls.len]);
+            const gain = drums.trim(s);
+            var peak: f64 = 0;
+            errdefer std.debug.print("{s} at {d} Hz, peak {d}\n", .{ voice.name, rate, peak });
+            s.trigger(1, 36, false);
+            for (0..rate) |frame| {
+                if (frame == rate / 4) s.trigger(0.66, 36, false);
+                if (!s.active()) continue;
+                const pair = s.next();
+                const mono = 0.5 * (pair[0] + pair[1]) * gain;
+                try expect(std.math.isFinite(mono));
+                peak = @max(peak, @abs(mono));
+            }
+            try expect(peak > 0.00001 and peak < 1);
+        }
+    }
+}

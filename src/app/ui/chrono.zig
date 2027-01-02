@@ -8,6 +8,8 @@ const Ui = @import("../ui.zig");
 const Session = @import("../session.zig");
 const Screen = @import("../screen.zig");
 const Track = @import("../../rack/track.zig");
+const Drum = @import("../../rack/drum.zig");
+const Pads = @import("push_drums.zig");
 const Label = @import("../../rack/label.zig");
 const Clip = Track.Clip;
 const style = @import("style.zig");
@@ -16,6 +18,8 @@ const grid = @import("grid.zig");
 const Chrono = @This();
 
 const columns = 16;
+const kit = Track.drum_lane;
+const pad_defaults = [_]u7{ 36, 38, 42 };
 const primary = [Track.lanes]Generator.Kind{ .melody, .bass, .chords, .rhythm };
 const names = [Track.lanes][]const u8{ "MELODY", "BASS", "CHORDS", "DRUMS" };
 const Field = enum { pitch, velocity, gate, chance, repeats };
@@ -39,9 +43,14 @@ pub const Source = struct {
         };
     }
 
+    fn valid(src: Source, rhythm: bool) bool {
+        if (rhythm and src.lane != kit) return false;
+        return src.kind == primary[src.lane] or src.kind == .rhythm or src.kind == .groove or
+            (src.kind == .formula and src.lane == 2);
+    }
+
     fn use(src: Source, c: *Clip, index: ?u8) bool {
-        if (src.kind != primary[src.lane] and src.kind != .rhythm and src.kind != .groove and
-            !(src.kind == .formula and src.lane == 2)) return false;
+        if (index) |i| if (i >= Generator.count(src.kind)) return false;
         if (src.current(c) == index) return false;
         return Generator.change(&c.pattern, c.settings, if (index) |i|
             .{ .apply = .{ .kind = src.kind, .lane = src.lane, .index = i } }
@@ -73,6 +82,8 @@ pub const Press = union(enum) {
     lane: u2,
     step: u8,
     cell: struct { lane: u2, step: u8, strip: ?usize = null },
+    pad: struct { row: u2, by: i8 },
+    hit: struct { row: u2, step: u8 },
     select,
     voice,
     adjust: struct { field: Field, by: i8 },
@@ -105,6 +116,8 @@ follow: bool = false,
 select: bool = false,
 catalog: ?Source = null,
 first: usize = 0,
+// Each of these rows is a view onto one MIDI key of the same drum lane.
+pads: [pad_defaults.len]u7 = pad_defaults,
 
 fn span(c: *const Clip) u8 {
     return @intCast(@min(c.steps, c.settings.steps()));
@@ -116,7 +129,24 @@ fn focus(v: *Chrono, lane: u2, step: u8) void {
     v.voice = 0;
 }
 
+/// A live drum key or a muted melodic lane does not turn a mixed rack into
+/// a kit. Use the actual destination and explicit song/row part assignment.
+pub fn rhythmOnly(s: *const Session, i: usize) bool {
+    if (i >= s.strips.items.len or s.strips.items[i].sort() != .midi) return false;
+    if (!s.time.front and s.assignedRole(i, s.open.scene) == .drums) return true;
+    return s.unheard(i) == ~(@as(u4, 1) << kit);
+}
+
+pub fn permitsLane(s: *const Session, lane: usize) bool {
+    return lane < Track.lanes and (lane == kit or !rhythmOnly(s, s.open.strip));
+}
+
+pub fn rhythmView(ui: *const Ui, s: *const Session) bool {
+    return !ui.chrono.overview and ui.row.view.lens == .steps and rhythmOnly(s, s.open.strip);
+}
+
 fn part(s: *const Session, i: usize) u2 {
+    if (rhythmOnly(s, i)) return kit;
     return s.roleFor(i, s.open.scene).lane() orelse 0;
 }
 
@@ -126,10 +156,20 @@ fn eligible(s: *const Session, i: usize) bool {
 
 fn sync(v: *Chrono, s: *const Session) void {
     const id = if (s.slot()) |own| own.clip.id else 0;
-    if (v.id == id) return;
+    if (v.id == id) {
+        // Routing and role can change without replacing a clip.
+        if (rhythmOnly(s, s.open.strip)) {
+            if (v.lane != kit) v.focus(kit, v.step);
+            if (v.catalog) |src| if (!src.valid(true)) {
+                v.catalog = null;
+            };
+        }
+        return;
+    }
     v.id = id;
     v.page = 0;
     v.catalog = null;
+    v.pads = pad_defaults;
     v.focus(if (id != 0) part(s, s.open.strip) else 0, 0);
 }
 
@@ -200,6 +240,53 @@ fn resetLane(c: *Clip, lane: u2) bool {
     return changed;
 }
 
+fn voiceOf(cell: Pattern.Cell, pitch: u7) ?u8 {
+    for (0..cell.count) |i| if (cell.pitch(i) == pitch) return @intCast(i);
+    return null;
+}
+
+fn hitPad(ui: *Ui, c: *Clip, row: u2, step: u8) bool {
+    const v = &ui.chrono;
+    if (row >= v.pads.len or step >= span(c)) return false;
+    const pitch = v.pads[row];
+    const settings = c.atTick(v.tick + @as(i64, step) * Track.ticks_per_step);
+    const t = c.pattern.at(settings, kit, v.index + step);
+    const cell = c.pattern.cell(settings, t);
+    const found = voiceOf(cell, pitch);
+    v.focus(kit, step);
+    if (found) |voice| v.voice = voice;
+    if (v.select or cell.locked) return false;
+    if (found != null) {
+        c.pattern.note(settings, t, .{ .remove = pitch });
+        v.voice = 0;
+    } else {
+        // Pattern.note normally replaces the nearest pitch in a full cell.
+        // A pad press must never steal an unrelated hit.
+        if (cell.count >= c.pattern.polyphony(kit)) {
+            ui.status = "This step holds three hits. Remove one before adding a fourth.";
+            return false;
+        }
+        c.pattern.note(settings, t, .{ .add = .{ .pitch = pitch, .velocity = 100, .gate = cell.gate } });
+        v.voice = cell.count;
+    }
+    return true;
+}
+
+fn allows(v: *const Chrono, p: Press, rhythm: bool) bool {
+    return switch (p) {
+        .catalog => |src| src.valid(rhythm),
+        .change => |change| change.source.valid(rhythm),
+        .browse, .use => if (v.catalog) |src| src.valid(rhythm) else false,
+        .lane => |lane| !rhythm or lane == kit,
+        .cell => |key| !rhythm or key.lane == kit,
+        .assign => |role| !rhythm or role == null or role == .auto or role == .drums,
+        .adjust => |a| !rhythm or (v.lane == kit and a.field != .pitch),
+        .lock, .reset, .reset_lane, .voice => !rhythm or v.lane == kit,
+        .pad, .hit => rhythm and !v.overview,
+        else => true,
+    };
+}
+
 pub fn press(ui: *Ui, s: *Session, p: Press, twice: bool) void {
     const v = &ui.chrono;
     if (s.time.front) return;
@@ -212,6 +299,8 @@ pub fn press(ui: *Ui, s: *Session, p: Press, twice: bool) void {
         .catalog => |src| src.strip,
         else => null,
     };
+    // Check the target before a stale overview click can select another track.
+    if (!v.allows(p, rhythmOnly(s, target orelse s.open.strip))) return;
     if (target) |i| {
         if (!v.overview or !eligible(s, i)) return;
         if (s.open.strip != i) s.pick(i);
@@ -301,6 +390,18 @@ pub fn press(ui: *Ui, s: *Session, p: Press, twice: bool) void {
             v.focus(key.lane, key.step);
             if (v.select or !edit(c, v, if (twice) .reset else .toggle, 0)) return;
         },
+        .pad => |a| {
+            if (a.row >= v.pads.len or a.by == 0) return;
+            var pitch = v.pads[a.row];
+            // Keep the three rows distinct, even when wrapping at MIDI 127.
+            for (0..v.pads.len) |_| {
+                pitch = if (a.by > 0) pitch +% 1 else pitch -% 1;
+                if (std.mem.indexOfScalar(u7, &v.pads, pitch) == null) break;
+            }
+            v.pads[a.row] = pitch;
+            return;
+        },
+        .hit => |a| if (!hitPad(ui, c, a.row, a.step)) return,
         .lock => if (!edit(c, v, .lock, 0)) return,
         .reset => if (!edit(c, v, .reset, 0)) return,
         .reset_lane => if (!resetLane(c, v.lane)) return,
@@ -437,7 +538,7 @@ fn tile(ui: *Ui, v: *const Chrono, strip: ?usize, c: *const Clip, a: style.Area,
         const vel: i32 = cell.velocity(n);
         const width = @divTrunc((a.w - 8) * vel, 127);
         var buf: [16]u8 = undefined;
-        const pitch = Tracker.pitchName(&buf, cell.pitch(n));
+        const pitch = if (lane == kit) style.print(&buf, "{d}", .{cell.pitch(n)}) else Tracker.pitchName(&buf, cell.pitch(n));
         g.center(.small, a.x + @divTrunc(a.w, 2), a.y + @divTrunc(a.h, 2), if (muted) style.dim else style.bright, pitch, 0);
         g.rect(a.x + 4, a.y + a.h - 5, @max(1, width), 2, color);
         if (cell.count > 1) g.rect(a.x + a.w - 7, a.y + 4, 3, 3, color);
@@ -497,6 +598,7 @@ fn assignment(ui: *Ui, s: *const Session, x: i32, y: i32) void {
     button(ui, x + 264, y, 56, "AUTO", style.bright, role == .auto, .{ .assign = .auto });
     for (names, 0..) |name, j| {
         const choice = Session.LaneRole.of(@intCast(j));
+        if (j != kit and rhythmOnly(s, s.open.strip)) continue;
         button(ui, x + 324 + @as(i32, @intCast(j)) * 68, y, 64, name, style.lanes[j], role == choice, .{ .assign = choice });
     }
     if (v.scope == .row) {
@@ -582,7 +684,52 @@ fn overviewGrid(ui: *Ui, s: *const Session, a: style.Area) void {
     }
 }
 
-fn matrix(ui: *Ui, own: *const Session.Notes, x: i32, right: i32, y: i32, h: i32, play: ?u8) void {
+fn padRows(ui: *Ui, s: *const Session, c: *const Clip, x: i32, area: style.Area, play: ?u8) void {
+    const v = &ui.chrono;
+    const g = &ui.screen;
+    const rack = Ui.notes.kitOf(s) orelse s.externalDrums(s.open.strip);
+    const muted = c.silent >> kit & 1 != 0;
+    const color = if (muted) style.dim else style.drums;
+    var cells: [columns]Pattern.Cell = undefined;
+    const first = v.page * columns;
+    const visible = @min(columns, span(c) - first);
+    for (cells[0..visible], 0..) |*cell, j| cell.* = v.cellAt(c, kit, first + @as(u8, @intCast(j)));
+    for (v.pads, 0..) |pitch, row| {
+        const index: u2 = @intCast(row);
+        var line = area;
+        line.y += @as(i32, @intCast(row)) * line.h;
+        const mid = line.y + @divTrunc(line.h - 26, 2);
+        var buf: [48]u8 = undefined;
+        const label = if (rack) |m| label: {
+            const pad = if (m.kind == .drums) Drum.padFor(m, pitch) else Drum.padOf(pitch);
+            if (pad < Session.padCount(m)) break :label Pads.name(s, m, @intCast(pad), &buf);
+            break :label "MIDI";
+        } else "MIDI";
+        var key: [16]u8 = undefined;
+        button(ui, x, mid, 23, "-", style.dim, false, .{ .pad = .{ .row = index, .by = -1 } });
+        g.center(.small, x + 59, mid + 11, color, style.print(&key, "KEY {d}", .{pitch}), 0);
+        button(ui, x + 95, mid, 23, "+", style.dim, false, .{ .pad = .{ .row = index, .by = 1 } });
+        g.text(.small, x + 131, mid + 5, style.bright, style.fit(label, style.small(area.x - x - 142)));
+        for (0..columns) |j| {
+            const box = column(line, j);
+            const base: u32 = if (j % 4 == 0) style.raised else style.panel;
+            g.rect(box.x, box.y, box.w, box.h, if (j < visible) base else style.deep);
+            if (j >= visible) continue;
+            const step = first + @as(u8, @intCast(j));
+            const cell = cells[j];
+            if (voiceOf(cell, pitch)) |voice| {
+                const h = @max(2, @divTrunc((box.h - 6) * @as(i32, cell.velocity(voice)), 127));
+                g.rect(box.x + 3, box.y + box.h - h - 3, box.w - 6, h, color);
+                if (step == v.step and v.voice == voice) g.frame(box.x, box.y, box.w, box.h, style.bright);
+            }
+            if (cell.locked) g.rect(box.x + 2, box.y + 3, 8, 3, style.cv);
+            if (play == step) g.rect(box.x, box.y, box.w, 2, style.teal);
+            ui.hit(box.x, box.y, box.w, box.h, .{ .chrono = .{ .hit = .{ .row = index, .step = step } } });
+        }
+    }
+}
+
+fn matrix(ui: *Ui, s: *const Session, own: *const Session.Notes, x: i32, right: i32, y: i32, h: i32, play: ?u8, rhythm: bool) void {
     const c = &own.clip;
     const v = &ui.chrono;
     const g = &ui.screen;
@@ -591,8 +738,9 @@ fn matrix(ui: *Ui, own: *const Session.Notes, x: i32, right: i32, y: i32, h: i32
     g.text(.small, x + 100, y - 17, style.dim, "GENERATOR");
     ruler(ui, .{ .x = left, .w = right - left, .y = y, .h = h }, v.page, span(c), play);
     for (0..Track.lanes) |i| {
+        if (rhythm and i != kit) continue;
         const lane: u2 = @intCast(i);
-        const top = y + @as(i32, lane) * h;
+        const top = if (rhythm) y else y + @as(i32, lane) * h;
         const middle = top + @divTrunc(h - 26, 2);
         const muted = c.silent >> lane & 1 != 0;
         const color = style.lanes[lane];
@@ -606,6 +754,7 @@ fn matrix(ui: *Ui, own: *const Session.Notes, x: i32, right: i32, y: i32, h: i32
         });
         drawSteps(ui, v, null, c, lane, play, .{ .x = left, .w = right - left, .y = top, .h = h });
     }
+    if (rhythm) padRows(ui, s, c, x, .{ .x = left, .w = right - left, .y = y + h, .h = h }, play);
 }
 
 fn adjust(ui: *Ui, x: i32, y: i32, w: i32, field: Field, amount: i8, text: []const u8, enabled: bool) void {
@@ -617,7 +766,7 @@ fn adjust(ui: *Ui, x: i32, y: i32, w: i32, field: Field, amount: i8, text: []con
     ui.screen.center(.small, x + @divTrunc(w, 2), y + 11, color, text, 0);
 }
 
-fn inspector(ui: *Ui, s: *const Session, own: *const Session.Notes, x: i32, right: i32, y: i32) void {
+fn inspector(ui: *Ui, s: *const Session, own: *const Session.Notes, x: i32, right: i32, y: i32, rhythm: bool) void {
     const v = &ui.chrono;
     const c = &own.clip;
     const g = &ui.screen;
@@ -634,8 +783,8 @@ fn inspector(ui: *Ui, s: *const Session, own: *const Session.Notes, x: i32, righ
     } else g.text(.small, x + 140, y + 5, style.dim, if (cell.count == 0) "REST" else "NOTE");
     const fields = x + 198;
     const w = @divTrunc(right - fields - 136, 5);
-    const pitch = if (cell.count > 0) Tracker.pitchName(&buf, cell.pitch(v.voice)) else "–";
-    adjust(ui, fields, y, w - 8, .pitch, 1, pitch, enabled);
+    const pitch = if (cell.count == 0) "–" else if (rhythm) style.print(&buf, "KEY {d}", .{cell.pitch(v.voice)}) else Tracker.pitchName(&buf, cell.pitch(v.voice));
+    if (rhythm) g.center(.small, fields + @divTrunc(w - 8, 2), y + 11, style.bright, pitch, 0) else adjust(ui, fields, y, w - 8, .pitch, 1, pitch, enabled);
     adjust(ui, fields + w, y, w - 8, .velocity, 4, style.print(&buf, "VEL {d}", .{cell.velocity(v.voice)}), enabled);
     const gate = if (cell.gate == Pattern.tie) "TIE" else if (cell.gate > 100)
         style.print(&buf, "HOLD {d}", .{cell.gate - 99})
@@ -653,7 +802,7 @@ fn inspector(ui: *Ui, s: *const Session, own: *const Session.Notes, x: i32, righ
     switch (v.lane) {
         0, 1 => Ui.clip.keyTools(ui, s, v.lane, x + 146, tools),
         2 => selector(ui, c, x + 146, tools, 231, .{ .kind = .formula, .lane = 2 }, "Chord formula"),
-        3 => g.text(.small, x + 146, tools + 6, style.dim, "Choose a rhythm on the drum lane"),
+        3 => g.text(.small, x + 146, tools + 6, style.dim, if (rhythm) "Select a key per row. Tap a pad to add or remove a hit." else "Choose a rhythm on the drum lane"),
     }
     const width = @divTrunc(right - x - 480, 2);
     if (v.lane != 3) selector(ui, c, x + 390, tools, width - 8, .{ .kind = .rhythm, .lane = v.lane }, "Rhythm");
@@ -676,7 +825,7 @@ pub fn draw(ui: *Ui, s: *const Session, a: style.Area) void {
     if (s.time.front or s.slot() == null) {
         if (!s.time.front) button(ui, a.x + 16, a.y + 6, 68, "TRACKS", style.teal, false, .{ .overview = true });
         const empty = !s.time.front and s.strip().sort() == .midi and s.at(s.open) == null;
-        g.center(.body, middle, center - 22, style.bright, if (empty) "Start a four-lane pattern in this slot." else "Choose a MIDI clip in the session grid.", 0);
+        g.center(.body, middle, center - 22, style.bright, if (!empty) "Choose a MIDI clip in the session grid." else if (rhythmOnly(s, s.open.strip)) "Start a drum pattern in this slot." else "Start a four-lane pattern in this slot.", 0);
         if (empty) ui.button(middle - 90, center, 180, "NEW CHRONO CLIP", style.teal, false, .{ .chrono = .create });
         return;
     }
@@ -693,9 +842,10 @@ pub fn draw(ui: *Ui, s: *const Session, a: style.Area) void {
     const y = a.y + 58;
     const h = @min(96, @divTrunc(a.h - 126 - @as(i32, if (a.h >= 304) 24 else 0), 4));
     header(ui, s, own, x, right, a.y + 6);
-    matrix(ui, own, x, right, y, h, play);
+    const rhythm = rhythmOnly(s, s.open.strip);
+    matrix(ui, s, own, x, right, y, h, play, rhythm);
     const bottom = y + h * 4 + 6;
-    inspector(ui, s, own, x, right, bottom);
+    inspector(ui, s, own, x, right, bottom, rhythm);
     if (bottom + 80 <= a.y + a.h) {
         const tip = if (!c.sequencer)
             "Chrono is off. Edit a step or choose a generator to switch it on. Recorded notes stay in the clip."

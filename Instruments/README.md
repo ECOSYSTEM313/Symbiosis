@@ -6,6 +6,7 @@ Open **Instruments** in the browser. Choose the way you want to play, or type a 
 | --- | --- |
 | [Poly](Poly/README.md) | Chords, stacked voices, evolving textures and native keyboard models |
 | [Mono](Mono/README.md) | Single-note lines, portamento and bass |
+| [Drums](Drums/README.md) | **Drums → Drum synths** houses 46 single-pad voices and two blank-clip kit projects |
 | [Modular](Modular/README.md) | Wired instruments and oscillator starter patches |
 
 **Lead, Pad, Arp, Bass, Pianos and Mallets** describe sounds. **Poly, Mono and Modular** describe instruments. A polyphonic keyboard can have a solo bass program. The new sounds live under **Instruments → Poly**, grouped by sound. Search works even with the folders closed. Try `keys tine`, `mallet bell`, `octavia pad`, `traveler pad`, `leto pad`, `ceres arp`, `poly lead` or `ceres bass`.

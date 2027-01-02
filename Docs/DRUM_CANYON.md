@@ -12,9 +12,9 @@ Open [Canyon48.symbiosis](Canyon48.symbiosis), select **DRUMS** and press **PAD 
 
 | Bank | Pads | MIDI keys | Starter sounds |
 | --- | --- | --- | --- |
-| A | 1–16 | 36–51 | Dust and Pulsar, six Drumskin settings, clap and cymbal. Pads 15 and 16 are free |
+| A | 1–16 | 36–51 | Analog and FM drums, six Skin Drum P1 settings, clap and cymbal. Pads 15 and 16 are free |
 | B | 17–32 | 52–67 | Fifteen Grain drums played by independent Wolf 16 samplers. Pad 32 is free |
-| C | 33–48 | 68–83 | A mixed percussion bank with a Comet gong on 48. Pads 43–47 are free |
+| C | 33–48 | 68–83 | A mixed percussion bank with Cymbal Gong P1 on pad 48. Pads 43–47 are free |
 
 - Drag a recording onto an empty pad or any step in its row. This creates a Wolf 16 on that pad and leaves your notes alone. Several files fill consecutive pads across bank boundaries, stopping at pad 128. Dropping onto an occupied pad replaces its sound. Undo restores the earlier kit.
 - **SYNTHS** puts the drum instruments at the top of the browser. Drag one onto a pad. **SAMPLES** switches to the drum sample collection. **FOLDERS** manages the locations that appear there.
@@ -25,15 +25,15 @@ Open [Canyon48.symbiosis](Canyon48.symbiosis), select **DRUMS** and press **PAD 
 
 | Instrument | Starting point |
 | --- | --- |
-| Dust Kick | Set **PITCH HZ** and **DECAY MS**, then use **BEND** for the initial pitch fall and **BEATER** for the click |
-| Dust Snare | Adjust **SNAP** and **TONE** to balance the resonant body and noise |
-| Dust Hat | Shorten the decay for a closed hat. Duplicate it with a long decay and put both in the same choke group |
-| Pulsar Kick and Snare | Tune the sustained note with **ROOT**, **OCTAVE** and **CENTS**. The FM envelope has its own duration. Shorten **FM MS** to leave a clean, pitched tail |
-| Drumskin | **SHELL** selects tom, snare or bass drum. Set **STICK** and **POSITION** for the strike. The bass setting sounds an octave below **PITCH HZ**. Pad labels show the resulting tuning |
+| Analog Kick X1 | Set **PITCH HZ** and **DECAY MS**, then use **BEND** for the initial pitch fall and **BEATER** for the click |
+| Analog Snare X1 | Adjust **SNAP** and **TONE** to balance the resonant body and noise |
+| Analog Hat X1 | Shorten the decay for a closed hat. Duplicate it with a long decay and put both in the same choke group |
+| FM Kick E1 and FM Snare E1 | Tune the sustained note with **ROOT**, **OCTAVE** and **CENTS**. The FM envelope has its own duration. Shorten **FM MS** to leave a clean, pitched tail |
+| Skin Drum P1 | **SHELL** selects tom, snare or bass drum. Set **STICK** and **POSITION** for the strike. The bass setting sounds an octave below **PITCH HZ**. Pad labels show the resulting tuning |
 
-The eleven [drum circuits](GUIDE.md#drum-circuits), Hammerhead to Coyote, can be put on pads too. There, the key only chooses the pad, so **KEYS** and the jack **Pitch** do nothing.
+The twelve [drum circuits](GUIDE.md#drum-circuits), Kick Trio X1 to String Drum P3, can be put on pads too. There, the key only chooses the pad, so **KEYS** and the jack **Pitch** do nothing.
 
-All of these can also be used as instruments outside the drum rack. The Dust voices keep the controls compact. Pulsar uses oversampled FM, and Drumskin uses the coupled drum model in Bullfrog.
+All of these can also be used as instruments outside the drum rack. The analog trio keeps the controls compact. The tuned voices use oversampled FM, and Skin Drum P1 uses the coupled drum model in Membrane P2.
 
 In Wolf 16, **SOUND** adds fifteen Grain one-shots after **Own sample**. Each gets Wolf’s tuning, filter, envelope and [converter models](GUIDE.md#drums). For a direct comparison, try the same sound with **Studio 16**, **Punch 12**, **Pocket 8** and **Snap 8**. **Variable** lets you sweep **BITS** from 4 to 16. **CRUSH** reduces the sampling clock, while **DRIVE** pushes the input before conversion. The four designs model converter and filter behavior. They have not been matched to measurements from individual vintage units.
 
@@ -92,7 +92,7 @@ The two shaper knobs separate attack and sustain, as in [this transient shaping 
 
 The [drum engine](../src/rack/drum.zig) groups incoming events by pad or choke group and frame. It retains cable order for simultaneous events, skips idle pads and uses fixed storage in the audio callback. The old temporary list had room for 128 events across all inputs. Dense input now uses the full capacity of each incoming cable.
 
-A separate, temporary ReleaseFast benchmark used a rack of 16 Butterfly FM pads with 64-frame buffers on the M3 Pro. Median idle time fell from 156 to 27 ns per block. A burst of 127 triggers in reverse frame order fell from 116.6 to 66.4 µs. The 128-trigger ordered case measured 70.6 and 68.1 µs respectively. The single-hit case measured 51.8 and 53.2 µs. The clearest wins were idle racks and out-of-order events. The [reusable mixer benchmark](../tools/bench_rack.sh) measures a different workload.
+A separate, temporary ReleaseFast benchmark used a rack of 16 FM Drum E2 pads with 64-frame buffers on the M3 Pro. Median idle time fell from 156 to 27 ns per block. A burst of 127 triggers in reverse frame order fell from 116.6 to 66.4 µs. The 128-trigger ordered case measured 70.6 and 68.1 µs respectively. The single-hit case measured 51.8 and 53.2 µs. The clearest wins were idle racks and out-of-order events. The [reusable mixer benchmark](../tools/bench_rack.sh) measures a different workload.
 
 Run `zig build test-app -- CANYON` for the [engine](../src/rack/drum_tests.zig), [kit edits](../src/app/canyon_tests.zig), [editor](../src/app/ui/canyon_tests.zig) and [old preset](../src/app/presets.zig) checks. Use `zig build test-synth test-plug` to cover the component instruments and plug-in builds.
 
@@ -104,7 +104,7 @@ An isolated ReleaseFast benchmark on an Apple M3 Pro measured the kit mixer at 4
 
 | 48 sounding pads | Shaper bypassed | Attack +65, Sustain −40 |
 | --- | ---: | ---: |
-| Dust Kick | 64 µs | 84 µs |
+| Analog Kick X1 | 64 µs | 84 µs |
 | Wolf 16, same imported mono test tone on each pad | 149 µs | 167 µs |
 
 Wolf caches playback coefficients and skips unused keyboard voices. Before that change the equivalent Wolf medians were 315 and 332 µs. A 96,000-frame comparison including all ten models and live parameter changes matched the prior output bit for bit. The 1,333 µs audio period also has to cover the rest of the DAW, operating system scheduling and device I/O. The benchmark excludes those costs and does not establish a live polyphony guarantee.

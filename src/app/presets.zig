@@ -48,6 +48,16 @@ fn factory(comptime kind: Module.Kind, comptime folder: []const u8, comptime nam
     };
     return bank;
 }
+const drum_kits = blk: {
+    const names = [_][]const u8{ "Studio 46", "Circuit 16", "Empty 128" };
+    var bank: [names.len]Preset = undefined;
+    for (names, 0..) |name, i| bank[i] = .{
+        .sort = .brought,
+        .name = name,
+        .embedded = .{ .kind = .drums, .data = @embedFile("../drums/Kits/" ++ name ++ ending) },
+    };
+    break :blk bank;
+};
 const tide_relay = factory(.tide_relay80, "80s/TideRelay80", &.{
     "Detroit Dynamic", "Motor City Dub", "Tokyo Clock",           "Submerged Circuit",
     "Chrome Repeater", "Warehouse Echo", "Electric Transmission", "Broken Clock",
@@ -169,6 +179,7 @@ pub fn read(x: *Presets, alloc: Alloc, io: ?std.Io, m: *const Module) !void {
         .embedded = .{ .kind = m.kind, .chain = true, .data = @embedFile("../fx/Pedals/Signal Garden.symbiosis-chain") },
     });
     if (!x.chain) switch (m.kind) {
+        .drums => try list.appendSlice(a, &drum_kits),
         .glass_nave80 => try list.appendSlice(a, &glass_nave),
         .cut_bloom80 => try list.appendSlice(a, &nonlinear),
         .canal_loop80 => try list.appendSlice(a, &canal_loop),
@@ -427,7 +438,7 @@ test "Drum Station keeps a 48-control legacy kit alongside a new preset with the
     m.set(0, 70);
     m.set(48, 1);
     try std.testing.expectEqual(Kept.new, try browser.save(alloc, io, s, m, "Live", false));
-    try std.testing.expectEqual(2, browser.all.len);
+    try std.testing.expectEqual(2 + drum_kits.len, browser.all.len);
     try tmp.dir.access(io, "Drum Station/Live" ++ ending, .{});
     const k: usize = if (std.mem.eql(u8, browser.all[0].name, "Legacy / Live")) 0 else 1;
     try std.testing.expectEqualStrings("Legacy / Live", browser.all[k].name);
@@ -527,5 +538,60 @@ test "pedalboard Neon Current adds the three stereo devices in order and leaves 
         try T.expectEqual(members.len, chain.len);
         for (chain, members) |id, expected| try T.expectEqual(expected, s.patch.find(id).?.kind);
         try T.expectEqual(0, s.chainOf(m.id).?);
+    }
+}
+
+test "Drum Station factory kits load offline with all synths, the analog variants or a clean board" {
+    const Drum = @import("../rack/drum.zig");
+    const drums = @import("drums");
+    const t = std.testing;
+    const s = try Session.create(t.allocator, 48000);
+    defer s.destroy();
+    var browser: Presets = .{};
+    defer browser.deinit();
+    var id = (try s.load(0, .{ .kind = .drums }, null)).id;
+    try browser.read(t.allocator, null, s.patch.find(id).?);
+    try t.expectEqual(3, browser.all.len);
+    for (browser.all, [_]usize{ drums.titles.voices.len, 16, 0 }, 0..) |preset, count, i| {
+        id = try browser.load(t.allocator, null, s, id, i);
+        var present: std.EnumSet(drums.Kind) = .empty;
+        for (0..Drum.pads) |j| {
+            const child = s.patch.onPad(id, @intCast(j));
+            try t.expectEqual(j < count, child != null);
+            if (child) |m| present.insert(Module.synthOf(m.kind).?);
+        }
+        if (i == 0) for (drums.titles.voices) |voice| try t.expect(present.contains(voice.kind));
+        if (i == 1) {
+            const expected = [_][]const u8{
+                "Analog Kick X2", "Rim",      "Analog Snare X2", "Clap",      "Maraca",    "Low tom", "Closed hat", "Mid tom",
+                "Clave",          "High tom", "Open hat",        "Low conga", "Mid conga", "Crash",   "High conga", "Bell",
+            };
+            var short: [expected.len][]const u8 = undefined;
+            for (expected, 0..) |label, j| {
+                const sound = s.patch.onPad(id, @intCast(j)).?;
+                var name: [48]u8 = undefined;
+                try t.expectEqualStrings(label, Drum.padTitle(sound, &name));
+                short[j] = Drum.padVariant(sound, true) orelse drums.short(Module.synthOf(sound.kind).?);
+                try t.expect(short[j].len <= 8);
+                for (short[0..j]) |other| try t.expect(!std.mem.eql(u8, other, short[j]));
+            }
+            const metal = s.patch.onPad(id, 10).?;
+            metal.set(0, 2);
+            try t.expectEqualStrings("Crash", Drum.padVariant(metal, true).?);
+            metal.set(0, 1);
+        }
+        if (count == 0) continue;
+        var buf: [120]u8 = undefined;
+        const path = try std.fmt.bufPrint(&buf, "Instruments/Drums/{s}.symbiosis", .{preset.name});
+        const project = try Project.load(t.io, t.allocator, 44100, path);
+        defer project.destroy();
+        const kit = for (project.patch.modules.items) |m| {
+            if (m.kind == .drums) break m;
+        } else return error.MissingKit;
+        try t.expectEqual(@as(usize, 0), project.slot().?.clip.notes().len);
+        for (0..count) |pad| {
+            const n: u8 = @intCast(pad);
+            try t.expectEqual(s.patch.onPad(id, n).?.kind, project.patch.onPad(kit.id, n).?.kind);
+        }
     }
 }

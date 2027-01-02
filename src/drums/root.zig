@@ -39,12 +39,25 @@ pub const Mantis = @import("mantis.zig");
 pub const Locust = @import("mantis.zig").Locust;
 pub const Coyote = @import("coyote.zig");
 pub const Boar = @import("boar.zig");
+pub const Prism16 = @import("prism_16.zig");
+const relay = @import("relay.zig");
+pub const RelayKick = relay.Kick;
+pub const RelaySnare = relay.Snare;
+pub const RelayClap = relay.Clap;
+pub const RelayMetal = relay.Metal;
+pub const RelaySkin = relay.Skin;
+const macro = @import("macro.zig");
 pub const Cue = Wolf16.Cue;
 
-pub const Kind = enum { vampyre, mutant_snare, dark_wizard, monster_clap, monster_hat, butterfly_snare, butterfly_fm, butterfly_fx, ton618, tree_of_life, water_temple, stone_temple, neutron_death, butterfly_nest, wolf16, bullfrog, comet, pine_cone, scorpion, dust_kick, dust_snare, dust_hat, pulsar_kick, pulsar_snare, drumskin, hammerhead, cowbird, razorbill, hailstone, starfall, taiga, gale, cinder, mantis, locust, coyote, boar };
+pub const Kind = enum { vampyre, mutant_snare, dark_wizard, monster_clap, monster_hat, butterfly_snare, butterfly_fm, butterfly_fx, ton618, tree_of_life, water_temple, stone_temple, neutron_death, butterfly_nest, wolf16, bullfrog, comet, pine_cone, scorpion, dust_kick, dust_snare, dust_hat, pulsar_kick, pulsar_snare, drumskin, hammerhead, cowbird, razorbill, hailstone, starfall, taiga, gale, cinder, mantis, locust, coyote, boar, prism_16, relay_kick, relay_snare, relay_clap, relay_metal, relay_skin, macro_kick, macro_snare, macro_hat, macro_bell };
 pub const count = std.enums.values(Kind).len;
 
-pub fn name(kind: Kind) []const u8 {
+pub const titles = @import("names.zig");
+pub const name = titles.name;
+pub const short = titles.short;
+
+// Keep the original source labels as searchable aliases only.
+pub fn sourceName(kind: Kind) []const u8 {
     return switch (kind) {
         .vampyre => "Vampyre",
         .mutant_snare => "Mutant Snare",
@@ -83,11 +96,16 @@ pub fn name(kind: Kind) []const u8 {
         .locust => "Locust",
         .coyote => "Coyote",
         .boar => "Boar",
+        .prism_16, .relay_kick, .relay_snare, .relay_clap, .relay_metal, .relay_skin, .macro_kick, .macro_snare, .macro_hat, .macro_bell => name(kind),
     };
 }
 /// What it sounds like, where the name does not say.
 pub fn what(kind: Kind) []const u8 {
     return switch (kind) {
+        .macro_kick => "Pitched body",
+        .macro_snare => "Skin + wire",
+        .macro_hat => "Metal + noise",
+        .macro_bell => "Struck modes",
         .vampyre => "Kick",
         .dark_wizard => "Snare",
         .butterfly_snare => "Chip drums",
@@ -121,12 +139,22 @@ pub fn what(kind: Kind) []const u8 {
         .locust => "Chip cymbals",
         .coyote => "Stiff looped skin",
         .boar => "Six-tone drum",
+        .prism_16 => "Optical polyrhythms",
+        .relay_kick => "Switched bridge kick",
+        .relay_snare => "Two bridges and wire",
+        .relay_clap => "Handclap, maraca",
+        .relay_metal => "Hats, cymbal, bell",
+        .relay_skin => "Tom, conga, rim, clave",
         .mutant_snare, .monster_clap, .monster_hat => "",
     };
 }
 /// Other words that somebody may look for.
 pub fn words(kind: Kind) []const u8 {
     return switch (kind) {
+        .macro_kick => "chameleon kick synth bass drum bd",
+        .macro_snare => "chameleon snare sd",
+        .macro_hat => "chameleon hi hat hi-hat hihat cymbal",
+        .macro_bell => "chameleon bell bar plate resonator percussion",
         .vampyre => "bass drum bd",
         .monster_hat => "hi-hat hihat cymbal",
         .butterfly_nest => "analog compact drum kit percussion",
@@ -153,49 +181,13 @@ pub fn words(kind: Kind) []const u8 {
         .locust => "chip rhythm mode hihat hi-hat cymbal snare phase bits metal",
         .coyote => "karplus strong dispersion allpass membrane physical modeling tom conga timbale plate bar",
         .boar => "additive six oscillators wavefolder foldback industrial percussion metal",
+        .prism_16 => "optical percussion rhythm disc lamp harmonic organ polyrhythm syncopation",
+        .relay_kick => "analog drum machine bass drum sub bd bridged t resonator pitch envelope",
+        .relay_snare => "analog drum machine sd snare shell wire noise",
+        .relay_clap => "analog drum machine clap hands burst maracas shaker",
+        .relay_metal => "analog drum machine hi-hat hihat hi hat open closed cymbal crash cowbell",
+        .relay_skin => "analog drum machine toms congas rimshot rim shot claves",
         else => "",
-    };
-}
-/// For a pad.
-pub fn short(kind: Kind) []const u8 {
-    return switch (kind) {
-        .vampyre => "VAMPYRE",
-        .mutant_snare => "MUTANT",
-        .dark_wizard => "WIZARD",
-        .monster_clap => "CLAP",
-        .monster_hat => "HAT",
-        .butterfly_snare => "CHIP",
-        .butterfly_fm => "FM",
-        .butterfly_fx => "ARCADE",
-        .ton618 => "TON 618",
-        .tree_of_life => "TREE",
-        .water_temple => "WATER",
-        .stone_temple => "STONE",
-        .neutron_death => "NEUTRON",
-        .butterfly_nest => "NEST",
-        .wolf16 => "WOLF 16",
-        .bullfrog => "BULLFROG",
-        .comet => "COMET",
-        .pine_cone => "PINE",
-        .scorpion => "SCORPION",
-        .dust_kick => "D KICK",
-        .dust_snare => "D SNARE",
-        .dust_hat => "D HAT",
-        .pulsar_kick => "P KICK",
-        .pulsar_snare => "P SNARE",
-        .drumskin => "DRUMSKIN",
-        .hammerhead => "HAMMER",
-        .cowbird => "COWBIRD",
-        .razorbill => "RAZOR",
-        .hailstone => "HAIL",
-        .starfall => "STARFALL",
-        .taiga => "TAIGA",
-        .gale => "GALE",
-        .cinder => "CINDER",
-        .mantis => "MANTIS",
-        .locust => "LOCUST",
-        .coyote => "COYOTE",
-        .boar => "BOAR",
     };
 }
 /// Brings the synths to about the same peak with the settings they start with.
@@ -216,11 +208,13 @@ pub fn trim(synth: Synth) f32 {
         .neutron_death => 2,
         .wolf16 => 1,
         .bullfrog => 0.25,
-        .comet => 0.7,
+        // The wash can build up on a second hit before the plate settles.
+        .comet => 0.35,
         .scorpion => 0.8,
         .dust_kick, .dust_snare, .dust_hat, .pulsar_kick, .pulsar_snare, .drumskin, .hammerhead, .cowbird, .razorbill, .hailstone, .starfall, .taiga, .gale, .cinder, .mantis, .locust => 1,
         .coyote => 1.6,
-        .boar => 1,
+        .prism_16 => 0.8,
+        .boar, .relay_kick, .relay_snare, .relay_clap, .relay_metal, .relay_skin, .macro_kick, .macro_snare, .macro_hat, .macro_bell => 1,
         .pine_cone => |s| switch (s.parameters.thing) {
             .maraca => 2.4,
             .shaker => 1.3,
@@ -297,6 +291,16 @@ pub const Synth = union(Kind) {
     locust: *Locust,
     coyote: *Coyote,
     boar: *Boar,
+    prism_16: *Prism16,
+    relay_kick: *RelayKick,
+    relay_snare: *RelaySnare,
+    relay_clap: *RelayClap,
+    relay_metal: *RelayMetal,
+    relay_skin: *RelaySkin,
+    macro_kick: *macro.Kick,
+    macro_snare: *macro.Snare,
+    macro_hat: *macro.Hat,
+    macro_bell: *macro.Bell,
 
     pub fn create(alloc: std.mem.Allocator, kind: Kind, rate: f64) !Synth {
         switch (kind) {
@@ -410,4 +414,6 @@ test {
     _ = @import("canyon_tests.zig");
     _ = @import("strike.zig");
     _ = @import("circuit_tests.zig");
+    _ = Prism16;
+    _ = relay;
 }

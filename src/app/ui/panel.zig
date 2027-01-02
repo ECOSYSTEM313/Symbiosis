@@ -35,9 +35,9 @@ pub const Cell = struct { x: i32, row: i32, index: usize };
 
 /// Pads, the settings of the one that is chosen, and those of its synth.
 pub const pads = struct {
-    const step = 50;
-    const h = 27;
-    const controls = 4 * step + 8;
+    const step = 59;
+    const h = 30;
+    const controls = 44 + 4 * step + 8;
     const inserts = controls + 4 * unit + 8;
     pub const synth = inserts + 200;
     /// Wide enough for the synth with the most knobs.
@@ -46,7 +46,7 @@ pub const pads = struct {
     fn at(x: i32, y: i32, i: usize) [2]i32 {
         const k: i32 = @intCast(i);
         // The kick is at the bottom left, as on hardware.
-        return .{ x + 1 + @mod(k, 4) * step, y + (3 - @divTrunc(k, 4)) * h };
+        return .{ x + 44 + @mod(k, 4) * step, y + (3 - @divTrunc(k, 4)) * h };
     }
 };
 /// Lays the settings out in so many lines, and returns how many units they take.
@@ -422,26 +422,112 @@ pub fn padEffects(ui: *Ui, m: *const Module, x: i32, y: i32) void {
         ui.hit(x + 130, at, 54, 27, .{ .knob = .{ .id = m.id, .index = i + 1 } });
     }
 }
+/// One row per four notes, lowest at the bottom. A click on this map selects
+/// silently, so finding a drum during a take cannot trigger the wrong sound.
+pub fn overview(ui: *Ui, s: *const Session, rack: *const Module, a: style.Area, first: usize, count: usize, selected: usize) void {
+    if (a.h < 96 or a.w < 28) return;
+    const g = &ui.screen;
+    const gutter: i32 = if (a.w >= 44) 14 else 0;
+    const left = a.x + gutter;
+    const map_width = a.w - gutter;
+    g.rect(left, a.y, map_width, a.h, style.back);
+    for (0..Drum.pads) |i| {
+        const col: i32 = @intCast(i % 4);
+        const row: i32 = @intCast(31 - i / 4);
+        const top = a.y + @divTrunc(row * a.h, 32);
+        const bottom = a.y + @divTrunc((row + 1) * a.h, 32);
+        const x = left + @divTrunc(col * map_width, 4);
+        const w = @divTrunc((col + 1) * map_width, 4) - @divTrunc(col * map_width, 4);
+        const inside = i >= first and i < first + count;
+        const color: u32 = if (i == selected) style.drums else if (s.patch.onPad(rack.id, @intCast(i))) |sound| blk: {
+            if (rack.nearest(Drum.control(Drum.mute, i)) != 0) break :blk style.dim;
+            if (rack.nearest(Drum.control(Drum.solo, i)) != 0) break :blk style.cv;
+            if (@as(f32, @bitCast(sound.level.load(.monotonic))) > 0.05) break :blk style.bright;
+            break :blk style.teal;
+        } else if (inside) style.edge else style.raised;
+        g.rect(x, top, w - 1, bottom - top - 1, color);
+        ui.hit(x, top, w, bottom - top, .{ .canyon = .{ .locate = .{ .id = rack.id, .index = i } } });
+    }
+    if (gutter != 0) for (0..Drum.banks) |bank| {
+        const at: i32 = @intCast(7 - bank);
+        const top = a.y + @divTrunc(at * a.h, 8);
+        const bottom = a.y + @divTrunc((at + 1) * a.h, 8);
+        g.center(.small, a.x + 5, @divTrunc(top + bottom, 2), if (bank == selected / Drum.bank) style.drums else style.dim, &.{'A' + @as(u8, @intCast(bank))}, 0);
+        ui.hit(a.x, top, gutter, bottom - top, .{ .canyon = .{ .bank = .{ .id = rack.id, .index = bank } } });
+    };
+    const top = a.y + a.h - @divTrunc(@as(i32, @intCast(first + count)) * a.h, Drum.pads);
+    const bottom = a.y + a.h - @divTrunc(@as(i32, @intCast(first)) * a.h, Drum.pads);
+    g.frame(left - 1, top - 1, map_width + 1, bottom - top + 1, style.bright);
+}
+
+pub fn anySolo(s: *const Session, rack: *const Module) bool {
+    for (0..Drum.pads) |i| if (rack.nearest(Drum.control(Drum.solo, i)) != 0 and s.patch.onPad(rack.id, @intCast(i)) != null) return true;
+    return false;
+}
+
+pub fn pitchName(buf: *[8]u8, pad: usize) []const u8 {
+    const key: i32 = Drum.keyOf(pad);
+    const names = [_][]const u8{ "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
+    return style.print(buf, "{s}{d}", .{ names[@intCast(@mod(key, 12))], @divTrunc(key, 12) - 1 });
+}
+
+/// Shared by the rack, pad grid and performance page. The name is the
+/// original playable drop target. The triangle previews without changing focus.
+pub fn padTile(ui: *Ui, s: *const Session, m: *const Module, i: usize, a: style.Area, selected: usize, any_solo: bool) void {
+    const g = &ui.screen;
+    const voice = s.patch.onPad(m.id, @intCast(i));
+    const is_solo = m.nearest(Drum.control(Drum.solo, i)) != 0;
+    const muted = m.nearest(Drum.control(Drum.mute, i)) != 0 or (any_solo and !is_solo);
+    const chosen = selected == i;
+    const accent: u32 = if (chosen) style.drums else if (is_solo) style.cv else if (muted or voice == null) style.edge else style.teal;
+    const ink: u32 = if (muted or voice == null) style.dim else style.bright;
+    const background: u32 = if (chosen) 0x412630 else if (voice == null) style.deep else style.raised;
+    const small = a.h < 44;
+    const footer = if (a.h < 26) 0 else if (small) @as(i32, 13) else std.math.clamp(@divTrunc(a.h * 2, 5), 20, 38);
+    const h = a.h - footer;
+    const loud = if (voice) |m1| std.math.clamp(@as(f32, @bitCast(m1.level.load(.monotonic))), 0, 1) else 0;
+    g.rect(a.x, a.y, a.w, h, @import("../screen.zig").mix(background, style.drums, @intFromFloat(loud * 180), 255));
+    g.frame(a.x, a.y, a.w, h, if (chosen) style.drums else style.edge);
+    g.rect(a.x, a.y, if (small) 2 else 3, h, accent);
+    var buf: [64]u8 = undefined;
+    var pitch: [8]u8 = undefined;
+    var caption: [48]u8 = undefined;
+    const note = pitchName(&pitch, i);
+    if (small or a.w < 105) {
+        var brief: [16]u8 = undefined;
+        const title = if (voice) |v| compactPad(v, &brief) else note;
+        g.center(.small, a.x + @divTrunc(a.w, 2), a.y + @divTrunc(h, 2), ink, style.fit(title, style.small(a.w - 5)), 0);
+    } else {
+        const mid = a.y + @divTrunc(h, 2);
+        const title = if (voice) |v| Drum.padTitle(v, &caption) else note;
+        g.text(.small, a.x + 8, mid - 5, if (chosen) style.drums else style.dim, style.print(&buf, "{d:0>2}", .{i + 1}));
+        const tail: i32 = if (a.w >= 165) 46 else 6;
+        g.text(.body, a.x + 33, mid - 7, ink, style.brief(&buf, title, @intCast(@max(4, @divTrunc(a.w - tail - 33, 8)))));
+        if (a.w >= 165) g.center(.small, a.x + a.w - 24, mid, style.dim, if (voice == null) "+" else note, 0);
+        for (0..Drum.slots) |j| {
+            const enabled = m.nearest(Drum.insert(i, j)) != 0;
+            g.rect(a.x + 7 + @as(i32, @intCast(j)) * 10, a.y + h - 4, 8, 2, if (enabled) style.teal else style.edge);
+        }
+    }
+    if (loud > 0) g.rect(a.x + 2, a.y + h - 2, @intFromFloat(loud * @as(f32, @floatFromInt(a.w - 3))), 2, style.teal);
+    ui.hit(a.x, a.y, a.w, h, .{ .pad = .{ .id = m.id, .index = i } });
+    if (footer == 0) return;
+    const part = @divTrunc(a.w, 3);
+    const y = a.y + h;
+    padSwitch(ui, m, Drum.control(Drum.mute, i), a.x, y, part, footer, "M");
+    ui.small(a.x + part, y, a.w - 2 * part, footer, "▶", if (voice != null) style.teal else style.edge, false, .{ .canyon = .{ .preview_pad = .{ .id = m.id, .index = i } } });
+    padSwitch(ui, m, Drum.control(Drum.solo, i), a.x + a.w - part, y, part, footer, "S");
+}
+
 fn drawPads(ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32) void {
     const g = &ui.screen;
     const bank = m.chosen / Drum.bank;
+    const first: usize = bank * Drum.bank;
+    const solo = anySolo(s, m);
+    overview(ui, s, m, .{ .x = x, .y = y + 1, .w = 40, .h = 144 }, first, Drum.bank, m.chosen);
     for (0..Drum.bank) |local| {
-        const i = bank * Drum.bank + local;
         const at = pads.at(x, y, local);
-        const synth = s.patch.onPad(m.id, @intCast(i));
-        const loud: f32 = if (synth) |d| std.math.clamp(@as(f32, @bitCast(d.level.load(.monotonic))), 0, 1) else 0;
-        g.rect(at[0], at[1], pads.step - 4, pads.h - 4, @TypeOf(g.*).mix(if (synth == null) style.back else style.deep, style.drums, @intFromFloat(loud * 200), 255));
-        g.frame(at[0], at[1], pads.step - 4, pads.h - 4, if (i == m.chosen) style.bright else style.edge);
-        const muted = m.nearest(Drum.control(Drum.mute, i)) != 0;
-        if (muted or m.nearest(Drum.control(Drum.solo, i)) != 0) g.rect(at[0] + 2, at[1] + 2, pads.step - 8, 2, if (muted) style.drums else style.cv);
-        if (synth) |d| {
-            var caption: [16]u8 = undefined;
-            g.center(.small, at[0] + pads.step / 2 - 2, at[1] + 12, if (muted) style.dim else style.bright, fit(compactPad(d, &caption), 7), 0);
-        } else {
-            var number: [8]u8 = undefined;
-            g.center(.small, at[0] + pads.step / 2 - 2, at[1] + 12, style.dim, style.print(&number, "+ {d:0>2}", .{i + 1}), 0);
-        }
-        ui.hit(at[0], at[1], pads.step - 4, pads.h - 4, .{ .pad = .{ .id = m.id, .index = i } });
+        padTile(ui, s, m, first + local, .{ .x = at[0], .y = at[1], .w = pads.step - 3, .h = pads.h - 2 }, m.chosen, solo);
     }
     const chosen = s.patch.onPad(m.id, m.chosen);
     const left = x + pads.controls - 4;
@@ -454,7 +540,8 @@ fn drawPads(ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32) void {
     const bottom = y + 2 * line + 6;
     setting(ui, s, m, Drum.control(Drum.attack, m.chosen), left + 3 * unit, y);
     setting(ui, s, m, Drum.control(Drum.sustain, m.chosen), left + 3 * unit, y + line);
-    for (0..Drum.banks) |b| ui.small(x + 1 + @as(i32, @intCast(b)) * 24, bottom, 22, 26, &.{'A' + @as(u8, @intCast(b))}, style.drums, bank == b, .{ .canyon = .{ .bank = .{ .id = m.id, .index = b } } });
+    for (0..Drum.banks) |b| ui.small(x + 44 + @as(i32, @intCast(b)) * 23, y + 122, 21, 23, &.{'A' + @as(u8, @intCast(b))}, style.drums, bank == b, .{ .canyon = .{ .bank = .{ .id = m.id, .index = b } } });
+    ui.small(x + 229, y + 122, 48, 23, "TOUCH", style.teal, false, .{ .canyon = .{ .touch = m.id } });
     ui.button(left + 150, bottom, 50, "STEPS", style.drums, false, .{ .canyon = .{ .open = m.id } });
     padSwitch(ui, m, Drum.control(Drum.mute, m.chosen), left, bottom, 71, 26, "MUTE");
     padSwitch(ui, m, Drum.control(Drum.solo, m.chosen), left + 76, bottom, 70, 26, "SOLO");
@@ -483,6 +570,7 @@ pub fn compactPad(m: *const Module, buf: []u8) []const u8 {
 }
 /// A sampler with a sound of its own is called after it.
 pub fn padName(m: *const Module) []const u8 {
+    if (Drum.padVariant(m, true)) |sound| return sound;
     if (Session.sampler(m)) |w| if (w.latest) |own| if (m.get(0) == @backingInt(drums.Wolf16.Source.own)) return own.name();
     if (m.kind == .drumskin) return m.about.params[0].labels.?[@intCast(m.nearest(0))];
     if (m.kind == .wolf16 and m.get(0) >= @backingInt(drums.Wolf16.Source.grain_kick)) return m.about.params[0].labels.?[@intCast(m.get(0))];

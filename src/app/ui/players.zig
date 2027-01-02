@@ -109,6 +109,7 @@ fn changeControl(ui: *Ui, d: *Draft, k: Knob, by: i8) bool {
 pub fn press(ui: *Ui, s: *Session, action: Press) void {
     const p = &ui.players;
     if (s.time.front) return;
+    if (Ui.Chrono.rhythmView(ui, s)) return p.close();
     switch (action) {
         .toggle => {
             if (p.open) return p.close();

@@ -18,7 +18,7 @@ What was built on 2026-12-30 from [EXP/research.md](EXP/research.md), [EXP/filte
 | Lamprey F61 | Filter | A diode ladder that whistles | [odd.zig](../src/synth/odd.zig) |
 | Rainfall T12 | Effect | A delay of sixteen bands | [quarry.zig](../src/rack/quarry.zig) |
 | Butte | Control | Attack, on, decay, off, once or round and round | [quarry.zig](../src/rack/quarry.zig) |
-| Boar K35 | Drum | Six oscillators, spread, shaped and folded | [boar.zig](../src/drums/boar.zig) |
+| Metal Fold X2 | Drum | Six oscillators, spread, shaped and folded | [boar.zig](../src/drums/boar.zig) |
 
 ## What the rack had already
 

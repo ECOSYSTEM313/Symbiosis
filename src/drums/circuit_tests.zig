@@ -4,7 +4,7 @@ const drums = @import("root.zig");
 const expect = std.testing.expect;
 const equal = std.testing.expectEqual;
 const Synth = drums.Synth;
-const kinds = [_]drums.Kind{ .hammerhead, .cowbird, .razorbill, .hailstone, .starfall, .taiga, .gale, .cinder, .mantis, .locust, .coyote };
+const kinds = [_]drums.Kind{ .hammerhead, .cowbird, .razorbill, .hailstone, .starfall, .taiga, .gale, .cinder, .mantis, .locust, .coyote, .prism_16, .relay_kick, .relay_snare, .relay_clap, .relay_metal, .relay_skin };
 const alloc = std.testing.allocator;
 
 /// Sets knobs by their names. The others stay where they begin.
