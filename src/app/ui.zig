@@ -1066,6 +1066,8 @@ pub fn say(ui: *Ui, result: anyerror!void) void {
             error.NeedsMore => "Choose two modules or more. They become one.",
             error.TooManyInside => "No more modules fit behind one panel.",
             error.NotInside => "A track, its channel and what is in another module cannot be in this one.",
+            error.CheckBoardWiring => "Check the board cables in Rack. Each send needs one path back to its own return.",
+            error.DisconnectBoardB => "Disconnect the B cable in Rack before removing this board utility.",
             error.NeedsRack => "This is a part for the rack. Drop it there and connect it with cables.",
             error.NoClips => "Returns and the master have no clips.",
             error.NoGroupClips => "A group has no clips of its own. Put them on one of its tracks.",
@@ -2591,6 +2593,12 @@ fn give(ui: *Ui, s: *Session, item: Session.Item, to: Target) !void {
             if (c.strip != devices.strip(ui, s)) ui.select(s, c.strip);
             // Drawing brings them back to the last ones.
             ui.slot_tops[c.strip] = Session.longest;
+            // The insert strip follows the A path. Show both rows when
+            // building the board or editing a pedal on the B send.
+            if (!ui.view_locked and (m.kind == .board_split or (m.effect() and s.chainOf(m.id) == null))) {
+                ui.visit(s, .rack);
+                rack.mode(ui, s, .panels, false);
+            }
             ui.show(s, m.id);
         },
         .layer => |w| {

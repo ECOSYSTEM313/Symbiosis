@@ -1,0 +1,18 @@
+{
+  "symbiosis_preset": 1,
+  "device": {
+    "id": 0,
+    "kind": "fuzz703",
+    "row": 0,
+    "settings": [
+      {"name": "CORE", "value": 1},
+      {"name": "SUSTAIN", "value": 78},
+      {"name": "TONE", "value": 58},
+      {"name": "FLAT", "value": 12},
+      {"name": "MILLER", "value": 63},
+      {"name": "LEVEL DB", "value": -68},
+      {"name": "CV AMT", "value": 50},
+      {"name": "MIX", "value": 100}
+    ]
+  }
+}

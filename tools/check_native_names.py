@@ -14,7 +14,7 @@ TERMS = re.compile(r"""(?ix)
     moog|minimoog|roland|korg|akai|casio|teisco|crumar|yamaha|lexicon|eventide|
     buchla|polyfusion|arp[- ]?2[56]00|serge|oberheim|kawai|rhodes|wurlitzer|wurl[iy]|
     sequential[ ]circuits|pultec|neve|fairchild|distressor|ssl|focusrite|teletronix|
-    ensoniq|hammond|mellotron|binson|tc[ ]electronic|boss[ ]dm-2|ams[ ]rmx16|
+    ensoniq|hammond|mellotron|binson|tc[ ]electronic|boss[ ](?:dm-2|ce-1|tw-1)|rangemaster|fuzz[ ]face|uni[- ]?vibe|big[ ]muff|pro[ ]?co[ ]rat|sbf[- ]?325|fz-1|ams[ ]rmx16|
     spx90\w*|sde[- ]?3000|h3000|pcm[- ]?[476]\d|sh[- ]?101|tr[- ]?(?:808|909)|tb[- ]?303|
     ems[ ]vcs\w*|fender|marshall|vox[ ]ac\w*|prophet[- ]?[56]|juno[- ]?[16]\d*|
     larc|1176|la-2a|api[ ]2\d+|dx[- ]?7|jupiter[- ]?8|steinway|electro-harmonix|

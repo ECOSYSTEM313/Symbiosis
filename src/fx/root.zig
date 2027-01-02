@@ -87,7 +87,7 @@ const Pair = dsp.Pair;
 const both = dsp.both;
 
 /// The order of the menu.
-pub const Kind = enum { eq8, eq3, passive_eq, auto_filter, filter_bank, filter_cube, tuned_bands, utility, compressor, vintage_comp, dual_compressor, five_band_comp, spectral_comp, river_stone, drawn_ducker, procyon, sirius, polaris, regulus, scorpius, altair, spica, algol, capella, canopus, deneb, arcturus, perseids, almanac, gate, limiter, microdynamics, clipper, bass_manager, multiband, drum_bus, console, loudness, preamp, tape_machine, saturator, kiln, pedal, fuzz_pedals, tube_amp, mic_cabinet, twin_buttes, two_whales, wildfire, crusher, bit_logic, garnet, erosion, chorus, bbd_chorus, tall_grass, flanger, jet_stream, tape_wobble, phaser, auto_pan, maple_seed, drawn_steps, shifter, echo, twin_delay, pollen, echo_canyon, oil_can, horizon80, cricket, mockingbird, reverb, crystal_caves, great_basin, cistern, frozen_lake, hot_spring, chamber, vesper80, fossil, sapphire, spectral_freeze, beat_repeat, memory_scramble, time_bender, resonators, cobweb, body, vocoder, vox330, howler, nightingale, dawn, kelpie, still_water, denoiser, foghorn, utterance, narrator, pitch_map, amethyst, wolf_space, elder_bus, z1_chain, ricochet, flecks, cl1_repeat, cl1_memory, rev, c2_saturation, c3_dynamics, c4_forge, d1_pressure, ecofx4, harmonize80, copper_air80, cut_bloom80, dusk_choir80, reel_mist80, glass_nave80, canal_loop80, tide_relay80, fuzz701, wah701 };
+pub const Kind = enum { eq8, eq3, passive_eq, auto_filter, filter_bank, filter_cube, tuned_bands, utility, compressor, vintage_comp, dual_compressor, five_band_comp, spectral_comp, river_stone, drawn_ducker, procyon, sirius, polaris, regulus, scorpius, altair, spica, algol, capella, canopus, deneb, arcturus, perseids, almanac, gate, limiter, microdynamics, clipper, bass_manager, multiband, drum_bus, console, loudness, preamp, tape_machine, saturator, kiln, pedal, fuzz_pedals, tube_amp, mic_cabinet, twin_buttes, two_whales, wildfire, crusher, bit_logic, garnet, erosion, chorus, bbd_chorus, tall_grass, flanger, jet_stream, tape_wobble, phaser, auto_pan, maple_seed, drawn_steps, shifter, echo, twin_delay, pollen, echo_canyon, oil_can, horizon80, cricket, mockingbird, reverb, crystal_caves, great_basin, cistern, frozen_lake, hot_spring, chamber, vesper80, fossil, sapphire, spectral_freeze, beat_repeat, memory_scramble, time_bender, resonators, cobweb, body, vocoder, vox330, howler, nightingale, dawn, kelpie, still_water, denoiser, foghorn, utterance, narrator, pitch_map, amethyst, wolf_space, elder_bus, z1_chain, ricochet, flecks, cl1_repeat, cl1_memory, rev, c2_saturation, c3_dynamics, c4_forge, d1_pressure, ecofx4, harmonize80, copper_air80, cut_bloom80, dusk_choir80, reel_mist80, glass_nave80, canal_loop80, tide_relay80, fuzz701, wah701, arc_flange80, boost701, fuzz702, fuzz703, drive701, vibe701, chorus701 };
 pub const count = std.enums.values(Kind).len;
 fn Type(comptime kind: Kind) type {
     return switch (kind) {
@@ -163,6 +163,13 @@ fn Type(comptime kind: Kind) type {
         .tide_relay80 => @import("80s/TideRelay80/tide_relay.zig"),
         .fuzz701 => @import("Pedals/70s/fuzz701.zig"),
         .wah701 => @import("Pedals/70s/wah701.zig"),
+        .arc_flange80 => @import("80s/ArcFlange80/arc_flange.zig"),
+        .boost701 => @import("Pedals/70s/boost701.zig"),
+        .fuzz702 => @import("Pedals/70s/fuzz702.zig"),
+        .fuzz703 => @import("Pedals/70s/fuzz703.zig"),
+        .drive701 => @import("Pedals/70s/drive701.zig"),
+        .vibe701 => @import("Pedals/70s/vibe701.zig"),
+        .chorus701 => @import("Pedals/70s/chorus701.zig"),
         .canal_loop80 => @import("80s/CutBloom80/canal_loop.zig"),
         .glass_nave80 => @import("80s/Space80/glass_nave.zig"),
         .cricket => Cricket,
@@ -360,6 +367,13 @@ test {
     _ = Type(.tide_relay80);
     _ = Type(.fuzz701);
     _ = Type(.wah701);
+    _ = Type(.arc_flange80);
+    _ = Type(.boost701);
+    _ = Type(.fuzz702);
+    _ = Type(.fuzz703);
+    _ = Type(.drive701);
+    _ = Type(.vibe701);
+    _ = Type(.chorus701);
     _ = Horizon80;
     _ = JetStream;
     _ = Loudness;

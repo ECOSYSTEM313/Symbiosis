@@ -1,0 +1,18 @@
+{
+  "symbiosis_preset": 1,
+  "device": {
+    "id": 0,
+    "kind": "vibe701",
+    "row": 0,
+    "settings": [
+      {"name": "CORE", "value": 0},
+      {"name": "RATE HZ", "value": 96},
+      {"name": "DEPTH", "value": 89},
+      {"name": "BIAS", "value": 80},
+      {"name": "WIDTH", "value": 72},
+      {"name": "DRIVE", "value": 33},
+      {"name": "CV AMT", "value": 50},
+      {"name": "MIX", "value": 100}
+    ]
+  }
+}

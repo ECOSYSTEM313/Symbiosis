@@ -1,0 +1,29 @@
+{
+  "symbiosis_preset": 1,
+  "device": {
+    "id": 0,
+    "kind": "arc_flange80",
+    "row": 0,
+    "settings": [
+      {"name": "MODE", "value": 1},
+      {"name": "CENTER MS", "value": 412},
+      {"name": "RATE HZ", "value": 117},
+      {"name": "DEPTH", "value": 34},
+      {"name": "FEEDBACK", "value": -32},
+      {"name": "WAVE", "value": 1},
+      {"name": "PHASE R", "value": 16},
+      {"name": "INVERT L", "value": 0},
+      {"name": "INVERT R", "value": 1},
+      {"name": "TONE HZ", "value": 11900},
+      {"name": "DRIVE DB", "value": 2},
+      {"name": "BIAS", "value": 0},
+      {"name": "LOSS", "value": 8},
+      {"name": "LEAK", "value": 8},
+      {"name": "COMPAND", "value": 1},
+      {"name": "WIDTH", "value": 112},
+      {"name": "ZERO", "value": 1},
+      {"name": "CV AMT", "value": 50},
+      {"name": "MIX", "value": 50}
+    ]
+  }
+}

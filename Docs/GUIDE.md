@@ -1640,9 +1640,11 @@ In the rack, each zone is a jack with notes, so it can also lead to a MIDI effec
 
 ## Audio effects
 
-Open **Audio effects → Pedals → 70s** for [Wah701 and Fuzz701](EffectPanels.md#70s-pedals). Drag Wah701 to the left of Fuzz701 for a sweep that follows the original attack. Reverse them to filter the harmonics after clipping. Click the silver footswitch to switch a pedal out. Both pedals report 23 frames each for delay compensation. See the [circuit and control guide](../src/fx/Pedals/70s/README.md).
+Double-click [Board Split](EffectPanels.md#board_split) in **Audio effects → Pedals** to build a [dual amp board](../src/fx/Pedals/README.md) on the selected track. In the rack, set NEXT to **B In** and double-click a fuzz, then select **Loop A** and add a modulation pedal. Compare both sounds by turning MIX on Board Return. Set NEXT back to Auto for normal placement.
 
-Open **Audio effects → 80s FX** for the [eleven stereo processors](EffectPanels.md#80s-fx). The [rack guide](../src/fx/80s/README.md) explains the routing, the 30 built-in presets and the fourteen programs in ECOFX 4. The same settings work in both Wide and 3U layouts.
+Open **Audio effects → Pedals → 70s** for [eight stompboxes](EffectPanels.md#70s-pedals). Drag Wah701 to the left of Fuzz701 for a sweep that follows the original attack. Reverse them to filter the harmonics after clipping. Click the silver footswitch to switch a pedal out. All eight pedals report 23 frames each for delay compensation. See the [circuit and control guide](../src/fx/Pedals/70s/README.md).
+
+Open **Audio effects → 80s FX** for the [twelve stereo processors](EffectPanels.md#80s-fx). The [rack guide](../src/fx/80s/README.md) explains the routing, the 34 built-in presets and the fourteen programs in ECOFX 4. The same settings work in both Wide and 3U layouts.
 
 For an echo that leaves space for the attack, start with [Tide Relay 80](EffectPanels.md#tide_relay80). Set **MODE** to Dynamic, **ROUTE** to Output and **MIX** to 30%. Raise **DUCK** and listen to the level of the repeats as the input decays. The display follows **TIME MS** or the selected division when **SYNC** is on. **HLD** lights while the buffer is held.
 

@@ -46,6 +46,7 @@ sips -s format png /tmp/symbiosis-pictures/*.ppm --out /tmp/symbiosis-png
 Compare the full and 3U titles, parameter labels, socket rows and values at native size before copying the PNGs into [EffectPanels](../../Docs/EffectPanels/). For the CL1 starter picture use the executable built by `CL1/Tools/zig build install`.
 
 ```sh
+zig-out/Symbiosis.app/Contents/MacOS/Symbiosis picture /tmp/signal-garden.bmp 0 rack-zoom=75 devices 2610x978 "src/fx/Pedals/Signal Garden.symbiosis"
 zig-out/Symbiosis.app/Contents/MacOS/Symbiosis picture /tmp/witch-king-tide.bmp 0 rack-zoom=105 devices 2496x967 "src/fx/Pedals/70s/Witch King Tide.symbiosis"
 zig-out/Symbiosis.app/Contents/MacOS/Symbiosis picture /tmp/chain.bmp 0 rack-zoom=55 devices 1960x712 "CL1/CL1 Signal Chain.symbiosis"
 sips -s format png /tmp/chain.bmp --out /tmp/Signal-Chain.png

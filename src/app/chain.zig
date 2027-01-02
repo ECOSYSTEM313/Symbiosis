@@ -12,6 +12,7 @@ const Track = @import("../rack/track.zig");
 const voice = @import("voice.zig");
 const premade = @import("premade.zig");
 const Plugin = Module.Plugin;
+const Board = @import("pedalboard.zig");
 pub const longest = 64;
 
 /// What can be put on a track.
@@ -146,7 +147,7 @@ pub fn bit(i: usize) Bits {
 }
 /// What comes in at this jack goes on from there.
 pub fn carries(m: *const Module, input: u8) bool {
-    return m.kind != .tape and m.inputType(input) == .audio and (input == 0 or !m.effect());
+    return m.kind != .tape and m.inputType(input) == .audio and (input == 0 or m.kind == .board_return or !m.effect());
 }
 /// A track and all that its sound goes through, in the same bits.
 pub fn path(s: *const Session, i: usize) Bits {
@@ -513,6 +514,7 @@ pub fn load(s: *Session, i: usize, item: Item, before: ?u32) !*Module {
     const midi = i < s.strips.items.len and s.strips.items[i].sort() == .midi;
     if ((role == .device or role == .instrument) and !midi) return error.NeedsMidi;
     if (role == .instrument) return replace(s, i, item);
+    if (item == .kind and item.kind == .board_split) return Board.build(s, i, before);
     if (item == .kind and item.kind == .zones) return divide(s, i);
     const m = try make(s, item, rowOf(s, s.goal(i).id), if (i < s.strips.items.len) s.strips.items[i].module.id else 0);
     errdefer s.drop(m.id);
@@ -520,7 +522,7 @@ pub fn load(s: *Session, i: usize, item: Item, before: ?u32) !*Module {
         const old = try s.patch.alloc.dupe(Patch.Cable, s.patch.cables.items);
         defer s.patch.alloc.free(old);
         errdefer restore(s, old);
-        try link(s, m, i, before);
+        if (before != null or !try Board.insert(s, i, m)) try link(s, m, i, before);
         try s.engine.publish(&s.patch);
     } else try s.engine.publish(&s.patch);
     return m;
@@ -752,6 +754,7 @@ pub fn chainOf(s: *const Session, id: u32) ?usize {
 pub fn moveEffect(s: *Session, id: u32, to: usize, before: ?u32) !void {
     if (before == id) return;
     const m = s.patch.find(id) orelse return;
+    if (m.kind == .board_split or m.kind == .board_return) return error.CheckBoardWiring;
     const now = s.chainOf(id) orelse return;
     var room: [longest]u32 = undefined;
     const effect = roleOf(m) == .effect;

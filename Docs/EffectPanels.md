@@ -8,13 +8,37 @@ Choose a family, then select a panel to open its full-resolution image. To see t
 | :---: | :---: | :---: | :---: |
 | <a href="#compressors"><img src="EffectPanels/sirius.png" width="192" alt="Compressors"></a> | <a href="#preamps"><img src="EffectPanels/preamp-three-stage.png" width="192" alt="Preamps"></a> | <a href="#delays"><img src="EffectPanels/cricket.png" width="192" alt="Delays"></a> | <a href="#reverbs"><img src="EffectPanels/frozen_lake.png" width="192" alt="Reverbs"></a> |
 
-These screenshots show 78 native devices in the running interface. Settings and meter readings are examples. [Open the 80s FX collection](#80s-fx) to compare wide and 3U panels. For exact ranges, defaults and jack types, see the [device reference](DEVICE_REFERENCE.md).
+These screenshots show 87 native devices in the running interface. Settings and meter readings are examples. [Open the 80s FX collection](#80s-fx) to compare wide and 3U panels. For exact ranges, defaults and jack types, see the [device reference](DEVICE_REFERENCE.md).
 
-[Pedals · 70s](#70s-pedals) · [80s FX](#80s-fx)
+[Board routing](#pedalboard-routing) · [Pedals · 70s](#70s-pedals) · [80s FX](#80s-fx)
+
+## Pedalboard routing
+
+[Play Signal Garden](../src/fx/Pedals/README.md#signal-garden) to hear a pair of amps with independent pedal chains.
+
+<a id="board_split"></a>
+
+#### Board Split
+
+Double-click **Board Split** under **Audio effects → Pedals** to build two amp paths. **NEXT** selects where the next device goes. Try **B In** for a separate drive tone or **Loop A** for a phaser before the speaker.
+
+[3U panel](EffectPanels/board_split-3u.png) · [Device guide](../src/fx/Pedals/README.md#build-your-own-board)
+
+[![Board Split wide panel](EffectPanels/board_split.png)](EffectPanels/board_split.png)
+
+<a id="board_return"></a>
+
+#### Board Return
+
+Turn **MIX** fully left for amp A or right for amp B. In Blend, 50 gives both equal weight. Try **PHASE B** if the low end disappears when you combine them.
+
+[3U panel](EffectPanels/board_return-3u.png) · [Device guide](../src/fx/Pedals/README.md#match-the-sends-and-return)
+
+[![Board Return wide panel](EffectPanels/board_return.png)](EffectPanels/board_return.png)
 
 ## 70s pedals
 
-Open **Audio effects → Pedals → 70s**. Click the silver footswitch to bypass a pedal. Its orange lamp and the power dot always show the same state. The triangle opens the three presets for that pedal. [Play both pedals on Witch King](../src/fx/Pedals/README.md#play-both-pedals).
+Open **Audio effects → Pedals → 70s**. Click the silver footswitch to bypass a pedal. Its orange lamp and the power dot always show the same state. The triangle opens the factory presets for each pedal. [Play both pedals on Witch King](../src/fx/Pedals/README.md#play-both-pedals).
 
 <a id="fuzz701"></a>
 
@@ -36,11 +60,81 @@ Load **Amber Bloom** and adjust **SENS** until hard strokes open the filter. Use
 
 [![Wah701 wide pedal](EffectPanels/wah701.png)](EffectPanels/wah701.png)
 
+<a id="boost701"></a>
+
+#### Boost701
+
+Choose **Violet Spark** to brighten a dark pickup. Switch CORE to Full for more low end before distortion.
+
+[3U panel](EffectPanels/boost701-3u.png) · [Device guide](../src/fx/Pedals/70s/Drive.md#boost701)
+
+[![Boost701 wide panel](EffectPanels/boost701.png)](EffectPanels/boost701.png)
+
+<a id="fuzz702"></a>
+
+#### Fuzz702
+
+Load **Clara Glass**. Turn **GUITAR** down and back up to hear how the pickup changes the feedback pair.
+
+[3U panel](EffectPanels/fuzz702-3u.png) · [Device guide](../src/fx/Pedals/70s/Drive.md#fuzz702)
+
+[![Fuzz702 wide panel](EffectPanels/fuzz702.png)](EffectPanels/fuzz702.png)
+
+<a id="fuzz703"></a>
+
+#### Fuzz703
+
+Compare **Iris Bloom** with **Indigo Wall**. Sweep **MILLER** on sustained notes and raise **FLAT** to ease the midrange dip.
+
+[3U panel](EffectPanels/fuzz703-3u.png) · [Device guide](../src/fx/Pedals/70s/Drive.md#fuzz703)
+
+[![Fuzz703 wide panel](EffectPanels/fuzz703.png)](EffectPanels/fuzz703.png)
+
+<a id="drive701"></a>
+
+#### Drive701
+
+Try **Jasper Edge**. Raise DRIVE, then turn FILTER clockwise to tame the highs. Try the LED setting for a different clipping threshold.
+
+[3U panel](EffectPanels/drive701-3u.png) · [Device guide](../src/fx/Pedals/70s/Drive.md#drive701)
+
+[![Drive701 wide panel](EffectPanels/drive701.png)](EffectPanels/drive701.png)
+
+<a id="vibe701"></a>
+
+#### Vibe701
+
+Start with **Lantern Drift**. **BIAS** changes the shape of the lamp response and **WIDTH** offsets the two sides.
+
+[3U panel](EffectPanels/vibe701-3u.png) · [Device guide](../src/fx/Pedals/70s/Modulation.md)
+
+[![Vibe701 wide panel](EffectPanels/vibe701.png)](EffectPanels/vibe701.png)
+
+<a id="chorus701"></a>
+
+#### Chorus701
+
+Start with **Harbor Glass**. For dry sound on the left and a moving delay on the right, select **Split**.
+
+[3U panel](EffectPanels/chorus701-3u.png) · [Device guide](../src/fx/Pedals/70s/Modulation.md)
+
+[![Chorus701 wide panel](EffectPanels/chorus701.png)](EffectPanels/chorus701.png)
+
 ## 80s FX
 
 [Collection guide](../src/fx/80s/README.md) · [25 listening studies](../src/fx/80s/Research.md)
 
 Find these under **Audio effects → 80s FX**. Select the picture for the wide view or **3U panel** for the tall rack layout. Click the little triangle beside the power switch for device presets. The illuminated digits follow the first selector.
+
+<a id="arc_flange80"></a>
+
+#### Arc Flange 80
+
+Choose **Detroit Drainpipe** and pan the input left to hear cross-feedback. For a sweep through zero, turn on ZERO, set CENTER MS near 4 and invert both wet outputs.
+
+[3U panel](EffectPanels/arc_flange80-3u.png) · [Device guide](../src/fx/80s/ArcFlange80/README.md)
+
+[![Arc Flange 80 wide panel](EffectPanels/arc_flange80.png)](EffectPanels/arc_flange80.png)
 
 <a id="tide_relay80"></a>
 

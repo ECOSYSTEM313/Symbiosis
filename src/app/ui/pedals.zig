@@ -13,7 +13,7 @@ pub const span = 310;
 const black = 0x191715;
 const ivory = 0xffefd1;
 const nick = 0xc4b7a4;
-mark: enum { sun, wave },
+mark: enum { sun, wave, peak, eclipse, ridge, bolt, bloom, echo },
 case: u32,
 plinth: u32,
 stripe: [3]u32,
@@ -23,6 +23,12 @@ pub fn forKind(kind: Module.Kind) ?Self {
     return switch (kind) {
         .fuzz701 => .{ .mark = .sun, .case = 0x853922, .plinth = 0x301d1b, .stripe = .{ 0xe95b2d, 0xff9b33, 0xffdc76 }, .title = "FUZZ 701", .caption = "TRANSISTOR FUZZ" },
         .wah701 => .{ .mark = .wave, .case = 0x19504f, .plinth = 0x102c2e, .stripe = .{ 0x51aaa0, 0xcade79, 0xffbf56 }, .title = "WAH 701", .caption = "ENVELOPE WAH" },
+        .boost701 => .{ .mark = .peak, .case = 0x73501d, .plinth = 0x2d2416, .stripe = .{ 0xf07035, 0xffbf34, 0xffe39d }, .title = "BOOST 701", .caption = "TREBLE BOOST" },
+        .fuzz702 => .{ .mark = .eclipse, .case = 0x7f2c45, .plinth = 0x371724, .stripe = .{ 0xd55854, 0xff9669, 0xffdd93 }, .title = "FUZZ 702", .caption = "FEEDBACK PAIR" },
+        .fuzz703 => .{ .mark = .ridge, .case = 0x354f31, .plinth = 0x18271b, .stripe = .{ 0x8faa56, 0xe9be52, 0xfde8ba }, .title = "FUZZ 703", .caption = "SUSTAIN FUZZ" },
+        .drive701 => .{ .mark = .bolt, .case = 0x3d3a34, .plinth = 0x1d1d1a, .stripe = .{ 0xe45132, 0xf59933, 0xffda62 }, .title = "DRIVE 701", .caption = "HARD CLIP" },
+        .vibe701 => .{ .mark = .bloom, .case = 0x523967, .plinth = 0x2a1a36, .stripe = .{ 0xb180df, 0xff958e, 0xffcc73 }, .title = "VIBE 701", .caption = "LAMP PHASER" },
+        .chorus701 => .{ .mark = .echo, .case = 0x28507b, .plinth = 0x12243d, .stripe = .{ 0x65b1d7, 0x94dcd4, 0xfbeaaf }, .title = "CHORUS 701", .caption = "ANALOG CHORUS" },
         else => null,
     };
 }
@@ -49,7 +55,8 @@ pub fn heading(f: Self, g: *Screen, x: i32, y: i32, w: i32, off: bool) void {
     }
     g.spaced(.value, x + 26, y + 4, black, f.title, 2);
     g.spaced(.value, x + 26, y + 3, if (off) nick else ivory, f.title, 2);
-    if (w > 110 + Screen.measure(.small, f.caption, 1)) g.spaced(.small, x + 108, y + 5, f.stripe[2], f.caption, 1);
+    const caption_x = @max(108, 33 + Screen.measure(.value, f.title, 2));
+    if (w > caption_x + 2 + Screen.measure(.small, f.caption, 1)) g.spaced(.small, x + caption_x, y + 5, f.stripe[2], f.caption, 1);
 }
 
 fn bolt(g: *Screen, x: i32, y: i32) void {
@@ -91,26 +98,65 @@ fn stomp(ui: *Ui, m: *const Module, x: i32, y: i32) void {
     }
     ui.hit(x - 21, y - 21, 42, 42, .{ .power = m.id });
 }
-// A rising sun on the fuzz, undulating filter curves on the wah.
+// Each pedal has its own screen-printed emblem at either rack size.
 fn crest(f: Self, g: *Screen, x: i32, y: i32) void {
     const a = px(x);
     const b = px(y);
-    if (f.mark == .sun) {
-        g.disc(a, b, 25, f.stripe[2], 1);
-        g.rect(x - 14, y, 28, 14, f.plinth);
-        for (0..3) |i| {
-            const d: i32 = @intCast(i);
-            g.rect(x - 15 + d * 3, y + d * 4, 30 - 6 * d, 3, f.stripe[2 - i]);
-        }
-    } else {
-        for (f.stripe, 0..) |ink, i| {
-            const v = b + @as(f32, @floatFromInt(i)) * 10 - 10;
-            for (0..16) |k| {
-                const t = @as(f32, @floatFromInt(k));
-                const x0 = a + 4 * t - 32;
-                g.stroke(x0, v - 11 * @sin(t * 0.3926991), x0 + 4, v - 11 * @sin((t + 1) * 0.3926991), 5, ink, 1, true);
+    switch (f.mark) {
+        .peak, .ridge => for (f.stripe, 0..) |ink, i| {
+            const k: f32 = @floatFromInt(i);
+            const h = if (f.mark == .peak) 23 - k * 3 else 12 + k * 6;
+            const mid = if (f.mark == .peak) a else a - 16 + 16 * k;
+            const dx = if (f.mark == .peak) 25 - k * 8 else 14;
+            const base = b + 17;
+            const top = if (f.mark == .peak) b + 6 - k * 12 else base - h * 1.55;
+            g.stroke(mid - dx, base, mid, top, 5, ink, 1, true);
+            g.stroke(mid, top, mid + dx, base, 5, ink, 1, true);
+        },
+        .eclipse => {
+            for (f.stripe, 0..) |ink, i| {
+                const dx = @as(f32, @floatFromInt(i)) * 11;
+                g.disc(a + dx - 12, b, 20, ink, 1);
+                g.disc(a + dx - 6, b - 4, 17, f.plinth, 1);
             }
-        }
+        },
+        .echo => for (f.stripe, 0..) |ink, i| {
+            const radius = 25 - 8 * @as(f32, @floatFromInt(i));
+            g.disc(a, b, radius, ink, 1);
+            g.disc(a, b, radius - 4, f.plinth, 1);
+        },
+        .bolt => for (f.stripe, 0..) |ink, i| {
+            const dx = a + 14 * @as(f32, @floatFromInt(i)) - 14;
+            g.stroke(dx + 8, b - 19, dx - 7, b + 1, 6, ink, 1, true);
+            g.stroke(dx - 7, b + 1, dx + 7, b - 1, 6, ink, 1, true);
+            g.stroke(dx + 7, b - 1, dx - 8, b + 19, 6, ink, 1, true);
+        },
+        .bloom => {
+            for (0..10) |i| {
+                const angle = @as(f32, @floatFromInt(i)) * 0.62831853;
+                g.line(a, b, a + 22 * @cos(angle), b + 22 * @sin(angle), 8, f.stripe[i % 2]);
+            }
+            g.disc(a, b, 12, f.plinth, 1);
+            g.disc(a, b, 8, f.stripe[2], 1);
+        },
+        .sun => {
+            g.disc(a, b, 25, f.stripe[2], 1);
+            g.rect(x - 14, y, 28, 14, f.plinth);
+            for (0..3) |i| {
+                const d: i32 = @intCast(i);
+                g.rect(x - 15 + d * 3, y + d * 4, 30 - 6 * d, 3, f.stripe[2 - i]);
+            }
+        },
+        .wave => {
+            for (f.stripe, 0..) |ink, i| {
+                const v = b + @as(f32, @floatFromInt(i)) * 10 - 10;
+                for (0..16) |k| {
+                    const t = @as(f32, @floatFromInt(k));
+                    const x0 = a + 4 * t - 32;
+                    g.stroke(x0, v - 11 * @sin(t * 0.3926991), x0 + 4, v - 11 * @sin((t + 1) * 0.3926991), 5, ink, 1, true);
+                }
+            }
+        },
     }
 }
 

@@ -27,7 +27,7 @@ pub const Preset = struct {
     path: []const u8 = "",
     index: usize = 0,
     /// Native factory sounds travel in the app, independently of the user folder.
-    embedded: ?struct { kind: Module.Kind, data: []const u8 } = null,
+    embedded: ?struct { kind: Module.Kind, data: []const u8, chain: bool = false } = null,
 
     /// The browser prepends folder names and a legacy marker. KEEP should
     /// start with the file title when copying that preset to the new folder.
@@ -52,6 +52,13 @@ const tide_relay = factory(.tide_relay80, "80s/TideRelay80", &.{
     "Detroit Dynamic", "Motor City Dub", "Tokyo Clock",           "Submerged Circuit",
     "Chrome Repeater", "Warehouse Echo", "Electric Transmission", "Broken Clock",
 });
+const arc_flange80 = factory(.arc_flange80, "80s/ArcFlange80", &.{ "Detroit Drainpipe", "Chrome Machine", "Motor City Stereo", "Neon Chorus" });
+const boost701 = factory(.boost701, "Pedals/70s", &.{ "Violet Spark", "Hazel Chime" });
+const fuzz702 = factory(.fuzz702, "Pedals/70s", &.{ "Ruby Gate", "Clara Glass" });
+const fuzz703 = factory(.fuzz703, "Pedals/70s", &.{ "Iris Bloom", "Indigo Wall" });
+const drive701 = factory(.drive701, "Pedals/70s", &.{ "Jasper Edge", "Pearl Clip" });
+const vibe701 = factory(.vibe701, "Pedals/70s", &.{ "Lantern Drift", "Ember Spin" });
+const chorus701 = factory(.chorus701, "Pedals/70s", &.{ "Harbor Glass", "Split Current" });
 const fuzz701 = factory(.fuzz701, "Pedals/70s", &.{ "Velvet Pair", "Starved Stack", "Twin Clippers" });
 const wah701 = factory(.wah701, "Pedals/70s", &.{ "Amber Bloom", "Brass Sweep", "Downstroke" });
 const glass_nave = factory(.glass_nave80, "80s/Space80", &.{
@@ -112,6 +119,12 @@ fn clean(name: []const u8, buf: []u8) []const u8 {
     while (n > 0 and !std.unicode.utf8ValidateSlice(buf[0..n])) n -= 1;
     return buf[0..n];
 }
+fn hasBoard(kind: Module.Kind) bool {
+    return switch (kind) {
+        .board_split, .board_return, .tube_amp, .mic_cabinet, .arc_flange80, .wah701, .fuzz701, .fuzz702, .fuzz703, .vibe701, .chorus701, .drive701, .boost701 => true,
+        else => false,
+    };
+}
 /// Looks for all that there are.
 pub fn read(x: *Presets, alloc: Alloc, io: ?std.Io, m: *const Module) !void {
     x.deinit();
@@ -138,11 +151,23 @@ pub fn read(x: *Presets, alloc: Alloc, io: ?std.Io, m: *const Module) !void {
         }
         order(list.items);
     };
+    if (x.chain and hasBoard(m.kind)) try list.append(a, .{
+        .sort = .brought,
+        .name = "Signal Garden",
+        .embedded = .{ .kind = m.kind, .chain = true, .data = @embedFile("../fx/Pedals/Signal Garden.symbiosis-chain") },
+    });
     if (!x.chain) switch (m.kind) {
         .glass_nave80 => try list.appendSlice(a, &glass_nave),
         .cut_bloom80 => try list.appendSlice(a, &nonlinear),
         .canal_loop80 => try list.appendSlice(a, &canal_loop),
         .tide_relay80 => try list.appendSlice(a, &tide_relay),
+        .arc_flange80 => try list.appendSlice(a, &arc_flange80),
+        .boost701 => try list.appendSlice(a, &boost701),
+        .fuzz702 => try list.appendSlice(a, &fuzz702),
+        .fuzz703 => try list.appendSlice(a, &fuzz703),
+        .drive701 => try list.appendSlice(a, &drive701),
+        .vibe701 => try list.appendSlice(a, &vibe701),
+        .chorus701 => try list.appendSlice(a, &chorus701),
         .fuzz701 => try list.appendSlice(a, &fuzz701),
         .wah701 => try list.appendSlice(a, &wah701),
         else => {},
@@ -265,9 +290,9 @@ pub fn load(x: *Presets, alloc: Alloc, io: ?std.Io, s: *Session, id: u32, k: usi
     const m = s.patch.find(id) orelse return error.Gone;
     if (p.sort == .brought) {
         if (p.embedded) |sound| {
-            if (x.chain or m.kind != sound.kind) return error.OtherDevice;
+            if (x.chain != sound.chain or m.kind != sound.kind) return error.OtherDevice;
             if (x.of != id) return error.Gone;
-            x.of = try Project.takePreset(alloc, s, id, sound.data);
+            x.of = if (x.chain) try Project.takeChain(alloc, s, sound.data, p.name) else try Project.takePreset(alloc, s, id, sound.data);
             return x.of;
         }
         if (m.state != .plugin) return error.OtherDevice;
@@ -399,7 +424,7 @@ test "DRUM CANYON keeps a 48-control legacy kit alongside a new preset with the 
 }
 
 test "80s FX loads every factory sound offline on the intended rack device" {
-    for ([_]Module.Kind{ .glass_nave80, .cut_bloom80, .canal_loop80, .tide_relay80, .fuzz701, .wah701 }, [_]usize{ 10, 7, 5, 8, 3, 3 }) |kind, count| {
+    for ([_]Module.Kind{ .glass_nave80, .cut_bloom80, .canal_loop80, .tide_relay80, .fuzz701, .wah701, .arc_flange80, .boost701, .fuzz702, .fuzz703, .drive701, .vibe701, .chorus701 }, [_]usize{ 10, 7, 5, 8, 3, 3, 4, 2, 2, 2, 2, 2, 2 }) |kind, count| {
         try testFactory(kind, count);
     }
 }
@@ -438,5 +463,30 @@ fn testFactory(kind: Module.Kind, count: usize) !void {
     }
     browser.chain = true;
     try browser.read(alloc, null, s.patch.find(id).?);
-    try std.testing.expectEqual(0, browser.all.len);
+    try std.testing.expectEqual(@as(usize, @intFromBool(hasBoard(kind))), browser.all.len);
+}
+
+test "pedalboard factory chain travels offline with the amp and keeps both sends" {
+    const T = std.testing;
+    const s = try Session.create(T.allocator, 48000);
+    defer s.destroy();
+    const amp = try s.load(0, .{ .kind = .tube_amp }, null);
+    var browser = Presets{ .chain = true };
+    defer browser.deinit();
+    try browser.read(T.allocator, null, amp);
+    try T.expectEqual(1, browser.all.len);
+    try T.expectEqualStrings("Signal Garden", browser.all[0].name);
+    const before = s.strips.items.len;
+    _ = try browser.load(T.allocator, null, s, amp.id, 0);
+    try T.expectEqual(before + 1, s.strips.items.len);
+    try T.expect(s.strips.items[before].sort() == .audio);
+    var sends: usize = 0;
+    var returns: usize = 0;
+    for (s.patch.cables.items) |c| {
+        if (s.patch.find(c.from).?.kind == .board_split) sends += 1;
+        if (s.patch.find(c.to).?.kind == .board_return) returns += 1;
+    }
+    try T.expectEqual(2, sends);
+    try T.expectEqual(2, returns);
+    try T.expect(s.patch.find(amp.id) == amp);
 }

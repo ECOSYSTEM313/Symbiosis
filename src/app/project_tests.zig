@@ -325,6 +325,45 @@ test "Voltage Garden keeps both playable synths, CV routes and delays at a new s
     try checkVoltageGarden(copy);
 }
 
+test "Witch King Tide keeps the pedal order and produces a delay tail after recall" {
+    const original = try Project.load(std.testing.io, alloc, 48000, "src/fx/Pedals/70s/Witch King Tide.symbiosis");
+    defer original.destroy();
+    const saved = try Project.write(alloc, original);
+    defer alloc.free(saved);
+    const s = try Project.read(alloc, 44100, saved);
+    defer s.destroy();
+    try equal(1, s.strips.items.len);
+    try equal(0, s.slot().?.clip.count);
+    var node = for (s.patch.modules.items) |m| {
+        if (m.kind == .dl_filter) break m;
+    } else return error.MissingFilter;
+    for ([_]Module.Kind{ .wah701, .fuzz701, .tide_relay80, .channel }) |kind| {
+        const cable = try cableTo(s, node.id, 0);
+        try expect(!cable.muted and cable.input == 0);
+        node = s.patch.find(cable.to) orelse return error.MissingInsert;
+        try equal(kind, node.kind);
+        try expect(!node.off.load(.monotonic));
+    }
+
+    s.arm();
+    try expect(s.engine.inbox.push(.{ .time = 0, .on = true, .pitch = 39, .velocity = 95 }));
+    var block: [257]@import("../rack/signal.zig").Pair = undefined;
+    var attack: f32 = 0;
+    var tail: f32 = 0;
+    for (0..224) |i| {
+        if (i == 42) try expect(s.engine.inbox.push(.{ .time = 0, .on = false, .pitch = 39 }));
+        s.engine.render(&block);
+        for (block) |sample| {
+            try expect(std.math.isFinite(@reduce(.Add, sample)));
+            const peak = @reduce(.Max, @abs(sample));
+            try expect(peak < 1);
+            if (i < 42) attack = @max(attack, peak);
+            if (i >= 172) tail = @max(tail, peak);
+        }
+    }
+    try expect(attack > 0.01 and tail > 0.001);
+}
+
 fn parameterCable(s: *Session) !Cable {
     const owner = s.strips.items[0].module.id;
     const lfo = try s.put(.lfo, 2, owner);

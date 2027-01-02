@@ -2322,13 +2322,13 @@ test "native poly browser searches by model and role and opens an editable prese
     }
 }
 
-const numbered = [_][]const Module.Kind{ &.{ .traveler, .ceres }, &.{ .octavia, .reef }, &.{ .wolf16, .wave16, .artemis }, &.{ .harmonize80, .copper_air80, .dusk_choir80, .cut_bloom80, .reel_mist80, .glass_nave80, .canal_loop80, .tide_relay80 } };
+const numbered = [_][]const Module.Kind{ &.{ .traveler, .ceres }, &.{ .octavia, .reef }, &.{ .wolf16, .wave16, .artemis }, &.{ .harmonize80, .copper_air80, .dusk_choir80, .cut_bloom80, .reel_mist80, .glass_nave80, .canal_loop80, .tide_relay80, .arc_flange80 } };
 test "native poly model names and search distinguish devices sharing a number" {
     const t = try Test.init();
     defer t.deinit();
     t.ui.low = false;
     t.ui.screen.resize(1200, 900);
-    const names = [_][]const []const u8{ &.{ "Traveler 01", "CERES 01" }, &.{ "Octavia 12", "Coral Reef 12" }, &.{ "Wolf 16", "Wave 16", "Artemis 16" }, &.{ "Harmonize 80", "Copper Air 80", "Dusk Choir 80", "Cut Bloom 80", "Reel Mist 80", "Glass Nave 80", "Canal Loop 80", "Tide Relay 80" } };
+    const names = [_][]const []const u8{ &.{ "Traveler 01", "CERES 01" }, &.{ "Octavia 12", "Coral Reef 12" }, &.{ "Wolf 16", "Wave 16", "Artemis 16" }, &.{ "Harmonize 80", "Copper Air 80", "Dusk Choir 80", "Cut Bloom 80", "Reel Mist 80", "Glass Nave 80", "Canal Loop 80", "Tide Relay 80", "Arc Flange 80" } };
     for (numbered, names) |pair, titles| for (pair, titles, 0..) |kind, name, j| {
         try std.testing.expectEqualStrings(name, Module.describe(kind).name);
         try equal(kind, Module.kindNamed(Module.word(kind)).?);
@@ -2364,7 +2364,7 @@ test "80s FX shelf, macro controls and project recall at a new rate" {
     t.ui.screen.resize(1500, 1200);
     const shelf = Action{ .fold = .{ .shelf = .eighties } };
     try t.click(shelf);
-    const kinds = [_]Module.Kind{ .harmonize80, .ecofx4, .vesper80, .horizon80, .copper_air80, .dusk_choir80, .cut_bloom80, .reel_mist80, .glass_nave80, .canal_loop80, .tide_relay80 };
+    const kinds = [_]Module.Kind{ .harmonize80, .ecofx4, .vesper80, .horizon80, .copper_air80, .dusk_choir80, .cut_bloom80, .reel_mist80, .glass_nave80, .canal_loop80, .tide_relay80, .arc_flange80 };
     for (kinds) |kind| {
         try equal(.eighties, Browser.shelfOf(kind).?);
         _ = try t.spot(.{ .pick = .{ .item = .{ .kind = kind } } });
@@ -2405,7 +2405,7 @@ test "70s Pedals nested folder opens and recall preserves the controls and bypas
     const decade = Action{ .fold = .{ .shelf = .seventies } };
     try t.click(family);
     try t.click(decade);
-    for ([_]Module.Kind{ .fuzz701, .wah701 }) |kind| {
+    for ([_]Module.Kind{ .fuzz701, .wah701, .boost701, .fuzz702, .fuzz703, .drive701, .vibe701, .chorus701 }) |kind| {
         try equal(.seventies, Browser.shelfOf(kind).?);
         _ = try t.spot(.{ .pick = .{ .item = .{ .kind = kind } } });
     }

@@ -107,10 +107,14 @@ fn sortOf(kind: Module.Kind) Sort {
         .space => .space,
         .pitch, .voice => .pitch,
         .strips => .strip,
-        .seventies => if (kind == .wah701) .tone else .drive,
+        .seventies => switch (kind) {
+            .wah701 => .tone,
+            .vibe701, .chorus701 => .motion,
+            else => .drive,
+        },
         .eighties => switch (kind) {
             .harmonize80 => .pitch,
-            .copper_air80, .dusk_choir80 => .motion,
+            .copper_air80, .dusk_choir80, .arc_flange80 => .motion,
             .ecofx4 => .strip,
             else => .space,
         },
@@ -120,7 +124,7 @@ fn sortOf(kind: Module.Kind) Sort {
 /// Those that need a part of the window that plug-ins do not have, or notes that go out.
 fn stays(kind: Module.Kind) bool {
     return switch (kind) {
-        .starling, .tuner, .macros, .protein_osc, .protein_effect, .plugin, .pigeon, .sample_keys, .courier => true,
+        .board_split, .board_return, .starling, .tuner, .macros, .protein_osc, .protein_effect, .plugin, .pigeon, .sample_keys, .courier => true,
         else => false,
     };
 }

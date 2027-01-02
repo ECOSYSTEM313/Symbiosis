@@ -23,7 +23,7 @@ titles = dict(re.findall(r'^\s*\.(\w+) => "([^"]+)",', browser, re.M))
 titles["seventies"] = f'{titles["pedals"]} · {titles["seventies"]}'
 
 order = ["instruments", "poly", "mono", "drums", "midi", "dynamics", "tone", "drive", "motion", "space",
-         "pitch", "eighties", "seventies", "voice", "strips", "sources", "filters", "vintage", "control",
+         "pitch", "eighties", "pedals", "seventies", "voice", "strips", "sources", "filters", "vintage", "control",
          "generators", "nature", "chaos", "life", "processors", "tools", "proteins"]
 
 devices = []

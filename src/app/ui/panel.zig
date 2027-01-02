@@ -255,6 +255,8 @@ fn knobLabel(kind: Module.Kind, name: []const u8) []const u8 {
         if (std.mem.eql(u8, name, "Loop seed")) return "Seed";
         if (std.mem.eql(u8, name, "Fine cents")) return "Fine ct";
     }
+    if (kind == .fuzz702 and std.mem.eql(u8, name, "BATTERY V")) return "BATT V";
+    if (kind == .arc_flange80 and std.mem.eql(u8, name, "CENTER MS")) return "CTR MS";
     if (kind == .tide_relay80 and std.mem.eql(u8, name, "RELEASE MS")) return "REL MS";
     if ((kind == .tide_relay80 or kind == .flecks) and std.mem.eql(u8, name, "THRESH DB")) return "THR dB";
     if (kind == .canal_loop80 and std.mem.eql(u8, name, "OFFSET MS")) return "OFFS MS";

@@ -770,6 +770,13 @@ pub fn fixed(s: *const Session, id: u32) bool {
 }
 pub fn removeModule(s: *Session, id: u32) !void {
     if (s.fixed(id)) return;
+    if (s.patch.find(id)) |m| {
+        if (m.kind == .board_split or m.kind == .board_return) {
+            for (s.patch.cables.items) |c| {
+                if ((c.from == id and c.output == 1) or (c.to == id and c.input == 1)) return error.DisconnectBoardB;
+            }
+        }
+    }
     s.takeOut(id);
     s.attend();
     try s.engine.publish(&s.patch);

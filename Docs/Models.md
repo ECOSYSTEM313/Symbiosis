@@ -296,11 +296,11 @@ They have numbers of their own, written with a line, and are not part of the X s
 
 ## 70s pedals
 
-[Fuzz701 and Wah701](EffectPanels.md#70s-pedals) share a footswitch and fourfold oversampling. Open **Audio effects → Pedals → 70s** to find them.
+The [eight pedals](EffectPanels.md#70s-pedals) have individual footswitches and fourfold oversampling. [Board Split and Board Return](../src/fx/Pedals/README.md) send them through parallel amps. Open **Audio effects → Pedals → 70s** to find them.
 
 ## 80s FX
 
-Browse the [eleven native processors](../src/fx/80s/README.md) by sound and compare [wide and 3U panels](EffectPanels.md#80s-fx). For modulation start with Copper Air 80 or Dusk Choir 80. For sampling try Canal Loop 80 or Reel Mist 80. For moving spaces compare Cut Bloom 80, Glass Nave 80 and Vesper R12. Tide Relay 80 adds a separate key input for dynamic echoes. Horizon T14 handles five echo paths, Harmonize 80 adds two pitch voices and ECOFX 4 combines several stages.
+Browse the [twelve native processors](../src/fx/80s/README.md) by sound and compare [wide and 3U panels](EffectPanels.md#80s-fx). For modulation try Arc Flange 80, Copper Air 80 or Dusk Choir 80. For sampling try Canal Loop 80 or Reel Mist 80. For moving spaces compare Cut Bloom 80, Glass Nave 80 and Vesper R12. Tide Relay 80 adds a separate key input for dynamic echoes. Horizon T14 handles five echo paths, Harmonize 80 adds two pitch voices and ECOFX 4 combines several stages.
 
 ## T · Delay and time effects
 

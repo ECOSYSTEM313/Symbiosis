@@ -19,6 +19,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 - [Delay and reverb](#delay-and-reverb)
 - [Pitch and resonance](#pitch-and-resonance)
 - [80s FX](#80s-fx)
+- [Pedals](#pedals)
 - [Pedals · 70s](#pedals--70s)
 - [Voice](#voice)
 - [Whole chains](#whole-chains)
@@ -6545,6 +6546,68 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | CV AMT | -100 to 100, 50 |
 | MIX | 0 to 100, 36 |
 
+### Arc Flange 80, BBD flanger
+
+[View full panel](EffectPanels.md#arc_flange80)
+
+**In:** In (audio), Clock (cv)<br>
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| MODE | Mono, Stereo, Cross*, Chorus |
+| CENTER MS | 0.5 to 15, 2.85 |
+| RATE HZ | 0.025 to 5, 0.185 |
+| DEPTH | 0 to 100, 48 |
+| FEEDBACK | -95 to 95, 58 |
+| WAVE | Triangle*, Sine, Drift, Envelope |
+| PHASE R | 0 to 360, 180 |
+| INVERT L | Off*, On |
+| INVERT R | Off*, On |
+| TONE HZ | 500 to 14000, 9400 |
+| DRIVE DB | -12 to 18, 1 |
+| BIAS | -100 to 100, 0 |
+| LOSS | 0 to 100, 12 |
+| LEAK | 0 to 100, 8 |
+| COMPAND | Off, Tracked*, Loose |
+| WIDTH | 0 to 200, 100 |
+| ZERO | Off*, On |
+| CV AMT | -100 to 100, 50 |
+| MIX | 0 to 100, 50 |
+
+## Pedals
+
+### Board Split, Dual amp sends
+
+[View full panel](EffectPanels.md#board_split)
+
+**In:** In (audio)<br>
+**Out:** A (audio), B (audio)
+
+| Setting | Values |
+| --- | --- |
+| MODE | Stereo*, Mono, L/R, Low/High, Mid/Side |
+| NEXT | Auto*, Front, A In, B In, Loop A, Loop B, Out |
+| SPLIT HZ | 40 to 4000, 240 |
+| SEND A | 0 to 100, 100 |
+| SEND B | 0 to 100, 100 |
+| MIX | 0 to 100, 100 |
+
+### Board Return, Amp mixer
+
+[View full panel](EffectPanels.md#board_return)
+
+**In:** A (audio), B (audio)<br>
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| MODE | Blend*, L/R, Low+High, Mid/Side, Mono |
+| PHASE B | Normal*, Invert |
+| WIDTH | 0 to 200, 100 |
+| LEVEL DB | -30 to 6, 0 |
+| MIX | 0 to 100, 50 |
+
 ## Pedals · 70s
 
 ### Fuzz701, Battery fuzz
@@ -6580,6 +6643,114 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | SWEEP | -5 to 5, 3.8 |
 | PEAK | 0 to 100, 82 |
 | LFO | 0 to 10, 0 |
+| CV AMT | -100 to 100, 50 |
+| MIX | 0 to 100, 100 |
+
+### Boost701, Treble booster
+
+[View full panel](EffectPanels.md#boost701)
+
+**In:** In (audio), Boost (cv)<br>
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| CORE | Treble*, Mid, Full |
+| BOOST | 0 to 100, 78 |
+| PICKUP K | 1 to 25, 10 |
+| HFE | 40 to 140, 80 |
+| TEMP C | 5 to 50, 24 |
+| LEVEL DB | -30 to 6, -2 |
+| CV AMT | -100 to 100, 50 |
+| MIX | 0 to 100, 100 |
+
+### Fuzz702, Feedback fuzz
+
+[View full panel](EffectPanels.md#fuzz702)
+
+**In:** In (audio), Fuzz (cv)<br>
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| CORE | Soft*, Hot, Bright |
+| FUZZ | 0 to 100, 86 |
+| GUITAR | 0 to 100, 100 |
+| BATTERY V | 4 to 9.6, 9 |
+| TEMP C | 5 to 50, 24 |
+| LEVEL DB | -30 to 6, -4 |
+| CV AMT | -100 to 100, 50 |
+| MIX | 0 to 100, 100 |
+
+### Fuzz703, Sustain fuzz
+
+[View full panel](EffectPanels.md#fuzz703)
+
+**In:** In (audio), Sustain (cv)<br>
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| CORE | Warm*, Hollow, IC, Deep |
+| SUSTAIN | 0 to 100, 72 |
+| TONE | 0 to 100, 50 |
+| FLAT | 0 to 100, 0 |
+| MILLER | 0 to 100, 50 |
+| LEVEL DB | -30 to 6, -6.5 |
+| CV AMT | -100 to 100, 50 |
+| MIX | 0 to 100, 100 |
+
+### Drive701, Slew distortion
+
+[View full panel](EffectPanels.md#drive701)
+
+**In:** In (audio), Drive (cv)<br>
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| CORE | Silicon*, LED, Asym |
+| DRIVE | 0 to 100, 54 |
+| FILTER | 0 to 100, 35 |
+| SLEW | 0.05 to 3, 0.3 |
+| BASS | 0 to 100, 50 |
+| LEVEL DB | -30 to 6, -5.5 |
+| CV AMT | -100 to 100, 50 |
+| MIX | 0 to 100, 100 |
+
+### Vibe701, Lamp phaser
+
+[View full panel](EffectPanels.md#vibe701)
+
+**In:** In (audio), Rate (cv)<br>
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| CORE | Chorus*, Vibrato, Inverse |
+| RATE HZ | 0.05 to 12, 1.85 |
+| DEPTH | 0 to 100, 82 |
+| BIAS | 0 to 100, 66 |
+| WIDTH | 0 to 100, 42 |
+| DRIVE | 0 to 100, 30 |
+| CV AMT | -100 to 100, 50 |
+| MIX | 0 to 100, 100 |
+
+### Chorus701, Analog chorus
+
+[View full panel](EffectPanels.md#chorus701)
+
+**In:** In (audio), Rate (cv)<br>
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| CORE | Chorus*, Vibrato, Split |
+| RATE HZ | 0.05 to 12, 0.76 |
+| DEPTH | 0 to 100, 66 |
+| DELAY MS | 3 to 12, 6.5 |
+| WIDTH | 0 to 100, 56 |
+| DRIVE | 0 to 100, 35 |
 | CV AMT | -100 to 100, 50 |
 | MIX | 0 to 100, 100 |
 

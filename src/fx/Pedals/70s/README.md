@@ -1,8 +1,12 @@
-# Fuzz701 and Wah701
+# 70s pedals
+
+[Assemble a board](../README.md) · [Boost701, Fuzz702, Fuzz703 and Drive701](Drive.md) · [Vibe701 and Chorus701](Modulation.md)
+
+## Original pair
 
 [Pedal gallery](../../../../Docs/EffectPanels.md#70s-pedals) · [Fuzz701 source](fuzz701.zig) · [Wah701 source](wah701.zig)
 
-In **Audio effects → Pedals → 70s**, drop either pedal onto a track. The silver footswitch toggles the same bypass as the header. The orange lamp means processing is on. Use the triangle to choose a preset.
+In **Audio effects → Pedals → 70s**, drop a pedal onto a track. The silver footswitch toggles the same bypass as the header. The orange lamp means processing is on. Use the triangle to choose a preset.
 
 [Play both on Witch King](../README.md#play-both-pedals) with a dynamic stereo delay. Try **Wah701 → Fuzz701** for a pick-sensitive sweep that drives the distortion. Reverse the order for a stronger resonant peak. Distorted notes often have less variation in level, so lower SENS until the filter moves again.
 
@@ -36,7 +40,7 @@ The input coupling corner is 150 Hz. With SAG at zero and FUZZ represented by a 
 
 A 140 Hz high-pass in the detector keeps rumble from steering the sweep. Both channels follow the stronger rectified input, so opposite-polarity audio still triggers it. The fast detector uses 1.3 ms attack and 75 ms release. Opto adds 4 ms illumination and slows the recovery as the photocell goes dark. Coil combines both detectors, an asymmetric transistor stage and a normalized 0.5 H resonator with a saturating current state. OTA follows the fast detector directly. The sweep stops at 65 Hz and the lower of 14 kHz or 43% of the host rate.
 
-## Shared controls and timing
+## Fuzz701 and Wah701 controls and timing
 
 **CV AMT** scales the incoming control signal and reverses it at negative settings. At full amount a unit input adds the full FUZZ range or raises the wah by three octaves. **MIX** blends processed audio with a time-aligned copy of the input.
 
