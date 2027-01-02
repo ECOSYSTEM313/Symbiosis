@@ -1,6 +1,6 @@
-# Symbiosis: the detailed guide
+# ECODAW: the detailed guide
 
-The long description of everything in Symbiosis, area by area, with pictures. For a short overview see the [README](../README.md); for how to work with the app, the [user manual](USER_MANUAL.md).
+The long description of everything in ECODAW, area by area, with pictures. For a short overview see the [README](../README.md); for how to work with the app, the [user manual](USER_MANUAL.md).
 
 The full editor runs on macOS. Windows and Linux have project players. See the [developer release guide](RELEASE.md) for supported builds and verification.
 The [performance roadmap](DAW_FEATURE_COMPLETENESS.md) puts the musician in control of timing, dynamics and arrangement. Optional, local stem separation is the only built-in use of AI in scope. The sequencers and modulation devices run musician-set rules and signal processing.
@@ -32,7 +32,7 @@ Requires **Zig 0.17.1** (and Apple Command Line Tools on macOS). On the first ma
 
 ![The desktop grid with eight tracks, a mixer, Drum Station and buttons for Touch Grid and Quick Mix](../src/app/assets/grid-desktop.png)
 
-**New to Symbiosis?** Read the [user manual](USER_MANUAL.md). The [device reference](DEVICE_REFERENCE.md) lists every device with its jacks and settings.
+**New to ECODAW?** Read the [user manual](USER_MANUAL.md). The [device reference](DEVICE_REFERENCE.md) lists every device with its jacks and settings.
 
 ## Feature overview
 
@@ -169,7 +169,7 @@ Requires **Zig 0.17.1** (and Apple Command Line Tools on macOS). On the first ma
 
 Click [**LOAD**](Load.md) next to **SETTINGS** to inspect processing time per track and device.
 
-Press **⌘,** or choose **Symbiosis > Settings…**. You can also click **SETTINGS** at the bottom of the window. **Done** or **Esc** returns to the workspace you were using. Unlock the view first if the performance lock is on.
+Press **⌘,** or choose **ECODAW > Settings…**. You can also click **SETTINGS** at the bottom of the window. **Done** or **Esc** returns to the workspace you were using. Unlock the view first if the performance lock is on.
 
 ![Preferences showing simulated audio devices, track outputs and the six settings pages](../src/app/assets/preferences.png)
 
@@ -182,15 +182,15 @@ Press **⌘,** or choose **Symbiosis > Settings…**. You can also click **SETTI
 | [Drum Station](#drum-station) | Add kit and sample folders to **Drum samples** in the browser. Use **REFRESH** after changing files on disk. |
 | [Look](#skins) | Choose a skin for the window, a track or a device, change its colors and parts, and keep skins of your own. |
 
-On any folder page, use **+ ADD FOLDERS** or drop folders from Finder. Each list holds up to 64 folders. Symbiosis checks saved locations in the background when you open a page. You can switch pages or close Settings while a drive says **CHECKING**. **FINDER** opens a connected folder. **REMOVE** takes a folder off the list without deleting any files. Disconnected drives stay listed. Reconnect the drive and rescan or refresh.
+On any folder page, use **+ ADD FOLDERS** or drop folders from Finder. Each list holds up to 64 folders. ECODAW checks saved locations in the background when you open a page. You can switch pages or close Settings while a drive says **CHECKING**. **FINDER** opens a connected folder. **REMOVE** takes a folder off the list without deleting any files. Disconnected drives stay listed. Reconnect the drive and rescan or refresh.
 
-Changes apply immediately. Symbiosis stores these lists in `~/Library/Application Support/Symbiosis/folders.json` alongside `audio.json` and `midi.json`. The lists are shared across songs on this Mac. A project cannot add a plug-in search folder.
+Changes apply immediately. ECODAW stores these lists in `~/Library/Application Support/Symbiosis/folders.json` alongside `audio.json` and `midi.json`. The lists are shared across songs on this Mac. A project cannot add a plug-in search folder.
 
 ### Larger text and VoiceOver
 
 **Larger Text**, in the menu or found with **⌘P**, draws everything a quarter larger, then half as large again, then as usual, as far as the window has room for the pages. The choice is kept.
 
-With **VoiceOver** on, Symbiosis says what appears in the status line, and the track or device, name and value of the control under the pointer or being turned. The window is one picture to the system, so VoiceOver cannot walk through the controls by itself.
+With **VoiceOver** on, ECODAW says what appears in the status line, and the track or device, name and value of the control under the pointer or being turned. The window is one picture to the system, so VoiceOver cannot walk through the controls by itself.
 
 ### Skins
 
@@ -210,7 +210,7 @@ A skin sets the colors of everything, and which knobs, faders and meters go with
 | Neon | Ultraviolet, Cyan Grid, Hot Pink, Toxic, Laser, Night Drive, Holo |
 | Machines | Valve Radio, Silver Face, Broadcast, Foundry, Bench, Arcade, Field Radio, Hammer Grey, Night Watch |
 
-- **Click a skin to wear it.** Symbiosis remembers it for the next start. Stage Display, Touch Grid and Quick Mix keep their dark backgrounds. Drawings of real hardware keep their own colors.
+- **Click a skin to wear it.** ECODAW remembers it for the next start. Stage Display, Touch Grid and Quick Mix keep their dark backgrounds. Drawings of real hardware keep their own colors.
 - **Change the parts.** **60s** to **SIGNALS** put a whole set of parts together. The arrows under **KNOBS**, **FADERS**, **METERS**, **CLIPS** and **EDGES** mix sets. There are 24 knobs, 21 faders, 14 meters, 9 faces for session clips and 6 outlines. The mixer window has the first six sets in its header.
 - **Make your own.** Click one of the 19 colors and drag **HUE**, **COLOR** and **LIGHT**, or type six digits. A built-in skin stays as it is: you get a copy that is yours and can rename it. The line at the bottom says how well the weakest color can be read.
 - **Give a skin to a track or a device.** Click **SKIN** in its presets, or choose it behind **FOR** on the page. The rest of the window keeps its look. Undo and the versions know about it, and the song takes your own skins along to other computers.
@@ -281,7 +281,7 @@ Open **Window** in the macOS menu bar. The project windows share playback, recor
 | [**FM-1 Studio**](HARDWARE_TOOLS.md) | ⌥⌘9 | Play an instrument, switch encoder banks, compare patches and export a board project. |
 | [**Studio Consoles**](CONSOLES.md) | ⌥⌘I | Check USB inputs, create recording tracks and control a WING Rack from a separate window. |
 
-- **Move to Next Display** moves the active Symbiosis window. To move a single isolated plug-in editor, drag its title bar to the other screen. **Bring All Windows Back** gathers the project windows and open plug-in editors on the primary screen. If a screen disconnects, Symbiosis checks whether you can still reach each window's title bar.
+- **Move to Next Display** moves the active ECODAW window. To move a single isolated plug-in editor, drag its title bar to the other screen. **Bring All Windows Back** gathers the project windows and open plug-in editors on the primary screen. If a screen disconnects, ECODAW checks whether you can still reach each window's title bar.
 - Choose **Save Window Layout 1**, **2** or **3** to remember the sizes and positions of the project windows and which ones are open. Recall them with **⌃⌘1**, **⌃⌘2** or **⌃⌘3**. Layouts stay on this Mac. Plug-in editors remember their own positions separately. Leave full screen before saving or recalling a layout.
 - **⌥⌘L** locks or unlocks the active project window. A lock prevents closing that window and recalling a layout. Lock the **Main Window** to block New, Open and DAWproject imports, including Finder drops. Mixing, playback and saving stay live. **⌘W** closes an unlocked window. Closing the main window exits Symbiosis. **⇧⌥⌘L** toggles the lower part of the main window.
 - When **Set List** is open, **Space** in the Mixer launches the prepared section or stops playback. The count-in, ending and external clock rules are the same as in the main window. Stage Display shows queued repeats and follows later sections during **CONTINUE**.
@@ -607,11 +607,11 @@ Open **DJ** at the top of the window. Choose **2**, **4** or **6** decks. Changi
 
 ### Prepare a set
 
-Click **FOLDERS** in the library to open [DJ Music settings](#settings). Symbiosis looks for new tracks in the saved folders and their subfolders on first opening DJ each session, when the list changes and when you click **RESCAN**. Overlapping folders share one entry per path. Removing a folder leaves the songs, cues, tags and crates in the library. Removing a song from the library keeps that path out of future scans. Drop the song back into **LIBRARY** to restore it.
+Click **FOLDERS** in the library to open [DJ Music settings](#settings). ECODAW looks for new tracks in the saved folders and their subfolders on first opening DJ each session, when the list changes and when you click **RESCAN**. Overlapping folders share one entry per path. Removing a folder leaves the songs, cues, tags and crates in the library. Removing a song from the library keeps that path out of future scans. Drop the song back into **LIBRARY** to restore it.
 
-After repairing an unreadable file, use **RESCAN** to retry failed analyses. For a moved or renamed song, select the original entry, click **RELINK** and drop the file at its new location. If a scan already found the same audio, Symbiosis can merge the untouched copy into the original, preserving its hot cues, beat grid, tags, rating and crates. Eject the new copy from any deck first. If the new copy has edits of its own, both entries stay in the library so you can decide which preparation to keep.
+After repairing an unreadable file, use **RESCAN** to retry failed analyses. For a moved or renamed song, select the original entry, click **RELINK** and drop the file at its new location. If a scan already found the same audio, ECODAW can merge the untouched copy into the original, preserving its hot cues, beat grid, tags, rating and crates. Eject the new copy from any deck first. If the new copy has edits of its own, both entries stay in the library so you can decide which preparation to keep.
 
-Drop local songs or folders into **LIBRARY**. A folder adds the audio files directly inside it. Symbiosis analyzes tempo, beats and key in the background, with the same ears as for [audio clips](#in-time-by-itself). Songs that do not keep their tempo get pins, so sync, loops, jumps and **SNAP** follow each beat. Check the suggestions by ear. Drag the BPM value to correct it and press **ONE** on a downbeat, or [correct single beats](#correct-the-beats). **CUE** returns to that point. Click an empty hot cue to store the position, click it again to recall it or Shift-click to clear it. On the keyboard, 1–8 and Shift+1–8 do the same. **SNAP** puts cues on the grid.
+Drop local songs or folders into **LIBRARY**. A folder adds the audio files directly inside it. ECODAW analyzes tempo, beats and key in the background, with the same ears as for [audio clips](#in-time-by-itself). Songs that do not keep their tempo get pins, so sync, loops, jumps and **SNAP** follow each beat. Check the suggestions by ear. Drag the BPM value to correct it and press **ONE** on a downbeat, or [correct single beats](#correct-the-beats). **CUE** returns to that point. Click an empty hot cue to store the position, click it again to recall it or Shift-click to clear it. On the keyboard, 1–8 and Shift+1–8 do the same. **SNAP** puts cues on the grid.
 
 Select a song and use **RATE +** or **TAGS**. Search for a title, or combine filters such as `tag:warm bpm:118-124 near:8A rating:3` and press Return. Choose **C1** through **C8** and **SET RULE** to turn a search into a crate. **PIN** keeps a song in that crate even when the rule changes. Click the active crate again to return to the collection. **RELINK** accepts a replacement file by drag and drop. **REMOVE** asks for a second click and leaves the original file in place.
 
@@ -787,7 +787,7 @@ To reuse your timing, press **C** in either preview, then **Esc**. Open **TIMING
 
 ### Recall sound
 
-**RECALL** also works on audio tracks and on the master. Symbiosis keeps the last 60 seconds of them in memory, so you can keep a good moment that nobody recorded.
+**RECALL** also works on audio tracks and on the master. ECODAW keeps the last 60 seconds of them in memory, so you can keep a good moment that nobody recorded.
 
 ![The last minute of an audio track, with four bars of it chosen to become a clip](../src/app/assets/recall-audio.png)
 
@@ -973,7 +973,7 @@ With **KEYS →** on the drum lane of a track with a drum rack, each column is a
 | **↑ ↓** | Moves the marked notes along the scale, with **Shift** by octaves and with **Option** by semitones |
 
 - Double-click a staff to write a note there, and drag a note to move it. All of the keys above are also buttons, with the levels from *pp* to *ff* beside them.
-- **KEY** leads to the [chords](#chords), where you choose the key of the song. As long as you choose none, Symbiosis finds one in the notes. The button beside it changes the written meter for this clip. Use the [timeline meter control](#changing-meter) to change the song.
+- **KEY** leads to the [chords](#chords), where you choose the key of the song. As long as you choose none, ECODAW finds one in the notes. The button beside it changes the written meter for this clip. Use the [timeline meter control](#changing-meter) to change the song.
 - **AUTO** chooses the clef, or two staves if the notes need them. **HIGH**, **LOW** and **TWO STAVES** decide it by hand. **FINE** is the shortest value that is written, and **SWING** lets every second eighth come late but writes it as an even one.
 - On the drum lane there is a drum staff.
 
@@ -1025,7 +1025,7 @@ The [Symbiosis instruments in other programs](#its-own-devices-in-other-programs
 
 ![The lyrics of a song: a verse and a chorus with their syllables, their rhymes in color and the words that rhyme with the one at the cursor](../src/app/assets/lyrics.png)
 
-Below each line, a wide mark is a syllable with stress and a dot one without. At the left are the number of syllables and a letter for the rhyme, and lines that rhyme share a color. A dotted line is below words that the dictionary does not know. Symbiosis guesses how those are said.
+Below each line, a wide mark is a syllable with stress and a dot one without. At the left are the number of syllables and a letter for the rhyme, and lines that rhyme share a color. A dotted line is below words that the dictionary does not know. ECODAW guesses how those are said.
 
 | In the text | |
 | --- | --- |
@@ -1047,7 +1047,7 @@ Below each line, a wide mark is a syllable with stress and a dot one without. At
 
 ## Audio clips
 
-An audio track plays WAV, AIFF, FLAC, MP3, AAC and whatever else macOS reads, up to twelve minutes of each file. Symbiosis finds the tempo from the file's name, its length or its beats. If it is wrong, set it with the knob or with **/2** and **×2**.
+An audio track plays WAV, AIFF, FLAC, MP3, AAC and whatever else macOS reads, up to twelve minutes of each file. ECODAW finds the tempo from the file's name, its length or its beats. If it is wrong, set it with the knob or with **/2** and **×2**.
 
 | **WARP** | How the sound follows the song |
 | --- | --- |
@@ -1080,7 +1080,7 @@ Reverse, transpose, gain and fades are the clip's own too. They are all computed
 
 ### In time by itself
 
-Drop a song on an audio track, and it plays in time with yours. For sounds of eight seconds and more, Symbiosis listens for the kick, the snare and the hats, works out the tempo and where the bars begin, and starts the clip on the first beat of a bar. A steady song only gets its tempo. If the tempo wanders, as with a live drummer, pins hold each bar and any beat that is off within it. Shorter loops go by their name and their length, as before. From half a minute on, the clip uses **Mix**.
+Drop a song on an audio track, and it plays in time with yours. For sounds of eight seconds and more, ECODAW listens for the kick, the snare and the hats, works out the tempo and where the bars begin, and starts the clip on the first beat of a bar. A steady song only gets its tempo. If the tempo wanders, as with a live drummer, pins hold each bar and any beat that is off within it. Shorter loops go by their name and their length, as before. From half a minute on, the clip uses **Mix**.
 
 ![A song played by hand, warped as it came in: the pins on its bars, and the buttons for the chosen pin](../src/app/assets/warp.png)
 
@@ -1124,7 +1124,7 @@ A project remembers where the files are. If one has moved, it looks beside the p
 
 Nothing in this gets lost on the way. If somebody else has written the same file since you opened it, for instance in a shared folder, **⌘S** moves theirs aside under another name and says so. If the song in the file is newer than what lies unpacked, opening takes the one in the file and keeps work of yours that never got there. A file that is damaged or came only in part is refused, and what you had stays as it was. **Save As…** makes a file of its own out of a pack and copies its sounds there. The file names no folder of yours: paths inside it count from the file itself, or from the home folder of whoever opens it, so the name of your account does not travel with it. Unpacked songs that you have not opened for a month are cleared away, but only while their file is still where it was and has all that is in them. [Docs/WEB_SERVICES.md](WEB_SERVICES.md) says how backup in the cloud, working together and sharing can be built on this file.
 
-If a sound is still missing, click **FIND IT…** where its wave would be, or choose **File > Find Missing Sounds…**. Choose the folder they went to and Symbiosis looks through everything in it. You can also choose one file, even if it has a new name, and the others that moved with it are found too. If several different files fit equally well, the song leaves the choice to you. One undo step takes it all back. Pause any playing or queued DJ decks before relinking. For ambiguous filenames, choose a narrower folder or use **FIND IT…** on the exact clip.
+If a sound is still missing, click **FIND IT…** where its wave would be, or choose **File > Find Missing Sounds…**. Choose the folder they went to and ECODAW looks through everything in it. You can also choose one file, even if it has a new name, and the others that moved with it are found too. If several different files fit equally well, the song leaves the choice to you. One undo step takes it all back. Pause any playing or queued DJ decks before relinking. For ambiguous filenames, choose a narrower folder or use **FIND IT…** on the exact clip.
 
 ### Recording
 
@@ -1135,7 +1135,7 @@ If a sound is still missing, click **FIND IT…** where its wave would be, or ch
 
 Recordings are 32-bit WAV files in `~/Music/Symbiosis/Recordings`, up to twelve minutes long. They lie on the beat, because everything that comes late is made up for.
 
-**From outside** means the audio interface that Symbiosis listens to. Without a choice, that is the input in the Sound settings of your Mac. All of its channels are there, one by one or as pairs, and the [AUDIO tab](#audio-interfaces) shows them side by side. macOS asks whether Symbiosis may listen when you choose an input for the first time. That only works in `Symbiosis.app`, not from the command line. **MONITOR** lets you hear the input: never, always, or while the track is armed. Use headphones, or it may howl.
+**From outside** means the audio interface that ECODAW listens to. Without a choice, that is the input in the Sound settings of your Mac. All of its channels are there, one by one or as pairs, and the [AUDIO tab](#audio-interfaces) shows them side by side. macOS asks whether ECODAW may listen when you choose an input for the first time. That only works in `Symbiosis.app`, not from the command line. **MONITOR** lets you hear the input: never, always, or while the track is armed. Use headphones, or it may howl.
 
 ### Takes
 
@@ -1173,7 +1173,7 @@ Under **SPLIT AUDIO**, choose **4 STEMS** for Watershed to separate voice, drums
 
 Watershed needs macOS 15. Its [SubRoFormer](https://huggingface.co/archimickey/SubRoformer) network runs locally on your Mac. An M3 Pro needs about 13 seconds for a minute of music, and much longer if its battery is almost empty.
 
-**If you build Symbiosis yourself,** get the network once, about 220 MB, before you build. The app then carries it:
+**If you build ECODAW yourself,** get the network once, about 220 MB, before you build. The app then carries it:
 
 ```sh
 tools/watershed.sh
@@ -1191,7 +1191,7 @@ In the [map mode](#map-mode), a key can do the same as the buttons.
 - The track plays on from audio clips, one for each of its clips in the grid and on the timeline. They keep their names and their places.
 - Its fader, its sends, its mute and its group stay as they are, and so does what moves them. The sound is taken right before the fader.
 - Loops are taken once they have gone round for a while, so that the echoes of their end are in their beginning. On the timeline, each clip lasts until it is quiet.
-- You can play on in the meantime. **CANCEL** ends it. If you change the track before it is done, it stays as it is and Symbiosis says so.
+- You can play on in the meantime. **CANCEL** ends it. If you change the track before it is done, it stays as it is and ECODAW says so.
 - **UNFREEZE** brings the devices and the old clips back as they were. What you did to the audio clips goes. All of it can be undone, and the song keeps both.
 - **KEEP THE SOUND**, or Option+Command+F, throws the devices away and leaves an ordinary audio track.
 - The files are 32-bit WAV files in the folder **Frozen** beside your recordings.
@@ -1204,7 +1204,7 @@ A tempo that you change later moves the loops of the grid along, but not what li
 
 - **Songs**, the last folder of the browser, has the projects in `Music/Symbiosis` and in the folders of songs that you opened. Open a song there to see its tracks. Drag one onto the grid or the timeline, or double-click it. The song itself is not opened.
 - **A track** brings its devices, its clips on the grid and on the timeline, its macros and everything that moves its knobs. A group brings its tracks along, and a frozen track its devices.
-- **Its sends** go to the return with the same name, or to one without a name that has the same effects. If there is none, that send is at zero and Symbiosis says so.
+- **Its sends** go to the return with the same name, or to one without a name that has the same effects. If there is none, that send is at zero and ECODAW says so.
 - **The tempo and the chords** of the open song stay. Cables from tracks that did not come along are left out.
 - **A device** goes behind the chosen one, or to the end of the open track. An instrument takes the place of the one there. Parts of a patch only go with their track.
 - **Out of an earlier version:** look at it in **VERSIONS**, copy a track or a device there, go back and paste.
@@ -1629,7 +1629,7 @@ They stand in front of an instrument. Most change the notes it gets.
 | Zones | Splits and layers | Gives each of up to four instruments its own keys and strengths, [described below](#zones-splits-and-layers) |
 | Halo N11 | Euclidean beat | Repeats the keys that are down on beats that lie as evenly as they can on up to 32 steps |
 
-For long patterns, **RATE** on Ibex N01 and Halo N11, **SYNC** on Hourglass and Cuckoo N09, and **SPAN** on Hailstorm go up to **8/1**. Turn past **1/64** to reach **2/1**, **4/1** and **8/1**. This keeps the earlier positions available to saved presets. Symbiosis also adjusts older project automation, macro ranges and MIDI mappings to keep their timing.
+For long patterns, **RATE** on Ibex N01 and Halo N11, **SYNC** on Hourglass and Cuckoo N09, and **SPAN** on Hailstorm go up to **8/1**. Turn past **1/64** to reach **2/1**, **4/1** and **8/1**. This keeps the earlier positions available to saved presets. ECODAW also adjusts older project automation, macro ranges and MIDI mappings to keep their timing.
 
 ### Zones: splits and layers
 
@@ -1895,7 +1895,7 @@ The stages are solved in volts and amperes at four times the sample rate, from t
 - A chip samples the sound at its own clock. A short one with a long **TIME** gets dull and gritty, and a long one cannot make a very short delay.
 - **MIX** at 100 leaves only the copies, for vibrato. A jack on **Sway** moves both choruses.
 
-**Twin Jets M09** does the same for flangers. **Tape TZ** has two reels that overtake each other. With **REGEN** below zero the copy is upside down, and where the reels meet, nothing is left. That needs 2.7 ms, which Symbiosis makes up for on the other tracks. **ROUTING** has series, parallel, one on each side, and **Cross FB**, where each feeds the other. **STEREO** moves the right side later than the left one, **LOW CUT** keeps the bass out of the feedback, and **ENV MOD** lets loud notes push the sweep.
+**Twin Jets M09** does the same for flangers. **Tape TZ** has two reels that overtake each other. With **REGEN** below zero the copy is upside down, and where the reels meet, nothing is left. That needs 2.7 ms, which ECODAW makes up for on the other tracks. **ROUTING** has series, parallel, one on each side, and **Cross FB**, where each feeds the other. **STEREO** moves the right side later than the left one, **LOW CUT** keeps the bass out of the feedback, and **ENV MOD** lets loud notes push the sweep.
 
 The **Poly synth** rates and delays use [published chorus measurements](https://github.com/pendragon-andyh/Juno60). The remaining settings were chosen by ear. Direct hardware comparisons remain open.
 
@@ -1924,7 +1924,7 @@ The **Speed** jack pushes the tape from outside: one volt is two semitones with 
 | A broken machine | SHAPE Chance, WOW 90, SNAGS 70, DROPS 60 |
 | A lo-fi loop | The cassette, with LOOP on the length of your loop |
 
-**ROOM** is how far the tape may run ahead or fall behind. **Usual** delays the sound by 25 ms, **Tight** by 8 and **Deep** by 90. Symbiosis makes up for that when a song plays, but not when you play live. A slow and deep sway needs a large room, and gets shallower in a small one.
+**ROOM** is how far the tape may run ahead or fall behind. **Usual** delays the sound by 25 ms, **Tight** by 8 and **Deep** by 90. ECODAW makes up for that when a song plays, but not when you play live. A slow and deep sway needs a large room, and gets shallower in a small one.
 
 The figures of these settings are set by ear and by what is known of such machines. None was measured on a real one, and nobody has judged the sound yet.
 
@@ -1956,7 +1956,7 @@ Places to start, for peaks near -6 dB:
 | Voice | 6 | 19 | 10 | 65 | 35 | Consonants, with **LISTEN** on **Change** |
 | Whole mix | 3 | 0 | 5 | 55 | 15 | The kick and the width, with **MATCH** on |
 
-**QUALITY** is how much faster the curve runs than the song. A higher one leaves fewer false tones in loud treble. The sound comes out 63 to 75 frames later, about 1.5 ms, which Symbiosis makes up for when a song plays. On one core of an M3 Pro, **2x** takes 0.3 %, **4x** 0.4 % and **8x** 0.6 %.
+**QUALITY** is how much faster the curve runs than the song. A higher one leaves fewer false tones in loud treble. The sound comes out 63 to 75 frames later, about 1.5 ms, which ECODAW makes up for when a song plays. On one core of an M3 Pro, **2x** takes 0.3 %, **4x** 0.4 % and **8x** 0.6 %.
 
 It was checked against the reference it was designed from and with test tones. Nobody has judged it by ear yet.
 
@@ -2099,7 +2099,7 @@ Add **Gravity Seq** before an instrument on a MIDI track and press Play. Impacts
 
 You can export a running sequencer even with no clips in the song. For **What plays**, set the length in bars or let the automatic length take four bars.
 
-Click **CAPTURE TO CLIP** during playback or after stopping. Symbiosis opens an empty slot on the device's MIDI track, checking the current scene first. For devices elsewhere it uses the selected MIDI track or the first MIDI track. Existing clips stay in place.
+Click **CAPTURE TO CLIP** during playback or after stopping. ECODAW opens an empty slot on the device's MIDI track, checking the current scene first. For devices elsewhere it uses the selected MIDI track or the first MIDI track. Existing clips stay in place.
 
 - Sequencers capture their generated notes. Bypass the sequencer when playing the clip back on the same track to avoid a second performance.
 - Other devices capture up to three outputs from the first voice as editable CC 1, 2 and 3 curves on the melody lane. A value of −1 maps to the bottom, 0 to the middle and +1 to the top. Samples are 60 ticks apart, so very fast signals and short pulses can be missed.
@@ -2138,14 +2138,14 @@ A chain includes the devices owned by that track, their settings, internal cable
 
 ## Plug-ins
 
-The folder **Plug-ins** lists what is installed by maker, with its format: Audio Units (AU), CLAP and VST3. When you open it for the first time, Symbiosis looks into every CLAP and VST3 bundle. Each one runs in a process of its own for that, so one that crashes or hangs takes nothing with it. What was found is kept in `~/Library/Application Support/Symbiosis/plugins.json`, and later only new and changed bundles are looked at.
+The folder **Plug-ins** lists what is installed by maker, with its format: Audio Units (AU), CLAP and VST3. When you open it for the first time, ECODAW looks into every CLAP and VST3 bundle. Each one runs in a process of its own for that, so one that crashes or hangs takes nothing with it. What was found is kept in `~/Library/Application Support/Symbiosis/plugins.json`, and later only new and changed bundles are looked at.
 
 - **WINDOW** opens the plug-in's own window.
 - **Knobs:** up to 32 knobs turn settings of the plug-in, at first its first eight. Click the name of a knob and move a control in the plug-in's window to give the knob that parameter. Click the name again to cancel.
 - **Jacks:** **CV 1** and **CV 2** move the first two of those knobs, **Side** is the side chain, and **Notes** gives and takes notes and wheels. A plug-in that only makes notes goes in front of the instrument, like a MIDI effect.
 - **JACKS** opens the [patch bay](#the-patch-bay-of-a-plug-in), where everything else that the plug-in has gets a knob or a jack.
 - A project keeps the state of its plug-ins. **MISSING** means the plug-in could not be opened. **BAD STATE** means it rejected the saved data. In either case the module keeps the original data, snapshots and cables so you can save the song and try again later.
-- Open **Plug-in folders…** in the browser or [Settings > Plug-ins](#settings). Choose the containing directories for VST3 and CLAP bundles you trust. The standard user and system folders in `Library/Audio/Plug-Ins` remain active and take priority. macOS provides the Audio Unit list. Removing a custom folder leaves running instances alone. While the drive of a folder is away, Symbiosis remembers what it found there and does not check those plug-ins again when the drive returns. Reopening the song requires the plug-in to be available in a recognized location.
+- Open **Plug-in folders…** in the browser or [Settings > Plug-ins](#settings). Choose the containing directories for VST3 and CLAP bundles you trust. The standard user and system folders in `Library/Audio/Plug-Ins` remain active and take priority. macOS provides the Audio Unit list. Removing a custom folder leaves running instances alone. While the drive of a folder is away, ECODAW remembers what it found there and does not check those plug-ins again when the drive returns. Reopening the song requires the plug-in to be available in a recognized location.
 
 ### Pure Data
 
@@ -2158,7 +2158,7 @@ The folder **Plug-ins** lists what is installed by maker, with its format: Audio
 - **EDIT** opens the patch in the [patch editor](#the-patch-editor), which is a part of Symbiosis.
 - **IN PD** in the editor and under **JACKS** opens it in Pd instead, if you have that. Each time you save it there, the device takes the new one while the song plays, and the knobs stay where they are. No file of yours is ever written over: if the song has another version than the file, you edit a copy in `Music/Symbiosis/Patches`.
 - **The song keeps the patch**, with the other patches and the sounds that it uses.
-- **ASKS** in the head of the device means that the patch wants something outside of its own folder: to read or write a file, or to use the network. It cannot until you press **ALLOW** under **JACKS**, and that ends when Symbiosis is closed. What the patch prints is there too.
+- **ASKS** in the head of the device means that the patch wants something outside of its own folder: to read or write a file, or to use the network. It cannot until you press **ALLOW** under **JACKS**, and that ends when ECODAW is closed. What the patch prints is there too.
 
 [Pure Data in Symbiosis](PURE_DATA.md) tells how a patch gets the tempo, notes, the side chain and more outputs, and what does not work.
 
@@ -2282,7 +2282,7 @@ Press **⌘6** to open the rack. **Tab** switches between the grid and the timel
 
 In **CORE** or **STRIPS**, click **+** beside a strip to show that row’s devices and **−** to fold it. Click a device title to open its full **3U** panel. Drag a MIDI device or effect by its title to move it to another row. Drop it on the left half of an existing insert to place it just before that insert, or drop it on the strip to append it. Dragging a CV helper from the browser onto a row adds it to that channel’s patch. Open **3U** to connect it.
 
-The horizontal rows draw on [Reason’s Combinator](https://docs.reasonstudios.com/rackplugin13/the-combinator) and [Reaktor Blocks](https://docs.native-instruments.com/pdf-guides/REAKTOR_BLOCKS_Manual_English_072220.pdf). You can adjust an envelope or filter in **CORE** and switch to **3U** for the rest of the controls. Symbiosis remembers the last rack view between launches.
+The horizontal rows draw on [Reason’s Combinator](https://docs.reasonstudios.com/rackplugin13/the-combinator) and [Reaktor Blocks](https://docs.native-instruments.com/pdf-guides/REAKTOR_BLOCKS_Manual_English_072220.pdf). You can adjust an envelope or filter in **CORE** and switch to **3U** for the rest of the controls. ECODAW remembers the last rack view between launches.
 
 The toolbar’s **−** and **+** change the rack zoom by 25 percentage points, from 50% to 200%. Click the percentage to reset to 100%. To zoom around a jack or control, point at it and pinch or hold **⌘** and scroll.
 
@@ -2388,7 +2388,7 @@ On one core of an M3 Pro, eight voices of Opal take 1.6 % and of Ruby 0.8 %, and
 - **HUMAN** keeps the vibrato of held notes, and **GLIDE MS** lets a held note slide when the chord changes.
 - **FROM HZ** and **TO HZ** bound the notes that it touches. Raise the first to leave the bass alone. **NOISE** is how loud drums, breath and hiss stay. They are not moved.
 
-**WINDOW** at **Fine** tells notes apart down to the bass, and the sound comes out 8192 frames later, 171 ms at 48 kHz. **Quick** halves that and hears low chords less clearly. Symbiosis makes up for the delay when a song plays, but not when you play live.
+**WINDOW** at **Fine** tells notes apart down to the bass, and the sound comes out 8192 frames later, 171 ms at 48 kHz. **Quick** halves that and hears low chords less clearly. ECODAW makes up for the delay when a song plays, but not when you play live.
 
 It was tested with made-up chords, and nobody has judged it by ear yet. Dense mixes, close low chords and notes that share overtones will be heard wrongly at times. A scale with few notes changes more than one with many.
 
@@ -2757,7 +2757,7 @@ You can also open the [offline Modular Lab](Modular-Lab.html), play a starter an
 
 The controls in [Settings > MIDI](#settings) and the lower MIDI panel share the same port assignments.
 
-Plug in a keyboard and play: it plays the open track, with its wheels and pedals. Devices can come and go at any time. **MIDI** in the lower part lists them and says what each of them is there for. Symbiosis remembers that in `~/Library/Application Support/Symbiosis/midi.json`.
+Plug in a keyboard and play: it plays the open track, with its wheels and pedals. Devices can come and go at any time. **MIDI** in the lower part lists them and says what each of them is there for. ECODAW remembers that in `~/Library/Application Support/Symbiosis/midi.json`.
 
 | | From a device | To a device |
 | --- | --- | --- |
@@ -2989,7 +2989,7 @@ For WING Rack and TASCAM Model 24, open **Settings → Audio → Studio Consoles
 
 [Settings > Audio](#settings) lists input and output devices by name, channel count and sample rate. The routing controls are shared with the lower panel. Stop recording before changing devices.
 
-**AUDIO** in the lower part shows what plays and listens, and which track has which of its channels. Symbiosis remembers it in `~/Library/Application Support/Symbiosis/audio.json`.
+**AUDIO** in the lower part shows what plays and listens, and which track has which of its channels. ECODAW remembers it in `~/Library/Application Support/Symbiosis/audio.json`.
 
 ![The AUDIO tab: the choices of the interface at the left, and tracks against pairs of outputs at the right](../src/app/assets/audio.png)
 
@@ -3090,7 +3090,7 @@ Try [Exchange Check](Exchange%20Check.dawproject), a short test with a tempo ram
 
 ## Versions
 
-Symbiosis keeps earlier versions of the song while you work. **VERSIONS** in the lower part lists them, and you can look at each one, take something from it or go back to it.
+ECODAW keeps earlier versions of the song while you work. **VERSIONS** in the lower part lists them, and you can look at each one, take something from it or go back to it.
 
 ![The versions of a song: the list in the middle, and at the right what has changed since the chosen one](../src/app/assets/versions.png)
 
@@ -3113,7 +3113,7 @@ In the [map mode](#map-mode), keys and pedals can keep a version, go through the
 
 ### After a sudden end
 
-Between two versions, Symbiosis also writes down the last state of the song: five seconds after a change, and then every 30 seconds at the most often. Large songs take longer to write and are written less often, at least every five minutes while you work. This copy goes as soon as you save or leave the song.
+Between two versions, ECODAW also writes down the last state of the song: five seconds after a change, and then every 30 seconds at the most often. Large songs take longer to write and are written less often, at least every five minutes while you work. This copy goes as soon as you save or leave the song.
 
 If Symbiosis or the computer comes to a sudden end, the next start offers to go on with it. The state becomes a version in the list, so nothing of the project on the disk is touched. A recording that was running comes back, too, on its track and where it began. While the song plays, plug-ins are not asked for their settings, so what you turned in their windows since then is missing.
 
@@ -3212,7 +3212,7 @@ If the end came while a song was being opened, one of its plug-ins may be the re
 - The control surfaces follow the makers’ documentation and measurements. [Eight Push 1 inputs were checked on hardware](PUSH_1_MAPPING.md). Its four-line display uses MIDI. Push 2 and Push 3 displays are unsupported.
 - [Nearby](NEARBY.md) was tested with devices made by software and within one computer. No Bluetooth instrument, second computer, switch or Wi-Fi network was tried yet. On macOS 12, Bluetooth instruments have to be connected in Audio MIDI Setup.
 - The [tablet app](TABLETS.md) has to be built from source and always opens the same song. It was tried in a window on a Mac, and not yet on an iPad or an Android device.
-- One game controller works at a time, and only while Symbiosis is in front. It has no button for redo. It was tested with a controller made by software, and not yet with a real one.
+- One game controller works at a time, and only while ECODAW is in front. It has no button for redo. It was tested with a controller made by software, and not yet with a real one.
 - Recordings across tempo changes have no automatic warp pins. Add pins if you want to stretch a take after changing the tempo map.
 - Automatic warping looks for tempos from 60 to 200 BPM in groups of four beats. It needs drums or something else with clear attacks. It was tried with made-up songs and with 408 loops whose tempo is in their name: 263 were right, 32 were counted at half or double speed, 22 were wrong, and for 91 it was not sure enough and said so. Whole recordings of bands were not among them.
 - A clip can have up to 48 slices. **ATTACKS** takes the 48 strongest.
@@ -4142,4 +4142,4 @@ Nobody has listened to the vocoders or voice effects yet. Their numbers are chos
 
 ## Licence
 
-Symbiosis is under the [MIT licence](../LICENSE). Grain's sources are [Apache-2.0](../src/grain/LICENSE). The definitions of the [CLAP](../src/rack/plugin/CLAP-LICENSE.txt) and [VST3](../src/rack/plugin/VST3-LICENSE.txt) interfaces are under the MIT licence. Pure Data is by Miller Puckette and others, under [its own BSD licence](https://github.com/pure-data/pure-data/blob/0.57-1/LICENSE.txt), which is also in the app. MTS-ESP is by ODDSound, under [a licence that allows any use](https://github.com/ODDSound/MTS-ESP/blob/main/LICENSE). The app contains its library `libMTS`, which its maker publishes without the source. The typeface has [its own licence](../src/app/assets/FONT-LICENSE.txt). The signs of the score come from Bravura and are under the [SIL Open Font License](../src/app/assets/SIGNS-LICENSE.txt). The words come from the CMU Pronouncing Dictionary and from WordNet, which have [their own licences](../src/words/WORDS-LICENSE.txt). The network for Watershed is not a part of Symbiosis. Its authors put it [under the MIT licence](https://github.com/ArchiMickey/SubRoformer/blob/main/docs/checkpoints.md), but some of the songs that it has learned from are not free for commercial use. [The report](STEM_SEPARATION.md) says more about that.
+ECODAW is under the [MIT licence](../LICENSE). Grain's sources are [Apache-2.0](../src/grain/LICENSE). The definitions of the [CLAP](../src/rack/plugin/CLAP-LICENSE.txt) and [VST3](../src/rack/plugin/VST3-LICENSE.txt) interfaces are under the MIT licence. Pure Data is by Miller Puckette and others, under [its own BSD licence](https://github.com/pure-data/pure-data/blob/0.57-1/LICENSE.txt), which is also in the app. MTS-ESP is by ODDSound, under [a licence that allows any use](https://github.com/ODDSound/MTS-ESP/blob/main/LICENSE). The app contains its library `libMTS`, which its maker publishes without the source. The typeface has [its own licence](../src/app/assets/FONT-LICENSE.txt). The signs of the score come from Bravura and are under the [SIL Open Font License](../src/app/assets/SIGNS-LICENSE.txt). The words come from the CMU Pronouncing Dictionary and from WordNet, which have [their own licences](../src/words/WORDS-LICENSE.txt). The network for Watershed is not a part of Symbiosis. Its authors put it [under the MIT licence](https://github.com/ArchiMickey/SubRoformer/blob/main/docs/checkpoints.md), but some of the songs that it has learned from are not free for commercial use. [The report](STEM_SEPARATION.md) says more about that.

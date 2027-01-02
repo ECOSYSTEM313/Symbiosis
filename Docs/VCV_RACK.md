@@ -74,7 +74,7 @@ The last row is the hard one, and it is a decision. Rack's panels are SVG and it
 
 **Benefits**
 
-- **Breadth.** The rack has about 300 module kinds and room for 2,048 modules ([Optimization.md](Optimization.md)). Rack's library is a large set of modules that already exist, tested by many users. [adv_modules.md](adv_modules.md) and [new_devices.md](new_devices.md) list many of the same ideas, to be built from scratch.
+- **Breadth.** The rack has about 300 module kinds and room for 2,048 modules ([Optimization.md](Optimization.md)). Rack's library is a large set of modules that already exist, tested by many users. [adv_modules.md](research/adv_modules.md) and [new_devices.md](research/new_devices.md) list many of the same ideas, to be built from scratch.
 - **Patch sharing.** A `.vcv` patch from the community opens in a song, so people with a Eurorack background can use the program without learning our devices.
 - **Cross-platform.** Rack runs on macOS, Windows and Linux. A Rack device would be a way to get modular sound on Windows and Linux, where [PLATFORMS.md](PLATFORMS.md) still lists CLAP and VST3 hosting as unfinished.
 - **Control.** Symbiosis's clips, macros, morph and jacks are richer than Rack's own, so a Rack patch gains automation it never had.

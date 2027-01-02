@@ -43,7 +43,7 @@ The project's rule is to **build native and ask before adding a dependency**. A 
 
 | Papers | Verdict | Note |
 | --- | --- | --- |
-| Whisper, Distil-Whisper, Turning Whisper into a Real-Time Transcription System, Moonshine | **Ask first** | Transcription would help [lyrics.md](lyrics.md). Model is MIT-licensed, but it is large and needs a runtime |
+| Whisper, Distil-Whisper, Turning Whisper into a Real-Time Transcription System, Moonshine | **Ask first** | Transcription would help [lyrics.md](research/lyrics.md). Model is MIT-licensed, but it is large and needs a runtime |
 | Deep Speech, Deep Speech 2, LAS, RNN-T, wav2letter, Conformer, wav2vec 2.0, HuBERT, WavLM, data2vec | Ask first, low priority | Research on recognition models; use Whisper if transcription is wanted |
 
 ### Text-to-speech and voice (53–66)
@@ -63,7 +63,7 @@ The project's rule is to **build native and ask before adding a dependency**. A 
 
 | Papers | Verdict | Note |
 | --- | --- | --- |
-| **Onsets and Frames**, **Basic Pitch**, CREPE | **Covered in part** | [pitch2midi.md](pitch2midi.md) and the onset detector exist. The missing piece is a labelled test set and a measured comparison. See P2 |
+| **Onsets and Frames**, **Basic Pitch**, CREPE | **Covered in part** | [pitch2midi.md](research/pitch2midi.md) and the onset detector exist. The missing piece is a labelled test set and a measured comparison. See P2 |
 | MT3 | Out of scope | Transcription into many instruments. Large model |
 | CNN audio classification, PANNs, AST, BEATs, AudioMAE, CLAP, SALMONN, Qwen-Audio | Ask first or out of scope | Tagging and understanding models. Could sort the library by sound; needs a model |
 
@@ -84,7 +84,7 @@ These are **not verified**. The links point to arXiv listing pages, not to the p
 | Item | Verdict |
 | --- | --- |
 | Bi-level neuro-symbolic synthesis of audio DSP programs | Idea only. Possible future device that writes DSP code from a sound. Needs a code-generating model |
-| FDTD stability at the free-space limit | Idea only. Relevant to [physical_modeling.md](physical_modeling.md) for room and string simulation. Check the paper first |
+| FDTD stability at the free-space limit | Idea only. Relevant to [physical_modeling.md](research/physical_modeling.md) for room and string simulation. Check the paper first |
 | Finite-corpus bias in Fréchet Audio Distance | Idea only. Would be a measurement for the corpus tests in P2 and any generative feature |
 | ACE Music v1 Flash | Out of scope. Text-to-song generation |
 
@@ -122,7 +122,7 @@ Each prototype is native Zig, has no new dependency, and ends with a measurement
 ### P5. Level and balance matching for a set of tracks (from the differentiable mixing console)
 
 - **Idea:** suggest a gain for each track so that all tracks sit at the same loudness, with a target you choose. No learning: the paper's model is replaced by a rule.
-- **Build:** short-term loudness per track (the measure in [mastering.md](mastering.md) can be reused), gains to reach a target, limited to a set range.
+- **Build:** short-term loudness per track (the measure in [mastering.md](research/mastering.md) can be reused), gains to reach a target, limited to a set range.
 - **Measure:** all tracks within 1 LU of the target after the change. Always show the change; never apply it silently.
 
 ## 3b. Review of the 50 classics
@@ -131,14 +131,14 @@ Pasted in as titles from memory, dated approximately, from journals, proceedings
 
 | Papers | Verdict | What the repository has |
 | --- | --- | --- |
-| Chowning FM; Le Brun and Arfib waveshaping; Mathews; Dudley | **Covered** | FM and waveshaping devices in [fm.md](fm.md) and the synths; the vocoder in [vocoder.md](vocoder.md) |
+| Chowning FM; Le Brun and Arfib waveshaping; Mathews; Dudley | **Covered** | FM and waveshaping devices in [fm.md](fm.md) and the synths; the vocoder in [vocoder.md](research/vocoder.md) |
 | Risset trumpet tones; Moorer discrete summation | **Covered in part** | Additive synthesis exists in the oscillators; the Risset analysis of brass is not a device |
 | Serra and Smith SMS; McAulay and Quatieri sinusoidal model | **Prototype now** | No sinusoidal analysis in `src`. This is the same family as P1, so P1 is widened to cover it |
-| Roads, Truax and Xenakis granular | **Covered** | [granular.md](granular.md) and the grain devices |
-| Karplus-Strong, Jaffe and Smith extensions, Smith waveguides, Smith PASP book, Cook SPASM, McIntyre, Cadoz CORDIS-ANIMA, Bilbao, Van Duyne mesh, Välimäki et al. 2006 | **Covered in part** | Plucked and physical devices in [physical_modeling.md](physical_modeling.md) and the instrument docs. The 2-D mesh and the vocal tract are not built. Mesh is "ask first" (CPU cost) |
+| Roads, Truax and Xenakis granular | **Covered** | [granular.md](research/granular.md) and the grain devices |
+| Karplus-Strong, Jaffe and Smith extensions, Smith waveguides, Smith PASP book, Cook SPASM, McIntyre, Cadoz CORDIS-ANIMA, Bilbao, Van Duyne mesh, Välimäki et al. 2006 | **Covered in part** | Plucked and physical devices in [physical_modeling.md](research/physical_modeling.md) and the instrument docs. The 2-D mesh and the vocal tract are not built. Mesh is "ask first" (CPU cost) |
 | Stilson and Smith; Välimäki and Huovilainen; Välimäki et al. 2007 and 2010; Brandt hard sync; Esqueda antiderivative; Parker continuous-time convolution | **Covered** | Antialiased oscillators and hard sync are in the code (grep finds antialiasing in 29 source files and hard sync in 128). The antiderivative and continuous-time methods for nonlinear shaping are **idea only**; compare them with the current shaper before building |
-| Huovilainen Moog ladder; Stilson and Smith VCF; Zavalishin VA filter book | **Covered** | A Moog ladder model in `src/rack/devices/vesta1/circuits.zig`, with its tests; more filters in [filters.zig](filters.zig) and [new_devices.md](new_devices.md) |
-| Yeh and Smith guitar distortion; Pakarinen and Yeh tube amps; Werner diode clipper; Holters wah pedal | **Covered in part** | Distortion in [distortion.md](distortion.md) and the amp suites in [DEVICE_REFERENCE.md](DEVICE_REFERENCE.md). Wave digital filters have one file only; a full WDF engine is **ask first**, since it is a large numerical design |
+| Huovilainen Moog ladder; Stilson and Smith VCF; Zavalishin VA filter book | **Covered** | A Moog ladder model in `src/rack/devices/vesta1/circuits.zig`, with its tests; more filters in [filters.zig](filters.zig) and [new_devices.md](research/new_devices.md) |
+| Yeh and Smith guitar distortion; Pakarinen and Yeh tube amps; Werner diode clipper; Holters wah pedal | **Covered in part** | Distortion in [distortion.md](research/distortion.md) and the amp suites in [DEVICE_REFERENCE.md](DEVICE_REFERENCE.md). Wave digital filters have one file only; a full WDF engine is **ask first**, since it is a large numerical design |
 | Fettweis wave digital filters | **Covered in part** | See the line above |
 | Roads Computer Music Tutorial; Dolson phase vocoder; Puckette phase-locked vocoder; Laroche and Dolson | **Covered in part** | The phase vocoder appears in one file, and time stretching is in [auto-warp](../Docs/DEVICE_REFERENCE.md) and the spectral docs. Phase-locking (Puckette, Laroche and Dolson) is **idea only** |
 | Verhelst and Roelands WSOLA | **Covered** | Time stretching for the warp and the tape, in the code |

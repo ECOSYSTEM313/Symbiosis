@@ -1,4 +1,6 @@
-# Symbiosis
+# ECODAW
+
+ECODAW is the new name for Symbiosis. Existing projects use the same `.symbiosis` files. Build paths, plug-in identifiers and saved preferences still use the Symbiosis name.
 
 [Instrument browser](Instruments/README.md) · [Native poly hub](Instruments/Poly/README.md) · [Modular library](Rack/README.md)
 
@@ -8,7 +10,7 @@ You set the timing, the dynamics and the arrangement. The sequencers and modulat
 
 ![The desktop grid with eight tracks, a mixer, Drum Station and buttons for Touch Grid and Quick Mix](src/app/assets/grid-desktop.png)
 
-Symbiosis is not finished. It is built from source, the app is not yet signed or notarized for distribution, and much of it has not been tried with real hardware. [Feature readiness](Docs/READINESS.md) says what works, what is untried and what is missing.
+ECODAW is not finished. It is built from source, the app is not yet signed or notarized for distribution, and much of it has not been tried with real hardware. [Feature readiness](Docs/READINESS.md) says what works, what is untried and what is missing.
 
 ## Contents
 
@@ -34,7 +36,7 @@ Symbiosis is not finished. It is built from source, the app is not yet signed or
 
 ## Build it
 
-[Developer release guide](Docs/RELEASE.md) · [User manual](Docs/USER_MANUAL.md) · [Beta checks](Docs/BETA_CHECKS.md)
+[Documentation](Docs/README.md) · [Developer release guide](Docs/RELEASE.md) · [User manual](Docs/USER_MANUAL.md) · [Beta checks](Docs/BETA_CHECKS.md)
 
 You need **Zig 0.17.1**, and on macOS also Apple's Command Line Tools. The app needs macOS 12 or later.
 
@@ -319,7 +321,7 @@ Choose **View → Mappings** to open the manufacturer folders in the left browse
 - **[Push 1](Docs/PUSH_1.md)** launches clips, pages through eight scenes with Octave −/+, and sequences melodic MIDI or Drum Station. **Shift + Note** splits the melodic grid into 32 steps and 32 playing pads. [Eight-track session](Docs/Push%201%20Session.symbiosis) · [Printable control map](Docs/Push%201%20Quick%20Reference.pdf).
 - **Sync.** MIDI clock in and out, and SynQ, our own network sync: a shared tempo and beat with no leader, with optional start and stop.
 - **Nearby.** Bluetooth instruments and controllers, and other computers over Ethernet or Wi-Fi. A tablet, a controller or a computer that you follow asks once for the code on its screen. **Nothing on the network is encrypted, so use it on a network of your own.** [Guide](Docs/NEARBY.md).
-- **Tablets and phones.** Play the local instrument or use an iPad, Android or Windows tablet to control Symbiosis over a local network. iOS and Android have USB options too. [Build, pair and test](Docs/TABLETS.md).
+- **Tablets and phones.** Play the local instrument or use an iPad, Android or Windows tablet to control ECODAW over a local network. iOS and Android have USB options too. [Build, pair and test](Docs/TABLETS.md).
 - **Modular hardware.** CV in, eight CV output buses and automatic oscillator tuning, through a DC-coupled interface. **Read the [CV guide](Docs/CV.md) before you connect anything.**
 - **MIDI time code** in and out.
 - **Larger text**, and with VoiceOver spoken messages and values. VoiceOver cannot yet walk through the controls.
@@ -387,7 +389,7 @@ Practice songs lie in [Docs](Docs), for example [Phase Workshop](Docs/Phase%20Wo
 
 ## For developers
 
-Symbiosis is written in Zig. `Symbiosis` below means `zig-out/Symbiosis.app/Contents/MacOS/Symbiosis`, or `zig build run --`.
+ECODAW is written in Zig. `Symbiosis` below means `zig-out/Symbiosis.app/Contents/MacOS/Symbiosis`, or `zig build run --`.
 
 | Command | What it does |
 | --- | --- |
@@ -416,7 +418,7 @@ How it works, in short: cable edits compile a new plan that the audio thread tak
 
 ## Licence
 
-Symbiosis is under the [MIT licence](LICENSE).
+ECODAW is under the [MIT licence](LICENSE).
 
 Some parts have their own licences:
 

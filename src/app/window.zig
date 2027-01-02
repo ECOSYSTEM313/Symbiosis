@@ -171,7 +171,7 @@ pub fn run(system: std.Io, alloc: std.mem.Allocator, s: *Session, sockets: *Inte
     // Titled, closable, miniaturizable and resizable.
     window = call(Obj, call(Obj, objc_getClass("NSWindow"), "alloc", .{}), "initWithContentRect:styleMask:backing:defer:", .{ frame, @as(usize, 15), @as(usize, 2), false });
     call(void, window, "setReleasedWhenClosed:", .{false});
-    call(void, window, "setTitle:", .{string("Symbiosis")});
+    call(void, window, "setTitle:", .{string("ECODAW")});
     call(void, window, "setContentView:", .{view});
     trackPointer();
     defer clearPointer();
@@ -545,7 +545,7 @@ fn tell(since: i64, opening: bool) void {
 fn entitle() void {
     var buf: [40]u8 = undefined;
     var room: [400]u8 = undefined;
-    const song = if (pack orelse path) |p| std.fs.path.stem(p) else "Symbiosis";
+    const song = if (pack orelse path) |p| std.fs.path.stem(p) else "ECODAW";
     const text = if (Ui.Past.shownName(ui, &buf)) |x| std.fmt.bufPrint(&room, "{s} ({s})", .{ song, x }) catch song else song;
     const now = std.hash.Wyhash.hash(1, text);
     if (now == titled) return;
@@ -790,7 +790,7 @@ fn remember(left: Marker.Left) void {
     resumed = false;
     if (left.opening and (named or stamp != null)) {
         var line: [600]u8 = undefined;
-        const title = (if (named) std.fmt.bufPrintSentinel(&line, "Symbiosis came to a sudden end while it opened {s}.", .{std.fs.path.stem(left.project)}, 0) else std.fmt.bufPrintSentinel(&line, "Symbiosis came to a sudden end while it brought a song back.", .{}, 0)) catch return;
+        const title = (if (named) std.fmt.bufPrintSentinel(&line, "ECODAW came to a sudden end while it opened {s}.", .{std.fs.path.stem(left.project)}, 0) else std.fmt.bufPrintSentinel(&line, "ECODAW came to a sudden end while it brought a song back.", .{}, 0)) catch return;
         return switch (ask(title, "A plug-in is the most likely reason. Without its plug-ins the song has everything else, and you can wake them one at a time.", &.{ "Open without Plug-ins", "Not Now", "Open as Usual" })) {
             .first => carryOn(left, stamp != null, true),
             .second => {},
@@ -806,7 +806,7 @@ fn remember(left: Marker.Left) void {
         const time = Ui.Past.timeOf(ui, t, &buf);
         break :blk if (named) std.fmt.bufPrintSentinel(&room, "The last version of {s} is from {s}, and it has something that was never saved.{s} If you go on with it, the project itself stays as it is until you save.", .{ std.fs.path.stem(left.project), time, also }, 0) else std.fmt.bufPrintSentinel(&room, "The last version of a song without a name is from {s}. It was never saved.{s}", .{ time, also }, 0);
     } else std.fmt.bufPrintSentinel(&room, "{s} was being recorded into. {d} recording{s} had not ended and can go where {s} belong{s}. The project itself stays as it is until you save.", .{ if (named) std.fs.path.stem(left.project) else "A song without a name", takes, if (takes == 1) "" else "s", if (takes == 1) "it" else "they", if (takes == 1) "s" else "" }, 0)) catch return;
-    if (ask("Symbiosis came to a sudden end the last time.", text, &.{ "Go On with It", "Not Now" }) != .first) {
+    if (ask("ECODAW came to a sudden end the last time.", text, &.{ "Go On with It", "Not Now" }) != .first) {
         ui.status = if (named) "It stays where it is. Open the project, and VERSIONS has it." else "It stays where it is, and VERSIONS has it for some time.";
         return;
     }

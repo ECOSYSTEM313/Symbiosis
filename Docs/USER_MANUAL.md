@@ -1,8 +1,8 @@
-# Symbiosis User Manual
+# ECODAW User Manual
 
 Version 0.1.0, for macOS 12 or later.
 
-Symbiosis is a music workstation. You can try ideas as clips in a grid, arrange them on a timeline, play them live, and mix them. It has its own instruments and effects, a modular rack, and it loads Audio Unit, CLAP and VST3 plug-ins.
+ECODAW is a music workstation. You can try ideas as clips in a grid, arrange them on a timeline, play them live, and mix them. It has its own instruments and effects, a modular rack, and it loads Audio Unit, CLAP and VST3 plug-ins.
 
 The [device reference](DEVICE_REFERENCE.md) lists every built-in device with its jacks and settings.
 
@@ -46,7 +46,7 @@ This version is built from source. You need Zig 0.17.1 and Apple's Command Line 
 zig build -Doptimize=ReleaseSafe
 ```
 
-The app is then at `zig-out/Symbiosis.app`. Move it where you like and open it. The first build needs a network connection, because it fetches Pure Data and MTS-ESP.
+The app appears as ECODAW. The default build still places it at `zig-out/Symbiosis.app`. Move it where you like and open it. The first build needs a network connection, because it fetches Pure Data and MTS-ESP.
 
 Windows and Linux have a player that plays songs, not the whole editor. See [Platforms](PLATFORMS.md).
 
@@ -62,7 +62,7 @@ macOS asks only when you first use the thing that needs it:
 
 ## 2. Your first song
 
-Symbiosis opens with a small song. Press **Space** to hear it, and **Space** again to stop. For an empty one, choose **File > New**. It has two MIDI tracks and two audio tracks.
+ECODAW opens with a small song. Press **Space** to hear it, and **Space** again to stop. For an empty one, choose **File > New**. It has two MIDI tracks and two audio tracks.
 
 In Clip mode, use **+ MIDI** or **+ AUDIO** at the right of the navigation bar to add a track. The new track opens in the current scene, even from an empty slot or Master.
 
@@ -183,7 +183,7 @@ An audio track plays WAV, AIFF, FLAC, MP3, AAC and what else macOS reads, up to 
 
 ### Tempo and warping
 
-Drop a song on an audio track and it plays in time with yours. If Symbiosis guesses wrong, use **/2**, **×2** or **AUTO WARP**.
+Drop a song on an audio track and it plays in time with yours. If ECODAW guesses wrong, use **/2**, **×2** or **AUTO WARP**.
 
 | **WARP** | Use it for |
 | --- | --- |
@@ -471,7 +471,7 @@ Try [Phase Workshop](Phase%20Workshop.symbiosis). Start playback, hold a note on
 
 ## 14. Plug-ins
 
-The **Plug-ins** folder lists your Audio Units, CLAP and VST3 plug-ins. The first time, Symbiosis checks each in a separate process, so one that crashes does not take the app with it.
+The **Plug-ins** folder lists your Audio Units, CLAP and VST3 plug-ins. The first time, ECODAW checks each in a separate process, so one that crashes does not take the app with it.
 
 - **WINDOW** opens the plug-in's own window.
 - **JACKS** puts any setting of the plug-in on a knob or a jack.
@@ -508,7 +508,7 @@ Choose **Settings → SH-4d** for [Roland USB audio and MIDI](SH-4D.md). Open **
 
 On [Launch Control XL](LAUNCH_CONTROL_XL.md), choose **A MIX** to mix eight tracks or **B DEV** to edit the selected device. Both layers accept **⌘M** assignments. Learned controls follow their MIDI input. Disconnecting one named controller leaves its controls idle on other devices.
 
-Symbiosis records channel and per-key aftertouch, and MPE.
+ECODAW records channel and per-key aftertouch, and MPE.
 
 ### Sync and wireless
 
@@ -526,7 +526,7 @@ In **Settings > Audio**, choose input and output, sample rate and buffer. A smal
 
 ### Larger text and VoiceOver
 
-**Larger Text** (**⌘P**, then type it) makes everything a quarter or half as large again. With **VoiceOver** on, Symbiosis says its messages and the control under the pointer.
+**Larger Text** (**⌘P**, then type it) makes everything a quarter or half as large again. With **VoiceOver** on, ECODAW says its messages and the control under the pointer.
 
 ## 16. Playing live
 

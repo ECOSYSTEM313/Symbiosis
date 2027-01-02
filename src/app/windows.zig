@@ -87,14 +87,14 @@ const Pane = struct {
         Displays.center(w, area);
         if (!builtin.is_test) {
             const key = string(switch (p.role) {
-                .rack => "Symbiosis Rack",
-                .mixer => "Symbiosis Mixer",
-                .stage => "Symbiosis Stage Display",
-                .fm1 => "Symbiosis FM-1 Studio",
-                .consoles => "Symbiosis Studio Consoles",
-                .emerald => "Symbiosis Emerald",
-                .touch_grid => "Symbiosis Touch Grid",
-                .quick_mix => "Symbiosis Quick Mix",
+                .rack => "ECODAW Rack",
+                .mixer => "ECODAW Mixer",
+                .stage => "ECODAW Stage Display",
+                .fm1 => "ECODAW FM-1 Studio",
+                .consoles => "ECODAW Studio Consoles",
+                .emerald => "ECODAW Emerald",
+                .touch_grid => "ECODAW Touch Grid",
+                .quick_mix => "ECODAW Quick Mix",
             });
             _ = call(bool, w, "setFrameUsingName:", .{key});
             _ = call(bool, w, "setFrameAutosaveName:", .{key});

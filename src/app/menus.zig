@@ -39,16 +39,16 @@ pub const quick_mix = Item{ .title = "Quick Mix", .window = .quick_mix, .key = "
 pub const groovebox_export = Item{ .title = "Export Drums to a Groovebox…", .action = "exportGroovebox:", .also = "behringer kick kickPrj standalone pads samples project" };
 const line: Item = .{ .title = null };
 pub const all = [_]Menu{
-    .{ .title = "Symbiosis", .items = &.{
-        .{ .title = "About Symbiosis", .action = "orderFrontStandardAboutPanel:" },
+    .{ .title = "ECODAW", .items = &.{
+        .{ .title = "About ECODAW", .action = "orderFrontStandardAboutPanel:" },
         line,
         .{ .title = "Settings…", .key = ",", .what = .preferences, .also = "preferences options audio interface buffer midi folders" },
         line,
-        .{ .title = "Hide Symbiosis", .action = "hide:", .key = "h" },
+        .{ .title = "Hide ECODAW", .action = "hide:", .key = "h" },
         .{ .title = "Hide Others", .action = "hideOtherApplications:", .key = "h", .with = option },
         .{ .title = "Show All", .action = "unhideAllApplications:" },
         line,
-        .{ .title = "Quit Symbiosis", .action = "quit:", .key = "q" },
+        .{ .title = "Quit ECODAW", .action = "quit:", .key = "q" },
     } },
     .{ .title = "File", .items = &.{
         .{ .title = "New", .action = "newProject:", .key = "n", .also = "project song" },

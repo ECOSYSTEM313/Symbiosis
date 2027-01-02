@@ -124,7 +124,7 @@ pub fn drawFor(ui: *Ui, s: *const Session, owner: *const Ui) void {
     const speed = if (cues.on_air) s.engine.speed() else s.engine.course().at(@floatFromInt(start));
     g.text(.value, g.w - margin - 282, 25, style.bright, style.print(&buf, "{d:.1} BPM    {d}/{d}    BAR {d}.{d}", .{ speed, meter.beats, meter.unit, b.number + 1, b.beat(start) + 1 }));
 
-    var title: []const u8 = if (t.all) |*all| all.name else "Symbiosis";
+    var title: []const u8 = if (t.all) |*all| all.name else "ECODAW";
     if (row) |c| {
         title = if (c.title.len == 0) "Untitled section" else c.title.text();
         g.text(.stage, g.w - margin - 128, 56, style.teal, style.fit(c.key.text(), 8));

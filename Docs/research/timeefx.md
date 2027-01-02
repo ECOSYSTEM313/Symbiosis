@@ -982,7 +982,7 @@ This would create a particularly interesting hybrid between a sampler, granular 
 
 ## **In Symbiosis: DICE and Rattlesnake**
 
-Two devices cover this part so far. Rattlesnake repeats slices with a few knobs. [DICE](GUIDE.md#dice) is the modular one.
+Two devices cover this part so far. Rattlesnake repeats slices with a few knobs. [DICE](../GUIDE.md#dice) is the modular one.
 
 **Accelerating stutter.** DICE does not shorten the period on its own, which would leave the last repeat cut off at any moment. It places the starts of the repeats along the whole throw. With \\(n\\) repeats and a length \\(L\\), repeat \\(k\\) begins at
 

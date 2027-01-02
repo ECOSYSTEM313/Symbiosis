@@ -1,4 +1,4 @@
-# Symbiosis Device Reference
+# ECODAW Device Reference
 
 [Effects gallery](EffectPanels.md) · [Poly gallery](PolyPanels.md) · [Modular gallery](RackPanels.md)
 

@@ -32,7 +32,7 @@ So import, merging and MusicXML export of a whole Timeline work today. A user ca
 
 ### One song, seen all at once
 
-The new view keeps no copy of the music. It reads and writes the clips, as the piano roll, tracker and score do. [sheet_music.md](sheet_music.md) set that rule. What belongs to the page only (line breaks, part names, transposition, tab choices) is saved beside the tracks.
+The new view keeps no copy of the music. It reads and writes the clips, as the piano roll, tracker and score do. [sheet_music.md](research/sheet_music.md) set that rule. What belongs to the page only (line breaks, part names, transposition, tab choices) is saved beside the tracks.
 
 It is the counterpart of **CLIP**: where CLIP fills the window with one clip, this fills it with every track on one time axis. It opens from **SESSION**. The piano roll already does a small part of this: its **ROW** button shows the other clips of the row as outlines, and moves and deletes across them.
 
