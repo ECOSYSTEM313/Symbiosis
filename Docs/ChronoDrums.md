@@ -2,6 +2,10 @@
 
 Select a MIDI clip and open **CHRONO → STEPS**. A track routed only to drums opens the rhythm editor automatically. A song or row part assigned to **DRUMS** does the same. On a mixed track, playing a drum pad or selecting the drum input lane leaves the four generators available.
 
+[![Circuit 16 in Chrono with one generator and three drum rows](ChronoDrums.png)](ChronoDrums.png)
+
+The [Circuit 16 project](../Instruments/Drums/Circuit%2016.symbiosis) opens with an empty clip. Chrono previews the style before you enable **SEQUENCER**. Switch to **DRUMS → STEPS** to [write hits directly on any pad](DrumStation.md#build-a-kit).
+
 ## Make a beat
 
 1. Click the generator name next to **DRUMS** and choose a rhythm. Choose **Groove** below the grid to change its timing. The arrows step through the library. **USE DEFAULT** returns to the style.

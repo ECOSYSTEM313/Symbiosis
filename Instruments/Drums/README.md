@@ -25,6 +25,8 @@ Pads are shown as you play them, with pad 1 in the lower left. The pad names fol
 | 5 Maraca | 6 Low tom | 7 Closed hat | 8 Mid tom |
 | 1 Kick | 2 Rim | 3 Snare | 4 Clap |
 
+[![All sixteen named Circuit 16 sounds in the step editor](../../Docs/Circuit16Steps.png)](../../Docs/Circuit16Steps.png)
+
 Try **Analog Metal X1** on two pads. Set **SOUND** to Closed on one and Open on the other. Match their **CHOKE** numbers to make one cut off the other. The models approximate circuit behavior. They have yet to be compared with measured hardware.
 
 ## Studio 46

@@ -17,6 +17,7 @@ zig-out/Symbiosis.app/Contents/MacOS/Symbiosis picture FILE.bmp [BEAT] [VIEW] [T
 | chrono, chrono-tracks, canyon | `8 grid chrono`, `8 grid chrono-tracks`, `8 grid canyon` |
 | rack | `8 rack devices 1200x760` |
 | controls, controls-mixer, controls-steps | the view of that name with `Docs/Controls.symbiosis` |
+| [Circuit 16 lanes](../../Docs/Circuit16Steps.png), [Chrono drum clip](../../Docs/ChronoDrums.png) | `0 grid canyon 1520x900` and `0 grid chrono 1520x900` with `Instruments/Drums/Circuit 16.symbiosis` |
 | canyon48-controls | `8 controls` with `Docs/Canyon48.symbiosis` |
 | celestial, cabinets | `8 grid devices 1720x800` and `8 grid devices 1500x800` with the song of that name in `Docs` |
 
