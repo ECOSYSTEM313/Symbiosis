@@ -24,7 +24,7 @@ pub const Does = enum {
     gap,
     pub const names = [_][]const u8{ "Anything", "Repeat", "Backward", "Shuffle", "Scramble", "Skip", "Stepped", "Speed", "Gap" };
 };
-pub const info = d.Info{ .name = "Memory Scramble", .what = "Memory scrambler", .words = "glitch data bender buffer corruption stutter shuffle slice cd skip dropout bit flip address random", .cv = "Chance", .mix = 100, .params = &.{
+pub const info = d.Info{ .name = "Memory Scramble", .what = "Memory scrambler", .words = "glitch buffer corruption stutter shuffle slice cd skip dropout bit flip address random", .cv = "Chance", .mix = 100, .params = &.{
     d.choice("SYNC", &d.sync_names, 9), d.curved("LENGTH", 20, 4000, 500), d.choice("DOES", &Does.names, 0), d.knob("CHANCE", 60),
     d.range("PARTS", 1, 32, 8),         d.knob("BITS", 0),                 d.knob("LOSS", 0),                d.range("AGAIN", 0, 95, 0),
     d.fine("SMOOTH", 1, 300, 20),       d.range("SEED", 0, 999, 1),

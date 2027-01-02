@@ -9,7 +9,7 @@ const build = Voice.build;
 pub const mercury = Voice.About{
     .name = "Mercury",
     .what = "Sync lead",
-    .words = "celestial vintage analog sequential prophet-5 rev 2 ssm2030 ssm2040 sync lead poly mod glide",
+    .words = "celestial vintage analog saw core four pole sync lead poly mod glide",
     .patch = build(.{
         .voices = Part{ .kind = .voices, .set = &.{ .{ "VOICES", 1 }, .{ "LEGATO", 1 }, .{ "GLIDE MS", 46 }, .{ "VIBRATO", 16 } } },
         .driver = Part{ .kind = .ssm2030, .set = &.{ .{ "SAW", 37 }, .{ "TRIANGLE", 45 }, .{ "AGE", 22 } } },
@@ -46,7 +46,7 @@ pub const mercury = Voice.About{
 pub const vega = Voice.About{
     .name = "Vega",
     .what = "Modular bells",
-    .words = "celestial vintage analog moog modular 921 904 911 ring mod bells chimes mallet struck pluck",
+    .words = "celestial vintage analog modular ladder envelope ring mod bells chimes mallet struck pluck",
     .patch = build(.{
         .voices = Part{ .kind = .voices, .set = &.{ .{ "CARDS", 1 }, .{ "TOUCH", 14 } } },
         .body = Part{ .kind = .vesta1_vco, .set = &.{ .{ "SINE", 55 }, .{ "TRIANGLE", 23 }, .{ "AGE", 10 } } },
@@ -89,7 +89,7 @@ pub const vega = Voice.About{
 pub const kepler_16b = Voice.About{
     .name = "Kepler-16b",
     .what = "Twin keys",
-    .words = "celestial vintage analog binary planet sequential six-trak multi-trak cem3394 keys crossfade pulse poly",
+    .words = "celestial vintage analog binary planet twin integrated voices keys crossfade pulse poly",
     .patch = build(.{
         .voices = Part{ .kind = .voices, .set = &.{ .{ "CARDS", 4 }, .{ "TOUCH", 22 } } },
         .tide = Part{ .kind = .cem3310, .set = &.{ .{ "ATTACK", 5 }, .{ "DECAY", 690 }, .{ "SUSTAIN", 23 }, .{ "RELEASE", 425 }, .{ "VELO", 45 } } },
@@ -127,7 +127,7 @@ pub const kepler_16b = Voice.About{
 pub const oberon = Voice.About{
     .name = "Oberon",
     .what = "Phase clav",
-    .words = "celestial vintage analog oberheim matrix-12 xpander discrete phase clavinet funk pluck keys",
+    .words = "celestial vintage analog pole mixing discrete phase clavichord funk pluck keys",
     .patch = build(.{
         .voices = Part{ .kind = .voices, .set = &.{ .{ "CARDS", 1 }, .{ "TOUCH", 18 } } },
         .string = Part{ .kind = .discrete_vco, .set = &.{ .{ "SHAPE", 88 }, .{ "SHAPE AMT", 48 }, .{ "WIDTH", 27 }, .{ "PWM AMT", 46 }, .{ "LEVEL", 64 }, .{ "SUB", 17 } } },
@@ -168,7 +168,7 @@ pub const oberon = Voice.About{
 pub const helix = Voice.About{
     .name = "Helix",
     .what = "Rotary organ",
-    .words = "celestial vintage analog organ drawbar combo rotary stereo moog 921 ladder footage helix nebula",
+    .words = "celestial vintage analog organ drawbar combo rotary stereo ladder footage helix nebula",
     .patch = build(.{
         .voices = Part{ .kind = .voices, .set = &.{.{ "CARDS", 4 }} },
         .rotor = Part{ .kind = .lfo, .set = &.{ .{ "RATE HZ", 73 }, .{ "CV AMT", 41 }, .{ "AMOUNT", 22 } } },
@@ -209,7 +209,7 @@ pub const helix = Voice.About{
 pub const andromeda = Voice.About{
     .name = "Andromeda",
     .what = "Vector pad",
-    .words = "celestial vintage analog galaxy sequential prophet vs vector pad mpe ensemble evolving motion",
+    .words = "celestial vintage analog galaxy four source vector pad mpe ensemble evolving motion",
     .patch = build(.{
         .voices = Part{ .kind = .voices, .set = &.{ .{ "CARDS", 1 }, .{ "VIBRATO", 9 } } },
         .path = Part{ .kind = .vector_path, .set = &.{ .{ "X 0", -76 }, .{ "Y 0", 6 }, .{ "X 1", 4 }, .{ "Y 1", 83 }, .{ "TIME 1", 1760 }, .{ "X 2", 70 }, .{ "Y 2", 8 }, .{ "TIME 2", 3240 }, .{ "X 3", -14 }, .{ "Y 3", -78 }, .{ "TIME 3", 2520 }, .{ "TIME 4", 670 }, .{ "LOOP", 4 }, .{ "TIME AMT", 12 } } },

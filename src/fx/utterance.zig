@@ -390,7 +390,7 @@ fn spelling(recital: ?*const Recital, which: u64) []const Said {
 pub const info = Info{
     .name = "Utterance",
     .what = "Talking toy",
-    .words = "speak and spell talking toy lpc speech synth robot voice chip circuit bent letters numbers alphabet lyrics words lofi vocal",
+    .words = "talking toy lpc speech synth robot voice chip circuit bent letters numbers alphabet lyrics words lofi vocal",
     .side = "Buzz",
     .cv = "Pitch",
     .whole = true,

@@ -1688,3 +1688,94 @@ test "C4 Forge delayed bypass and D1 Pressure key input survive frame splits" {
         if (link == 1) try expect(y[n - 1][0] < 0.04) else try near(@as(f32, 0.08), y[n - 1][0], 0.00001);
     }
 }
+
+test "80s FX returns stay finite, sound and agree across split blocks" {
+    const x = try alloc.alloc(Pair, rate);
+    defer alloc.free(x);
+    const y = try alloc.alloc(Pair, x.len);
+    defer alloc.free(y);
+    const z = try alloc.alloc(Pair, x.len);
+    defer alloc.free(z);
+    hiss(x, 42, 0.2);
+    for ([_]fx.Kind{ .ecofx4, .harmonize80, .parallax80, .afterglow80, .contour80, .backspin80, .horizon80, .vesper80, .lattice80, .latch80 }) |kind| {
+        errdefer std.debug.print("80s FX {t}\n", .{kind});
+        var full = try Rig.init(kind);
+        defer full.deinit();
+        var split = try Rig.init(kind);
+        defer split.deinit();
+        full.set("MIX", 100);
+        split.set("MIX", 100);
+        full.run(x, y, .{});
+        split.run(x, z, .{ .block = 7 });
+        var energy: f64 = 0;
+        for (y, z) |a, b| {
+            try expect(d.loudest(a - b) < 1e-5);
+            try expect(std.math.isFinite(a[0]) and std.math.isFinite(a[1]) and d.loudest(a) < 8);
+            energy += @reduce(.Add, a * a);
+        }
+        try expect(energy > 0.1);
+    }
+}
+
+test "80s FX gated room ends and reverse shape builds late" {
+    const x = try alloc.alloc(Pair, rate / 2);
+    defer alloc.free(x);
+    @memset(x, both(0));
+    x[0] = both(0.5);
+    const y = try alloc.alloc(Pair, x.len);
+    defer alloc.free(y);
+    for (0..4) |i| {
+        var r = try Rig.init(.contour80);
+        defer r.deinit();
+        r.set("MIX", 100);
+        r.set("SHAPE", @intCast(i));
+        r.set("LENGTH MS", 300);
+        r.set("PRE MS", 20);
+        r.set("CONTOUR", 100);
+        r.run(x, y, .{});
+        var early: f32 = 0;
+        var late: f32 = 0;
+        for (y, 0..) |v, j| {
+            if (j < 960 or j > rate * 35 / 100) try expect(d.loudest(v) < 1e-7);
+            if (j < rate * 17 / 100) early += @reduce(.Add, v * v) else late += @reduce(.Add, v * v);
+        }
+        try expect(early > 0 and late > 0);
+        if (i == 1) try expect(late > 4 * early);
+        if (i == 3) try expect(early > 4 * late);
+    }
+}
+
+test "80s FX held sampler excludes live input and the ensemble opens a mono source" {
+    const x = try alloc.alloc(Pair, rate);
+    defer alloc.free(x);
+    const y = try alloc.alloc(Pair, x.len);
+    defer alloc.free(y);
+    const z = try alloc.alloc(Pair, x.len);
+    defer alloc.free(z);
+    sine(x, 511, 0.26);
+    for ([_]fx.Kind{ .afterglow80, .parallax80 }) |kind| {
+        var r = try Rig.init(kind);
+        defer r.deinit();
+        r.set("MIX", 100);
+        r.run(x, y, .{});
+        var side: f64 = 0;
+        for (y) |v| side += (v[0] - v[1]) * (v[0] - v[1]);
+        try expect(side > 0.5);
+    }
+    var a = try Rig.init(.backspin80);
+    defer a.deinit();
+    var b = try Rig.init(.backspin80);
+    defer b.deinit();
+    for ([_]*Rig{ &a, &b }) |r| {
+        r.set("MIX", 100);
+        r.run(x, y, .{});
+        r.set("STATE", 1);
+    }
+    a.run(x, y, .{});
+    @memset(x, both(0));
+    b.run(x, z, .{});
+    try std.testing.expectEqualSlices(Pair, y, z);
+    var rms: f64 = 0;
+    for (z) |v| rms += @reduce(.Add, v * v);
+    try expect(rms > 0.1);
+}

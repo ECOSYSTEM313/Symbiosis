@@ -50,18 +50,18 @@ fn more(comptime m: Model) []const Param {
     return &([_]Param{ d.knob("COLOR", 30), d.choice("CIRCUIT", &star.circuit_names, 0), d.choice("IRON", &star.iron_names, 0), cut, link } ++ end);
 }
 const words = [Model.count][]const u8{
-    "distressor el8 harmonics opto nuke punch",
-    "1176 fet limiting amplifier all buttons british",
-    "ssl g bus master mix drum auto release",
-    "api 2500 thrust old new feedback punch",
-    "la-2a la2a opto t4b leveler leveling photocell vocal",
-    "dbx 160 over easy snare kick punch",
-    "pro-c digital transparent modern mastering look ahead range hold",
-    "fairchild 670 manley vari-mu variable mu 6386 glue mastering",
-    "neve 33609 2254 diode bridge",
+    "harmonics punch optical curve limiting",
+    "fet limiting amplifier all buttons fast",
+    "bus master mix drum auto release vca",
+    "key tilt forward feedback punch knee",
+    "opto leveler leveling photocell vocal",
+    "vca snare kick punch knee",
+    "digital transparent modern mastering look ahead range hold",
+    "tube mastering variable bias 6386 glue",
+    "diode bridge automatic release",
     "el34 6v6 power supply sag bloom amplifier",
     "fuzz transistor sixties console dark",
-    "tg12413 chandler emi zener abbey road",
+    "zener diode limiting input",
 };
 
 pub fn Star(comptime m: Model) type {

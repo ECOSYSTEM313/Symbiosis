@@ -37,7 +37,7 @@ const usual = 0.2;
 const shortest = 0.05;
 const longest = 0.8;
 
-pub const info = Info{ .name = "Echo Canyon", .what = "Tape head echo", .words = "delay tape echo magnetic drum space echo re-201 echorec copicat heads", .cv = "Speed", .mix = 35, .params = &.{
+pub const info = Info{ .name = "Echo Canyon", .what = "Tape head echo", .words = "delay tape echo magnetic drum vintage multi head feedback", .cv = "Speed", .mix = 35, .params = &.{
     d.choice("MODEL", &Model.names, 0),
     d.choice("HEADS", &head_names, 4),
     d.choice("SYNC", &d.sync_names, 0),

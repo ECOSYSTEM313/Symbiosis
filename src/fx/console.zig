@@ -60,7 +60,7 @@ creep: f32 = 0,
 shown: Atomic(u32) = .init(0),
 tops: [most]Atomic(u32) = @splat(.init(0)),
 
-pub const info = d.Info{ .name = "Confluence", .what = "Console", .words = "summing mixer desk channel bus analog glue neve ssl api tube passive crosstalk", .mix = 100, .params = &.{
+pub const info = d.Info{ .name = "Confluence", .what = "Console", .words = "summing mixer desk channel bus analog glue class a op amp tube passive crosstalk", .mix = 100, .params = &.{
     d.choice("CONSOLE", &.{ "Precise", "Class A", "Op-amp", "Tube", "Passive" }, 1),
     d.tenths("DRIVE DB", -120, 240, 60),
     d.knob("SPREAD", 40),

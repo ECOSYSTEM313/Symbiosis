@@ -166,7 +166,7 @@ pub const traveler = [_]Module.Param{
 pub const octavia = [_]Module.Param{
     .{ .name = "VOICES", .min = 1, .max = 16, .initial = 16, .fixed = true },
     v.choice("ASSIGN", &.{ "Poly", "Quad", "Dual", "Chord", "Solo", "Unison" }, 0),
-    v.choice("ENGINE", &.{ "Curtis", "State", "Ladder" }, 1),
+    v.choice("ENGINE", &.{ "4-Pole", "State", "Ladder" }, 1),
     v.range("GLIDE", 0, 2000, 0),
     v.choice("STEPS", &.{ "Smooth", "Gliss" }, 0),
     v.knob("DETUNE", 18),

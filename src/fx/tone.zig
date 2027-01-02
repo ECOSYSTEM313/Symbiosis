@@ -51,7 +51,7 @@ pub const Eq8 = struct {
         a[4 * count + 1 ..].* = vintage;
         break :blk a;
     };
-    pub const info = Info{ .name = "Eight Peaks", .what = "8-band EQ", .words = "eq8 eq eight equalizer " ++ old_words, .params = &own };
+    pub const info = Info{ .name = "Eight Peaks", .what = "8-band EQ", .words = "eight band equalizer " ++ old_words, .params = &own };
     pub fn init(_: std.mem.Allocator, _: f32) !Eq8 {
         heirloom.Rack.prepare();
         return .{};
@@ -131,7 +131,7 @@ pub const Eq3 = struct {
     /// As far as every old circuit goes down. From there on the split takes over, so
     /// that a kill is still a kill.
     const floor: f32 = -18;
-    pub const info = Info{ .name = "Three Rivers", .what = "3-band EQ", .words = "eq3 eq three equalizer kill " ++ old_words, .params = &(.{
+    pub const info = Info{ .name = "Three Rivers", .what = "3-band EQ", .words = "three band equalizer kill " ++ old_words, .params = &(.{
         d.range("LOW", 0, 200, 100),       d.range("MID", 0, 200, 100),            d.range("HIGH", 0, 200, 100),
         d.toggle("CUT LOW", false),        d.toggle("CUT MID", false),             d.toggle("CUT HIGH", false),
         d.curved("LOW HZ", 50, 1000, 250), d.curved("HIGH HZ", 1000, 18000, 2500),
@@ -401,7 +401,7 @@ pub const Crusher = struct {
     round: bool = false,
     setup: d.Svf.Setup = .{},
     rate: f32 = 48000,
-    pub const info = Info{ .name = "Crusher", .what = "Fewer bits", .words = "bitcrusher samples lo-fi redux", .cv = "Rate", .mix = 100, .params = &.{
+    pub const info = Info{ .name = "Crusher", .what = "Fewer bits", .words = "bitcrusher samples lo-fi reduction", .cv = "Rate", .mix = 100, .params = &.{
         d.curved("RATE HZ", 100, 48000, 11000), d.tenths("BITS", 10, 160, 80), d.knob("JITTER", 0),
         d.toggle("U-LAW", false),               d.toggle("PRE CUT", false),    d.toggle("POST CUT", false),
     } };
@@ -455,7 +455,7 @@ pub const Erosion = struct {
     lift: f32 = 1,
     /// Frames back that it moves around.
     const middle = 10;
-    pub const info = Info{ .name = "Dust Devil", .what = "Noise and grit", .words = "erosion rough", .cv = "Amount", .mix = 100, .params = &.{
+    pub const info = Info{ .name = "Dust Devil", .what = "Noise and grit", .words = "noise grit rough", .cv = "Amount", .mix = 100, .params = &.{
         d.choice("TYPE", &.{ "Noise", "Wide noise", "Sine" }, 0), d.curved("FREQ", 200, 18000, 5000), d.knob("WIDTH", 40), d.knob("AMOUNT", 35),
     } };
     pub fn init(alloc: std.mem.Allocator, _: f32) !Erosion {

@@ -55,7 +55,7 @@ const wide = 2 * half - 1;
 const usual = 0.25;
 const speeds = [_]f32{ 1.875, 3.75, 7.5, 15, 30 };
 
-pub const info = d.Info{ .name = "Lodestone", .what = "Tape machine", .words = "tape reel cassette saturation wow flutter lofi hysteresis studer ampex", .mix = 100, .params = &.{
+pub const info = d.Info{ .name = "Lodestone", .what = "Tape machine", .words = "tape reel cassette saturation wow flutter lofi hysteresis mastering", .mix = 100, .params = &.{
     d.choice("SPEED", &.{ "1 7/8", "3 3/4", "7 1/2", "15", "30" }, 3), d.choice("TAPE", &.{ "Brown", "Black", "Chrome" }, 0),
     d.tenths("DRIVE DB", -120, 300, 60),                               d.range("BIAS", -100, 100, 20),
     d.knob("BUMP", 50),                                                d.knob("WOW", 12),

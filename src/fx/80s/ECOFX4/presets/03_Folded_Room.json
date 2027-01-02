@@ -1,0 +1,22 @@
+{
+  "profile": "two",
+  "patches": [
+    {
+      "kind": "rotary",
+      "wet": 0.47,
+      "rate": 0.85,
+      "depth": 0.48,
+      "fb": 0.1
+    },
+    {
+      "kind": "room",
+      "wet": 0.37,
+      "pre": 0.008,
+      "decay": 1.25,
+      "tone": 5200
+    },
+    {},
+    {}
+  ],
+  "master": 0.85
+}

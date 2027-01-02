@@ -8,7 +8,7 @@ const build = Voice.build;
 pub const io = Voice.About{
     .name = "Io",
     .what = "Two-layer acid bass",
-    .words = "celestial vintage analog roland tb-303 juno ir3109 diode ladder acid slide sub pulse vector mono bass",
+    .words = "celestial vintage analog dco ota diode ladder acid slide sub pulse vector mono bass",
     .patch = build(.{
         .voices = Part{ .kind = .voices, .set = &.{ .{ "VOICES", 1 }, .{ "GLIDE MS", 62 }, .{ "LEGATO", 1 } } },
         .sub = Part{ .kind = .juno_dco, .set = &.{ .{ "RANGE", 0 }, .{ "SAW", 0 }, .{ "SUB", 0 }, .{ "PULSE", 8 }, .{ "WIDTH", 50 }, .{ "PWM AMT", -44 } } },
@@ -48,7 +48,7 @@ pub const io = Voice.About{
 pub const titan = Voice.About{
     .name = "Titan",
     .what = "Three-oscillator bass",
-    .words = "celestial vintage analog moog model d minimoog taurus pedals 921 911 sub deep bass mono ladder filter fm",
+    .words = "celestial vintage analog triple oscillator pedals sub deep bass mono ladder filter fm",
     .patch = build(.{
         .voices = Part{ .kind = .voices, .set = &.{ .{ "VOICES", 1 }, .{ "GLIDE MS", 82 }, .{ "LEGATO", 1 }, .{ "KEEP", 1 } } },
         .a = Part{ .kind = .model_d, .set = &.{ .{ "FINE", -3 }, .{ "LEVEL", 72 }, .{ "AGE", 22 }, .{ "ROUND", 35 } } },
@@ -88,7 +88,7 @@ pub const titan = Voice.About{
 pub const triton = Voice.About{
     .name = "Triton",
     .what = "Twin-filter sync lead",
-    .words = "celestial vintage analog korg ms-20 korg-35 ota dual filter sync lead ring modulator mono legato",
+    .words = "celestial vintage analog two pole ota dual filter sync lead ring modulator mono legato",
     .patch = build(.{
         .voices = Part{ .kind = .voices, .set = &.{ .{ "VOICES", 1 }, .{ "GLIDE MS", 41 }, .{ "LEGATO", 1 }, .{ "KEEP", 2 } } },
         .a = Part{ .kind = .ms_vco, .set = &.{ .{ "SAW", 60 }, .{ "TRIANGLE", 25 }, .{ "CURVE", 33 } } },

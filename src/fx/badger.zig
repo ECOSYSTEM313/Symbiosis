@@ -17,7 +17,7 @@ const Badger = @This();
 pub const Core = @import("cell.zig");
 pub const Cell = Core.Cell;
 
-pub const info = d.Info{ .name = "Vintage Comp", .what = "Vintage comp", .words = "compressor fet 1176 optical la-2a opto variable mu fairchild vca ssl bus glue diode bridge neve vintage dynamics leveler", .side = "Side", .cv = "Thresh", .env = "Reduce", .mix = 100, .params = &.{
+pub const info = d.Info{ .name = "Vintage Comp", .what = "Vintage comp", .words = "compressor fet optical opto variable tube vca bus glue diode bridge vintage dynamics leveler", .side = "Side", .cv = "Thresh", .env = "Reduce", .mix = 100, .params = &.{
     d.choice("CELL", &Cell.names, 0), d.tenths("THRESH", -600, 0, -200), d.fine("RATIO", 15, 200, 40),
     d.knob("ATTACK", 40),             d.knob("RELEASE", 40),             d.toggle("AUTO", false),
     d.toggle("ALL IN", false),        d.knob("COLOR", 30),               d.curved("KEY CUT", 20, 500, 20),

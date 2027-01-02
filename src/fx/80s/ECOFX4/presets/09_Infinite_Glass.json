@@ -1,0 +1,20 @@
+{
+  "profile": "pro",
+  "patches": [
+    {
+      "kind": "multitap",
+      "wet": 0.6,
+      "time": 0.742,
+      "time_cv": 0.7
+    },
+    {
+      "kind": "multi_pitch",
+      "wet": 0.35,
+      "shift": 0.1
+    },
+    {},
+    {}
+  ],
+  "ab": "feedback1",
+  "feedback": 0.46
+}

@@ -4,7 +4,7 @@ const Part = Voice.Part;
 pub const patch = Voice.About{
     .name = "Minerva1",
     .what = "Relay cabinet",
-    .words = "electrocomp eml modular relay sample hold triangle",
+    .words = "minerva1 modular relay sample hold triangle",
     .patch = Voice.build(.{
         .keys = Part{ .kind = .voices, .set = &.{.{ "VOICES", 4 }} },
         .memory = Part{ .kind = .mn_memory },

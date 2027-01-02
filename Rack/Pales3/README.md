@@ -50,6 +50,6 @@ The other eight modules are Voices, Dandelion, Lyrebird, Fiddlehead, Pluto1 ADSR
 
 ## Implementation and scope
 
-The panel references come from [Buchla’s module catalog](https://buchla.com/store/). Pales3 uses native Symbiosis drawing, jacks, cables and parameter actions. These are functional interpretations with original layouts, shared control rows and stereo audio. The models have no measured hardware calibration. Mirage uses approximate quadrature filters and some opposite-sideband bleed is possible. Prism transfers per-band envelopes and splits alternating bands between buses.
+Pales3 uses native Symbiosis drawing, jacks, cables and parameter actions. These are functional interpretations with original layouts, shared control rows and stereo audio. The models have no measured hardware calibration. Mirage uses approximate quadrature filters and some opposite-sideband bleed is possible. Prism transfers per-band envelopes and splits alternating bands between buses.
 
 Build from the Symbiosis root with `zig build install`. The launcher opens the local build under `zig-out`. DSP is in `src/rack/devices/pales3/dsp.zig`, the panel renderer in `src/rack/devices/pales3/panel.zig` and the saved instrument recipe in `src/rack/devices/pales3/patches.zig`. The audio preview is peak-adjusted for listening. The project retains the original levels.

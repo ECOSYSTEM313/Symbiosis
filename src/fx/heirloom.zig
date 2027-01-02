@@ -36,7 +36,7 @@ pub const Model = enum {
     /// Passive inductor EQ with Lustraphone-style transformer and discrete amp.
     helios69,
 
-    pub const names = [_][]const u8{ "Oak 73", "Oak 81", "Flint 55", "Brown E", "Black E", "Fern A", "Basalt MP", "Clay M5", "Clay P1", "Helios 69" };
+    pub const names = [_][]const u8{ "Oak 73", "Oak 81", "Flint 55", "Brown E", "Black E", "Fern A", "Basalt MP", "Clay M5", "Clay P1", "Iron Coil" };
     /// What each of them is, for a list to choose from.
     pub const hints = [_][]const u8{ "One coil bell, class A", "Four bands, class AB", "Narrower as it is turned", "Large console, wide", "Large console, tight", "Bands pull on each other", "Passive, all in parallel", "Passive middle, tubes", "Passive bass and air", "Passive inductor, discrete amp" };
     /// Those that can take any bands, for devices without a panel of switches.

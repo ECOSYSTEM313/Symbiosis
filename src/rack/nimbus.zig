@@ -34,8 +34,8 @@ pub const waves = [_][]const u8{
 pub const colors = [_][]const u8{
     "Clean",
     "Triode",
-    "1073 Class-A",
-    "Vari-Mu",
+    "3-Stage A",
+    "Tube Bias",
     "Germanium",
 };
 

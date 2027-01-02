@@ -1,0 +1,31 @@
+{
+  "symbiosis_preset": 1,
+  "device": {
+    "id": 0,
+    "kind": "lattice80",
+    "row": 0,
+    "settings": [
+      {"name": "MODE", "value": 2},
+      {"name": "PRE MS", "value": 11},
+      {"name": "DECAY MS", "value": 940},
+      {"name": "SIZE", "value": 38},
+      {"name": "DIFFUSE", "value": 81},
+      {"name": "BUILD", "value": 16},
+      {"name": "EARLY", "value": 64},
+      {"name": "LATE", "value": 74},
+      {"name": "BASS MULT", "value": 78},
+      {"name": "DAMP", "value": 26},
+      {"name": "MOTION", "value": 79},
+      {"name": "WANDER", "value": 82},
+      {"name": "WIDTH", "value": 148},
+      {"name": "COLOR", "value": 37},
+      {"name": "ROOT", "value": 48},
+      {"name": "CHORD", "value": 0},
+      {"name": "RESONATE", "value": 65},
+      {"name": "HOLD", "value": 0},
+      {"name": "CONVERTER", "value": 2},
+      {"name": "CV AMT", "value": 64},
+      {"name": "MIX", "value": 28}
+    ]
+  }
+}

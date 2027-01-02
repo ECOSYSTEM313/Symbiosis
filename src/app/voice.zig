@@ -780,7 +780,7 @@ const ready = blk: {
         .lantern = polys.lantern,
         // Two oscillators, and all that they can do to each other. The second one
         // may set back the first, or bend it together with the filter's envelope.
-        .delphi = .{ .name = "Delphi", .what = "Two-oscillator synth", .words = "sequential prophet-5 poly-mod analog brass strings sync", .patch = build(.{
+        .delphi = .{ .name = "Delphi", .what = "Two-oscillator synth", .words = "poly-mod sync analog brass strings sync", .patch = build(.{
             .voices = Part{ .kind = .voices, .set = &.{ .{ "GLIDE BY", 1 }, .{ "DETUNE", 16 } } },
             .lfo = Part{ .kind = .lfo, .set = &.{ .{ "SHAPE", 1 }, .{ "RATE HZ", 560 } } },
             .b = Part{ .kind = .cem3340, .set = &.{ .{ "FINE", 6 }, .{ "SAW", 62 }, .{ "SYNC", 0 } } },
@@ -821,7 +821,7 @@ const ready = blk: {
         }) },
         // One voice for basses and leads. The second oscillator is an octave
         // lower, and also growls in the filter.
-        .kestrel = .{ .name = "Kestrel", .what = "Sync lead", .words = "sequential pro-one mono bass lead analog", .patch = build(.{
+        .kestrel = .{ .name = "Kestrel", .what = "Sync lead", .words = "two oscillator mono bass lead analog", .patch = build(.{
             .voices = Part{ .kind = .voices, .set = &.{ .{ "VOICES", 1 }, .{ "GLIDE MS", 45 }, .{ "LEGATO", 1 }, .{ "GLIDE BY", 1 } } },
             .lfo = Part{ .kind = .lfo, .set = &.{ .{ "SHAPE", 1 }, .{ "RATE HZ", 540 } } },
             .b = Part{ .kind = .cem3340, .set = &.{ .{ "OCTAVE", -1 }, .{ "SAW", 0 }, .{ "PULSE", 60 }, .{ "SYNC", 0 } } },
@@ -861,7 +861,7 @@ const ready = blk: {
         // One voice with three oscillators side by side, which are never quite in
         // tune. The third one can also shake the others and the filter, by the
         // wheel, and goes down to a slow vibrato for that.
-        .bison = .{ .name = "Bison", .what = "Basses and leads", .words = "moog minimoog model d mono one-voice bass lead fat analog", .patch = build(.{
+        .bison = .{ .name = "Bison", .what = "Basses and leads", .words = "triple vco mono one-voice bass lead fat analog", .patch = build(.{
             .voices = Part{ .kind = .voices, .set = &.{ .{ "VOICES", 1 }, .{ "GLIDE MS", 45 }, .{ "LEGATO", 1 } } },
             .lfo = Part{ .kind = .lfo, .set = &.{ .{ "SHAPE", 1 }, .{ "RATE HZ", 570 } } },
             .three = Part{ .kind = .model_d, .set = &.{ .{ "OCTAVE", -1 }, .{ "FINE", -5 }, .{ "WAVE", 4 }, .{ "LEVEL", 55 }, .{ "SYNC", 0 } } },
@@ -899,7 +899,7 @@ const ready = blk: {
         // Two saws that beat, for the feet. Neither of its envelopes falls while a
         // key is down, as the resistors behind the first button of the Taurus have
         // it, and the loud one takes its time.
-        .mammoth = .{ .name = "Mammoth", .what = "Bass pedals", .words = "moog taurus minitaur mono one-voice deep sub drone analog", .patch = build(.{
+        .mammoth = .{ .name = "Mammoth", .what = "Bass pedals", .words = "pedal mono one-voice deep sub drone analog", .patch = build(.{
             .voices = Part{ .kind = .voices, .set = &.{ .{ "VOICES", 1 }, .{ "GLIDE MS", 80 }, .{ "LEGATO", 1 } } },
             .b = Part{ .kind = .model_d, .set = &.{ .{ "OCTAVE", -1 }, .{ "FINE", 8 }, .{ "LEVEL", 70 }, .{ "SYNC", 0 } } },
             .a = Part{ .kind = .model_d, .set = &.{ .{ "OCTAVE", -1 }, .{ "LEVEL", 75 }, .{ "SYNC", 0 } } },
@@ -926,7 +926,7 @@ const ready = blk: {
         }) },
         // Three oscillators and a ladder for each of its voices. The third one,
         // an octave lower, can also bend the other two and the filter.
-        .thunderhead = .{ .name = "Thunderhead", .what = "Brass and strings", .words = "moog memorymoog polyphonic brass strings pad analog", .patch = build(.{
+        .thunderhead = .{ .name = "Thunderhead", .what = "Brass and strings", .words = "ladder polyphonic brass strings pad analog", .patch = build(.{
             .voices = Part{ .kind = .voices, .set = &.{ .{ "GLIDE BY", 1 }, .{ "DETUNE", 14 } } },
             .slow = Part{ .kind = .lfo, .set = &.{ .{ "SHAPE", 1 }, .{ "RATE HZ", 38 } } },
             .lfo = Part{ .kind = .lfo, .set = &.{ .{ "SHAPE", 1 }, .{ "RATE HZ", 550 } } },
@@ -972,7 +972,7 @@ const ready = blk: {
         }) },
         // Two voices for each key, far apart, with waves and a filter that never
         // stand still.
-        .redwood = .{ .name = "Redwood", .what = "Wide pads", .words = "oberheim ob-6 sem unison strings analog", .patch = build(.{
+        .redwood = .{ .name = "Redwood", .what = "Wide pads", .words = "multimode unison strings analog", .patch = build(.{
             .voices = Part{ .kind = .voices, .set = &.{ .{ "UNISON", 2 }, .{ "DETUNE", 18 }, .{ "GLIDE BY", 1 } } },
             .lfo = Part{ .kind = .lfo, .set = &.{ .{ "SHAPE", 1 }, .{ "RATE HZ", 22 } } },
             .a = Part{ .kind = .discrete_vco, .set = &.{ .{ "SHAPE", 125 }, .{ "SHAPE AMT", 25 }, .{ "WIDTH", 45 }, .{ "PWM AMT", 40 }, .{ "LEVEL", 50 }, .{ "SYNC", 0 } } },
@@ -1004,7 +1004,7 @@ const ready = blk: {
         }) },
         // Four waves at the corners of a square, and a path between them. The
         // wheel leans the stick to the right.
-        .four_winds = .{ .name = "Four Winds", .what = "Vector synth", .words = "sequential prophet vs wavestation pad digital wavetable", .patch = build(.{
+        .four_winds = .{ .name = "Four Winds", .what = "Vector synth", .words = "four source vector pad digital wavetable", .patch = build(.{
             .voices = Part{ .kind = .voices, .set = &.{.{ "GLIDE BY", 1 }} },
             .a = Part{ .kind = .wavetable, .set = &.{ .{ "TABLE", 1 }, .{ "OCTAVE", -1 } } },
             .b = Part{ .kind = .wavetable, .set = &.{ .{ "TABLE", 10 }, .{ "FINE", 5 } } },
@@ -1047,7 +1047,7 @@ const ready = blk: {
         }) },
         // One filter that can be fifteen, and a second Poly-Mod through which a
         // slow envelope moves the width of a pulse.
-        .banyan = .{ .name = "Banyan", .what = "Matrix synth", .words = "oberheim xpander matrix-12 matrix-6 modulation poly analog phase notch", .patch = build(.{
+        .banyan = .{ .name = "Banyan", .what = "Matrix synth", .words = "pole mixing modulation poly analog phase notch", .patch = build(.{
             .voices = Part{ .kind = .voices, .set = &.{ .{ "GLIDE BY", 1 }, .{ "DETUNE", 10 }, .{ "CARDS", 1 } } },
             .slow = Part{ .kind = .lfo, .set = &.{ .{ "SHAPE", 1 }, .{ "RATE HZ", 30 } } },
             .lfo = Part{ .kind = .lfo, .set = &.{ .{ "SHAPE", 1 }, .{ "RATE HZ", 560 } } },
@@ -1087,7 +1087,7 @@ const ready = blk: {
         // Two layers under each key, each with a highpass before its lowpass and
         // an envelope that swoops. Pressing a key that is held opens it, and the
         // wheel brings in the two oscillators multiplied.
-        .condor = .{ .name = "Condor", .what = "Two-layer synth", .words = "yamaha cs-80 cs-60 gx-1 brass pad ring modulator aftertouch expressive layer", .patch = build(.{
+        .condor = .{ .name = "Condor", .what = "Two-layer synth", .words = "bipolar contour brass pad ring modulator aftertouch expressive layer", .patch = build(.{
             .voices = Part{ .kind = .voices, .set = &.{ .{ "GLIDE BY", 1 }, .{ "DETUNE", 12 } } },
             .slow = Part{ .kind = .lfo, .set = &.{ .{ "SHAPE", 1 }, .{ "RATE HZ", 65 } } },
             .a = Part{ .kind = .discrete_vco, .set = &.{ .{ "SHAPE", 100 }, .{ "SHAPE AMT", 0 }, .{ "PWM AMT", 0 }, .{ "LEVEL", 55 }, .{ "AGE", 30 }, .{ "SYNC", 0 } } },
@@ -1146,7 +1146,7 @@ const ready = blk: {
         // A West Coast voice: a folded wave through a low-pass gate. Each key
         // draws a number that says how far it is folded, and its own slope lets
         // the gate fall shut.
-        .kelp_forest = .{ .name = "Kelp Forest", .what = "West Coast synth", .words = "buchla serge easel wavefolder low-pass gate bongo pluck complex random", .patch = build(.{
+        .kelp_forest = .{ .name = "Kelp Forest", .what = "West Coast synth", .words = "west coast wavefolder low-pass gate bongo pluck complex random", .patch = build(.{
             .voices = Part{ .kind = .voices },
             .chance = Part{ .kind = .dandelion, .set = &.{ .{ "OCTAVES", 1 }, .{ "SPREAD", 70 }, .{ "SEED", 26 } } },
             .fall = Part{ .kind = .foothills, .set = &.{ .{ "RISE MS", 3 }, .{ "FALL MS", 900 }, .{ "CURVE", 55 } } },
@@ -1177,7 +1177,7 @@ const ready = blk: {
         // The two are mixed voice by voice: a mixer that adds all voices up, in front
         // of an amplifier that every voice opens, makes a chord as many times too loud
         // as it has keys.
-        .bluebell = .{ .name = "Bluebell", .what = "Electric piano", .words = "rhodes wurlitzer tine reed e-piano keys stage suitcase tremolo physical modeling", .patch = build(.{
+        .bluebell = .{ .name = "Bluebell", .what = "Electric piano", .words = "tine reed e-piano keys stage tremolo physical modeling", .patch = build(.{
             .voices = Part{ .kind = .voices },
             .sway = Part{ .kind = .lfo, .set = &.{ .{ "RATE HZ", 450 }, .{ "RANGE", 1 } } },
             .turned = Part{ .kind = .estuary, .set = &.{ .{ "AMT 1", -30 }, .{ "PLUS 1", 100 } } },
@@ -1309,7 +1309,7 @@ const ready = blk: {
         }) },
         // One voice that slides: a folded wave into a ladder of diodes, and hard keys
         // bite. Each note folds the wave open and shut again.
-        .red_fox = .{ .name = "Red Fox", .what = "Acid bass", .words = "303 acid mono bass slide squelch wavefolder diode ladder west coast", .patch = build(.{
+        .red_fox = .{ .name = "Red Fox", .what = "Acid bass", .words = "acid mono bass slide squelch wavefolder diode ladder west coast", .patch = build(.{
             .voices = Part{ .kind = .voices, .set = &.{ .{ "VOICES", 1 }, .{ "GLIDE MS", 60 }, .{ "LEGATO", 1 } } },
             .slope = Part{ .kind = .foothills, .set = &.{ .{ "RISE MS", 2 }, .{ "FALL MS", 260 }, .{ "CURVE", 60 } } },
             .sweep = Part{ .kind = .rc_envelope, .set = &.{ .{ "ATTACK", 3 }, .{ "DECAY", 380 }, .{ "SUSTAIN", 0 }, .{ "RELEASE", 300 }, .{ "VELO", 80 } } },

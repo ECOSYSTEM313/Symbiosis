@@ -25,6 +25,6 @@ Click **Expand** in Devices for all 48 controls and the playable keyboard. **Esc
 
 ## Voice design
 
-The Teisco and Kawai notes inspired three four-pole responses. Ladder has the strongest saturation, OTA has more linear headroom and Chip sits between them. They share a trapezoidal filter core with different feedback and drive curves. Tune two oscillators independently with Semi and Fine on the second. Ring multiplies their saw outputs. Tri adds the second triangle. The shared ensemble clocks three 256-cell delay lines with phase-offset modulation.
+LETO offers three four-pole responses. Ladder has the strongest saturation, OTA has more linear headroom and Chip sits between them. They share a trapezoidal filter core with different feedback and drive curves. Tune two oscillators independently with Semi and Fine on the second. Ring multiplies their saw outputs. Tri adds the second triangle. The shared ensemble clocks three 256-cell delay lines with phase-offset modulation.
 
 Try a negative Touch depth to close the filter with pressure, or set Steps to Gliss and play connected notes in Solo. Motion sends the LFO to the filter. Hold chords in Poly or Dual for a pitched arpeggio. Stab repeats a fixed chord on the last held key.

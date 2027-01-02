@@ -113,7 +113,7 @@ pub const Body = struct {
     count: u32 = 0,
     const total = 32;
     const Modes = @Vector(total, f32);
-    pub const info = Info{ .name = "Sarcophagus", .what = "Resonant body", .words = "corpus resonator plate pipe marimba", .cv = "Pitch", .whole = true, .mix = 60, .params = &.{
+    pub const info = Info{ .name = "Sarcophagus", .what = "Resonant body", .words = "body resonator plate pipe marimba", .cv = "Pitch", .whole = true, .mix = 60, .params = &.{
         d.choice("TYPE", &.{ "String", "Beam", "Marimba", "Membrane", "Plate", "Pipe" }, 1), d.range("NOTE", 12, 96, 48), d.range("FINE", -100, 100, 0),
         d.curved("DECAY MS", 20, 20000, 900),                                                d.knob("DAMP", 40),          d.range("BRIGHT", -100, 100, 0),
         d.range("INHARM", -100, 100, 0),                                                     d.range("HIT", 2, 98, 30),   d.knob("SPREAD", 25),

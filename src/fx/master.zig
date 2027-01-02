@@ -32,7 +32,7 @@ pub const Kingfisher = struct {
     delta: bool = false,
     out: f32 = 1,
 
-    pub const info = d.Info{ .name = "Kingfisher", .what = "Microdynamics", .words = "transient sustain punch impact shaper multiband mastering spiff", .mix = 100, .params = &.{
+    pub const info = d.Info{ .name = "Kingfisher", .what = "Microdynamics", .words = "transient sustain punch impact shaper multiband mastering", .mix = 100, .params = &.{
         d.tenths("ATTACK", -120, 120, 30), d.tenths("SUSTAIN", -120, 120, 0),
         d.range("BASS", 0, 200, 100),      d.range("MID", 0, 200, 100),
         d.range("HIGH", 0, 200, 100),      d.curved("TIME", 25, 400, 100),
@@ -93,7 +93,7 @@ pub const Timberline = struct {
     keep: f32 = 0,
     delta: bool = false,
 
-    pub const info = d.Info{ .name = "Timberline", .what = "Clipper", .words = "clip clipper loudness peak soft hard mastering kclip", .mix = 100, .params = &.{
+    pub const info = d.Info{ .name = "Timberline", .what = "Clipper", .words = "clip clipper loudness peak soft hard mastering", .mix = 100, .params = &.{
         d.tenths("DRIVE DB", 0, 240, 0),    d.tenths("CEILING", -240, 0, -3),
         d.knob("SOFT", 30),                 d.knob("KEEP", 60),
         d.curved("FROM HZ", 40, 2000, 200), d.toggle("DELTA", false),

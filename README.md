@@ -182,16 +182,16 @@ Many instruments are patches of rack modules, so every cable can be changed. The
 
 | Instrument | What it is |
 | --- | --- |
-| **Vela 08** | Circuit model in the manner of the Roland SH-101, one to eight voices |
+| **Vela 08** | Single-oscillator subtractive voice with a sub oscillator and resonant low pass, one to eight voices |
 | **Coral Reef 12** | Divide-down polysynth with a voice for every key |
-| **Delphi 31, Kestrel 32, Bison 33, Mammoth 34** | After the Prophet-5, Pro-One, Minimoog and Taurus |
+| **Delphi 31, Kestrel 32, Bison 33, Mammoth 34** | Eight-voice cross modulation, sliding mono leads, three-oscillator ladder bass and pedal bass |
 | **Thunderhead 35, Redwood 36, Banyan 38, Condor 39** | Brass and strings, wide pads, a matrix synth, two layers |
 | **Four Winds 37, Kelp Forest 51** | Vector pad, West Coast voice |
 | **Bluebell 52, Ivory Gull 53** | Electric piano and piano |
 | **Nightjar 54, Loon 55, Trumpeter 56** | Bowed strings, woodwind and brass from physical models |
 | **Red Fox 57, Luna Moth 58, Ant Colony 59, Marsh Frogs 60** | Acid bass, evolving pad, self-playing patches |
 | **Hornbill 90** to **Lantern 97** | Eight more polysynths |
-| **Celestial, Cabinets** | Twelve analog patches, and eight patchable instruments after ARP and Moog cabinets |
+| **Celestial, Cabinets** | Twelve analog patches and eight instruments built from patchable oscillators, envelopes and filters |
 | **Grain 24** | Granular instrument with freeze, tempo fit, ratchets, drums and your own sounds |
 | **Sample Keys E1** | Sampling keyboard: tunes and loops your sounds by listening, records notes, reads and writes `.sfz` and `.multisample` |
 | **Wolf 16** | 16-bit sampler with several models of old samplers, loops and velocity layers |
@@ -205,7 +205,7 @@ Many instruments are patches of rack modules, so every cable can be changed. The
 
 ![The pads of DRUM CANYON with pitched drums](src/app/assets/canyon48.png)
 
-The hardware names above say what a design follows. Nothing was measured from the hardware.
+The instruments use independent circuit and acoustic models. The [design notes](Docs/NativeNames.md) explain how we name and document them.
 
 ## Effects
 

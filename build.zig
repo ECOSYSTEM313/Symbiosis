@@ -244,6 +244,9 @@ pub fn build(b: *std.Build) !void {
     all.dependOn(lab);
     const compare = b.addRunArtifact(b.addExecutable(.{ .name = "bench-scheduler", .root_module = experiment }));
     b.step("bench-scheduler", "Compare serial and persistent-helper timing on two offline graphs").dependOn(&compare.step);
+    const ecofx = b.step("test-ecofx-c", "Build ECOFX 4 from source and run its standalone C CLAP host");
+    const smoke = b.addSystemCommand(&.{ "sh", "src/fx/80s/ECOFX4/build.sh", "test" });
+    ecofx.dependOn(&smoke.step);
     const effects = b.step("test-fx", "Test the effects");
     share(b, effects, fx, 4);
     const circuits = b.step("test-analog", "Test the circuit models");

@@ -78,7 +78,7 @@ pub const all = [_]Object{
     one(.filters, "hip~", "hip~ 20", "Lets the highs pass, gently. Hertz."),
     one(.filters, "bp~", "bp~ 1000 2", "Lets a band pass. Hertz and how narrow it is."),
     one(.filters, "vcf~", "vcf~ 4", "A band and a low pass that a sound can tune."),
-    one(.filters, "bob~", "", "A ladder filter after Moog, from Pd itself."),
+    one(.filters, "bob~", "", "A four-pole resonant ladder filter from Pd."),
     one(.filters, "biquad~", "", "A filter from its five numbers."),
     one(.filters, "slop~", "slop~ 10", "A low pass that slows down fast changes on their own."),
     one(.filters, "delwrite~", "delwrite~ echo 1000", "Writes into a delay. Its name and how long it is, in milliseconds."),

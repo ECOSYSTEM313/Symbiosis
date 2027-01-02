@@ -22,7 +22,7 @@ pub const Mode = enum {
     even,
     pub const names = [_][]const u8{ "Hold", "Leave out", "Turn", "Scramble", "Sine", "Square", "Overtones", "Even" };
 };
-pub const info = d.Info{ .name = "Garnet", .what = "Wave grinder", .words = "waveset wishart cycle repeat glitch distortion reverse omit substitute grit csound cdp zero crossing", .cv = "Chance", .mix = 100, .params = &.{
+pub const info = d.Info{ .name = "Garnet", .what = "Wave grinder", .words = "waveset cycle repeat glitch distortion reverse omit substitute grit zero crossing", .cv = "Chance", .mix = 100, .params = &.{
     d.choice("MODE", &Mode.names, 0),     d.range("GROUP", 1, 32, 4), d.knob("CHANCE", 100),
     d.curved("TOP HZ", 100, 12000, 2000), d.knob("STRENGTH", 100),    d.tenths("OUT DB", -240, 240, 0),
 } };

@@ -47,7 +47,7 @@ pub const Color = enum {
     triode,
     limiter,
     germanium,
-    pub const names = [_][]const u8{ "Clean", "Class A", "Triode", "Vari-mu", "Germanium" };
+    pub const names = [_][]const u8{ "Clean", "Class A", "Triode", "Tube Bias", "Germanium" };
     fn circuit(c: Color) ?studio.Circuit {
         return switch (c) {
             .clean => null,
@@ -94,7 +94,7 @@ const Osc = @Vector(waves, f32);
 pub const info = Info{
     .name = "Magpie",
     .what = "Vintage vocoder",
-    .words = "vox 330 vocoder vintage analog vp-330 vc-10 choir strings robot voice formant ensemble talk filter bank chord",
+    .words = "vintage vocoder analog choir strings robot voice formant ensemble talk filter bank chord",
     .side = "Carrier",
     .cv = "Pitch",
     .whole = true,

@@ -4,16 +4,16 @@ const d = @import("dsp.zig");
 const core = @import("distressor.zig");
 const Self = @This();
 const Pair = d.Pair;
-pub const info = d.Info{ .name = "D1 Pressure", .what = "Curve compressor", .words = "CL1 Distressor compressor dynamics feedback opto nuke harmonic", .side = "Key", .env = "GR", .mix = 100, .params = &.{
+pub const info = d.Info{ .name = "D1 Pressure", .what = "Curve compressor", .words = "CL1 curve compressor dynamics feedback opto harmonic limiting punch", .side = "Key", .env = "GR", .mix = 100, .params = &.{
     d.tenths("INPUT DB", -240, 360, 0),
-    d.choice("RATIO", &.{ "1:1", "2:1", "3:1", "4:1", "6:1", "10 Opto", "20:1", "Nuke" }, 3),
+    d.choice("RATIO", &.{ "1:1", "2:1", "3:1", "4:1", "6:1", "10:1 Slow", "20:1", "100:1" }, 3),
     .{ .name = "ATTACK MS", .min = 5, .max = 3000, .initial = 1000, .digits = 2, .log = true },
     .{ .name = "RELEASE MS", .min = 50, .max = 3500, .initial = 200, .log = true },
     d.choice("DETECTOR", &.{ "Forward", "Feedback" }, 1),
     d.toggle("KEY HP", false),
     d.toggle("KEY BAND", false),
     d.toggle("LINK", true),
-    d.choice("HARMONICS", &.{ "Clean", "Dist 2", "Dist 3" }, 0),
+    d.choice("HARMONICS", &.{ "Clean", "Second", "Third" }, 0),
     d.knob("COLOR", 50),
     d.toggle("AUDIO HP", false),
     d.toggle("MATCH", false),

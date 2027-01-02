@@ -26,6 +26,8 @@ pub const Preset = struct {
     /// The file, or which one of those that the plug-in brings along.
     path: []const u8 = "",
     index: usize = 0,
+    /// Native factory sounds travel in the app, independently of the user folder.
+    embedded: ?struct { kind: Module.Kind, data: []const u8 } = null,
 
     /// The browser prepends folder names and a legacy marker. KEEP should
     /// start with the file title when copying that preset to the new folder.
@@ -36,6 +38,26 @@ pub const Preset = struct {
         return p.name;
     }
 };
+
+fn factory(comptime kind: Module.Kind, comptime folder: []const u8, comptime names: []const []const u8) [names.len]Preset {
+    var bank: [names.len]Preset = undefined;
+    inline for (names, 0..) |name, i| bank[i] = .{
+        .sort = .brought,
+        .name = name,
+        .embedded = .{ .kind = kind, .data = @embedFile("../fx/80s/" ++ folder ++ "/Presets/" ++ name ++ ending) },
+    };
+    return bank;
+}
+const lattice = factory(.lattice80, "Space80", &.{
+    "Detroit Cathedral", "Ghost Room",        "Dub Chamber",  "Submerged Hall",    "Electric Temple",
+    "Industrial Steel",  "Minor Ninth Space", "Neon Chamber", "Frozen Atmosphere", "Blue Glass",
+});
+const nonlinear = factory(.contour80, "Contour80", &.{
+    "Detroit Nonlinear", "Motor City Snare", "Reverse Factory", "Chrome Clap", "Subway Impact", "Small Hours", "Spatial Impact",
+});
+const latch = factory(.latch80, "Contour80", &.{
+    "Digital Dub", "Split Echo", "Endless Memory", "Time Collapse", "Locked Transmission",
+});
 
 arena: ?std.heap.ArenaAllocator = null,
 /// The own ones come first, then those of the maker.
@@ -109,6 +131,12 @@ pub fn read(x: *Presets, alloc: Alloc, io: ?std.Io, m: *const Module) !void {
             try scan(a, i, &list, .own, try std.fs.path.join(a, &.{ x.folder, "Menagerie" }), "Legacy / ", ending, 0);
         }
         order(list.items);
+    };
+    if (!x.chain) switch (m.kind) {
+        .lattice80 => try list.appendSlice(a, &lattice),
+        .contour80 => try list.appendSlice(a, &nonlinear),
+        .latch80 => try list.appendSlice(a, &latch),
+        else => {},
     };
     if (!x.chain and m.state == .plugin) {
         const p = m.state.plugin;
@@ -223,9 +251,17 @@ pub fn save(x: *Presets, alloc: Alloc, io: std.Io, s: *const Session, m: *const 
 }
 /// A device becomes one of the presets, and tells which module it is now.
 pub fn load(x: *Presets, alloc: Alloc, io: ?std.Io, s: *Session, id: u32, k: usize) !u32 {
+    if (k >= x.all.len) return error.Gone;
     const p = &x.all[k];
     const m = s.patch.find(id) orelse return error.Gone;
     if (p.sort == .brought) {
+        if (p.embedded) |sound| {
+            if (x.chain or m.kind != sound.kind) return error.OtherDevice;
+            if (x.of != id) return error.Gone;
+            x.of = try Project.takePreset(alloc, s, id, sound.data);
+            return x.of;
+        }
+        if (m.state != .plugin) return error.OtherDevice;
         try m.state.plugin.program(m, p.index);
         return id;
     }
@@ -351,4 +387,47 @@ test "DRUM CANYON keeps a 48-control legacy kit alongside a new preset with the 
     const intact = try tmp.dir.readFileAlloc(io, old, alloc, .limited(text.len + 1));
     defer alloc.free(intact);
     try std.testing.expectEqualStrings(text, intact);
+}
+
+test "80s FX loads every factory sound offline on the intended rack device" {
+    for ([_]Module.Kind{ .lattice80, .contour80, .latch80 }, [_]usize{ 10, 7, 5 }) |kind, count| {
+        try testFactory(kind, count);
+    }
+}
+fn testFactory(kind: Module.Kind, count: usize) !void {
+    const alloc = std.testing.allocator;
+    const s = try Session.create(alloc, 48000);
+    defer s.destroy();
+    var browser: Presets = .{};
+    defer browser.deinit();
+    var id = (try s.load(0, .{ .kind = kind }, null)).id;
+    try browser.read(alloc, null, s.patch.find(id).?);
+    try std.testing.expectEqual(count, browser.all.len);
+    const other = try s.put(.horizon80, 0, 0);
+    const second = try s.put(kind, 0, 0);
+    try std.testing.expectError(error.OtherDevice, browser.load(alloc, null, s, other.id, 0));
+    try std.testing.expectError(error.Gone, browser.load(alloc, null, s, second.id, 0));
+    try std.testing.expectError(error.Gone, browser.load(alloc, null, s, id, browser.all.len));
+
+    const Sound = struct { symbiosis_preset: u32, device: Project.File.Entry };
+    for (browser.all, 0..) |p, i| {
+        try std.testing.expectEqual(Sort.brought, p.sort);
+        id = try browser.load(alloc, null, s, id, i);
+        try std.testing.expectEqual(id, browser.of);
+        const m = s.patch.find(id).?;
+        try std.testing.expectEqual(kind, m.kind);
+        // Even Frozen Atmosphere has to take in sound before HOLD can sustain it.
+        if (m.settingIndex("HOLD")) |k| try std.testing.expectEqual(0, m.get(k));
+        const parsed = try std.json.parseFromSlice(Sound, alloc, p.embedded.?.data, .{});
+        defer parsed.deinit();
+        const settings = parsed.value.device.settings;
+        try std.testing.expectEqual(m.about.params.len, settings.len);
+        for (settings, m.about.params, 0..) |knob, spec, j| {
+            try std.testing.expectEqualStrings(spec.name, knob.name);
+            try std.testing.expectEqual(knob.value, m.get(j));
+        }
+    }
+    browser.chain = true;
+    try browser.read(alloc, null, s.patch.find(id).?);
+    try std.testing.expectEqual(0, browser.all.len);
 }

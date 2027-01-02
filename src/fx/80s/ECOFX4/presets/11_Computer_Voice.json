@@ -1,0 +1,17 @@
+{
+  "profile": "two",
+  "patches": [
+    {
+      "kind": "bypass",
+      "wet": 1,
+      "depth": 0.44,
+      "drive": 2.7,
+      "attack": 0.002,
+      "release": 0.038
+    },
+    {},
+    {},
+    {}
+  ],
+  "sources": 5
+}

@@ -15,7 +15,7 @@ const Reader = d.Reader;
 const Hush = @This();
 const bins = spectrum.bins;
 
-pub const info = d.Info{ .name = "Denoiser", .what = "Noise reduction", .words = "denoise noise reduction hiss hum fan restoration clean tape rx", .cv = "Amount", .whole = true, .mix = 100, .params = &.{
+pub const info = d.Info{ .name = "Denoiser", .what = "Noise reduction", .words = "denoise noise reduction hiss hum fan restoration clean tape", .cv = "Amount", .whole = true, .mix = 100, .params = &.{
     d.range("CUT DB", 0, 40, 15),
     d.tenths("SENSE DB", -120, 120, 0),
     d.choice("WHAT", &.{ "Hiss", "Hum too" }, 0),

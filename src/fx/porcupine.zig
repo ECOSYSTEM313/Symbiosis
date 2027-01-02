@@ -25,7 +25,7 @@ pub const Circuit = enum {
     pub const names = [_][]const u8{ "Mid drive", "Uneven", "Clear blend", "Hard", "Wall", "Germanium" };
 };
 
-pub const info = Info{ .name = "Fuzz Pedals", .what = "Circuit pedals", .words = "pedal overdrive distortion fuzz tube screamer sd-1 klon rat big muff fuzz face diode transistor", .cv = "Gain", .params = &.{
+pub const info = Info{ .name = "Fuzz Pedals", .what = "Circuit pedals", .words = "pedal overdrive distortion fuzz mid drive hard clip germanium diode transistor", .cv = "Gain", .params = &.{
     d.choice("CIRCUIT", &Circuit.names, 0),
     d.knob("GAIN", 50),
     d.knob("TONE", 50),

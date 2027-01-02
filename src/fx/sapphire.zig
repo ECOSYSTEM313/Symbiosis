@@ -19,7 +19,7 @@ pub const Move = enum {
     wander,
     pub const names = [_][]const u8{ "Still", "Circle", "Swing", "Fly past", "Wander" };
 };
-pub const info = d.Info{ .name = "Sapphire", .what = "Around the head", .words = "binaural 3d hrtf headphones spatial pan azimuth elevation distance doppler room orbit surround csound", .cv = "Turn", .mix = 100, .params = &.{
+pub const info = d.Info{ .name = "Sapphire", .what = "Around the head", .words = "binaural 3d hrtf headphones spatial pan azimuth elevation distance doppler room orbit surround", .cv = "Turn", .mix = 100, .params = &.{
     d.range("ANGLE", -180, 180, 35),                                                     d.range("HEIGHT", -40, 90, 0),      d.fine("AWAY M", 3, 300, 15),
     d.range("WIDTH", 0, 180, 40),                                                        d.choice("MOVE", &Move.names, 0),   d.range("REACH", 0, 180, 60),
     .{ .name = "SPEED", .min = 1, .max = 400, .initial = 15, .log = true, .digits = 2 }, d.choice("SYNC", &d.sync_names, 0), d.knob("DOPPLER", 30),

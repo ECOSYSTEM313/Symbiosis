@@ -43,7 +43,7 @@ const table = std.enums.EnumArray(Kind, Module.Descriptor).init(.{
         cv_amt,
         knob("MIX", 100),
     } },
-    .resin = .{ .name = "Resin", .what = "Coil and bells", .words = "wave digital rlc tank passive inductor diode twin t formant resonator trautonium bell", .in = &.{ audio("In"), cv("CV") }, .out = &.{audio("Out")}, .params = &.{
+    .resin = .{ .name = "Resin", .what = "Coil and bells", .words = "wave digital rlc tank passive inductor diode twin t formant resonator bell", .in = &.{ audio("In"), cv("CV") }, .out = &.{audio("Out")}, .params = &.{
         choice("MODEL", &.{ "Coil", "Bells" }, 0),
         cutoff,
         knob("RESO", 60),
@@ -53,21 +53,21 @@ const table = std.enums.EnumArray(Kind, Module.Descriptor).init(.{
         cv_amt,
         knob("MIX", 100),
     } },
-    .mangrove = .{ .name = "Mangrove", .what = "Variable-Q filter", .words = "serge vcfq state variable four outputs resonance gain compensation ping", .in = &.{ audio("In"), cv("CV") }, .out = &.{ audio("Low"), audio("Band"), audio("High"), audio("Notch") }, .params = &.{
+    .mangrove = .{ .name = "Mangrove", .what = "Variable-Q filter", .words = "variable q state variable four outputs resonance gain compensation ping", .in = &.{ audio("In"), cv("CV") }, .out = &.{ audio("Low"), audio("Band"), audio("High"), audio("Notch") }, .params = &.{
         cutoff,
         knob("RESO", 40),
         knob("HOLD GAIN", 50),
         knob("DRIVE", 20),
         cv_amt,
     } },
-    .toad = .{ .name = "Toad", .what = "Resonant gate", .words = "vactrol dual borg ms20 lpg low pass gate pluck rubber resonance", .in = &.{ audio("In"), cv("CV"), cv("Strike") }, .out = &.{audio("Out")}, .params = &.{
+    .toad = .{ .name = "Toad", .what = "Resonant gate", .words = "optical dual lpg low pass gate pluck rubber resonance", .in = &.{ audio("In"), cv("CV"), cv("Strike") }, .out = &.{audio("Out")}, .params = &.{
         curved("BASE HZ", 20, 2000, 60),
         knob("OPEN", 0),
         knob("RESO", 55),
         knob("STRIKE", 80),
         cv_amt,
     } },
-    .walrus = .{ .name = "Walrus", .what = "Studio filter", .words = "eml electrocomp 101 200 state variable op amp low high pass band reject scream", .in = &.{ audio("In"), cv("CV") }, .out = &.{audio("Out")}, .params = &.{
+    .walrus = .{ .name = "Walrus", .what = "Studio filter", .words = "discrete state variable op amp low high pass band reject scream", .in = &.{ audio("In"), cv("CV") }, .out = &.{audio("Out")}, .params = &.{
         choice("MODEL", &.{ "One", "Pair in a row", "Pair side by side" }, 0),
         choice("MODE", &.{ "Low", "Band", "High", "Notch" }, 0),
         cutoff,
@@ -77,7 +77,7 @@ const table = std.enums.EnumArray(Kind, Module.Descriptor).init(.{
         cv_amt,
         knob("MIX", 100),
     } },
-    .shale = .{ .name = "Shale", .what = "Early filters", .words = "sh-1 sh-5 sh-7 roland early ota ladder diode multimode parallel band pass japanese", .in = &.{ audio("In"), cv("CV") }, .out = &.{audio("Out")}, .params = &.{
+    .shale = .{ .name = "Shale", .what = "Early filters", .words = "early ota ladder diode multimode parallel band pass", .in = &.{ audio("In"), cv("CV") }, .out = &.{audio("Out")}, .params = &.{
         choice("MODEL", &.{ "Early ladder", "Diode and band" }, 0),
         cutoff,
         knob("RESO", 45),
@@ -88,7 +88,7 @@ const table = std.enums.EnumArray(Kind, Module.Descriptor).init(.{
         cv_amt,
         knob("MIX", 100),
     } },
-    .lamprey = .{ .name = "Lamprey", .what = "Diode ladder", .words = "vcs3 synthi ems diode bridge ladder trapezoid squelch self oscillation english", .in = &.{ audio("In"), cv("CV") }, .out = &.{audio("Out")}, .params = &.{
+    .lamprey = .{ .name = "Lamprey", .what = "Diode ladder", .words = "diode bridge ladder trapezoid squelch self oscillation", .in = &.{ audio("In"), cv("CV") }, .out = &.{audio("Out")}, .params = &.{
         cutoff,
         knob("RESO", 60),
         knob("DRIVE", 30),
@@ -106,7 +106,7 @@ const table = std.enums.EnumArray(Kind, Module.Descriptor).init(.{
         knob("CROSS", 20),
         knob("MIX", 45),
     } },
-    .butte = .{ .name = "Butte", .what = "Contour", .words = "trapezoid shaper vcs3 synthi attack on decay off envelope lfo free running", .in = &.{ cv("Trig"), cv("Time") }, .out = &.{ cv("Out"), cv("End") }, .params = &.{
+    .butte = .{ .name = "Butte", .what = "Contour", .words = "trapezoid shaper attack on decay off envelope lfo free running", .in = &.{ cv("Trig"), cv("Time") }, .out = &.{ cv("Out"), cv("End") }, .params = &.{
         choice("MODE", &.{ "Once", "Round" }, 0),
         curved("ATTACK MS", 1, 20000, 200),
         curved("ON MS", 1, 20000, 300),

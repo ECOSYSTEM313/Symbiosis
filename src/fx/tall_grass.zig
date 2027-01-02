@@ -127,7 +127,7 @@ fn side(comptime s: []const u8, model: Model) [8]d.Param {
 pub const info = Info{
     .name = "Tall Grass",
     .what = "Modular chorus",
-    .words = "chorus ensemble vibrato dual modular bbd bucket brigade dimension tri stereo juno solina string machine scanner hammond ce-1 ce-2 pedal tape adt doubler",
+    .words = "chorus ensemble vibrato dual modular bbd bucket brigade stereo poly synth string machine scanner organ pedal tape doubler",
     .cv = "Sway",
     .mix = 50,
     .params = &(side(" A", .poly_synth) ++ side(" B", .wide_rack) ++ [_]d.Param{

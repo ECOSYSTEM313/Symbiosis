@@ -1,6 +1,6 @@
 const Voice = @import("../../../app/voice.zig");
 const Part = Voice.Part;
-pub const patch = Voice.About{ .name = "Substation 01", .what = "Sub bass", .words = "powertran transcendent british diy ca3046 ca3080 modular", .patch = Voice.build(.{
+pub const patch = Voice.About{ .name = "Substation 01", .what = "Sub bass", .words = "substation 01 diy transistor ota modular", .patch = Voice.build(.{
     .keys = Part{ .kind = .voices, .row_offset = 1, .set = &.{.{ "VOICES", 1 }} },
     .lfo = Part{ .kind = .st_lfo, .row_offset = 1 },
     .env = Part{ .kind = .st_env, .row_offset = 2 },

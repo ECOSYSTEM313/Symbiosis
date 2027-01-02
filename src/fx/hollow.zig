@@ -30,7 +30,7 @@ pub const Mic = enum {
     pub const names = [_][]const u8{ "Dynamic", "Ribbon", "Condenser" };
 };
 
-pub const info = Info{ .name = "Mic Cabinet", .what = "Speaker cabinet", .words = "cab speaker cabinet microphone guitar bass impulse sm57 ribbon", .mix = 100, .params = &.{
+pub const info = Info{ .name = "Mic Cabinet", .what = "Speaker cabinet", .words = "cab speaker cabinet microphone guitar bass impulse dynamic ribbon condenser", .mix = 100, .params = &.{
     d.choice("CAB", &Cab.names, 2),
     d.choice("MIC", &Mic.names, 0),
     d.knob("EDGE", 30),

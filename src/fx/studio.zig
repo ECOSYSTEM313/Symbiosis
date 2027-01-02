@@ -23,10 +23,10 @@ pub const Circuit = enum {
     doa_2520,
     varimu,
     pub const names = [_][]const u8{
-        "Triode",       "Pentode", "Class A",      "Germanium",
-        "JFET",         "Op-amp",  "Push-pull",    "Class AB",
-        "Discrete",     "Cascode", "1073 Class-A", "2520 DOA",
-        "Vari-Mu Tube",
+        "Triode",    "Pentode", "Class A",   "Germanium",
+        "JFET",      "Op-amp",  "Push-pull", "Class AB",
+        "Discrete",  "Cascode", "3-Stage A", "Bipolar OA",
+        "Tube Bias",
     };
     pub const hints = [_][]const u8{
         "12AX7 common-cathode tube",

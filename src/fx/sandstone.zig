@@ -17,7 +17,7 @@ pub const lows = [_]f32{ 20, 30, 60, 100, 200 };
 pub const highs = [_]f32{ 3000, 4000, 5000, 8000, 10000, 12000, 16000 };
 pub const tops = [_]f32{ 5000, 10000, 20000 };
 
-pub const info = d.Info{ .name = "Passive EQ", .what = "Passive EQ", .words = "pultec eqp-1a tube program equalizer passive bass boost cut trick proportional q", .params = &.{
+pub const info = d.Info{ .name = "Passive EQ", .what = "Passive EQ", .words = "tube program equalizer passive bass boost cut trick proportional q", .params = &.{
     d.choice("LOW HZ", &.{ "20", "30", "60", "100", "200" }, 2), d.knob("LOW LIFT", 0),            d.knob("LOW CUT", 0),
     d.curved("MID HZ", 150, 7000, 700),                          d.tenths("MID DB", -120, 120, 0), d.choice("HIGH HZ", &.{ "3 k", "4 k", "5 k", "8 k", "10 k", "12 k", "16 k" }, 4),
     d.knob("HI LIFT", 0),                                        d.knob("WIDTH", 50),              d.choice("TOP HZ", &.{ "5 k", "10 k", "20 k" }, 1),

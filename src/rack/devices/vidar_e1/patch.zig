@@ -1,6 +1,6 @@
 const Voice = @import("../../../app/voice.zig");
 const Part = Voice.Part;
-pub const patch = Voice.About{ .name = "VIDAR E1", .what = "Slope and fold", .words = "serge surge west coast wavefolder slope modular", .patch = Voice.build(.{
+pub const patch = Voice.About{ .name = "VIDAR E1", .what = "Slope and fold", .words = "vidar e1 west coast wavefolder slope modular", .patch = Voice.build(.{
     .keys = Part{ .kind = .voices, .row_offset = 1, .set = &.{.{ "VOICES", 1 }} },
     .slope = Part{ .kind = .ve_slope, .row_offset = 1 },
     .step = Part{ .kind = .ve_step, .row_offset = 1 },

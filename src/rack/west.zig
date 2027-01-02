@@ -35,7 +35,7 @@ fn choice(name: []const u8, comptime labels: []const []const u8, initial: i32) P
 }
 
 const table = std.enums.EnumArray(Kind, Module.Descriptor).init(.{
-    .fiddlehead = .{ .name = "Fiddlehead", .what = "Wave folder", .words = "wavefolder serge wave multiplier buchla 259 timbre shaper west coast", .in = &.{ audio("In"), cv("Fold") }, .out = &.{audio("Out")}, .params = &.{
+    .fiddlehead = .{ .name = "Fiddlehead", .what = "Wave folder", .words = "wavefolder wave multiplier timbre shaper west coast", .in = &.{ audio("In"), cv("Fold") }, .out = &.{audio("Out")}, .params = &.{
         choice("MODEL", &synth.fold.names, 0),
         knob("FOLD", 30),
         range("CV AMT", -100, 100, 50),
@@ -43,7 +43,7 @@ const table = std.enums.EnumArray(Kind, Module.Descriptor).init(.{
         curved("TONE HZ", 200, 20000, 20000),
         knob("MIX", 100),
     } },
-    .moonflower = .{ .name = "Moonflower", .what = "Low-pass gate", .words = "lpg buchla 292 vactrol optical pluck bongo strike west coast", .in = &.{ audio("In"), cv("CV"), cv("Strike"), cv("Velo") }, .out = &.{audio("Out")}, .params = &.{
+    .moonflower = .{ .name = "Moonflower", .what = "Low-pass gate", .words = "lpg optical pluck bongo strike west coast", .in = &.{ audio("In"), cv("CV"), cv("Strike"), cv("Velo") }, .out = &.{audio("Out")}, .params = &.{
         choice("MODE", &.{ "Both", "Filter", "Amp" }, 0),
         choice("CELL", &.{ "Optical", "Diode" }, 0),
         knob("OPEN", 70),
@@ -53,7 +53,7 @@ const table = std.enums.EnumArray(Kind, Module.Descriptor).init(.{
         knob("RESO", 10),
         knob("VELO", 50),
     } },
-    .foothills = .{ .name = "Foothills", .what = "Slope generator", .words = "function serge dusg maths rampage envelope lfo slew portamento rise fall", .in = &.{ cv("In"), cv("Trig"), cv("Time") }, .out = &.{ cv("Out"), cv("Rise end"), cv("End") }, .params = &.{
+    .foothills = .{ .name = "Foothills", .what = "Slope generator", .words = "dual slope function envelope lfo slew portamento rise fall", .in = &.{ cv("In"), cv("Trig"), cv("Time") }, .out = &.{ cv("Out"), cv("Rise end"), cv("End") }, .params = &.{
         choice("MODE", &.{ "Trigger", "Cycle", "Hold", "Slew" }, 0),
         curved("RISE MS", 1, 60000, 10),
         curved("FALL MS", 1, 60000, 400),
@@ -62,7 +62,7 @@ const table = std.enums.EnumArray(Kind, Module.Descriptor).init(.{
         range("TIME CV", -100, 100, 50),
         choice("RANGE", &.{ "0 to 1", "-1 to 1" }, 0),
     } },
-    .dandelion = .{ .name = "Dandelion", .what = "Random voltages", .words = "source of uncertainty buchla 266 marbles wogglebug sample hold turing quantize gate", .in = &.{ cv("Clock"), cv("Reset"), cv("Spread") }, .out = &.{ cv("Stepped"), cv("Smooth"), cv("Walk"), cv("Gate") }, .params = &.{
+    .dandelion = .{ .name = "Dandelion", .what = "Random voltages", .words = "source of uncertainty random sample hold turing quantize gate", .in = &.{ cv("Clock"), cv("Reset"), cv("Spread") }, .out = &.{ cv("Stepped"), cv("Smooth"), cv("Walk"), cv("Gate") }, .params = &.{
         choice("SYNC", &Works.division_names, 3),
         .{ .name = "RATE HZ", .min = 5, .max = 5000, .initial = 400, .log = true, .digits = 2 },
         knob("SPREAD", 100),

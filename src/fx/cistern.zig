@@ -71,7 +71,7 @@ const heard = [2][7]Tap{
 };
 
 pub const eras = [_][]const u8{ "Modern", "1980s", "1970s" };
-pub const info = Info{ .name = "Cistern", .what = "Vintage tank", .words = "reverb plate hall digital dattorro 224", .cv = "Decay", .mix = 30, .params = &.{
+pub const info = Info{ .name = "Cistern", .what = "Vintage tank", .words = "reverb diffusion plate hall digital vintage tank", .cv = "Decay", .mix = 30, .params = &.{
     d.fine("DECAY S", 2, 300, 22),
     d.range("SIZE", 40, 160, 100),
     d.range("PRE MS", 0, 200, 10),

@@ -13,7 +13,7 @@ const Reader = d.Reader;
 const River = @This();
 const bins = spectrum.bins;
 
-pub const info = d.Info{ .name = "River Stone", .what = "Peak smoother", .words = "resonance suppressor spectral dynamic eq soothe harsh deess de-esser ducking unmask sidechain", .side = "Side", .env = "Reduce", .mix = 100, .params = &.{
+pub const info = d.Info{ .name = "River Stone", .what = "Peak smoother", .words = "resonance suppressor spectral dynamic eq harsh deess de-esser ducking unmask sidechain", .side = "Side", .env = "Reduce", .mix = 100, .params = &.{
     d.choice("MODE", &.{ "Resonances", "Side ducks" }, 0), d.knob("DEPTH", 60),                d.tenths("SPARE DB", 0, 240, 40),
     d.tenths("MOST DB", 10, 360, 120),                     d.knob("SHARP", 50),                d.curved("ATTACK", 5, 200, 15),
     d.curved("RELEASE", 20, 2000, 120),                    d.curved("FROM HZ", 20, 5000, 150), d.curved("TO HZ", 500, 20000, 16000),

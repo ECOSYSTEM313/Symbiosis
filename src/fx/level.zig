@@ -423,7 +423,7 @@ pub const Multiband = struct {
     release: [3]f32 = @splat(1),
     in: f32 = 1,
     out: f32 = 1,
-    pub const info = Info{ .name = "Chimera", .what = "3-band compressor", .words = "multiband dynamics ott upward", .cv = "Amount", .params = &.{
+    pub const info = Info{ .name = "Chimera", .what = "3-band compressor", .words = "multiband dynamics upward downward", .cv = "Amount", .params = &.{
         d.knob("AMOUNT", 50),            d.curved("LOW HZ", 40, 1000, 120), d.curved("HIGH HZ", 1000, 12000, 2500),
         d.knob("PRESS", 75),             d.knob("LIFT", 60),                d.curved("TIME", 10, 1000, 100),
         d.tenths("IN DB", -240, 240, 0), d.tenths("OUT DB", -240, 240, 0),  d.range("LOW DOWN", -60, 0, -26),

@@ -37,6 +37,6 @@ The printed keyboard covers the two octaves from C2 to C4. It plays everything o
 
 ## Design notes
 
-The supplied EDP research informed the integer-divider tuning, frequency slew, looping attack/release generator and biased inverter driving a two-pole state-variable filter. Nonlinear band feedback models diode loading. The Bee morph draws on the supplied RSF waveshaper notes. These are digital approximations. The keyboard wiring uses the rack's existing Voices module. There is no dedicated Spider recorder or Caterpillar allocation unit.
+The core combines integer-divider tuning, frequency slew and a looping attack/release generator. A biased inverter drives a two-pole state-variable filter. Nonlinear band feedback models diode loading. Bee adds a continuously variable waveshaper. These are digital approximations. The keyboard wiring uses the rack's existing Voices module. The rack handles recording and voice allocation.
 
 [Signal path](../../src/rack/devices/king_fly/dsp.zig) · [Panel](../../src/rack/devices/king_fly/panel.zig) · [Factory wiring](../../src/rack/devices/king_fly/patches.zig)

@@ -4,7 +4,7 @@ const Part = Voice.Part;
 pub const patch = Voice.About{
     .name = "Consus7",
     .what = "Modular cabinet",
-    .words = "polyfusion system 2000 series 2004 analog formant 2040",
+    .words = "consus7 analog formant sequencer",
     .patch = Voice.build(.{
         .keys = Part{ .kind = .voices, .set = &.{.{ "VOICES", 4 }} },
         .seq = Part{ .kind = .consus7_stage, .set = &.{ .{ "V1", 12 }, .{ "V2", 31 }, .{ "V3", -18 }, .{ "V4", 58 }, .{ "V5", 8 }, .{ "V6", -47 }, .{ "V7", 66 }, .{ "V8", 17 }, .{ "V9", -22 }, .{ "V10", 43 }, .{ "V11", -14 }, .{ "V12", 27 }, .{ "V13", 23 }, .{ "V14", 8 }, .{ "V15", 60 }, .{ "V16", -35 } } },

@@ -5,7 +5,7 @@ const Part = Voice.Part;
 pub const patch = Voice.About{
     .name = "Pales3",
     .what = "West Coast cabinet",
-    .words = "buchla 200 200e easel 259 258 281 292 west coast bongo experimental spectral sequencer",
+    .words = "pales3 west coast bongo experimental spectral sequencer",
     .patch = Voice.build(.{
         .keys = Part{ .kind = .voices, .set = &.{.{ "CARDS", 1 }} },
         .seq = Part{ .kind = .pales3_dune, .set = &.{ .{ "A1", 16 }, .{ "A2", 54 }, .{ "A3", 22 }, .{ "A4", 65 }, .{ "A5", 30 }, .{ "B1", -21 }, .{ "B2", 12 }, .{ "B3", -8 }, .{ "B4", 25 }, .{ "B5", -13 }, .{ "C1", -48 }, .{ "C2", 14 }, .{ "C3", 54 }, .{ "C4", -8 }, .{ "C5", 32 }, .{ "Width", 42 } } },

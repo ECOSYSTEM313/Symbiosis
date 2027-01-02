@@ -309,7 +309,7 @@ test "celestial instruments have their own folder and load through search with t
     try t.click(.search);
     t.type_("celestial");
     for (voice.celestial) |k| _ = try t.spot(.{ .pick = .{ .item = .{ .ready = k } } });
-    t.type_(" ssm2030");
+    t.type_(" saw core");
     try t.gone(.{ .pick = .{ .item = .{ .ready = .io } } });
     try t.press(lead, 2);
     try equal(.mercury, t.s.strip().made.?.ready);
@@ -385,7 +385,7 @@ test "our devices have names of their own, and are found by what they are" {
         // So much fits into the mixer.
         if (effect) try expect(name.len <= 13);
     }
-    // The Poly catalog uses full names for three groups of numbered models.
+    // The Poly and 80s FX families distinguish shared numbers by full name.
     // Other model codes still identify one device across the catalog.
     for (all, 0..) |kind, i| {
         const mine = code(Module.describe(kind).name) orelse continue;
@@ -400,48 +400,48 @@ test "our devices have names of their own, and are found by what they are" {
     }
     // By their old names, by those of others, and by what they do.
     for ([_]struct { []const u8, Module.Kind }{
-        .{ "eq 8", .eq8 },                          .{ "eq three", .eq3 },                   .{ "auto filter", .auto_filter },    .{ "utility", .utility },
-        .{ "compressor", .compressor },             .{ "gate", .gate },                      .{ "limiter", .limiter },            .{ "multiband", .multiband },
-        .{ "drum bus", .drum_bus },                 .{ "saturator", .saturator },            .{ "overdrive", .pedal },            .{ "erosion", .erosion },
-        .{ "chorus", .chorus },                     .{ "flanger", .flanger },                .{ "phaser", .phaser },              .{ "auto pan", .auto_pan },
-        .{ "freq shifter", .shifter },              .{ "echo", .echo },                      .{ "reverb", .reverb },              .{ "beat repeat", .beat_repeat },
-        .{ "gate echo d4", .gate_echo_d4 },         .{ "shift r8", .shift_r8 },              .{ "cv spreader", .fan_q7 },         .{ "fan q7", .fan_q7 },
-        .{ "stutter p4", .stutter_p4 },             .{ "shuffle s6", .shuffle_s6 },          .{ "polar j2", .polar_j2 },          .{ "compand c8", .compand_c8 },
-        .{ "bouncing ball", .ricochet },            .{ "microsplice", .flecks },             .{ "ricochet", .ricochet },          .{ "clicks and cuts", .flecks },
-        .{ "resonators", .resonators },             .{ "body", .body },                      .{ "vocoder", .vocoder },            .{ "drum rack", .drums },
-        .{ "drum canyon", .drums },                 .{ "menagerie", .drums },                .{ "drum kit", .drums },             .{ "drum machine", .drums },
-        .{ "kick", .vampyre },                      .{ "sampler", .wolf16 },                 .{ "arpeggiator", .arpeggiator },    .{ "chord", .chord },
-        .{ "scale", .scale },                       .{ "pitch", .pitch },                    .{ "velocity", .velocity },          .{ "random", .random },
-        .{ "chance", .chance },                     .{ "note length", .note_length },        .{ "note echo", .note_echo },        .{ "ratchet", .ratchet },
-        .{ "euclid", .euclid },                     .{ "console", .console },                .{ "lufs", .loudness },              .{ "preamp", .preamp },
-        .{ "tape machine", .tape_machine },         .{ "punch", .microdynamics },            .{ "clipper", .clipper },            .{ "subharmonic", .bass_manager },
-        .{ "decay eq", .great_basin },              .{ "dattorro", .cistern },               .{ "modal", .frozen_lake },          .{ "spring", .hot_spring },
-        .{ "convolution", .fossil },                .{ "pulsar", .katydid },                 .{ "additive", .aspen_grove },       .{ "grain echo", .pollen },
-        .{ "complex osc", .lyrebird },              .{ "trautonium", .taproot },             .{ "wave folder", .fiddlehead },     .{ "low-pass gate", .moonflower },
-        .{ "slope gen", .foothills },               .{ "uncertainty", .dandelion },          .{ "tube screamer", .fuzz_pedals },  .{ "tone stack", .tube_amp },
-        .{ "speaker", .mic_cabinet },               .{ "space echo", .echo_canyon },         .{ "multitap", .cricket },           .{ "harmonizer", .mockingbird },
-        .{ "opto", .vintage_comp },                 .{ "pultec", .passive_eq },              .{ "resonance", .river_stone },      .{ "spectral freeze", .spectral_freeze },
-        .{ "tape stop", .time_bender },             .{ "trance gate", .drawn_steps },        .{ "chebyshev", .wildfire },         .{ "marimba", .driftwood },
-        .{ "cartesian", .orb_weaver },              .{ "clock divider", .cicada },           .{ "quantizer", .stepping_stones },  .{ "comparator", .beaver },
-        .{ "attenuverter", .estuary },              .{ "lorenz", .whirlpool },               .{ "matrix mixer", .braided_river }, .{ "new york", .dual_compressor },
-        .{ "spectral compressor", .spectral_comp }, .{ "sidechain ducking", .drawn_ducker }, .{ "5-band", .five_band_comp },      .{ "leslie", .maple_seed },
-        .{ "sympathetic", .cobweb },                .{ "waveguide string", .gossamer },      .{ "clarinet", .bulrush },           .{ "timpani", .bullfrog },
-        .{ "tam-tam", .comet },                     .{ "tambourine", .pine_cone },           .{ "morpheus", .filter_cube },       .{ "chord bands", .tuned_bands },
-        .{ "bit logic", .bit_logic },               .{ "data bender", .memory_scramble },    .{ "macro oscillator", .chameleon }, .{ "basimilus", .scorpion },
-        .{ "multiphase", .dragonfly },              .{ "3d sequencer", .beehive },           .{ "turing", .centipede },           .{ "multistage", .switchback },
-        .{ "sequential switch", .crossroads },      .{ "burst", .burst_gate },               .{ "markov", .melody_walker },       .{ "quadrature oscillator", .quad_phase_lfo },
-        .{ "linked pair", .twin_tied_filter },      .{ "vela 08", .sh101 },                  .{ "SH-101", .sh101 },               .{ "passive eq e12", .passive_eq },
-        .{ "eight peaks", .eq8 },                   .{ "peaks e08", .eq8 },                  .{ "flock m01", .chorus },           .{ "murmuration", .chorus },
+        .{ "eq 8", .eq8 },                          .{ "eq three", .eq3 },                      .{ "auto filter", .auto_filter },     .{ "utility", .utility },
+        .{ "compressor", .compressor },             .{ "gate", .gate },                         .{ "limiter", .limiter },             .{ "multiband", .multiband },
+        .{ "drum bus", .drum_bus },                 .{ "saturator", .saturator },               .{ "overdrive", .pedal },             .{ "erosion", .erosion },
+        .{ "chorus", .chorus },                     .{ "flanger", .flanger },                   .{ "phaser", .phaser },               .{ "auto pan", .auto_pan },
+        .{ "freq shifter", .shifter },              .{ "echo", .echo },                         .{ "reverb", .reverb },               .{ "beat repeat", .beat_repeat },
+        .{ "gate echo d4", .gate_echo_d4 },         .{ "shift r8", .shift_r8 },                 .{ "cv spreader", .fan_q7 },          .{ "fan q7", .fan_q7 },
+        .{ "stutter p4", .stutter_p4 },             .{ "shuffle s6", .shuffle_s6 },             .{ "polar j2", .polar_j2 },           .{ "compand c8", .compand_c8 },
+        .{ "bouncing ball", .ricochet },            .{ "microsplice", .flecks },                .{ "ricochet", .ricochet },           .{ "clicks and cuts", .flecks },
+        .{ "resonators", .resonators },             .{ "body", .body },                         .{ "vocoder", .vocoder },             .{ "drum rack", .drums },
+        .{ "drum canyon", .drums },                 .{ "menagerie", .drums },                   .{ "drum kit", .drums },              .{ "drum machine", .drums },
+        .{ "kick", .vampyre },                      .{ "sampler", .wolf16 },                    .{ "arpeggiator", .arpeggiator },     .{ "chord", .chord },
+        .{ "scale", .scale },                       .{ "pitch", .pitch },                       .{ "velocity", .velocity },           .{ "random", .random },
+        .{ "chance", .chance },                     .{ "note length", .note_length },           .{ "note echo", .note_echo },         .{ "ratchet", .ratchet },
+        .{ "euclid", .euclid },                     .{ "console", .console },                   .{ "lufs", .loudness },               .{ "preamp", .preamp },
+        .{ "tape machine", .tape_machine },         .{ "punch", .microdynamics },               .{ "clipper", .clipper },             .{ "subharmonic", .bass_manager },
+        .{ "decay eq", .great_basin },              .{ "diffusion plate", .cistern },           .{ "modal", .frozen_lake },           .{ "spring", .hot_spring },
+        .{ "convolution", .fossil },                .{ "pulsar", .katydid },                    .{ "additive", .aspen_grove },        .{ "grain echo", .pollen },
+        .{ "complex osc", .lyrebird },              .{ "undertone", .taproot },                 .{ "wave folder", .fiddlehead },      .{ "low-pass gate", .moonflower },
+        .{ "slope gen", .foothills },               .{ "uncertainty", .dandelion },             .{ "mid drive", .fuzz_pedals },       .{ "tone stack", .tube_amp },
+        .{ "speaker", .mic_cabinet },               .{ "magnetic drum", .echo_canyon },         .{ "multitap", .cricket },            .{ "pitch shifter", .mockingbird },
+        .{ "opto", .vintage_comp },                 .{ "bass boost", .passive_eq },             .{ "resonance", .river_stone },       .{ "spectral freeze", .spectral_freeze },
+        .{ "tape stop", .time_bender },             .{ "trance gate", .drawn_steps },           .{ "chebyshev", .wildfire },          .{ "marimba", .driftwood },
+        .{ "cartesian", .orb_weaver },              .{ "clock divider", .cicada },              .{ "quantizer", .stepping_stones },   .{ "comparator", .beaver },
+        .{ "attenuverter", .estuary },              .{ "lorenz", .whirlpool },                  .{ "matrix mixer", .braided_river },  .{ "new york", .dual_compressor },
+        .{ "spectral compressor", .spectral_comp }, .{ "sidechain ducking", .drawn_ducker },    .{ "5-band", .five_band_comp },       .{ "rotary speaker", .maple_seed },
+        .{ "sympathetic", .cobweb },                .{ "waveguide string", .gossamer },         .{ "clarinet", .bulrush },            .{ "timpani", .bullfrog },
+        .{ "tam-tam", .comet },                     .{ "tambourine", .pine_cone },              .{ "morphing filter", .filter_cube }, .{ "chord bands", .tuned_bands },
+        .{ "bit logic", .bit_logic },               .{ "buffer corruption", .memory_scramble }, .{ "macro oscillator", .chameleon },  .{ "additive", .scorpion },
+        .{ "multiphase", .dragonfly },              .{ "3d sequencer", .beehive },              .{ "turing", .centipede },            .{ "multistage", .switchback },
+        .{ "sequential switch", .crossroads },      .{ "burst", .burst_gate },                  .{ "markov", .melody_walker },        .{ "quadrature oscillator", .quad_phase_lfo },
+        .{ "linked pair", .twin_tied_filter },      .{ "vela 08", .sh101 },                     .{ "sub oscillator", .sh101 },        .{ "passive eq e12", .passive_eq },
+        .{ "eight peaks", .eq8 },                   .{ "peaks e08", .eq8 },                     .{ "flock m01", .chorus },            .{ "murmuration", .chorus },
 
-        .{ "frankenstein", .twin_buttes },          .{ "biamp", .two_whales },               .{ "scanned synthesis", .opal },     .{ "xenakis", .ruby },
-        .{ "waveset", .garnet },                    .{ "binaural", .sapphire },              .{ "cross synthesis", .amethyst },   .{ "vp-330", .vox330 },
-        .{ "talk box", .howler },                   .{ "autotune", .nightingale },           .{ "harmony singers", .dawn },       .{ "voice changer", .kelpie },
-        .{ "speak and spell", .utterance },         .{ "text to speech", .narrator },        .{ "de-esser", .still_water },       .{ "noise reduction", .denoiser },
-        .{ "megaphone", .foghorn },                 .{ "distressor", .procyon },             .{ "all buttons", .sirius },         .{ "ssl g bus", .polaris },
-        .{ "api 2500", .regulus },                  .{ "t4b", .scorpius },                   .{ "dbx 160", .altair },             .{ "pro-c", .spica },
-        .{ "manley", .algol },                      .{ "33609", .capella },                  .{ "el34", .canopus },               .{ "sixties console", .deneb },
-        .{ "zener", .arcturus },                    .{ "drum compressor", .perseids },       .{ "harness", .almanac },            .{ "modular stutter", .dice },
-        .{ "polyphonic tuning", .pitch_map },       .{ "wow flutter", .tape_wobble },        .{ "bass protect", .kiln },
+        .{ "dual rig", .twin_buttes },              .{ "biamp", .two_whales },                  .{ "scanned synthesis", .opal },      .{ "xenakis", .ruby },
+        .{ "waveset", .garnet },                    .{ "binaural", .sapphire },                 .{ "cross synthesis", .amethyst },    .{ "vintage vocoder", .vox330 },
+        .{ "talk box", .howler },                   .{ "pitch correction", .nightingale },      .{ "harmony singers", .dawn },        .{ "voice changer", .kelpie },
+        .{ "talking toy", .utterance },             .{ "text to speech", .narrator },           .{ "de-esser", .still_water },        .{ "noise reduction", .denoiser },
+        .{ "megaphone", .foghorn },                 .{ "harmonics punch", .procyon },           .{ "all buttons", .sirius },          .{ "bus master", .polaris },
+        .{ "key tilt", .regulus },                  .{ "photocell", .scorpius },                .{ "snare kick", .altair },           .{ "look ahead", .spica },
+        .{ "tube mastering", .algol },              .{ "diode bridge", .capella },              .{ "el34", .canopus },                .{ "sixties console", .deneb },
+        .{ "zener", .arcturus },                    .{ "drum compressor", .perseids },          .{ "harness", .almanac },             .{ "modular stutter", .dice },
+        .{ "polyphonic tuning", .pitch_map },       .{ "wow flutter", .tape_wobble },           .{ "bass protect", .kiln },
     }) |x| {
         const b = &t.ui.browser;
         b.search_len = x[0].len;
@@ -2317,13 +2317,13 @@ test "native poly browser searches by model and role and opens an editable prese
     }
 }
 
-const numbered = [_][]const Module.Kind{ &.{ .traveler, .ceres }, &.{ .octavia, .reef }, &.{ .wolf16, .wave16, .artemis } };
+const numbered = [_][]const Module.Kind{ &.{ .traveler, .ceres }, &.{ .octavia, .reef }, &.{ .wolf16, .wave16, .artemis }, &.{ .harmonize80, .parallax80, .afterglow80, .contour80, .backspin80, .lattice80, .latch80 } };
 test "native poly model names and search distinguish devices sharing a number" {
     const t = try Test.init();
     defer t.deinit();
     t.ui.low = false;
     t.ui.screen.resize(1200, 900);
-    const names = [_][]const []const u8{ &.{ "Traveler 01", "CERES 01" }, &.{ "Octavia 12", "Coral Reef 12" }, &.{ "Wolf 16", "Wave 16", "Artemis 16" } };
+    const names = [_][]const []const u8{ &.{ "Traveler 01", "CERES 01" }, &.{ "Octavia 12", "Coral Reef 12" }, &.{ "Wolf 16", "Wave 16", "Artemis 16" }, &.{ "Harmonize 80", "Parallax 80", "Afterglow 80", "Contour 80", "Backspin 80", "Lattice 80", "Latch 80" } };
     for (numbered, names) |pair, titles| for (pair, titles, 0..) |kind, name, j| {
         try std.testing.expectEqualStrings(name, Module.describe(kind).name);
         try equal(kind, Module.kindNamed(Module.word(kind)).?);
@@ -2350,4 +2350,43 @@ test "native poly hover shows the device, leaves clicks available and dismisses"
     try expect(std.meta.eql(t.ui.over(p[0], p[1]).?.action, action));
     _ = t.ui.hover(-1, -1);
     try expect(!hover.visible and hover.tick());
+}
+
+test "80s FX shelf, macro controls and project recall at a new rate" {
+    const t = try Test.init();
+    defer t.deinit();
+    t.ui.low = false;
+    t.ui.screen.resize(1500, 1200);
+    const shelf = Action{ .fold = .{ .shelf = .eighties } };
+    try t.click(shelf);
+    const kinds = [_]Module.Kind{ .harmonize80, .ecofx4, .vesper80, .horizon80, .parallax80, .afterglow80, .contour80, .backspin80, .lattice80, .latch80 };
+    for (kinds) |kind| {
+        try equal(.eighties, Browser.shelfOf(kind).?);
+        _ = try t.spot(.{ .pick = .{ .item = .{ .kind = kind } } });
+    }
+    try t.click(shelf);
+    const alloc = std.testing.allocator;
+    var ids: [kinds.len]u32 = undefined;
+    for (kinds, &ids, 0..) |kind, *id, i| {
+        const m = try t.s.put(kind, @intCast(i + 4), t.s.strip().module.id);
+        id.* = m.id;
+        try expect(m.setNamed("MIX", @intCast(32 + i)));
+        if (kind == .ecofx4) try expect(m.setNamed("PATCH", 13));
+        if (kind == .harmonize80) try expect(m.setNamed("SHIFT L", -12));
+    }
+    const saved = try Project.write(alloc, t.s);
+    defer alloc.free(saved);
+    const copy = try Project.read(alloc, 44100, saved);
+    defer copy.destroy();
+    for (kinds, ids, 0..) |kind, id, i| {
+        const m = copy.patch.find(id) orelse return error.MissingModule;
+        try equal(kind, m.kind);
+        try equal(@as(i32, @intCast(32 + i)), m.nearest(m.settingIndex("MIX").?));
+        if (kind == .ecofx4) try equal(13, m.nearest(m.settingIndex("PATCH").?));
+        if (kind == .harmonize80) try equal(-12, m.nearest(m.settingIndex("SHIFT L").?));
+    }
+}
+
+test {
+    _ = @import("eighties_tests.zig");
 }

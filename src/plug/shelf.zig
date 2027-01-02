@@ -107,6 +107,12 @@ fn sortOf(kind: Module.Kind) Sort {
         .space => .space,
         .pitch, .voice => .pitch,
         .strips => .strip,
+        .eighties => switch (kind) {
+            .harmonize80 => .pitch,
+            .parallax80, .afterglow80 => .motion,
+            .ecofx4 => .strip,
+            else => .space,
+        },
         else => unreachable,
     };
 }

@@ -1,6 +1,6 @@
 const Voice = @import("../../../app/voice.zig");
 const Part = Voice.Part;
-pub const bode21 = Voice.About{ .name = "BODE 21", .what = "Synced carousel", .words = "bode 21 electronotes vocoder modular diy frequency shift", .patch = Voice.build(.{
+pub const bode21 = Voice.About{ .name = "BODE 21", .what = "Synced carousel", .words = "bode 21 band vocoder modular diy frequency shift", .patch = Voice.build(.{
     .keys = Part{ .kind = .voices, .row_offset = 1, .set = &.{.{ "VOICES", 1 }} },
     .clock = Part{ .kind = .b21_clock, .row_offset = 1 },
     .noise = Part{ .kind = .b21_noise, .row_offset = 1 },
@@ -38,7 +38,7 @@ pub const bode21 = Voice.About{ .name = "BODE 21", .what = "Synced carousel", .w
     .{ .shift, "Out", .gain, "In" },
     .{ .osc, "Tri", .gain, "Y" },
 }) };
-pub const bode_choir = Voice.About{ .name = "BODE 21 Choir", .what = "Spectral voice", .words = "bode 21 electronotes vocoder modular diy frequency shift", .patch = Voice.build(.{
+pub const bode_choir = Voice.About{ .name = "BODE 21 Choir", .what = "Spectral voice", .words = "bode 21 band vocoder modular diy frequency shift", .patch = Voice.build(.{
     .keys = Part{ .kind = .voices, .row_offset = 1, .set = &.{.{ "VOICES", 1 }} },
     .walk = Part{ .kind = .b21_walk, .row_offset = 1 },
     .rect = Part{ .kind = .b21_rect, .row_offset = 1 },
@@ -70,7 +70,7 @@ pub const bode_choir = Voice.About{ .name = "BODE 21 Choir", .what = "Spectral v
     .{ .phase, "Out", .gain, "In" },
     .{ .source, "Tri", .gain, "Y" },
 }) };
-pub const bode_drift = Voice.About{ .name = "BODE 21 Drift", .what = "Analog memory", .words = "bode 21 electronotes vocoder modular diy frequency shift", .patch = Voice.build(.{
+pub const bode_drift = Voice.About{ .name = "BODE 21 Drift", .what = "Analog memory", .words = "bode 21 band vocoder modular diy frequency shift", .patch = Voice.build(.{
     .keys = Part{ .kind = .voices, .row_offset = 1, .set = &.{.{ "VOICES", 1 }} },
     .clock = Part{ .kind = .b21_clock, .row_offset = 1 },
     .seq = Part{ .kind = .b21_seq, .row_offset = 1, .set = &.{ .{ "B", 3 }, .{ "D", -2 }, .{ "F", 5 }, .{ "G", 2 } } },

@@ -265,11 +265,11 @@ Open **Instruments** in the browser. The number after a name is a model number, 
 | --- | --- |
 | [Keys](PolyPanels.md#keys) | Sixteen voices with grand, upright, tine, reed, electric grand, FM and analog piano models |
 | [Mallet](PolyPanels.md#mallet) | Two resonators with eight body types, played with a strike or brush |
-| Vela 08 | An analog-circuit mono synth, up to eight voices |
-| Coral Reef 12 | A voice for every key, like a string machine with filters |
+| Vela 08 | Analog bass and lead synth with one to eight voices |
+| Coral Reef 12 | Divide-down oscillators and a separate voice for every key |
 | Grain 24 | Granular synth with drums, freeze, bar fitting and seeded ratchets |
 | Sample Keys E1 | Sampling keyboard for your own sounds and for `.sfz` and `.multisample` instruments |
-| Wolf 16 | Sampler in the style of old hardware, with many sampler models |
+| Wolf 16 | Sampler with selectable bit depth, playback clock and output filtering |
 | MegaParsec, Nimbus | Large hybrid and vector pad synths |
 | Homing Pigeon | A hardware synth outside the computer, as a track instrument |
 

@@ -20,7 +20,7 @@ for kinds, shelf in re.findall(r"^\s*((?:\.\w+,\s*)*\.\w+)\s*=>\s*\.(\w+),", bod
 titles = dict(re.findall(r'^\s*\.(\w+) => "([^"]+)",', browser, re.M))
 
 order = ["instruments", "poly", "mono", "drums", "midi", "dynamics", "tone", "drive", "motion", "space",
-         "pitch", "voice", "strips", "sources", "filters", "vintage", "control",
+         "pitch", "eighties", "voice", "strips", "sources", "filters", "vintage", "control",
          "generators", "nature", "chaos", "life", "processors", "tools", "proteins"]
 
 devices = []

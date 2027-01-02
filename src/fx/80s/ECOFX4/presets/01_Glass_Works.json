@@ -1,0 +1,42 @@
+{
+  "profile": "four",
+  "patches": [
+    {
+      "kind": "chorus8",
+      "wet": 0.62,
+      "rate": 0.29,
+      "spread": 0.84,
+      "depth": 0.68,
+      "fb": 0.14,
+      "regen": 0.19,
+      "regen_s": [
+        0.112,
+        0.164
+      ]
+    },
+    {
+      "kind": "large_plate",
+      "wet": 0.39,
+      "decay": 3.2,
+      "pre": 0.022,
+      "tone": 7200
+    },
+    {
+      "kind": "phaser",
+      "wet": 0.7,
+      "depth": 0.48
+    },
+    {
+      "kind": "dual_delay",
+      "wet": 0.38,
+      "time": 0.265,
+      "fb": 0.38,
+      "cross": 0.6,
+      "time_cv": 0.6
+    }
+  ],
+  "join": "parallel",
+  "balance": 0.28,
+  "load_ohms": 47000,
+  "master": 0.84
+}

@@ -93,7 +93,7 @@ const lanes = 4;
 const table = blk: {
     @setEvalBranchQuota(20000);
     break :blk std.enums.EnumArray(Kind, Module.Descriptor).init(.{
-        .dragonfly = .{ .name = "Dragonfly", .what = "Six-way filter", .words = "multiphase filter 8 joranalogue multimode morph pole mixing notch highpass bandpass lowpass vcf resonance", .in = &.{ audio("In"), cv("Cutoff"), cv("Pitch"), cv("Reso"), cv("Blend") }, .out = &.{ audio("Out"), audio("Low"), audio("Soft"), audio("Band"), audio("High"), audio("Notch") }, .params = &.{
+        .dragonfly = .{ .name = "Dragonfly", .what = "Six-way filter", .words = "multiphase eight output filter multimode morph pole mixing notch highpass bandpass lowpass vcf resonance", .in = &.{ audio("In"), cv("Cutoff"), cv("Pitch"), cv("Reso"), cv("Blend") }, .out = &.{ audio("Out"), audio("Low"), audio("Soft"), audio("Band"), audio("High"), audio("Notch") }, .params = &.{
             curved("CUTOFF", 20, 18000, 900),
             knob("RESO", 30),
             range("CV AMT", -100, 100, 50),
@@ -102,8 +102,8 @@ const table = blk: {
             knob("BLEND", 0),
             range("SPREAD", -100, 100, 0),
         } },
-        .beehive = .{ .name = "Beehive", .what = "3D sequencer", .words = "cartesian cube rene three dimensional sequencer grid xyz 64 step pitch gate polymeter", .in = &.{ cv("X"), cv("Y"), cv("Z"), cv("Reset"), cv("Add") }, .out = &.{ cv("Pitch"), cv("Gate"), cv("Value"), cv("Round") }, .params = &hive_params },
-        .centipede = .{ .name = "Centipede", .what = "Shift register", .words = "analog shift register asr turing machine rungler benjolin lfsr klee canon cascade random loop bits", .in = &.{ cv("In"), cv("Clock"), cv("Reset") }, .out = &.{ cv("A"), cv("B"), cv("C"), cv("D"), cv("Bits"), cv("Gate") }, .params = &.{
+        .beehive = .{ .name = "Beehive", .what = "3D sequencer", .words = "cartesian cube three dimensional sequencer grid xyz 64 step pitch gate polymeter", .in = &.{ cv("X"), cv("Y"), cv("Z"), cv("Reset"), cv("Add") }, .out = &.{ cv("Pitch"), cv("Gate"), cv("Value"), cv("Round") }, .params = &hive_params },
+        .centipede = .{ .name = "Centipede", .what = "Shift register", .words = "analog shift register asr turing lfsr canon cascade random loop bits", .in = &.{ cv("In"), cv("Clock"), cv("Reset") }, .out = &.{ cv("A"), cv("B"), cv("C"), cv("D"), cv("Bits"), cv("Gate") }, .params = &.{
             choice("SYNC", &Works.division_names, 2),
             Works.rate_hz,
             choice("RULE", &Rule.names, 0),
@@ -116,7 +116,7 @@ const table = blk: {
             range("APART", 1, 8, 2),
             range("GLIDE MS", 0, 1000, 0),
         } },
-        .switchback = .{ .name = "Switchback", .what = "Six-stage slope", .words = "envelope multistage segment stages marf buchla 248 function generator adsr dahdsr loop lfo", .in = &.{ cv("Gate"), cv("Time"), cv("Size") }, .out = &.{ cv("Out"), cv("Stage"), cv("Busy"), cv("End") }, .params = &switchback_params },
+        .switchback = .{ .name = "Switchback", .what = "Six-stage slope", .words = "envelope multistage segment stages function generator adsr dahdsr loop lfo", .in = &.{ cv("Gate"), cv("Time"), cv("Size") }, .out = &.{ cv("Out"), cv("Stage"), cv("Busy"), cv("End") }, .params = &switchback_params },
         .crossroads = .{ .name = "Crossroads", .what = "Switch and fade", .words = "sequential switch crossfader scanner router selector morph fade quad vca", .in = &.{ audio("1"), audio("2"), audio("3"), audio("4"), cv("Step"), cv("Place") }, .out = &.{ audio("Out"), audio("A"), audio("B"), audio("C"), audio("D") }, .params = &.{
             choice("STEP BY", &([_][]const u8{"Cable"} ++ Works.division_names[1..].*), 0),
             choice("WALK", &way_names, 0),

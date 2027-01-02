@@ -10,7 +10,7 @@ const build = Voice.build;
 pub const hornbill = Voice.About{
     .name = "Hornbill",
     .what = "Cross-mod poly",
-    .words = "roland jupiter-8 jp8 cross modulation sync brass pad lead japanese analog poly",
+    .words = "dual vco cross modulation sync brass pad lead analog poly",
     .patch = build(.{
         .voices = Part{ .kind = .voices, .set = &.{.{ "DETUNE", 9 }} },
         .lfo = Part{ .kind = .lfo, .set = &.{ .{ "SHAPE", 1 }, .{ "RATE HZ", 480 } } },
@@ -48,7 +48,7 @@ pub const hornbill = Voice.About{
 pub const stork = Voice.About{
     .name = "Stork",
     .what = "Hybrid poly",
-    .words = "crumar bit one bit 99 4x dco hybrid italian velocity split pad brass",
+    .words = "clocked dco hybrid velocity split pad brass",
     .patch = build(.{
         .voices = Part{ .kind = .voices, .set = &.{.{ "DETUNE", 8 }} },
         .slow = Part{ .kind = .lfo, .set = &.{ .{ "SHAPE", 1 }, .{ "RATE HZ", 55 } } },
@@ -83,7 +83,7 @@ pub const stork = Voice.About{
 pub const fjord = Voice.About{
     .name = "Fjord",
     .what = "Routable poly",
-    .words = "rhodes chroma arp four oscillator dual filter ring modulator glassy bell brass poly",
+    .words = "four oscillator dual filter ring modulator glassy bell brass poly",
     .patch = build(.{
         .voices = Part{ .kind = .voices, .set = &.{ .{ "DETUNE", 11 }, .{ "CARDS", 1 } } },
         .slow = Part{ .kind = .lfo, .set = &.{ .{ "SHAPE", 1 }, .{ "RATE HZ", 18 } } },
@@ -124,7 +124,7 @@ pub const fjord = Voice.About{
 pub const monsoon = Voice.About{
     .name = "Monsoon",
     .what = "Sync poly",
-    .words = "elka synthex dco sync ring modulator multimode cem3320 laser jarre italian poly",
+    .words = "twin dco sync ring modulator multimode four pole laser poly",
     .patch = build(.{
         .voices = Part{ .kind = .voices, .set = &.{.{ "DETUNE", 10 }} },
         .slow = Part{ .kind = .lfo, .set = &.{ .{ "SHAPE", 1 }, .{ "RATE HZ", 22 } } },
@@ -163,7 +163,7 @@ pub const monsoon = Voice.About{
 pub const tidepool = Voice.About{
     .name = "Tidepool",
     .what = "Organ, strings and synth",
-    .words = "crumar trilogy stratus string machine organ synth divide down ensemble italian layer",
+    .words = "orchestral string machine organ synth divide down ensemble layer",
     .patch = build(.{
         .voices = Part{ .kind = .voices, .set = &.{.{ "DETUNE", 7 }} },
         .organ = Part{ .kind = .juno_dco, .set = &.{ .{ "RANGE", 2 }, .{ "SAW", 0 }, .{ "PULSE", 45 }, .{ "SUB", 70 }, .{ "WIDTH", 50 }, .{ "PWM AMT", 0 } } },
@@ -211,7 +211,7 @@ pub const tidepool = Voice.About{
 pub const baobab = Voice.About{
     .name = "Baobab",
     .what = "Four-oscillator lead",
-    .words = "korg mono/poly polysix four vco cross modulation sync ssm2044 unison bass lead mono",
+    .words = "four vco cross modulation sync resonant unison bass lead mono",
     .patch = build(.{
         .voices = Part{ .kind = .voices, .set = &.{ .{ "VOICES", 1 }, .{ "GLIDE MS", 35 }, .{ "LEGATO", 1 } } },
         .lfo = Part{ .kind = .lfo, .set = &.{ .{ "SHAPE", 1 }, .{ "RATE HZ", 520 } } },
@@ -253,7 +253,7 @@ pub const baobab = Voice.About{
 pub const firefly = Voice.About{
     .name = "Firefly",
     .what = "Digital-analog poly",
-    .words = "casio cz phase distortion ensoniq esq transwave wavetable digital hybrid glass bell pad",
+    .words = "phase distortion morph wavetable digital hybrid glass bell pad",
     .patch = build(.{
         .voices = Part{ .kind = .voices, .set = &.{.{ "DETUNE", 10 }} },
         .slow = Part{ .kind = .lfo, .set = &.{ .{ "SHAPE", 1 }, .{ "RATE HZ", 12 } } },
@@ -293,7 +293,7 @@ pub const firefly = Voice.About{
 pub const lantern = Voice.About{
     .name = "Lantern",
     .what = "Additive poly",
-    .words = "crumar gds synergy digital additive bell choir glass wendy carlos",
+    .words = "digital additive bell choir glass additive",
     .patch = build(.{
         .voices = Part{ .kind = .voices, .set = &.{.{ "DETUNE", 8 }} },
         .a = Part{ .kind = .aspen_grove, .set = &.{ .{ "FROM", 8 }, .{ "INTO", 6 }, .{ "MORPH", 0 }, .{ "PARTIALS", 40 }, .{ "MOD AMT", 100 }, .{ "SPREAD", 50 }, .{ "BLOOM", 30 } } },

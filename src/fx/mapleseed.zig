@@ -11,7 +11,7 @@ const Clock = d.Clock;
 const Reader = d.Reader;
 const Seed = @This();
 
-pub const info = d.Info{ .name = "Maple Seed", .what = "Turning speaker", .words = "leslie rotary speaker organ hammond doppler tremolo horn vibrato", .cv = "Fast", .whole = true, .mix = 100, .params = &.{
+pub const info = d.Info{ .name = "Maple Seed", .what = "Turning speaker", .words = "rotary speaker organ doppler tremolo horn vibrato", .cv = "Fast", .whole = true, .mix = 100, .params = &.{
     d.choice("SPEED", &.{ "Slow", "Stopped", "Fast" }, 0),                                     .{ .name = "SLOW HZ", .min = 10, .max = 300, .initial = 80, .digits = 2, .log = true },
     .{ .name = "FAST HZ", .min = 300, .max = 1200, .initial = 670, .digits = 2, .log = true }, d.knob("INERTIA", 50),
     d.range("BALANCE", -100, 100, 0),                                                          d.knob("DOPPLER", 60),

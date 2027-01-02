@@ -8,6 +8,7 @@ const Module = @import("../../rack/module.zig");
 const Drum = @import("../../rack/drum.zig");
 const Label = @import("../../rack/label.zig");
 const style = @import("style.zig");
+const Eighties = @import("eighties.zig");
 const panel = @import("panel.zig");
 
 pub const strip_w: i32 = 232;
@@ -132,6 +133,14 @@ const Row = struct {
             .c3_dynamics => &.{ "CIRCUIT", "DRIVE DB", "MEMORY", "SAG", "HEAT", "MIX" },
             .c2_saturation => &.{ "CIRCUIT", "DRIVE DB", "CHARACTER", "POS START", "NEG START", "MIX" },
             .rev => &.{ "WALLS", "FLOOR", "CEILING", "RESONANCE", "DECAY", "MIX" },
+            .ecofx4 => &.{ "PATCH", "MOTION", "FEEDBACK", "BALANCE", "TIME" },
+            .harmonize80 => &.{ "MODE", "FINE L", "FINE R", "SHIFT L", "SHIFT R" },
+            .parallax80 => &.{ "MODE", "SPEED", "DEPTH", "WIDTH", "CROSS" },
+            .contour80 => &.{ "SHAPE", "LENGTH MS", "PRE MS", "DENSITY", "CONTOUR" },
+            .afterglow80 => &.{ "MODE", "RATE HZ", "DEPTH", "DELAY MS", "ROOM" },
+            .latch80 => &.{ "MODE", "TIME MS", "PITCH", "GRAB", "RETRIG" },
+            .lattice80 => &.{ "MODE", "DECAY MS", "SIZE", "MOTION", "HOLD" },
+            .backspin80 => &.{ "STATE", "PLAY", "LENGTH MS", "PITCH", "FEEDBACK" },
             .cl1_memory => &.{ "MODE", "LOW GRID", "MID GRID", "HIGH GRID", "SENSE", "MIX" },
             .cl1_repeat => &.{ "MODE", "GRID", "BAND", "PLAY", "SENSE", "MIX" },
             .slice_x4 => &.{ "RATE", "SWING", "PITCH", "CUTOFF", "SPECTRAL", "REVERB", "MIX", "VOLUME" },
@@ -179,6 +188,7 @@ pub fn drawCore(ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32, w:
     const ink = if (off) style.dim else style.colorFor(m);
     g.rect(x, y, w, core_h, style.panel);
     g.rect(x, y, w, 24, style.raised);
+    if (Eighties.forKind(m.kind)) |fx| fx.panel(g, x, y, w, core_h);
     g.frame(x, y, w, core_h, if (focused) ink else style.edge);
     g.rect(x, y, 4, 24, ink);
     ui.hit(x, y, w, 24, .{ .rack_open = m.id });

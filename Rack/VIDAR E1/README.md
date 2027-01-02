@@ -30,6 +30,6 @@ Below the channel, the first row controls modulation and the second carries audi
 
 See [making a module](../Workshop.md) to install these, expose different controls and save your own versions.
 
-The supplied Serge notes informed the slopes, fold stages and pingable filter. The circuits use bounded digital transfer functions and mono audio per lane. They have no measured hardware calibration. High drive on high notes can alias.
+The circuits use bounded digital transfer functions and mono audio per lane. They have no measured hardware calibration. High drive on high notes can alias.
 
 [Descriptors](../../src/rack/devices/vidar_e1/modules.zig) · [DSP](../../src/rack/devices/vidar_e1/dsp.zig) · [Wiring](../../src/rack/devices/vidar_e1/patch.zig)

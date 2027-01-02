@@ -1,0 +1,4 @@
+# Pre-built artifacts supplied with the research snapshot. Rebuild from source.
+/Mac/
+/Linux/
+__pycache__/

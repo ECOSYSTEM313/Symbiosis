@@ -2,7 +2,7 @@
 
 How the drum modules of 2026-12-30 work: eleven voices, a step sequencer, a drum machine made of them, and one more model for Wolf 16. For everyone who wants to build on them. How to play them stands in the [guide](GUIDE.md#drum-circuits), and every knob in the [device reference](DEVICE_REFERENCE.md). The older drums and the 48 pads are in [DRUM_CANYON.md](DRUM_CANYON.md).
 
-Everything here was written new in Zig. Published circuits, chip descriptions and ideas were used, but no code, panels or product names. **Nobody has compared any of it with the original hardware, or tuned it by ear.** The tests check that a voice sounds, stays within bounds, ends, and has its pitch.
+These native Zig models draw on published circuit diagrams and component descriptions. Tests check pitch, signal level and note endings. **Listening tests and hardware comparisons remain open.**
 
 ![Eight of the new voices in their housings, and the drum machine Barnyard](../src/app/assets/drums.png)
 
@@ -56,13 +56,13 @@ So hard hits begin higher. Hammerhead and the five pads do this. Razorbill and M
 
 ### Hammerhead
 
-- **Struck.** A bridged-T network does not oscillate. A pulse of 1 ms makes it ring, and the ringing is a pointer that turns and shrinks: `z ← z · e^(iω)`, times a decay. For `HOLD MS` the network is tuned higher, and then it falls, which gives the drop at the start. The published model of the best-known circuit of this kind also covers the leakage that lets the pitch sigh later on ([Werner, Abel and Smith](https://dafx14.fau.de/papers/dafx14_kurt_james_werner_a_physically_informed,_ci.pdf)). Ours leaves that out: `SWEEP` and `FALL MS` do it by hand.
+- **Struck.** A bridged-T network does not oscillate. A pulse of 1 ms makes it ring, and the ringing is a pointer that turns and shrinks: `z ← z · e^(iω)`, times a decay. For `HOLD MS` the network is tuned higher, and then it falls, which gives the drop at the start. A published model also accounts for leakage that lowers the pitch later in the decay ([Werner, Abel and Smith](https://dafx14.fau.de/papers/dafx14_kurt_james_werner_a_physically_informed,_ci.pdf)). For manual control of the pitch drop, use `SWEEP` and `FALL MS` together.
 - **Bent.** A triangle that stays at its highest pitch for `HOLD MS` and only then falls. Diodes round its tips, `1.2 · sat(1.35 x + 0.08)`, so it is nearly a sine with a little of the even overtones.
 - **Tight.** The pitch falls along a squared straight line, `(1 - t / 1.6 T)²`. It arrives and stays, where an exponential fall never quite does. `CLICK` starts the sine up to a quarter of a turn later.
 
 ### Cowbird
 
-- **Bell.** Two pulses at 540 and 800 Hz go through one band-pass between their overtones. The envelope has a loud part of 30 ms and a tail. The two pitches are those usually given for the classic circuit ([Werner, Abel and Smith](https://ccrma.stanford.edu/papers/more-cowbell-physically-informed-circuit-bendable-digital-model-of-tr-808-cowbell)).
+- **Bell.** Two pulses at 540 and 800 Hz go through one band-pass between their overtones. The envelope has a loud part of 30 ms and a tail. The two frequencies follow a published circuit analysis ([Werner, Abel and Smith](https://ccrma.stanford.edu/papers/more-cowbell-physically-informed-circuit-bendable-digital-model-of-tr-808-cowbell)).
 - **Rim.** Two networks at 460 and 1660 Hz that ring for 55 and 35 ms, with the pulse beside them.
 - **Snare.** Two tones of the shell at 185 and 330 Hz, and high-passed noise for the wires.
 
@@ -102,7 +102,7 @@ level = logsin[phase] + envelope        y = exp[level]
 
 - The phase has 10 bits, the result 13 with its sign, and the clock runs at 53,267 Hz. The tables are computed at build time from their formulas.
 - `WAVE` offers eight waves, all cut out of the sine.
-- `OUTPUT` has three: **9 bit** with the step around zero that is known from one console, 12 bit, and clean. That the converter has nine bits is a finding of the community and not a figure of the maker ([notes](https://consolemods.org/wiki/Genesis:Audio_Chip_Notes), [overview](https://en.wikipedia.org/wiki/Yamaha_YM2612)).
+- `OUTPUT` has three: **9 bit** with a step near zero, 12 bit, and clean. The nine-bit setting follows community measurements ([notes](https://consolemods.org/wiki/Genesis:Audio_Chip_Notes), [overview](https://en.wikipedia.org/wiki/Yamaha_YM2612)).
 - The eight sounds of Mantis are our own settings of four operators.
 
 Locust takes three bits each from the phases of two tones, joins them with gates and makes a third phase of the result. A shift register of 23 bits with the taps 23 and 14 adds noise. The combination is described in the [discussion of the rhythm part](https://www.vogons.org/viewtopic.php?p=597310). How the original shares its time between hat and cymbal is not certain, so Locust does not claim to be exact.
@@ -125,7 +125,7 @@ The model for short, hard drum sounds of early eight-bit machines. **DRIVE** com
 code = sign(x) · ln(1 + 255 |x|) / ln 256
 ```
 
-Quiet sounds keep fine steps, and loud ones get coarse ones. **BITS** makes the code coarser down to four bits, and **CRUSH** slows the clock. [Such machines are said](https://wikipedia.com/wiki/LinnDrum) to have run between 28 and 35 kHz, with [a companding converter](https://synth-diy.org/pipermail/synth-diy/2018-May/159990.html). 26 kHz and the filter are our choice. Early 8 has the same kind of code already, but no clock of its own, no drive and a milder filter.
+Quiet sounds keep fine steps, and loud ones get coarse ones. **BITS** makes the code coarser down to four bits, and **CRUSH** slows the clock. [Published clock estimates](https://wikipedia.com/wiki/LinnDrum) range from 28 to 35 kHz for this type of [companding converter](https://synth-diy.org/pipermail/synth-diy/2018-May/159990.html). Snap 8 uses a 26 kHz clock and a separate output filter. Early 8 has the same kind of code already, but no clock of its own, no drive and a milder filter.
 
 ## Millipede
 

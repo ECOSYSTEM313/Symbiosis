@@ -21,7 +21,7 @@ Start on a low note and turn down Saw and Pulse on **Rail**. The remaining pitch
 
 **Copper Sub** connects three Ramp taps to Rail, then Rail to Weight. Feed Voices Pitch to Pitch, a slow LFO to PWM and Strike Env to Env. Connect Out through Valve and cable Strike Env to Valve Env before monitoring.
 
-The later Powertran audit in the supplied notes guided the single oscillator, sub divider and bass compensation. The compensation amount and saturation curve are ear-adjustable design choices.
+The single oscillator feeds a sub divider. Bass compensation restores low end as resonance rises. The compensation amount and saturation curve are ear-adjustable design choices.
 
 This is a behavioral model without hardware calibration. Audio is mono per lane. Pitch follows one octave per unit around middle C. [Build a device](../Workshop.md) explains how to expose controls and keep a custom panel.
 

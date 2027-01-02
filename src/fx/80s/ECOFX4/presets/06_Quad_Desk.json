@@ -1,0 +1,26 @@
+{
+  "profile": "four",
+  "patches": [
+    {
+      "kind": "gate",
+      "wet": 0.66,
+      "threshold": 0.03
+    },
+    {
+      "kind": "plate",
+      "wet": 0.31
+    },
+    {
+      "kind": "chorus8",
+      "wet": 0.47
+    },
+    {
+      "kind": "tempo",
+      "wet": 0.4,
+      "time": 0.75,
+      "fb": 0.27
+    }
+  ],
+  "sources": 4,
+  "bpm": 124
+}

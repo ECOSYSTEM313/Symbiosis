@@ -10,6 +10,7 @@ const chrono = @import("clip");
 const drums = @import("drums");
 const Label = @import("../../rack/label.zig");
 const style = @import("style.zig");
+const Eighties = @import("eighties.zig");
 const stick = @import("stick.zig");
 const gauge = @import("gauge.zig");
 const motion = @import("motion.zig");
@@ -252,6 +253,15 @@ fn knobLabel(kind: Module.Kind, name: []const u8) []const u8 {
         if (std.mem.eql(u8, name, "Fine cents")) return "Fine ct";
     }
     if (kind == .flecks and std.mem.eql(u8, name, "THRESH DB")) return "THR dB";
+    if (kind == .latch80 and std.mem.eql(u8, name, "OFFSET MS")) return "OFFS MS";
+    if (kind == .latch80 and std.mem.eql(u8, name, "TRIGGER DB")) return "TRIG DB";
+    if (kind == .contour80 and std.mem.eql(u8, name, "ATTACK MS")) return "ATK MS";
+    if (kind == .contour80 and std.mem.eql(u8, name, "RELEASE MS")) return "REL MS";
+    if (kind == .contour80 and std.mem.eql(u8, name, "DIFFUSION")) return "DIFFUSE";
+    if (kind == .vesper80 and std.mem.eql(u8, name, "PRE DELAY")) return "PRE MS";
+    if (kind == .horizon80 and std.mem.eql(u8, name, "MOD DEPTH")) return "DEPTH";
+    if ((kind == .lattice80 or kind == .vesper80) and std.mem.eql(u8, name, "BASS MULT")) return "BASS MUL";
+    if ((kind == .backspin80 or kind == .contour80) and std.mem.eql(u8, name, "LENGTH MS")) return "LEN MS";
     return name;
 }
 pub fn setting(ui: *Ui, s: *const Session, m: *const Module, index: usize, x: i32, y: i32) void {
@@ -265,7 +275,7 @@ pub fn setting(ui: *Ui, s: *const Session, m: *const Module, index: usize, x: i3
         ui.screen.frame(x + 1, y, w - 2, 49, if (has) style.teal else style.edge);
     }
     if (p.labels) |labels| {
-        choice(ui, x, y, ui.alias orelse if (m.kind == .drums) "CHOKE" else p.name, labels[@intCast(v)]);
+        if (Eighties.forKind(m.kind)) |fx| fx.select(&ui.screen, x, y, ui.alias orelse p.name, labels[@intCast(v)]) else choice(ui, x, y, ui.alias orelse if (m.kind == .drums) "CHOKE" else p.name, labels[@intCast(v)]);
         dot(ui, s, m, index, x + 2 * unit - 9, y + 8);
         for ([_]i32{ -1, 1 }, [_]i32{ x, x + unit }) |by, left| ui.hit(left, y, unit, 48, .{ .choice = .{ .setting = what, .by = by } });
         return;
@@ -281,8 +291,12 @@ pub fn setting(ui: *Ui, s: *const Session, m: *const Module, index: usize, x: i3
     var led: [48]u8 = undefined;
     const name = ui.alias orelse if (m.kind == .courier) nameOf(m, index).? else if (m.kind == .macros) (if (index < Module.Macros.count) Reins.nameOf(s, m.id, index, &led) else null) orelse p.name else if (own) |k| m.state.plugin.knobName(k) orelse if (m.state.plugin.core == null) p.name else "-" else if (built) |z| (z.knobName(index) orelse return) else if (amount(m, index)) |of| style.print(&push, "±{s}", .{style.brief(&brief, of, 7)}) else if (m.kind == .drums) p.name[0..std.mem.findScalar(u8, p.name, ' ').?] else p.name;
     const says = if (learning) "MOVE IT" else if (!turning) knobLabel(m.kind, name) else if (own) |k| actual(m.state.plugin, k, v, &buf) else if (built) |z| z.shown(index, v, &buf) else if (m.kind == .courier) Courier.shown(m, index, v, &buf) else shown(p, v, &buf);
-    ui.screen.center(.small, x + unit / 2, y + 7, if (learning) style.cv else if (turning) style.bright else style.dim, if (own != null) style.brief(&brief, says, 8) else fit(says, 8), 0);
-    ui.look.drawKnob(&ui.screen, x + unit / 2, y + 31, true, if (p.min < 0) m.shareAt(index, 0) else 0, m.shareAt(index, m.heard(index)), style.colorFor(m));
+    if (Eighties.forKind(m.kind)) |fx| {
+        fx.control(&ui.screen, x, y, says, m.shareAt(index, m.heard(index)), turning, std.mem.eql(u8, p.name, "MIX"));
+    } else {
+        ui.screen.center(.small, x + unit / 2, y + 7, if (learning) style.cv else if (turning) style.bright else style.dim, if (own != null) style.brief(&brief, says, 8) else fit(says, 8), 0);
+        ui.look.drawKnob(&ui.screen, x + unit / 2, y + 31, true, if (p.min < 0) m.shareAt(index, 0) else 0, m.shareAt(index, m.heard(index)), style.colorFor(m));
+    }
     dot(ui, s, m, index, x + unit / 2, y + 43);
     ui.hit(x, y, unit, 50, .{ .knob = what });
     // Its name asks for another parameter.

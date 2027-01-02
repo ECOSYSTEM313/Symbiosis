@@ -1,0 +1,24 @@
+{
+  "profile": "plus",
+  "patches": [
+    {
+      "kind": "compressor",
+      "wet": 0.85
+    },
+    {
+      "kind": "eq",
+      "wet": 0.8,
+      "tone": 1300,
+      "depth": 0.65
+    },
+    {
+      "kind": "pingpong",
+      "wet": 0.53
+    },
+    {
+      "kind": "hall",
+      "wet": 0.55
+    }
+  ],
+  "sources": 2
+}

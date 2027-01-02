@@ -22,7 +22,7 @@ pub const Model = enum {
     mistress,
     mxr_117,
     sbf_325,
-    pub const names = [_][]const u8{ "Tape TZ", "A/DA 1024", "Mistress", "MXR 117", "SBF-325" };
+    pub const names = [_][]const u8{ "Tape TZ", "Long BBD", "Dark BBD", "Mid BBD", "Wide Rack" };
     /// The nearest and the farthest that the copy gets, in milliseconds, and how much
     /// treble it keeps. A chip with a slower clock keeps less, down to `least` of it.
     const Make = struct { near: f32, far: f32, cut: f32, least: f32 = 1, most: f32 = 1 };
@@ -56,7 +56,7 @@ pub const Color = enum {
     class_a_1073,
     triode,
     germanium,
-    pub const names = [_][]const u8{ "Clean", "JFET A/DA", "1073 Class-A", "Triode", "Germanium" };
+    pub const names = [_][]const u8{ "Clean", "JFET", "3-Stage A", "Triode", "Germanium" };
     pub fn circuit(c: Color) ?studio.Circuit {
         return switch (c) {
             .clean => null,
@@ -84,7 +84,7 @@ fn chosen(name: []const u8, comptime names: []const []const u8, initial: i32) d.
 pub const info = Info{
     .name = "Jet Stream",
     .what = "Dual vintage flanger",
-    .words = "flanger dual vintage tape thru zero through zero bbd ada electric mistress mxr m117 roland sbf-325 eventide instant jet comb chorus",
+    .words = "flanger dual vintage tape thru zero through zero bbd bucket brigade jet comb chorus",
     .cv = "Manual",
     .mix = 50,
     .params = &.{

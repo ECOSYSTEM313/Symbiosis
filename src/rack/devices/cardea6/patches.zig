@@ -10,7 +10,7 @@ const build = Voice.build;
 pub const enceladus = Voice.About{
     .name = "Cardea6 Brass",
     .what = "Three-VCO brass",
-    .words = "cabinets arp 2600 modular vintage analog brass mono lead bass glide saw pulse triangle noise ladder pwm",
+    .words = "cabinets cardea6 modular vintage analog brass mono lead bass glide saw pulse triangle noise ladder pwm",
     .patch = build(.{
         .voices = Part{ .kind = .voices, .set = &.{ .{ "VOICES", 1 }, .{ "LEGATO", 1 }, .{ "GLIDE MS", 42 } } },
         .saw = Part{ .kind = .discrete_vco, .set = &.{ .{ "SHAPE", 100 }, .{ "AGE", 16 } } },
@@ -52,7 +52,7 @@ pub const enceladus = Voice.About{
 pub const miranda = Voice.About{
     .name = "Cardea6 Reed",
     .what = "Ring-mod reed",
-    .words = "cabinets arp 2600 modular vintage analog ring mod reed woodwind clarinet poly keys one shot",
+    .words = "cabinets cardea6 modular vintage analog ring mod reed woodwind clarinet poly keys one shot",
     .patch = build(.{
         .voices = Part{ .kind = .voices, .set = &.{ .{ "VOICES", 6 }, .{ "CARDS", 1 } } },
         .root = Part{ .kind = .discrete_vco, .set = &.{ .{ "SHAPE", 0 }, .{ "AGE", 0 } } },
@@ -88,7 +88,7 @@ pub const miranda = Voice.About{
 pub const nereid = Voice.About{
     .name = "Cardea6 Tide",
     .what = "Tidal pulse pad",
-    .words = "cabinets arp 2600 modular vintage analog poly pad pulse pwm sample and hold noise cycling stereo motion",
+    .words = "cabinets cardea6 modular vintage analog poly pad pulse pwm sample and hold noise cycling stereo motion",
     .patch = build(.{
         .voices = Part{ .kind = .voices, .set = &.{ .{ "VOICES", 6 }, .{ "CARDS", 1 } } },
         .tide = Part{ .kind = .geyser, .set = &.{ .{ "MODE", 2 }, .{ "ATTACK", 98 }, .{ "RELEASE", 287 }, .{ "CURVE", 34 }, .{ "VELO", 46 } } },
@@ -121,7 +121,7 @@ pub const nereid = Voice.About{
     }),
 };
 
-pub const patch = Voice.About{ .name = "Cardea6", .what = "Matrix / Wire", .words = "arp 2500 2600 matrix semi modular analog 1047 4012 4072", .patch = build(.{
+pub const patch = Voice.About{ .name = "Cardea6", .what = "Matrix / Wire", .words = "matrix semi modular analog ladder multimode", .patch = build(.{
     .keys = Part{ .kind = .voices, .set = &.{ .{ "VOICES", 4 }, .{ "GLIDE MS", 16 } } },
     .core = Part{ .kind = .cardea6, .under = true },
     .spring = Part{ .kind = .hot_spring, .under = true, .set = &.{ .{ "MIX", 100 }, .{ "DECAY S", 16 }, .{ "TONE HZ", 5100 } } },

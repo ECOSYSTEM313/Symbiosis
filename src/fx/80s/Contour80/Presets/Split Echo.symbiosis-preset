@@ -1,0 +1,31 @@
+{
+  "symbiosis_preset": 1,
+  "device": {
+    "id": 0,
+    "kind": "latch80",
+    "row": 0,
+    "settings": [
+      {"name": "MODE", "value": 0},
+      {"name": "TIME MS", "value": 246},
+      {"name": "OFFSET MS", "value": -79},
+      {"name": "FEEDBACK", "value": 38},
+      {"name": "CROSS", "value": 18},
+      {"name": "TONE", "value": 8400},
+      {"name": "DRIVE", "value": 36},
+      {"name": "RATE HZ", "value": 67},
+      {"name": "DEPTH", "value": 26},
+      {"name": "PITCH", "value": 0},
+      {"name": "DURATION", "value": 100},
+      {"name": "REVERSE", "value": 0},
+      {"name": "START", "value": 0},
+      {"name": "END", "value": 100},
+      {"name": "FADE MS", "value": 6},
+      {"name": "GRAB", "value": 0},
+      {"name": "RETRIG", "value": 0},
+      {"name": "TRIGGER DB", "value": 0},
+      {"name": "OVERDUB", "value": 0},
+      {"name": "CV AMT", "value": 50},
+      {"name": "MIX", "value": 42}
+    ]
+  }
+}

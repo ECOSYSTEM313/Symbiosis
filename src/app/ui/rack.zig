@@ -8,6 +8,7 @@ const Patch = @import("../../rack/patch.zig");
 const Screen = @import("../screen.zig");
 const Cables = @import("cables.zig");
 const style = @import("style.zig");
+const Eighties = @import("eighties.zig");
 const Minerva1 = @import("../../rack/devices/minerva1/panel.zig");
 const Romulus1 = @import("../../rack/devices/romulus1/panel.zig");
 const Bench = @import("../../rack/devices/workbench/panel.zig");
@@ -569,6 +570,7 @@ pub fn drawHead(ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32, w:
         right -= 40;
     }
     const focused = ui.focus == .device and ui.focus.device == m.id;
+    if (Eighties.forKind(m.kind)) |fx| return fx.title(g, m, x, y, right - x, focused);
     const name = if (m.kind == .track or m.kind == .tape or m.kind == .channel) blk: {
         const i = s.stripOf(m.id) orelse break :blk m.title();
         var other: [@import("../../rack/label.zig").room + 8]u8 = undefined;
@@ -651,6 +653,11 @@ fn drawModule(ui: *Ui, s: *const Session, b: *Box) void {
     _ = ui.look.dress(g, s, Ui.Theme.nameOf(m));
     const h = height(ui);
     g.rect(b.x, b.y, b.w, h, style.panel);
+    const retro = Eighties.forKind(m.kind);
+    if (retro) |fx| {
+        fx.panel(g, b.x, b.y, b.w, h);
+        fx.sockets(g, m, b.x, b.y, b.w, h, b.plate);
+    }
     g.frame(b.x, b.y, b.w, h, if (ui.focus == .device and ui.focus.device == b.id) style.bright else style.edge);
     // Clicks on a panel's bare parts must not pan the rack.
     ui.hit(b.x, b.y, b.w, h, .{ .title = b.id });
@@ -675,7 +682,7 @@ fn drawModule(ui: *Ui, s: *const Session, b: *Box) void {
     if (fly) Fly.keys(ui, m, b.x, b.y, b.w);
     targets(ui, s, b);
     if (b.kind == .wolf16) panel.drawSample(ui, m, b.x + 4 + spare + 3 * unit + 8, b.y + 134);
-    if (b.plate and !coast and !twin and !fons4 and !fusion and !minerva1 and !romulus1 and !bench and !fly and !primo1 and !apollo1 and !vulcan and classic == null) drawFoot(g, m, b, if (s.stripOf(b.id)) |i| style.tracks[s.strips.items[i].number] else style.teal);
+    if (retro == null and b.plate and !coast and !twin and !fons4 and !fusion and !minerva1 and !romulus1 and !bench and !fly and !primo1 and !apollo1 and !vulcan and classic == null) drawFoot(g, m, b, if (s.stripOf(b.id)) |i| style.tracks[s.strips.items[i].number] else style.teal);
     for ([_]bool{ false, true }) |output| for (if (output) d.out else d.in, 0..) |port, i| {
         if (!m.shows(output, i)) continue;
         var buf: [64]u8 = undefined;
@@ -695,6 +702,11 @@ pub fn drawJack(ui: *Ui, s: *const Session, m: *const Module, j: Jack, at: [2]i3
     };
     // While a cable is in hand, the jacks where it fits light up.
     const fits = ui.drag == .cable and between(s, ui.drag.cable.end, j) != null;
+    if (Eighties.forKind(m.kind)) |fx| {
+        fx.jack(g, at, name, j.output, fits);
+        ui.hit(at[0] - unit / 2, at[1] - 14, unit, 42, .{ .jack = j });
+        return;
+    }
     const x: f32 = @floatFromInt(at[0] * 2);
     const y: f32 = @floatFromInt(at[1] * 2);
     if (j.output) g.rect(at[0] - unit / 2 + 1, at[1] - 12, unit - 2, 38, style.edge);

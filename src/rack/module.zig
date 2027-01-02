@@ -48,7 +48,7 @@ const Pair = sig.Pair;
 const both = sig.both;
 const Module = @This();
 
-pub const Kind = enum { track, tape, arpeggiator, chord, scale, pitch, velocity, random, chance, note_length, note_echo, ratchet, euclid, flyway, voices, analog, fm, space, wavetable, terrain, granular, string, chip, arcade, katydid, aspen_grove, opal, ruby, tumbleweed, lark, ammonite, lyrebird, taproot, driftwood, gossamer, bulrush, chameleon, model_d, vesta1_vco, cem3340, ssm2030, discrete_vco, juno_dco, acid_vco, ms_vco, cem3394, sh101, reef, filter, z1_filter, ladder, vesta1_vcf, ssm2040, cem3320, sem_vcf, pole_vcf, ir3109, diode_ladder, korg35, adsr, rc_envelope, cem3310, vesta1_env, swoop, amp, ba662, cem3360, poly_mod, vector_mixer, vector_path, noise, ring_mod, fiddlehead, moonflower, foothills, dandelion, icicle, resin, mangrove, toad, walrus, shale, lamprey, rainfall, butte, dual_scope, coin_gate, volt_recorder, clock_multiplier, orb_weaver, cicada, stepping_stones, beaver, estuary, whirlpool, braided_river, dragonfly, beehive, centipede, switchback, crossroads, burst_gate, melody_walker, quad_phase_lfo, twin_tied_filter, mix, delay, input, outward, grain, channel, out, drums, vampyre, mutant_snare, dark_wizard, monster_clap, monster_hat, butterfly_snare, butterfly_fm, butterfly_fx, ton618, tree_of_life, water_temple, stone_temple, neutron_death, butterfly_nest, wolf16, bullfrog, comet, pine_cone, scorpion, lfo, color, transient, eq8, eq3, passive_eq, auto_filter, filter_bank, filter_cube, tuned_bands, utility, compressor, vintage_comp, dual_compressor, five_band_comp, spectral_comp, river_stone, drawn_ducker, procyon, sirius, polaris, regulus, scorpius, altair, spica, algol, capella, canopus, deneb, arcturus, perseids, almanac, gate, limiter, microdynamics, clipper, bass_manager, multiband, drum_bus, console, loudness, preamp, tape_machine, saturator, kiln, pedal, fuzz_pedals, tube_amp, mic_cabinet, twin_buttes, two_whales, wildfire, crusher, bit_logic, garnet, erosion, chorus, bbd_chorus, tall_grass, flanger, jet_stream, tape_wobble, phaser, auto_pan, maple_seed, drawn_steps, shifter, echo, twin_delay, pollen, echo_canyon, oil_can, horizon80, cricket, mockingbird, reverb, crystal_caves, great_basin, cistern, frozen_lake, hot_spring, chamber, vesper80, fossil, sapphire, spectral_freeze, beat_repeat, dice, memory_scramble, time_bender, resonators, cobweb, body, vocoder, vox330, howler, nightingale, dawn, kelpie, still_water, denoiser, foghorn, utterance, narrator, pitch_map, amethyst, wolf_space, elder_bus, z1_chain, starling, protein_osc, protein_filter, protein_effect, protein_control, plugin, tuner, macros, zones, blend, universal_lfo, curve_lab, wave_morph, phase_bank, random_walk, function_generator, rhythm_shaper, harmonic_lfo, motion_field, gravity, orbit, pendulum, swarm, springs, wind, ripple, attractor, logistic, fractal, cellular, reaction, henon, topology, chaos_network, evolution, forest, colony, mycelium, predator, migration, growth, emergence, gravity_seq, markov_seq, memory_seq, euclid_seq, orbit_seq, phase_seq, cell_seq, phrase_seq, motion_mixer, quantizer, slew, comparator, math_lab, audio_analysis, state_grid, mod_matrix, pigeon, courier, cv_out, cv_in, trident, geyser, spillway, headwaters, dust_kick, dust_snare, dust_hat, pulsar_kick, pulsar_snare, drumskin, fm1_pocket, fm1_analog, fm1_lofi, fm1_noise, fm1_phase, fm1_trio, fm1_wheel, mega_parsec, nimbus, bare_vcf, logic_vcf, bridge_vcf, gas_tubes, tributary, river_delta, confluence, hammerhead, cowbird, razorbill, hailstone, starfall, taiga, gale, cinder, mantis, locust, coyote, boar, millipede, ricochet, flecks, shift_r8, fan_q7, gate_echo_d4, shuffle_s6, stutter_p4, polar_j2, compand_c8, cl1_morph, cl1_repeat, cl1_memory, rev, c2_saturation, c3_dynamics, wave16, slice_x4, ion_p8, c4_forge, d1_pressure, twin_lag, prism_cv, vesta1_steps, vesta1_relay, pluto1_vco, pluto1_vcf, pales3_tide, pales3_rise, pales3_glow, pales3_kite, pales3_dune, pales3_orbit, pales3_trace, pales3_mirage, pales3_prism, sample_keys, cardea6, fons4, consus7_random, consus7_vco, consus7_vca, consus7_ring, consus7_lpf, consus7_formant, consus7_stage, consus7_contour, consus7_hold, consus7_mixer, vu_core, vu_phase, vu_wave, vu_motion, vu_vector, vu_fold, vu_twin, vu_gate, vu_cloud, mn_core, mn_relay, mn_memory, mn_filter, rm_strike, rm_string, rm_bridge, rm_body, rm_saw, rm_contour, rm_bus, rm_sum, rm_poles, rm_modes, rm_gain, pr_core, pr_mix, pr_filter, pr_env, pr_amp, ap_core, ap_env, ap_window, ap_return, ap_motion, ap_space, leto, ceres, traveler, octavia, kf_hornet, kf_house, kf_bee, kf_ant, artemis, keys, mallet, fx_core, fx_air, fx_ring, fx_poles, fx_modes, fx_env, fx_gain, ve_core, ve_slope, ve_step, ve_math, ve_fold, ve_q, ve_phase, ve_gain, dx_osc, dx_lfo, dx_env, dx_sum, dx_vcf, dx_vca, st_osc, st_lfo, st_env, st_mix, st_vcf, st_vca, sc_osc, sc_lfo, sc_hold, sc_env, sc_ring, sc_vcf, sc_multi, sc_vca, de_motor, de_film, de_relay, de_pad, de_bank, de_life, de_bus, de_key, de_spring, de_tape, b21_bank, b21_voc, b21_caps, b21_asr, b21_phase, b21_shift, b21_osc, b21_shape, b21_clip, b21_ladder, b21_gain, b21_env, b21_svf, b21_noise, b21_hold, b21_pll, b21_walk, b21_rect, b21_clock, b21_seq, b21_quant, b21_cells, b21_matrix, dl_source, dl_env, dl_filter };
+pub const Kind = enum { track, tape, arpeggiator, chord, scale, pitch, velocity, random, chance, note_length, note_echo, ratchet, euclid, flyway, voices, analog, fm, space, wavetable, terrain, granular, string, chip, arcade, katydid, aspen_grove, opal, ruby, tumbleweed, lark, ammonite, lyrebird, taproot, driftwood, gossamer, bulrush, chameleon, model_d, vesta1_vco, cem3340, ssm2030, discrete_vco, juno_dco, acid_vco, ms_vco, cem3394, sh101, reef, filter, z1_filter, ladder, vesta1_vcf, ssm2040, cem3320, sem_vcf, pole_vcf, ir3109, diode_ladder, korg35, adsr, rc_envelope, cem3310, vesta1_env, swoop, amp, ba662, cem3360, poly_mod, vector_mixer, vector_path, noise, ring_mod, fiddlehead, moonflower, foothills, dandelion, icicle, resin, mangrove, toad, walrus, shale, lamprey, rainfall, butte, dual_scope, coin_gate, volt_recorder, clock_multiplier, orb_weaver, cicada, stepping_stones, beaver, estuary, whirlpool, braided_river, dragonfly, beehive, centipede, switchback, crossroads, burst_gate, melody_walker, quad_phase_lfo, twin_tied_filter, mix, delay, input, outward, grain, channel, out, drums, vampyre, mutant_snare, dark_wizard, monster_clap, monster_hat, butterfly_snare, butterfly_fm, butterfly_fx, ton618, tree_of_life, water_temple, stone_temple, neutron_death, butterfly_nest, wolf16, bullfrog, comet, pine_cone, scorpion, lfo, color, transient, eq8, eq3, passive_eq, auto_filter, filter_bank, filter_cube, tuned_bands, utility, compressor, vintage_comp, dual_compressor, five_band_comp, spectral_comp, river_stone, drawn_ducker, procyon, sirius, polaris, regulus, scorpius, altair, spica, algol, capella, canopus, deneb, arcturus, perseids, almanac, gate, limiter, microdynamics, clipper, bass_manager, multiband, drum_bus, console, loudness, preamp, tape_machine, saturator, kiln, pedal, fuzz_pedals, tube_amp, mic_cabinet, twin_buttes, two_whales, wildfire, crusher, bit_logic, garnet, erosion, chorus, bbd_chorus, tall_grass, flanger, jet_stream, tape_wobble, phaser, auto_pan, maple_seed, drawn_steps, shifter, echo, twin_delay, pollen, echo_canyon, oil_can, horizon80, cricket, mockingbird, reverb, crystal_caves, great_basin, cistern, frozen_lake, hot_spring, chamber, vesper80, fossil, sapphire, spectral_freeze, beat_repeat, dice, memory_scramble, time_bender, resonators, cobweb, body, vocoder, vox330, howler, nightingale, dawn, kelpie, still_water, denoiser, foghorn, utterance, narrator, pitch_map, amethyst, wolf_space, elder_bus, z1_chain, starling, protein_osc, protein_filter, protein_effect, protein_control, plugin, tuner, macros, zones, blend, universal_lfo, curve_lab, wave_morph, phase_bank, random_walk, function_generator, rhythm_shaper, harmonic_lfo, motion_field, gravity, orbit, pendulum, swarm, springs, wind, ripple, attractor, logistic, fractal, cellular, reaction, henon, topology, chaos_network, evolution, forest, colony, mycelium, predator, migration, growth, emergence, gravity_seq, markov_seq, memory_seq, euclid_seq, orbit_seq, phase_seq, cell_seq, phrase_seq, motion_mixer, quantizer, slew, comparator, math_lab, audio_analysis, state_grid, mod_matrix, pigeon, courier, cv_out, cv_in, trident, geyser, spillway, headwaters, dust_kick, dust_snare, dust_hat, pulsar_kick, pulsar_snare, drumskin, fm1_pocket, fm1_analog, fm1_lofi, fm1_noise, fm1_phase, fm1_trio, fm1_wheel, mega_parsec, nimbus, bare_vcf, logic_vcf, bridge_vcf, gas_tubes, tributary, river_delta, confluence, hammerhead, cowbird, razorbill, hailstone, starfall, taiga, gale, cinder, mantis, locust, coyote, boar, millipede, ricochet, flecks, shift_r8, fan_q7, gate_echo_d4, shuffle_s6, stutter_p4, polar_j2, compand_c8, cl1_morph, cl1_repeat, cl1_memory, rev, c2_saturation, c3_dynamics, wave16, slice_x4, ion_p8, c4_forge, d1_pressure, twin_lag, prism_cv, vesta1_steps, vesta1_relay, pluto1_vco, pluto1_vcf, pales3_tide, pales3_rise, pales3_glow, pales3_kite, pales3_dune, pales3_orbit, pales3_trace, pales3_mirage, pales3_prism, sample_keys, cardea6, fons4, consus7_random, consus7_vco, consus7_vca, consus7_ring, consus7_lpf, consus7_formant, consus7_stage, consus7_contour, consus7_hold, consus7_mixer, vu_core, vu_phase, vu_wave, vu_motion, vu_vector, vu_fold, vu_twin, vu_gate, vu_cloud, mn_core, mn_relay, mn_memory, mn_filter, rm_strike, rm_string, rm_bridge, rm_body, rm_saw, rm_contour, rm_bus, rm_sum, rm_poles, rm_modes, rm_gain, pr_core, pr_mix, pr_filter, pr_env, pr_amp, ap_core, ap_env, ap_window, ap_return, ap_motion, ap_space, leto, ceres, traveler, octavia, kf_hornet, kf_house, kf_bee, kf_ant, artemis, keys, mallet, fx_core, fx_air, fx_ring, fx_poles, fx_modes, fx_env, fx_gain, ve_core, ve_slope, ve_step, ve_math, ve_fold, ve_q, ve_phase, ve_gain, dx_osc, dx_lfo, dx_env, dx_sum, dx_vcf, dx_vca, st_osc, st_lfo, st_env, st_mix, st_vcf, st_vca, sc_osc, sc_lfo, sc_hold, sc_env, sc_ring, sc_vcf, sc_multi, sc_vca, de_motor, de_film, de_relay, de_pad, de_bank, de_life, de_bus, de_key, de_spring, de_tape, b21_bank, b21_voc, b21_caps, b21_asr, b21_phase, b21_shift, b21_osc, b21_shape, b21_clip, b21_ladder, b21_gain, b21_env, b21_svf, b21_noise, b21_hold, b21_pll, b21_walk, b21_rect, b21_clock, b21_seq, b21_quant, b21_cells, b21_matrix, dl_source, dl_env, dl_filter, ecofx4, harmonize80, parallax80, contour80, afterglow80, backspin80, lattice80, latch80 };
 
 /// Names that songs saved before the rename still carry, and the kind they now are.
 pub const retired_kinds = [_]struct { old: [:0]const u8, now: Kind }{
@@ -377,7 +377,7 @@ const table = std.enums.EnumArray(Kind, Descriptor).initDefault(blk: {
         range("RESTS", 0, 16, 0),
         knob("SPREAD", 0),
     })),
-    .aspen_grove = named("Aspen Grove", "Additive osc", "additive harmonic partial spectrum drawbar organ vowel formant stretch comb razor harmor", oscillator("Aspen Grove", "Morph", &.{
+    .aspen_grove = named("Aspen Grove", "Additive osc", "additive harmonic partial spectrum drawbar organ vowel formant stretch comb resynthesis", oscillator("Aspen Grove", "Morph", &.{
         choice("FROM", &synth.Additive.names, 0),
         choice("INTO", &synth.Additive.names, 3),
         knob("MORPH", 0),
@@ -394,7 +394,7 @@ const table = std.enums.EnumArray(Kind, Descriptor).initDefault(blk: {
         knob("SHIMMER", 0),
         knob("SPREAD", 40),
     })),
-    .opal = named("Opal", "Scanned osc", "scanned synthesis verplank mathews spring mass string slow haptic moving wave evolving csound scanu", oscillator("Opal", "Push", &.{
+    .opal = named("Opal", "Scanned osc", "scanned synthesis verplank mathews spring mass string slow haptic moving wave evolving mass spring", oscillator("Opal", "Push", &.{
         choice("BODY", &.{ "String", "Ring", "Sheet" }, 1),
         choice("PATH", &.{ "Along", "And back", "Leaps" }, 0),
         choice("BEGIN", &.{ "Pluck", "Hammer", "Wave", "Rough" }, 0),
@@ -408,7 +408,7 @@ const table = std.enums.EnumArray(Kind, Descriptor).initDefault(blk: {
         choice("KEYS", &.{ "Begin anew", "Add" }, 0),
         knob("SPREAD", 15),
     })),
-    .ruby = named("Ruby", "Stochastic osc", "gendy gendyn xenakis stochastic random walk breakpoint noise dynamic chaos storm csound", oscillator("Ruby", "Height", &.{
+    .ruby = named("Ruby", "Stochastic osc", "gendy gendyn xenakis stochastic random walk breakpoint noise dynamic chaos storm", oscillator("Ruby", "Height", &.{
         range("POINTS", 2, synth.Walk.most, 12),
         choice("LINES", &.{ "Straight", "Round", "Steps" }, 0),
         choice("CHANCE", &.{ "Even", "Cauchy", "Logistic", "Cosine", "Arcsine" }, 1),
@@ -423,7 +423,7 @@ const table = std.enums.EnumArray(Kind, Descriptor).initDefault(blk: {
         choice("KEYS", &.{ "Begin anew", "Go on" }, 0),
         knob("SPREAD", 40),
     })),
-    .ammonite = named("Ammonite", "Early osc", "vcs3 synthi ems rectified sine diode eml electrocomp 101 morph triangle square saw 0-coast overtone spike west coast early", oscillator("Ammonite", "Shape", &.{
+    .ammonite = named("Ammonite", "Early osc", "rectified sine diode comparator morph triangle square saw overtone spike west coast early", oscillator("Ammonite", "Shape", &.{
         choice("MODEL", &.{ "Diode sine", "Ramp to pulse", "Sweep", "Overtone", "Eight-bit table" }, 0),
         knob("SHAPE", 50),
     })),
@@ -452,7 +452,7 @@ const table = std.enums.EnumArray(Kind, Descriptor).initDefault(blk: {
         curved("GLIDE MS", 20, 8000, 400),
         knob("SPREAD", 60),
     })),
-    .lyrebird = named("Lyrebird", "Complex osc", "west coast buchla 259 208 easel dpo brenso wavefolder through zero fm sync modulator", oscillator("Lyrebird", "Fold", &.{
+    .lyrebird = named("Lyrebird", "Complex osc", "west coast wavefolder through zero fm sync modulator", oscillator("Lyrebird", "Fold", &.{
         choice("MOD", &.{ "Tracks", "Free" }, 0),
         range("RATIO", -36, 48, 12),
         .{ .name = "RATE HZ", .min = 10, .max = 500000, .initial = 400, .log = true, .digits = 2 },
@@ -467,7 +467,7 @@ const table = std.enums.EnumArray(Kind, Descriptor).initDefault(blk: {
         choice("SYNC", &.{ "Off", "Hard", "Soft" }, 0),
         knob("BLEND", 0),
     })),
-    .taproot = named("Taproot", "Subharmonic osc", "trautonium mixtur sala subharmonicon undertone divider formant", oscillator("Taproot", "Formant", &.{
+    .taproot = named("Taproot", "Subharmonic osc", "subharmonic mixture undertone divider formant", oscillator("Taproot", "Formant", &.{
         choice("WAVE", &synth.Sub.wave_names, 0),
         range("DIV 1", 1, synth.Sub.most, 2),
         range("DIV 2", 1, synth.Sub.most, 3),
@@ -482,7 +482,7 @@ const table = std.enums.EnumArray(Kind, Descriptor).initDefault(blk: {
         knob("PEAK", 30),
         knob("SPREAD", 40),
     })),
-    .driftwood = named("Driftwood", "Struck and bowed", "modal physical modeling marimba vibraphone electric piano rhodes wurlitzer tine reed kalimba bell bowl gong mallet bow pickup", struck("Hard", &.{
+    .driftwood = named("Driftwood", "Struck and bowed", "modal physical modeling marimba vibraphone electric piano tine reed kalimba bell bowl gong mallet bow pickup", struck("Hard", &.{
         choice("BODY", &synth.Modal.body_names, 0),
         choice("WITH", &.{ "Mallet", "Bow" }, 0),
         knob("HARD", 50),
@@ -533,7 +533,7 @@ const table = std.enums.EnumArray(Kind, Descriptor).initDefault(blk: {
         knob("VELO", 70),
         range("LEVEL", 0, 200, 100),
     })),
-    .chameleon = named("Chameleon", "18 sound engines", "macro oscillator plaits braids modular fm chord formant vowel speech swarm supersaw granular noise dust chaos bytebeat pluck bell kick snare hat", struck("Timbre", &.{
+    .chameleon = named("Chameleon", "18 sound engines", "macro oscillator multimode modular fm chord formant vowel speech swarm supersaw granular noise dust chaos bytebeat pluck bell kick snare hat", struck("Timbre", &.{
         choice("ENGINE", &synth.Macro.names, 0),
         knob("HARMON", 30),
         knob("TIMBRE", 50),
@@ -564,21 +564,21 @@ const table = std.enums.EnumArray(Kind, Descriptor).initDefault(blk: {
     .fm1_phase = Pocket.about(4),
     .fm1_trio = Pocket.about(5),
     .fm1_wheel = Pocket.about(6),
-    .reef = .{ .name = "Coral Reef", .what = "Every key its own", .words = "korg ps-3100 ps-3200 ps-3300 divide down divider organ string machine fully polyphonic resonator", .in = &.{ notes("Notes"), cv("Cutoff") }, .out = &.{audio("Out")}, .params = &Reef.params },
+    .reef = .{ .name = "Coral Reef", .what = "Every key its own", .words = "divide down divider organ string machine fully polyphonic resonator", .in = &.{ notes("Notes"), cv("Cutoff") }, .out = &.{audio("Out")}, .params = &Reef.params },
     .mega_parsec = .{ .name = "MegaParsec", .what = "Eight-slot hybrid synth", .words = "mega parsec modal brigade bbd fm granular wavetable terrain string poly", .in = &.{ notes("Notes"), cv("Pitch"), cv("Cutoff"), cv("X"), cv("Y"), audio("Excite") }, .out = &.{ audio("Out"), cv("Env"), cv("LFO 1"), cv("Step 1") }, .params = &Parsec.P.params },
     .cl1_morph = .{ .name = "CL1 Morph", .what = "S5 neural morph instrument", .words = "S5 physical string analog FM wavetable neural poly synth", .in = &.{notes("Notes")}, .out = &.{audio("Out")}, .params = &Cl1Morph.params },
-    .keys = .{ .name = "Keys", .what = "Acoustic and electric pianos", .words = "poly keys piano grand upright acoustic physical model tine rhodes reed wurli wurlitzer yamaha cp70 cp stage dx fm electric ep analog crumar", .in = &.{ notes("Notes"), cv("Pitch"), cv("Cutoff") }, .out = &.{audio("Out")}, .params = &PolyKeys.P.keys },
+    .keys = .{ .name = "Keys", .what = "Acoustic and electric pianos", .words = "poly keys piano grand upright acoustic physical model tine reed stage grand piezo fm electric ep analog", .in = &.{ notes("Notes"), cv("Pitch"), cv("Cutoff") }, .out = &.{audio("Out")}, .params = &PolyKeys.P.keys },
     .mallet = .{ .name = "Mallet", .what = "Two modal resonators", .words = "poly mallet percussion resonator model beam marimba vibraphone drum skin string plate tube bell tine brush noise", .in = &.{ notes("Notes"), cv("Pitch"), cv("Cutoff") }, .out = &.{audio("Out")}, .params = &PolyKeys.P.mallet },
-    .artemis = .{ .name = "Artemis 16", .what = "Phase distortion poly", .words = "artemis cz vz ht casio pd ipd digital hybrid ring poly keys lead pad bass arp", .in = &.{ notes("Notes"), cv("Pitch"), cv("Cutoff") }, .out = &.{audio("Out")}, .params = &PolyKeys.P.artemis },
-    .octavia = .{ .name = "Octavia 12", .what = "Dual VCO polysynth", .words = "octavia polaris chroma arp curtis sync analog poly lead pad bass arp", .in = &.{ notes("Notes"), cv("Pitch"), cv("Cutoff") }, .out = &.{audio("Out")}, .params = &PolyKeys.P.octavia },
-    .traveler = .{ .name = "Traveler 01", .what = "Orchestral polysynth", .words = "traveler crumar bit spirit ds2 performer orchestrator strings brass piano divide down virtual analog poly lead bass pad arp", .in = &.{ notes("Notes"), cv("Pitch"), cv("Cutoff") }, .out = &.{audio("Out")}, .params = &PolyKeys.P.traveler },
-    .leto = .{ .name = "LETO X Poly", .what = "Touch polysynth", .words = "poly vintage teisco kawai sx virtual analog lead pad bass arp ensemble", .in = &.{ notes("Notes"), cv("Pitch"), cv("Cutoff") }, .out = &.{audio("Out")}, .params = &PolyKeys.P.leto },
-    .ceres = .{ .name = "CERES 01", .what = "Hybrid polysynth", .words = "poly vintage akai ax virtual analog lead pad bass arp dco vco hybrid", .in = &.{ notes("Notes"), cv("Pitch"), cv("Cutoff") }, .out = &.{audio("Out")}, .params = &PolyKeys.P.ceres },
-    .ion_p8 = .{ .name = "Ion P8", .what = "Four dual-oscillator cards", .words = "ion p8 sem eight oscillators dual cards virtual analog analogue component physical model korg mono/poly multi/poly monopoly multipoly vco synth polyphonic sync cross modulation motion sequencer", .in = &.{ notes("Notes"), cv("Pitch"), cv("Cutoff"), cv("X"), cv("Y") }, .out = &.{ audio("Out"), cv("Env"), cv("LFO"), cv("Motion") }, .params = &IonP8.P.params },
+    .artemis = .{ .name = "Artemis 16", .what = "Phase distortion poly", .words = "artemis phase distortion pd ipd digital hybrid ring poly keys lead pad bass arp", .in = &.{ notes("Notes"), cv("Pitch"), cv("Cutoff") }, .out = &.{audio("Out")}, .params = &PolyKeys.P.artemis },
+    .octavia = .{ .name = "Octavia 12", .what = "Dual VCO polysynth", .words = "octavia dual vco four pole sync analog poly lead pad bass arp", .in = &.{ notes("Notes"), cv("Pitch"), cv("Cutoff") }, .out = &.{audio("Out")}, .params = &PolyKeys.P.octavia },
+    .traveler = .{ .name = "Traveler 01", .what = "Orchestral polysynth", .words = "traveler dco orchestra strings brass piano divide down virtual analog poly lead bass pad arp", .in = &.{ notes("Notes"), cv("Pitch"), cv("Cutoff") }, .out = &.{audio("Out")}, .params = &PolyKeys.P.traveler },
+    .leto = .{ .name = "LETO X Poly", .what = "Touch polysynth", .words = "poly vintage touch pressure virtual analog lead pad bass arp ensemble", .in = &.{ notes("Notes"), cv("Pitch"), cv("Cutoff") }, .out = &.{audio("Out")}, .params = &PolyKeys.P.leto },
+    .ceres = .{ .name = "CERES 01", .what = "Hybrid polysynth", .words = "poly vintage layered virtual analog lead pad bass arp dco vco hybrid", .in = &.{ notes("Notes"), cv("Pitch"), cv("Cutoff") }, .out = &.{audio("Out")}, .params = &PolyKeys.P.ceres },
+    .ion_p8 = .{ .name = "Ion P8", .what = "Four dual-oscillator cards", .words = "ion p8 eight oscillators dual cards virtual analog analogue component physical model vco synth polyphonic sync cross modulation motion sequencer", .in = &.{ notes("Notes"), cv("Pitch"), cv("Cutoff"), cv("X"), cv("Y") }, .out = &.{ audio("Out"), cv("Env"), cv("LFO"), cv("Motion") }, .params = &IonP8.P.params },
     .wave16 = .{ .name = "Wave 16", .what = "Spectral wavetable synth", .words = "w16 wave 16 poly polyphonic stereo unison morph spectral wavetable warping through zero fm tzfm phase modulation mpe", .in = &.{ notes("Notes"), cv("Pitch"), cv("Cutoff"), cv("X"), cv("Y") }, .out = &.{ audio("Out"), cv("Env"), cv("LFO") }, .params = &Wave16.P.params },
-    .sample_keys = .{ .name = "Sample Keys E1", .what = "Plays your own sounds", .words = "sampler sampling keyboard simpler quick sampler multisample key map zone velocity layer round robin loop pitch tune own sample wav aiff record poly formant stretch", .in = &.{ notes("Notes"), cv("Pitch"), cv("Cutoff"), audio("Sample in") }, .out = &.{ audio("Out"), cv("Env") }, .params = &SampleKeys.params },
-    .nimbus = .{ .name = "Nimbus", .what = "Giant vector pad synth", .words = "pad poly polysynth ambient vector wavestate iridium hydrasynth prophet juno lyra chorus formant ladder lush drone mpe", .in = &.{ notes("Notes"), cv("Pitch"), cv("Cutoff"), cv("X"), cv("Y"), cv("Vowel") }, .out = &.{ audio("Out"), cv("Env") }, .params = &Nimbus.params },
-    .sh101 = .{ .name = "SH-101", .what = "One-voice synth", .words = "analog mono bass roland", .in = &.{ notes("Notes"), cv("Pitch"), cv("Cutoff") }, .out = &.{ audio("Out"), cv("Env") }, .params = &Sh101.params },
+    .sample_keys = .{ .name = "Sample Keys E1", .what = "Plays your own sounds", .words = "sampler sampling keyboard multisample key map zone velocity layer round robin loop pitch tune own sample wav aiff record poly formant stretch", .in = &.{ notes("Notes"), cv("Pitch"), cv("Cutoff"), audio("Sample in") }, .out = &.{ audio("Out"), cv("Env") }, .params = &SampleKeys.params },
+    .nimbus = .{ .name = "Nimbus", .what = "Giant vector pad synth", .words = "pad poly polysynth ambient vector phase warp cross fm drift chorus formant ladder lush drone mpe", .in = &.{ notes("Notes"), cv("Pitch"), cv("Cutoff"), cv("X"), cv("Y"), cv("Vowel") }, .out = &.{ audio("Out"), cv("Env") }, .params = &Nimbus.params },
+    .sh101 = .{ .name = "SH-101", .what = "One-voice synth", .words = "analog mono bass sub oscillator pulse slide", .in = &.{ notes("Notes"), cv("Pitch"), cv("Cutoff") }, .out = &.{ audio("Out"), cv("Env") }, .params = &Sh101.params },
     // The mixer of the grid turns these knobs. CUT follows from the others' SOLO.
     .channel = .{ .name = "Channel", .in = &.{audio("In")}, .out = &channel_out, .params = &Strip.params },
     .out = .{ .name = "Output", .in = &.{audio("In")}, .out = &.{audio("Out")}, .params = &Strip.master },
@@ -737,7 +737,7 @@ fn originalDescription(kind: Kind) *const Descriptor {
     if (marshOf(kind)) |k| return Marsh.describe(k);
     return if (synthOf(kind)) |k| &drum_table[@intCast(@backingInt(k))] else table.getPtrConst(kind);
 }
-/// Keep the original titles for preset lookup and search. Saved projects
+/// Keep the original titles for preset and plug-in lookup. Saved projects
 /// identify modules by kind, never by either display title.
 pub fn legacyName(kind: Kind) []const u8 {
     return originalDescription(kind).name;
@@ -749,7 +749,12 @@ const catalog = blk: {
     for (std.enums.values(Kind)) |kind| {
         var d = originalDescription(kind).*;
         if (@import("catalog.zig").model(kind, d.name)) |model| {
-            d.words = d.name ++ " " ++ d.words;
+            // Some original titles are hardware part numbers. Keep them
+            // available to preset readers without advertising them as tags.
+            switch (kind) {
+                .sh101, .model_d, .ms_vco, .korg35, .juno_dco, .acid_vco, .diode_ladder, .sem_vcf, .ir3109, .ba662, .cem3340, .ssm2030, .cem3320, .ssm2040, .cem3310, .cem3360, .cem3394 => {},
+                else => d.words = d.name ++ " " ++ d.words,
+            }
             d.name = model.name;
             if (model.what) |what| d.what = what;
         }

@@ -3,7 +3,7 @@ const Part = Voice.Part;
 pub const patch = Voice.About{
     .name = "Apollo1",
     .what = "Touch symphony",
-    .words = "cs polyphonic ensemble pressure bipolar",
+    .words = "polyphonic ensemble pressure bipolar",
     .patch = Voice.build(.{
         .keys = Part{ .kind = .voices, .set = &.{.{ "VOICES", 8 }} },
         .motion = Part{ .kind = .ap_motion },

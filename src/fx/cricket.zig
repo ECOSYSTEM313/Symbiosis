@@ -26,7 +26,7 @@ pub const pans = [_][]const u8{ "Middle", "In turn", "Across", "Scattered" };
 pub const most = 32;
 const longest = 4.0;
 
-pub const info = Info{ .name = "Cricket", .what = "Multitap echo", .words = "multitap delay taps rhythm pattern euclid fibonacci ultratap", .cv = "Stretch", .mix = 35, .params = &.{
+pub const info = Info{ .name = "Cricket", .what = "Multitap echo", .words = "multitap delay taps rhythm pattern euclid fibonacci stereo", .cv = "Stretch", .mix = 35, .params = &.{
     d.range("TAPS", 1, most, 8),
     d.choice("PATTERN", &Pattern.names, 0),
     d.choice("SYNC", &d.sync_names, 13),

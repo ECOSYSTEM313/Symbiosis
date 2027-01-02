@@ -1,6 +1,6 @@
 const Voice = @import("../../../app/voice.zig");
 const Part = Voice.Part;
-pub const king_fly = Voice.About{ .name = "King Fly", .what = "CMOS mono rack", .words = "king fly edp wasp gnat kobol monosynth hornet house bee ant", .patch = Voice.build(.{
+pub const king_fly = Voice.About{ .name = "King Fly", .what = "CMOS mono rack", .words = "king fly logic oscillator monosynth hornet house bee ant", .patch = Voice.build(.{
     .keys = Part{ .under = true, .kind = .voices, .set = &.{.{ "VOICES", 1 }} },
     .hornet = Part{ .under = true, .kind = .kf_hornet },
     .house = Part{ .under = true, .kind = .kf_house },
@@ -31,7 +31,7 @@ pub const king_fly = Voice.About{ .name = "King Fly", .what = "CMOS mono rack", 
     .{ .keys, "Press", .ant, "Touch" },
     .{ .bee, "Out", .ant, "Bus" },
 }) };
-pub const kf_hornet = Voice.About{ .name = "King Fly Hornet", .what = "CMOS mono rack", .words = "king fly edp wasp gnat kobol monosynth", .patch = Voice.build(.{
+pub const kf_hornet = Voice.About{ .name = "King Fly Hornet", .what = "CMOS mono rack", .words = "king fly logic oscillator monosynth", .patch = Voice.build(.{
     .keys = Part{ .under = true, .kind = .voices, .set = &.{.{ "VOICES", 1 }} },
     .hornet = Part{ .under = true, .kind = .kf_hornet },
 }, .{
@@ -41,7 +41,7 @@ pub const kf_hornet = Voice.About{ .name = "King Fly Hornet", .what = "CMOS mono
     .{ .keys, "Mod", .hornet, "Mod" },
     .{ .keys, "Press", .hornet, "Touch" },
 }) };
-pub const kf_house = Voice.About{ .name = "King Fly House Fly", .what = "CMOS mono rack", .words = "king fly edp wasp gnat kobol monosynth", .patch = Voice.build(.{
+pub const kf_house = Voice.About{ .name = "King Fly House Fly", .what = "CMOS mono rack", .words = "king fly logic oscillator monosynth", .patch = Voice.build(.{
     .keys = Part{ .under = true, .kind = .voices, .set = &.{.{ "VOICES", 1 }} },
     .house = Part{ .under = true, .kind = .kf_house, .set = &.{.{ "Level", 75 }} },
 }, .{
@@ -51,7 +51,7 @@ pub const kf_house = Voice.About{ .name = "King Fly House Fly", .what = "CMOS mo
     .{ .keys, "Mod", .house, "Mod" },
     .{ .keys, "Press", .house, "Touch" },
 }) };
-pub const kf_bee = Voice.About{ .name = "King Fly Bee", .what = "CMOS mono rack", .words = "king fly edp wasp gnat kobol monosynth", .patch = Voice.build(.{
+pub const kf_bee = Voice.About{ .name = "King Fly Bee", .what = "CMOS mono rack", .words = "king fly logic oscillator monosynth", .patch = Voice.build(.{
     .keys = Part{ .under = true, .kind = .voices, .set = &.{.{ "VOICES", 1 }} },
     .bee = Part{ .under = true, .kind = .kf_bee },
 }, .{
@@ -61,7 +61,7 @@ pub const kf_bee = Voice.About{ .name = "King Fly Bee", .what = "CMOS mono rack"
     .{ .keys, "Mod", .bee, "Mod" },
     .{ .keys, "Press", .bee, "Touch" },
 }) };
-pub const kf_ant = Voice.About{ .name = "King Fly Ant", .what = "CMOS mono rack", .words = "king fly edp wasp gnat kobol monosynth", .patch = Voice.build(.{
+pub const kf_ant = Voice.About{ .name = "King Fly Ant", .what = "CMOS mono rack", .words = "king fly logic oscillator monosynth", .patch = Voice.build(.{
     .keys = Part{ .under = true, .kind = .voices, .set = &.{.{ "VOICES", 1 }} },
     .ant = Part{ .under = true, .kind = .kf_ant },
 }, .{

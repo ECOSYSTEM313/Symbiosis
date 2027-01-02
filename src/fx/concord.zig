@@ -15,7 +15,7 @@ const Clock = d.Clock;
 const Reader = d.Reader;
 const Concord = @This();
 
-pub const info = d.Info{ .name = "Pitch Map", .what = "Pitch mapping", .words = "polyphonic tuning autotune chord scale harmony remap key change pitch correction spectral mix loop retune melodyne", .side = "Notes", .cv = "Shift", .whole = true, .mix = 100, .params = &.{
+pub const info = d.Info{ .name = "Pitch Map", .what = "Pitch mapping", .words = "polyphonic tuning chord scale harmony remap key change pitch correction spectral mix loop retune", .side = "Notes", .cv = "Shift", .whole = true, .mix = 100, .params = &.{
     d.choice("FOLLOW", &(syrinx.Follow.names ++ [_][]const u8{"Notes jack"}), 0),
     d.choice("KEY", &syrinx.key_names, 0),
     d.choice("SCALE", &syrinx.scale_names, 1),

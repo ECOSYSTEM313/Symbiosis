@@ -25,6 +25,6 @@ Click **Expand** in Devices for all 48 controls and the playable keyboard. **Esc
 
 ## Voice design
 
-The Akai notes inspired two parallel signal paths. **DCO** uses two curved charging ramps, adjustable pulses and a sub divider. Its diode-style filter compensates for level loss as resonance rises. **VCO** combines a triangle, saw and pulse before a separate OTA-style filter. Tri and VCF FM control that path. Both engines run during Layer blending. Saw1, Pulse1 and Width1 affect both paths. The oscillator-two controls and Sub affect the DCO path.
+CERES uses two parallel signal paths. **DCO** uses two curved charging ramps, adjustable pulses and a sub divider. Its diode-style filter compensates for level loss as resonance rises. **VCO** combines a triangle, saw and pulse before a separate OTA-style filter. Tri and VCF FM control that path. Both engines run during Layer blending. Saw1, Pulse1 and Width1 affect both paths. The oscillator-two controls and Sub affect the DCO path.
 
 Under Amp / FX, DAC controls the filter envelope's update rate. Smooth updates every sample. The three stepped modes quantize to eight bits at 600, 1200 or 2400 updates per second, then soften the steps with an RC response. Try Relay at 600 and Smooth with resonance turned up to hear the difference.

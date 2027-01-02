@@ -26,7 +26,7 @@ pub const Model = enum {
     pub const names = [_][]const u8{ "Clean", "Tweed", "British", "High gain", "Bass", "Solid state" };
 };
 
-pub const info = Info{ .name = "Tube Amp", .what = "Amplifier", .words = "amp guitar bass tube valve fender marshall vox tone stack preamp power sag", .cv = "Gain", .params = &.{
+pub const info = Info{ .name = "Tube Amp", .what = "Amplifier", .words = "amp guitar bass tube valve clean tweed british high gain tone stack preamp power sag", .cv = "Gain", .params = &.{
     d.choice("MODEL", &Model.names, 2),
     d.knob("GAIN", 40),
     d.knob("BASS", 50),

@@ -45,7 +45,7 @@ Each panel exposes eight settings. Drag vertically to adjust a knob. Click the l
 
 ## Design and verification
 
-The original panels use graphite with color-coded controls. The synthesis draws on the [dual-filter approach](https://www.korg.com/us/products/synthesizers/ms_20mini/), [folding, random control and low-pass gates](https://www.korg.com/us/products/dj/volca_modular/) and [independent sequencing lanes](https://www.korg.com/us/products/synthesizers/wavestate/). The oscillator bank generates its tones mathematically. There are no factory samples, imported firmware, GPU dependencies or in-app training.
+The original panels use graphite with color-coded controls. The rack combines paired filters, wavefolding, random control, low-pass gates and independent sequencing lanes. The oscillator bank generates its tones mathematically. There are no factory samples, imported firmware, GPU dependencies or in-app training.
 
 The FM and folding stages can produce aliasing at high notes or extreme drive. Reduce Index, Feedback or Drive if the upper register gets brittle. A tempo change adjusts the running clock. Each gate starts its own sequence, so notes played at different times can be out of phase.
 

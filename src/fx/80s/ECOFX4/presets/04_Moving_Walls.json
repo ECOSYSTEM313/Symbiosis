@@ -1,0 +1,25 @@
+{
+  "profile": "pro",
+  "patches": [
+    {
+      "kind": "chatter",
+      "wet": 0.36,
+      "time": 0.122,
+      "rate": 0.7,
+      "depth": 0.69,
+      "time_cv": 0.8
+    },
+    {
+      "kind": "expert",
+      "wet": 0.57,
+      "pre": 0.011,
+      "decay": 2.7,
+      "tone": 7800
+    },
+    {},
+    {}
+  ],
+  "ab": "parallel",
+  "balance": 0.64,
+  "master": 0.78
+}

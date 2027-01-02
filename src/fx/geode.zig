@@ -21,7 +21,7 @@ pub const Cube = enum {
     pub const names = [_][]const u8{ "Vowels", "Passes", "Stones", "Overtones", "Combs", "Hollows" };
 };
 const move_names = [_][]const u8{ "Off", "Circle", "Spiral", "Corners", "Drift" };
-pub const info = d.Info{ .name = "Filter Cube", .what = "Filter cube", .words = "morphing filter morpheus z-plane formant vowel emu multidimensional xyz resonator", .cv = "Morph", .mix = 100, .params = &.{
+pub const info = d.Info{ .name = "Filter Cube", .what = "Filter cube", .words = "morphing filter formant vowel multidimensional xyz resonator", .cv = "Morph", .mix = 100, .params = &.{
     d.choice("CUBE", &Cube.names, 0),   d.knob("X", 20),                                                                        d.knob("Y", 30),                  d.knob("Z", 0),
     d.range("FREQ", -48, 48, 0),        d.knob("RESO", 50),                                                                     d.choice("MOVE", &move_names, 0), d.knob("AMOUNT", 50),
     d.choice("SYNC", &d.sync_names, 0), .{ .name = "RATE HZ", .min = 1, .max = 2000, .initial = 25, .log = true, .digits = 2 }, d.tenths("OUT DB", -240, 240, 0),

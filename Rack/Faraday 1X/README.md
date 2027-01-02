@@ -26,6 +26,6 @@ The first row below the channel holds the keyboard and modulation. The next row 
 
 [Vowel Ladder](Vowel%20Ladder.premade) connects Poles Out to Vowels In. Connect an oscillator to In, an envelope to Sweep and an LFO to Shift. Send Out to a gated amplifier. **Open → Panel** lets you add controls, including the individual slope taps. See [making a module](../Workshop.md) for installation and saving.
 
-The supplied Formant notes informed the signal flow. This is a behavioral model using an exponential pitch law and an approximate feedback solution. It omits heater warm-up, measured component spread and transistor-level calibration.
+This is a behavioral model using an exponential pitch law and an approximate feedback solution. It omits heater warm-up, measured component spread and transistor-level calibration.
 
 [Descriptors](../../src/rack/devices/faraday1x/modules.zig) · [DSP](../../src/rack/devices/faraday1x/dsp.zig) · [Wiring](../../src/rack/devices/faraday1x/patch.zig)

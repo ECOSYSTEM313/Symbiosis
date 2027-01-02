@@ -45,7 +45,7 @@ The preview plays the same A3 test note four times. Each example is peak matched
 
 ## Design and limits
 
-The [historical panel photograph](https://commons.wikimedia.org/wiki/File:EMS_VCS_3.jpg) informed the dial groups, wood frame and meter. The [Mk II pinboard photograph](https://commons.wikimedia.org/wiki/File:EMS_VCS3_Mk_II_routing_matrix.jpg) supplies the row and column order. See also the [keyboard CV manual](https://www.synthi.co.uk/wp-content/uploads/sites/5/2017/01/VCS3_CV_unit_Manual.pdf#page=3). The horizontal layout unfolds the upright and desktop panels into one rack row.
+The wood frame groups the dials, pinboard and meter in a single row. Follow the letters across the matrix and the numbers down the side to locate each connection.
 
 This is an uncalibrated behavioral prototype. Each voice has drifting ramp oscillators, an asymmetric multiplier with DC removal, a nonlinear four-state filter with four integration steps per sample and a damped delay with all-pass dispersion. Each matrix crossing adds a sample of delay. Bleed approximates adjacent-column coupling. The model omits pin impedance networks and individual component measurements. There is no training, recording or upload.
 

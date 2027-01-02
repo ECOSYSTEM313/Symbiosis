@@ -72,7 +72,7 @@ const Jack = enum(u8) { out, repeats, gate, hit, step, dice };
 pub const about = Module.Descriptor{
     .name = "DICE",
     .what = "Modular stutter",
-    .words = "beat repeat stutter glitch slices ratchet retrigger freeze roll random probability gross stutter edit",
+    .words = "beat repeat stutter glitch slices ratchet retrigger freeze roll random probability slice",
     .in = &.{ .{ .name = "In", .type = .audio }, .{ .name = "Throw", .type = .cv }, .{ .name = "Hold", .type = .cv }, .{ .name = "Grid", .type = .cv }, .{ .name = "Pitch", .type = .cv }, .{ .name = "Place", .type = .cv }, .{ .name = "Luck", .type = .cv } },
     .out = &.{ .{ .name = "Out", .type = .audio }, .{ .name = "Repeats", .type = .audio }, .{ .name = "Gate", .type = .cv }, .{ .name = "Hit", .type = .cv }, .{ .name = "Step", .type = .cv }, .{ .name = "Dice", .type = .cv } },
     .params = &params,

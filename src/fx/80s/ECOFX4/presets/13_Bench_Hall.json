@@ -1,0 +1,16 @@
+{
+  "profile": "four",
+  "patches": [
+    {
+      "kind": "hall",
+      "wet": 1,
+      "decay": 2.4,
+      "pre": 0.017,
+      "tone": 6800
+    },
+    {},
+    {},
+    {}
+  ],
+  "colour": 0
+}

@@ -1,0 +1,28 @@
+{
+  "symbiosis_preset": 1,
+  "device": {
+    "id": 0,
+    "kind": "contour80",
+    "row": 0,
+    "settings": [
+      {"name": "SHAPE", "value": 1},
+      {"name": "LENGTH MS", "value": 645},
+      {"name": "PRE MS", "value": 15},
+      {"name": "DENSITY", "value": 81},
+      {"name": "CONTOUR", "value": 100},
+      {"name": "TONE", "value": 11000},
+      {"name": "WIDTH", "value": 147},
+      {"name": "DRIVE", "value": 31},
+      {"name": "ATTACK MS", "value": 6},
+      {"name": "PLATEAU", "value": 80},
+      {"name": "RELEASE MS", "value": 54},
+      {"name": "DIFFUSION", "value": 75},
+      {"name": "IMAGE", "value": 98},
+      {"name": "SKEW", "value": 87},
+      {"name": "SYNC", "value": 0},
+      {"name": "WORD", "value": 1},
+      {"name": "CV AMT", "value": 50},
+      {"name": "MIX", "value": 45}
+    ]
+  }
+}

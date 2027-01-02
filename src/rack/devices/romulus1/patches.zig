@@ -4,7 +4,7 @@ const Part = Voice.Part;
 pub const patch = Voice.About{
     .name = "Romulus1",
     .what = "Twin analog filters",
-    .words = "e-mu emu modular saw transient generator ladder ota multimode",
+    .words = "romulus1 modular saw transient generator ladder ota multimode",
     .patch = Voice.build(.{
         .keys = Part{ .kind = .voices, .set = &.{.{ "VOICES", 4 }} },
         .ampEnv = Part{ .kind = .rm_contour },

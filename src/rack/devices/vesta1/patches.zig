@@ -9,7 +9,7 @@ const build = Voice.build;
 pub const pleiades = Voice.About{
     .name = "Vesta1 Flare",
     .what = "Three-rank brass",
-    .words = "cabinets moog modular system 55 vintage analog 921a 921b 904a 911 brass mono lead glide legato pwm ladder",
+    .words = "cabinets modular vintage analog oscillator pair brass mono lead glide legato pwm ladder",
     .patch = build(.{
         .voices = Part{ .kind = .voices, .set = &.{ .{ "VOICES", 1 }, .{ "LEGATO", 1 }, .{ "GLIDE MS", 46 }, .{ "VIBRATO", 18 } } },
         .bank = Part{ .kind = .trident, .set = &.{ .{ "C TUNE", -12 }, .{ "DETUNE", 6 }, .{ "PWM AMT", 76 } } },
@@ -52,7 +52,7 @@ pub const pleiades = Voice.About{
 pub const rigel = Voice.About{
     .name = "Vesta1 Tine",
     .what = "Linear FM tines",
-    .words = "cabinets moog modular 921 911 vintage analog linear fm poly keys electric piano tines hammer bell mallet",
+    .words = "cabinets modular contour vintage analog linear fm poly keys electric piano tines hammer bell mallet",
     .patch = build(.{
         .voices = Part{ .kind = .voices, .set = &.{.{ "CARDS", 4 }} },
         .bank = Part{ .kind = .trident, .set = &.{ .{ "B TUNE", 12 }, .{ "C TUNE", 19 }, .{ "DETUNE", 0 } } },
@@ -97,7 +97,7 @@ pub const rigel = Voice.About{
 pub const hyperion = Voice.About{
     .name = "Vesta1 Choir",
     .what = "Reeds and flute",
-    .words = "cabinets moog modular 921 904c 911a vintage analog poly pad choir ensemble notch band reject pwm reeds flute swell",
+    .words = "cabinets modular coupler delayed envelope vintage analog poly pad choir ensemble notch band reject pwm reeds flute swell",
     .patch = build(.{
         .voices = Part{ .kind = .voices, .set = &.{.{ "CARDS", 1 }} },
         .bank = Part{ .kind = .trident, .set = &.{ .{ "C TUNE", 19 }, .{ "DETUNE", 7 }, .{ "PWM AMT", 73 } } },
@@ -141,7 +141,7 @@ pub const hyperion = Voice.About{
 pub const vesta1_brass = Voice.About{
     .name = "Vesta1 Brass",
     .what = "Three-stage brass pad",
-    .words = "cabinet moog modular system 55 921A 921B 904A 911 911A 992 902 CP3 ladder brass strings pad",
+    .words = "cabinet modular oscillator pair contour amplifier mixer ladder brass strings pad",
     .patch = build(.{
         .voices = Part{ .kind = .voices, .set = &.{.{ "CARDS", 1 }} },
         .bank = Part{ .kind = .trident, .set = &.{ .{ "C TUNE", -12 }, .{ "DETUNE", 8 }, .{ "PWM AMT", 64 } } },
@@ -194,7 +194,7 @@ pub const vesta1_brass = Voice.About{
 pub const vesta1_orbit = Voice.About{
     .name = "Vesta1 Orbit",
     .what = "Six-oscillator tide",
-    .words = "cabinet moog modular system 55 921A 921B 904A 911 911A 992 902 CP3 960 962 914 spring sequence ladder brass strings pad",
+    .words = "cabinet modular oscillator pair contour amplifier switch bank spring sequence ladder brass strings pad",
     .patch = build(.{
         .voices = Part{ .kind = .voices, .set = &.{.{ "CARDS", 1 }} },
         .bank = Part{ .kind = .trident, .set = &.{ .{ "C TUNE", -12 }, .{ "DETUNE", 5 }, .{ "PWM AMT", 64 } } },

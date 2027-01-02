@@ -310,7 +310,7 @@ fn orOwn(comptime names: []const []const u8) []const []const u8 {
 pub const info = Info{
     .name = "Howler Monkey",
     .what = "Modular talk box",
-    .words = "talkbox talk box voice vowel formant mouth tube hose wah speak vocal heil robot lpc speech auto-wah phrase",
+    .words = "talkbox talk box voice vowel formant mouth tube hose wah speak vocal horn robot lpc speech auto-wah phrase",
     .side = "Voice",
     .cv = "Mouth",
     .whole = true,

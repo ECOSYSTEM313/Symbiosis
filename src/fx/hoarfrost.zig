@@ -39,7 +39,7 @@ pub const Curve = enum {
 };
 const longest: f32 = 3;
 
-pub const info = d.Info{ .name = "Spectral Freeze", .what = "Spectral freeze", .words = "spectrum freeze blur smear delay fft pad ambient hold paulstretch", .cv = "Freeze", .whole = true, .mix = 60, .params = &.{
+pub const info = d.Info{ .name = "Spectral Freeze", .what = "Spectral freeze", .words = "spectrum freeze blur smear delay fft pad ambient stretch", .cv = "Freeze", .whole = true, .mix = 60, .params = &.{
     d.toggle("FREEZE", false),          d.knob("BLUR", 45),                 d.knob("SMEAR", 0),
     d.knob("DRIFT", 15),                d.knob("ECHO", 0),                  d.choice("SYNC", &d.sync_names, 0),
     d.curved("TIME MS", 20, 1500, 400), d.choice("CURVE", &Curve.names, 1), d.knob("SPREAD", 50),

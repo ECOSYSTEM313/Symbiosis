@@ -33,6 +33,6 @@ Each of sixteen voice cards has eight independent phase accumulators arranged in
 
 **Chip** selects host-rate synthesis or a 40 kHz sample-and-hold clock. The 32-bit counters retain fractional tuning and the cosine ROM has 4,096 addresses. **DAC** selects clean output or a signed 12-bit conversion with five gain ranges. **Analog** blends in a saturating four-pole filter. Ensemble adds stereo motion after the voices are summed.
 
-The supplied CZ, HT and VZ notes informed this design. It is a new hybrid with a shared contour, fixed eight-point modulation path and common wave selectors. It does not reproduce the original chips, individual eight-stage operator envelopes or factory patches. The 40 kHz path deliberately retains clock images.
+Artemis combines a shared contour, a fixed eight-point modulation path and common wave selectors. Each operator pair uses the same contour. The 40 kHz path deliberately retains clock images.
 
 [Oscillators and conversion](../../../src/instruments/poly/artemis.zig) · [Voice engine](../../../src/instruments/poly/engine.zig) · [Programs](../../../src/instruments/poly/bank.zig)

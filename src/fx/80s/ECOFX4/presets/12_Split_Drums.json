@@ -1,0 +1,23 @@
+{
+  "profile": "plus",
+  "patches": [
+    {
+      "kind": "multiband",
+      "wet": 0.65
+    },
+    {
+      "kind": "room",
+      "wet": 0.32
+    },
+    {
+      "kind": "nonlin2",
+      "wet": 0.7
+    },
+    {
+      "kind": "tunable",
+      "wet": 0.52,
+      "tone": 1050
+    }
+  ],
+  "sources": 3
+}

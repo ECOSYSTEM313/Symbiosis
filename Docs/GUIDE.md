@@ -123,7 +123,7 @@ Requires **Zig 0.17.1** (and Apple Command Line Tools on macOS). On the first ma
 
 | | | |
 | --- | --- | --- |
-| ![Vela 08](../src/app/assets/vela-08.png)<br>**Vela 08 (SH-101)** — Circuit-modeled analog monosynth | ![Coral Reef](../src/app/assets/reef.png)<br>**Coral Reef** — Full 61-key divide-down polyphonic synth | ![Celestial](../src/app/assets/celestial.png)<br>**Celestial** — 12-track classic analog circuit collection |
+| ![Vela 08](../src/app/assets/vela-08.png)<br>**Vela 08** — Circuit-modeled analog monosynth | ![Coral Reef](../src/app/assets/reef.png)<br>**Coral Reef** — Full 61-key divide-down polyphonic synth | ![Celestial](../src/app/assets/celestial.png)<br>**Celestial** — 12-track classic analog circuit collection |
 | ![Cabinets](../src/app/assets/cabinets.png)<br>**Cabinets** — Modular vintage voice-card instrument rigs | ![DRUM CANYON 16](../src/app/assets/canyon.png)<br>**DRUM CANYON** — Synthesized & sampled drum pad grid | ![DRUM CANYON Rack](../src/app/assets/canyon-rack.png)<br>**DRUM CANYON Devices** — Per-pad synthesis & mixer chain |
 | ![DRUM CANYON 48](../src/app/assets/canyon48.png)<br>**DRUM CANYON 48** — 48-pad drum & pitched percussion matrix | ![DRUM CANYON 48 Rack](../src/app/assets/canyon48-rack.png)<br>**48-Pad Strip** — Dust/Pulsar drum synths & transient shaping | ![DRUM CANYON 48 Controls](../src/app/assets/canyon48-controls.png)<br>**48-Pad Controls** — Macro & performance pad controls |
 | ![DRUM CANYON 48 Steps](../src/app/assets/canyon48-steps.png)<br>**48-Pad Steps** — Integrated step sequencing for drum kits | ![FM-1](../src/app/assets/fm1.png)<br>**FM-1 Pocket** — Hardware-paired FM synthesizer engine | ![FM-1 Panel](../src/app/assets/fm1-panel.png)<br>**FM-1 Panel** — Companion performance surface for FM-1 |
@@ -721,13 +721,13 @@ Each band is a twelfth of an octave wide, so pink noise is a level line and a si
 
 On **TONE**, click **Desk EQ** to replace the channel’s EQ with a model of an old one. The same knobs then turn its switches. Each field shows the value that the model makes of your knob, and what the model lacks is dimmed.
 
-| Model | Modeled after | What to expect |
+| Model | Circuit | What to expect |
 | --- | --- | --- |
-| Oak 73 | Console module of 1970 with one coil | Low shelf, one bell on **HM**, a fixed shelf at 12 kHz and a steep high pass. Class A output with a transformer |
-| Oak 81 | Its successor with four bands | Set a middle band’s **Q** to 1.5 or more for its narrow setting. Class AB output with a transformer |
-| Flint 55 | American three-band module | Gain in steps up to 12 dB. A bell gets narrower the further you turn it |
+| Oak 73 | Three-band console EQ with one coil | Low shelf, one bell on **HM**, a fixed shelf at 12 kHz and a steep high pass. Class A output with a transformer |
+| Oak 81 | Four-band console EQ | Set a middle band’s **Q** to 1.5 or more for its narrow setting. Class AB output with a transformer |
+| Flint 55 | Three-band EQ with stepped gain | Gain in steps up to 12 dB. A bell gets narrower the further you turn it |
 | Brown E, Black E | Two versions of a large console EQ | Free frequencies. The black one has tighter outer bells and a steeper high pass |
-| Fern A | British console with coils | Bands share a circuit. Moving the frequency of an idle band still changes its neighbor |
+| Fern A | Coupled inductor EQ | Bands share a circuit. Moving the frequency of an idle band still changes its neighbor |
 | Basalt MP | Passive mastering EQ with tubes | All lifts share one circuit and all cuts another, so neighboring boosts add up to less than you dial in. Shelves dip where they turn |
 | Clay M5 | Passive midrange EQ with tubes | Peaks on **LM** and **HM**, which only lift, and a **DIP** with a frequency of its own. Double-click that frequency to let the model place the dip between the peaks |
 | Clay P1 | Passive program EQ with tubes | **LF** lifts the bass and **CUT** lowers it at the same time, which leaves a dip above the bass. Lift **HM** for air, with **Q** for its width, and turn **HF** down to soften the top |
@@ -1311,20 +1311,20 @@ Browse [Poly, Mono and Modular](../Instruments/README.md) under Instruments. Pol
 | [Traveler 01](../Instruments/Poly/Traveler/README.md) | Stepped oscillators, a routable dual filter and a divide-down orchestra with violin, cello, piano and brass |
 | [LETO X Poly](../Instruments/Poly/LETO/README.md) | Two oscillators, three filter responses, pressure, chord memory intervals and a triple ensemble |
 | [CERES 01](../Instruments/Poly/CERES/README.md) | Parallel DCO and VCO voices with adjustable envelope update rate and filter FM |
-| Vela 08 | A model of the circuits of the Roland SH-101: the CEM3340 oscillator, the mixer, the IR3109 filter, the envelope, the BA662 amplifier and the keys, in volts. **AGE** sets how far the parts have drifted |
+| Vela 08 | A voltage-controlled oscillator feeds a mixer, a four-pole filter and an envelope-controlled amplifier. **AGE** spreads the component values across voices |
 | Grain 24 | A granular instrument with drums. It also takes its grains from a [sound of yours](#sounds-of-your-own-and-two-more-oscillators) |
 | Sample Keys E1 | A [sampling keyboard](#sample-keys-your-own-sounds-on-the-keys) for your own sounds, folders, `.sfz` and `.multisample` instruments. It tunes and loops them by listening |
 | Wolf 16 | A 16-bit sampler. Each key plays the sound at its own pitch, and middle C plays it as it is. **VOICES** says how many notes sound at a time, up to eight. **PITCH** can also be **Fixed**, so that all keys sound the same |
-| Delphi | Two oscillators for each of eight notes, with the chips of the later Prophet-5. Poly-Mod lets the second one and an envelope bend the first |
-| Kestrel | One voice for basses and leads, with the parts of the Pro-One. Notes that overlap slide |
-| Bison | Three oscillators, a ladder and one voice, after the Minimoog. The wheel lets a vibrato or the third oscillator shake the other two and the filter |
-| Mammoth | The deep bass of the Taurus pedals. Two saws beat against each other, and neither envelope falls while the key is down |
-| Thunderhead | Brass and strings for up to eight notes, each with three oscillators and a ladder, after the Memorymoog |
-| Redwood | Wide pads. Two voices for each key, two transistor oscillators whose waves never stand still, and the filter of the SEM |
+| Delphi | Two oscillators per voice across eight notes. The second oscillator and an envelope can bend the pitch of the first |
+| Kestrel | A two-oscillator mono voice for bass and leads. Overlap notes to slide |
+| Bison | Three oscillators feed one transistor ladder. The wheel lets a vibrato or the third oscillator shake the other two and the filter |
+| Mammoth | Sustained pedal bass. Two saws beat against each other, and neither envelope falls while the key is down |
+| Thunderhead | Brass and strings for up to eight notes, each with three oscillators and a ladder filter |
+| Redwood | Wide pads with two voices per key, two transistor oscillators and a state-variable filter |
 | Four Winds | A vector synth: four wavetables at the corners of a square, and a path that every note walks between them |
-| Banyan | A matrix synth after the Xpander: two oscillators into a filter that can take [fifteen shapes](#vintage-circuits), and a second Poly-Mod that moves the width of a pulse with a slow envelope. Its voice cards take turns |
-| Condor | Two layers under each key, after the CS-80, each with a high pass before its low pass and an envelope that swoops. Pressing a key that is held opens it, and the wheel brings in the two oscillators multiplied |
-| Coral Reef 12 | [An instrument with a voice for every key](#coral-reef), after the PS series of Korg |
+| Banyan | Two oscillators feed a filter with [fifteen shapes](#vintage-circuits). A slow envelope changes pulse width as the voice cards take turns |
+| Condor | Each layer has a high-pass filter before its low-pass filter and a dipping envelope. Key pressure opens the filter. The wheel adds ring modulation |
+| Coral Reef 12 | [Divide-down oscillators with a voice for every key](#coral-reef) |
 | Homing Pigeon | [A synth outside of the computer](#instruments-outside-the-computer), as if it were one of these |
 | Kelp Forest | A [West Coast](#west-coast-and-undertones) synth that does not quite repeat itself: a complex oscillator through a low-pass gate, with random voltages that move its folding |
 | Bluebell | An electric piano: a [struck tine](#driftwood) in front of a magnet. The harder the key, the more it barks |
@@ -1336,11 +1336,11 @@ Browse [Poly, Mono and Modular](../Instruments/README.md) under Instruments. Pol
 | Luna Moth | A pad that never sounds twice alike: [two Chameleons](#chameleon) into [Dragonfly](#a-cube-a-register-and-a-switch), led by the same slow chaos |
 | Ant Colony | Each key sends [a sequence through a cube](#a-cube-a-register-and-a-switch) of 64 cells and moves it to where the key is |
 | Marsh Frogs | Each key wakes [a melody that chooses its own way](#bursts-wandering-melodies-four-phases-and-tied-filters) around that note, with notes that croak in bursts |
-| Vostok | A howling lead: two raw oscillators beat in front of [Soviet amplifiers](#vintage-circuits). The wheel pushes the filter towards its howl |
+| Vostok | A howling lead: two raw oscillators beat in front of [slew-limited amplifiers](#vintage-circuits). The wheel pushes the filter towards its howl |
 | Mimas | A dirty bass: clocked oscillators into a filter of logic chips. Hard keys make it dirtier |
 | Umbriel | A choir of undertones: gas tubes and two filters that stand still like the vowels of a voice. The wheel loosens the tubes |
 | Voices | A patch of single modules for each oscillator, for up to eight notes at a time |
-| Hornbill, Stork, Fjord, Monsoon | [Four polysynths around 1981 to 1984](#eight-more-polysynths): cross modulation and sync, a clocked hybrid, two filters that are routed freely, and a sync poly with ring modulation |
+| Hornbill, Stork, Fjord, Monsoon | [Four dual-oscillator polysynths](#eight-more-polysynths): cross modulation and sync, a clocked hybrid, two filters that are routed freely, and a sync poly with ring modulation |
 | Tidepool, Baobab, Firefly, Lantern | [Four more](#eight-more-polysynths): organ, strings and brass from one divider, four oscillators on one note, bent wavetables, and added partials |
 | [Cabinets](#cabinets) | Eight patchable instruments built around three-oscillator banks, ring modulation, crossed envelopes and linear FM |
 | [Celestial](#celestial) | Twelve playable analog patches, from single-voice basses and leads to eight-voice organs, pads and bells |
@@ -1352,7 +1352,7 @@ Those from Delphi to Condor, the eight from Hornbill to Lantern, Kelp Forest, th
 
 ![Hornbill in the rack: the voices module, two oscillators, two envelopes, two filters and an amplifier with all their cables](../src/app/assets/polys.png)
 
-Each is a patch of rack modules after one of the designs in [the notes on polysynths](poly/polymodel.md). **CABLES** shows how it is built. The picture is Hornbill. They were tuned by their tests and by the numbers, and nobody has played them by ear yet.
+The [polysynth design notes](poly/polymodel.md) describe how these patches combine rack modules. **CABLES** shows how it is built. The picture is Hornbill. They were tuned by their tests and by the numbers, and nobody has played them by ear yet.
 
 | Instrument | What to try |
 | --- | --- |
@@ -1375,18 +1375,18 @@ To try them side by side, open [Celestial](Celestial.symbiosis). Each track has 
 
 | Instrument | Inside the rack | Try this |
 | --- | --- | --- |
-| Io | A 303 oscillator through a diode ladder, with a Juno pulse and its own filter underneath | Overlap bass notes to slide. Move the wheel from saw toward square and press to open the ladder. |
+| Io | An Ion 47 oscillator through a diode ladder, with a separately filtered Lyra 46 pulse underneath | Overlap bass notes to slide. Move the wheel from saw toward square and press to open the ladder. |
 | Titan | Two detuned Model D saws over a 921 sine that restarts with each note | Hold a low key and raise the wheel. The sub oscillator starts modulating the filter at audio rate. |
 | Triton | Two synced MS oscillators through early and late MS filter circuits | Play hard to push the filters apart. Raise the wheel to mix in the ring modulator. |
-| Mercury | Two SSM2030s with hard sync, Poly-Mod and an SSM2040 filter | Strike a note, then lift the wheel as the envelope falls. The upper oscillator sweeps while the lower one holds the pitch. |
-| Saturn | A Lyra 46 DCO and a Curtis oscillator with separate IR3109 filters and opposite stereo motion | Hold a chord. Sweep the upper band with the wheel and press to brighten the lower layer. |
+| Mercury | Two Pollux 44 oscillators with hard sync, cross-modulation and a Pollux F44 filter | Strike a note, then lift the wheel as the envelope falls. The upper oscillator sweeps while the lower one holds the pitch. |
+| Saturn | A Lyra 46 DCO and a Castor 43 oscillator with separate Lyra F46 filters and opposite stereo motion | Hold a chord. Sweep the upper band with the wheel and press to brighten the lower layer. |
 | Neptune | Two brass layers with independent Swoop envelopes and a quiet triangle that bypasses both filters | Play a slow swell, bring in vibrato with the wheel, then lean on one note to bring it forward. |
-| Europa | Two SEM filters feed four corners of a vector mixer | Use the wheel to move from low pass to band pass. Pressure brings out the upper octave. |
+| Europa | Two Mira F45 filters feed four corners of a vector mixer | Use the wheel to move from low pass to band pass. Pressure brings out the upper octave. |
 | Vega | A pair of 921s, a ring modulator and separate 911 envelopes for the strike and the ringing note | Alternate soft and hard strikes. Raise the wheel to shorten the metallic attack and narrow the filter band. |
-| Kepler-16b | Two CEM3394 voice chips with opposing filter envelopes | Hold a chord and move the wheel toward the upper chip. Part of the first oscillator also passes through the second filter. |
+| Kepler-16b | Two Nix 49 voices with opposing filter envelopes | Hold a chord and move the wheel toward the upper voice. Part of the first oscillator also passes through the second filter. |
 | Oberon | A discrete oscillator feeding two pole-mix filters, one for the pick and one for the sustained note | Play short, accented notes. The wheel changes the waveform and pressure sweeps the phase filter. |
 | Helix | Three 921s tuned as organ stops, with a short percussion envelope | Hold a chord and raise the wheel to speed up the movement across the speakers. |
-| Andromeda | A separate vector path for each key moves among SSM, Curtis, Juno and discrete oscillators | Let a chord evolve. Use the wheel to steer across the mix and [MPE timbre](#mpe-and-per-note-expression) to move up and down. |
+| Andromeda | A separate vector path for each key moves among Pollux 44, Castor 43, Lyra 46 and discrete oscillators | Let a chord evolve. Use the wheel to steer across the mix and [MPE timbre](#mpe-and-per-note-expression) to move up and down. |
 
 ### Vulcan1
 
@@ -1470,8 +1470,8 @@ Twelve oscillators run at the top, one for each note of the scale, and below eac
 
 - **WAVE** is a saw, a square, a pulse whose **WIDTH** the slow wave moves by **PWM**, or a triangle.
 - **TEMPER** tunes the twelve: in even steps, with pure thirds or pure fifths over C, in quarter-comma meantone, or as Werckmeister did. With all but the first, only C stays where it was.
-- **PEAKS** mixes in three narrow bands above **PEAK HZ**, which wander up and down by **SWEEP**, as the resonators of the PS-3300 do.
-- Pressing a key that is held opens its own filter, on keyboards that feel that. Three of them side by side, set apart in pitch and wave, make something like the three sections of a PS-3300.
+- **PEAKS** mixes in three narrow bands above **PEAK HZ**, which wander up and down by **SWEEP**.
+- On a keyboard with per-note pressure, press a held key to open its filter. For a layered sound, run three instances in parallel with different waveforms and tunings.
 
 ### Drums
 
@@ -1491,7 +1491,7 @@ Fifteen of the synths are ports of plug-ins by the same author. Each of them als
 | [TON 618](https://github.com/deastrobooking/TON_618), [Neutron K12](https://github.com/deastrobooking/Neutron_Death) | Impacts |
 | [Sylva K09](https://github.com/deastrobooking/TREEOFLIFE) | Animal voices |
 | [Tide K10](https://github.com/deastrobooking/Water_Temple), [Basalt K11](https://github.com/deastrobooking/STONE_TEMPLE) | Water and struck stone |
-| [Nest K13](https://github.com/deastrobooking/BUTTERFLY_NEST) | 28 drums in one, chosen with **MODEL**: struck objects, a plucked string, a bongo, and kits after classic analog machines, the 606 and others. Without its output filter. Box Elder has the same 28 |
+| [Nest K13](https://github.com/deastrobooking/BUTTERFLY_NEST) | Choose among 28 drum voices with **MODEL**, including struck objects, a plucked string, a bongo and analog drum kits. Box Elder has the same 28 voices and an output filter |
 | [Wolf 16](https://github.com/deastrobooking/Wolf-16-Sampler) | A sampler with eight original sounds, fifteen Grain drums and your own samples |
 | Dust Kick K18, Dust SD K19, Dust Hat K20 | Compact vintage voices with pitch and decay. Shape the beater, snare snap or metallic partials |
 | Pulsar BD K21, Pulsar SD K22 | Tune the body with **ROOT**, **OCTAVE** and **CENTS**. Set the attack with **FM**, **RATIO** and **FM MS** |
@@ -1570,7 +1570,7 @@ What it took from older sampling keyboards, and the free instruments it was trie
 
 ![Eight drum modules in housings of different decades, and the drum machine Barnyard with its step grid](../src/app/assets/drums.png)
 
-Eleven drums after classic circuits stand on the shelf **Drums**. Each is an instrument for a track, a pad in Drum Canyon and a module with jacks. How they work is in [Drum modules](DRUM_MODULES.md).
+Find the circuit-modeled drums on the **Drums** shelf. Each is an instrument for a track, a pad in Drum Canyon and a module with jacks. How they work is in [Drum modules](DRUM_MODULES.md).
 
 | Module | What you hear |
 | --- | --- |
@@ -1649,7 +1649,7 @@ Full-size panels appear in the [effects gallery](EffectPanels.md). Select a link
 | Peaks E08 | 8-band EQ | Bands of any type, with cuts of 12 or 48 dB per octave. **MODEL** turns its bells and shelves into one of eight [old equalizers](#old-equalizers) |
 | Rivers E03 | 3-band EQ | With a switch to cut each band, and the same eight [old equalizers](#old-equalizers) |
 | Passive E12 | Passive E12 | [One network for all of its knobs](#compressor-equalizer-and-what-listens-to-the-spectrum), so that lifting and cutting the bass at once does something of its own |
-| Causeway E15 | Fixed filters | Twelve narrow bands between a low pass and a high pass, each with a level, after the 914 of Moog's modular system. A **PATTERN** plays the bands one after the other, free or in time with the song |
+| Causeway E15 | Fixed filters | Twelve narrow bands sit between a low pass and a high pass. Each has a level control. A **PATTERN** plays the bands one after the other, free or in time with the song |
 | Cube E16 | Filter cube | [Eight filters at the corners of a cube](#cubes-bands-bits-and-memory), and a point that moves between them |
 | Bands E17 | Tuned bands | [Sixteen bands that ring](#cubes-bands-bits-and-memory), tuned to a chord, and that can trade their loudness |
 | Moon Tide E14 | Moving filter | Moved by the level of the sound and by a slow wave |
@@ -1705,7 +1705,7 @@ Full-size panels appear in the [effects gallery](EffectPanels.md). Select a link
 | Fold X15 | Wave folder | [Turns the tops of a wave back on themselves](#west-coast-and-undertones), so that a plain tone grows overtones |
 | Lumen E19 | Low-pass gate | [Opens and darkens as one thing](#west-coast-and-undertones), and rings out like something that was struck |
 | Flock M01 | Chorus | Chorus, string ensemble, vibrato, a wide one that hardly wavers, and a choir of several voices |
-| Binary M02 | Chorus | Two bucket-brigade delays with the clocks of the Juno-60's chorus, or an ensemble |
+| Binary M02 | Chorus | Two clocked bucket-brigade delays for stereo chorus or ensemble |
 | Grass M08 | Modular chorus | [Two choruses that you build from parts](#two-choruses-and-two-flangers): chips, tape or coils, five kinds of motion and four ways to wire them |
 | Jetstream M03 | Flanger | Classic, through zero, or rising or falling without end. Free or in time with the song |
 | Twin Jets M09 | Dual flanger | [Two flangers after five old machines](#two-choruses-and-two-flangers), behind each other, side by side or feeding each other, with a tape that goes through zero |
@@ -1815,20 +1815,20 @@ Put them in this order for a guitar or a synthesizer that should sound like one.
 
 **SPLIT HZ** gives the lows to head A and the highs to head B, which keeps a bass firm under a distorted top. All the way down it is off. **DIRECT** mixes in the sound without any amplifier. If two heads sound thin together, try **PHASE B**.
 
-| Amplifier | Modeled after | Watts |
+| Amplifier | Circuit and response | Watts |
 | --- | --- | --- |
-| Prairie | Small tweed combo of the 1950s with one tone knob. Its supply gives way early | 15 |
-| Wheatfield | Large tweed combo for bass that guitarists took over | 45 |
-| Salt Flat | American combo of the 1960s that stays clean when loud | 85 |
-| Chalk Cliff | British combo that chimes, without feedback around its output tubes | 30 |
-| Slate | British head of 1959, made to be turned up | 100 |
-| Granite | Its successor with a master volume | 100 |
-| Lighthouse | British head that is stiff, loud and clear | 100 |
-| Lava Field | American lead head with a chain of gain stages | 100 |
-| Ice Shelf | Clean Japanese combo with transistors | 90 |
-| Old Harbor | Studio bass amplifier of the 1960s | 40 |
+| Prairie | Single-tone-control combo with early supply sag | 15 |
+| Wheatfield | Large combo for bass or guitar | 45 |
+| Salt Flat | High-headroom combo | 85 |
+| Chalk Cliff | Chiming combo without feedback around its output tubes | 30 |
+| Slate | Lead head designed for output-stage drive | 100 |
+| Granite | Lead head with master volume | 100 |
+| Lighthouse | Stiff, high-headroom output stage | 100 |
+| Lava Field | Lead head with cascaded gain stages | 100 |
+| Ice Shelf | Clean transistor combo | 90 |
+| Old Harbor | Studio bass amplifier | 40 |
 | Deep Trench | Bass head for stadiums with six output tubes | 300 |
-| Peat Bog | British bass head | 100 |
+| Peat Bog | Bass head | 100 |
 | Sequoia | Heavy bass head with large transformers | 120 |
 | Long Canyon | Early bass amplifier with transistors and a folded horn | 200 |
 | Steel Pier | Modern bass head with transistors | 300 |
@@ -1860,15 +1860,15 @@ The stages are solved in volts and amperes at four times the sample rate, from t
 
 ![Grass M08 with the strings of one machine and the scanner of another, and Twin Jets M09 with a tape and a chip side by side](../src/app/assets/sway.png)
 
-**Grass M08** holds two choruses, **A** and **B**. **MODEL** picks the machine that each is built after, and **LINE**, **MOTION** and **WIRING** swap one part of it for that of another. **Own** goes back to what the machine came with.
+**Grass M08** holds two choruses, **A** and **B**. **MODEL** sets the starting design. Change **LINE**, **MOTION** or **WIRING** independently. Choose **Own** to restore that part of the selected design.
 
-| Model | Modeled after | Line | Wiring |
+| Model | Sound and motion | Line | Wiring |
 | --- | --- | --- | --- |
-| Big pedal | The first chorus pedal, in its large box | 512 stages | One copy |
-| Small pedal | Its small successor | 1024 stages | One copy |
-| Poly synth | The chorus of a Japanese synthesizer of 1982 | 256 stages | One copy for each side, against each other |
+| Big pedal | Short bucket-brigade chorus | 512 stages | One copy |
+| Small pedal | Longer bucket-brigade chorus | 1024 stages | One copy |
+| Poly synth | Stereo chorus with opposing sweeps | 256 stages | One copy for each side, against each other |
 | Wide rack | A studio rack that widens and hardly wavers | 1024 stages | Each side also gets the other one upside down |
-| Strings | A string machine of the 1970s, with a slow sway and a quick shiver | 256 stages | Three copies, a third of a cycle apart |
+| Strings | Slow sway with a faster second sweep | 256 stages | Three copies, a third of a cycle apart |
 | Three rack | A studio rack for guitars | 1024 stages | Three copies |
 | Scanner | The vibrato of an organ: a wheel that runs over eighteen coils | Coils | One copy |
 | Tape twin | A voice doubled with a second tape machine | Tape | One copy for each side |
@@ -1880,7 +1880,7 @@ The stages are solved in volts and amperes at four times the sample rate, from t
 
 **Twin Jets M09** does the same for flangers. **Tape TZ** has two reels that overtake each other. With **REGEN** below zero the copy is upside down, and where the reels meet, nothing is left. That needs 2.7 ms, which Symbiosis makes up for on the other tracks. **ROUTING** has series, parallel, one on each side, and **Cross FB**, where each feeds the other. **STEREO** moves the right side later than the left one, **LOW CUT** keeps the bass out of the feedback, and **ENV MOD** lets loud notes push the sweep.
 
-The speeds and delays of **Poly synth** were measured on such an instrument by [others](https://github.com/pendragon-andyh/Juno60). The numbers of the other models are set by ear, and none was compared with the real machine.
+The **Poly synth** rates and delays use [published chorus measurements](https://github.com/pendragon-andyh/Juno60). The remaining settings were chosen by ear. Direct hardware comparisons remain open.
 
 ### A tape that wobbles
 
@@ -2269,7 +2269,7 @@ The horizontal rows draw on [Reason’s Combinator](https://docs.reasonstudios.c
 
 The toolbar’s **−** and **+** change the rack zoom by 25 percentage points, from 50% to 200%. Click the percentage to reset to 100%. To zoom around a jack or control, point at it and pinch or hold **⌘** and scroll.
 
-At 100%, a **3U** panel stands 380 points high, following the [Eurorack proportions in VCV’s panel guide](https://vcvrack.com/manual/Panel). Each horizontal pitch (HP) is 15 points wide. Panels use as many 12 HP bays as they need, so widths start at 12, 24 and 36 HP.
+At 100%, a **3U** panel stands 380 points high, following the [3U panel dimensions in this reference guide](https://vcvrack.com/manual/Panel). Each horizontal pitch (HP) is 15 points wide. Panels use as many 12 HP bays as they need, so widths start at 12, 24 and 36 HP.
 
 ### Patching in WIDE and 3U
 
@@ -2312,10 +2312,10 @@ Plug-ins use **JACKS** for assigning parameters. Macros keep their own CV inputs
 | Orb Weaver, Cicada, Stepping Stones, Beaver, Estuary, Whirlpool, Braided River | A sequencer, a clock, a quantizer, logic, a voltage mixer, chaos and a matrix, [described below](#clocks-steps-and-decisions) |
 | Dragonfly, Beehive, Centipede, Switchback, Crossroads | A filter with six outputs, a sequencer in three directions, a shift register, an envelope of up to six stretches and a switch, [described below](#a-cube-a-register-and-a-switch) |
 | Burst C01, Walker C02, Quad LFO C03, Tied VCF F05 | Bursts of hits, a melody that chooses its next note by the one before, one slow wave at four places, and two filters that are tied to each other, [described below](#bursts-wandering-melodies-four-phases-and-tied-filters) |
-| Bit 09 osc | Nine sound chips: SN76489, AY-3-8910, NES, SID, POKEY, OPL2, Game Boy, SCC and VRC6. **CHORD**, **VOLUME**, **DUTY SEQ** and **BEND** are short sequences that start with the gate and run at **SEQ HZ**. **CLOCK** and **BITS** make it rougher |
-| Arc 10 osc | Nine FM chips with 2, 4 or 6 operators, from the YM2151 to the DX7, in eight arrangements. Each operator has a level, a ratio and a fade of its own |
+| Bit 09 osc | Nine digital oscillator designs cover pulse waves, noise, wavetables and FM. **CHORD**, **VOLUME**, **DUTY SEQ** and **BEND** are short sequences that start with the gate and run at **SEQ HZ**. **CLOCK** and **BITS** make it rougher |
+| Arc 10 osc | Nine FM models use two, four or six operators in eight arrangements. Each operator has a level, a ratio and a fade of its own |
 | Flux F01 | GLIESE_710's 31 filter models |
-| Flux F02 | 20 more: both SID chips, ladders after the Junos, Jupiters and Prophets, acid, formant and comb |
+| Flux F02 | 20 more filter designs, including chip filters, ladders, acid, formant and comb responses |
 | ADSR, LFO | An envelope. 36 slow shapes, free or in time with the song. A gate on **Reset** starts them again, for each voice on its own |
 | Amp, Mix, Delay | Level, sum and echo |
 | Audio in | What comes in from outside, four channels at a time. **CHANNELS** says which |
@@ -2401,14 +2401,14 @@ On one core of an M3 Pro, Chorale P12 with all four singers takes 0.7 %, and eac
 
 ![Lyrebird and Lumen E19, Taproot and Fold X15, Dandelion and Foothills](../src/app/assets/west.png)
 
-Where most synthesizers begin with a bright wave and take from it, the instruments of Don Buchla and Serge Tcherepnin often begin with a plain one and add to it. These six come from that way of building, and from the Trautonium.
+Start with a simple waveform. Add harmonics by folding it, build undertones by division, or use a single gate to control brightness and level together.
 
-- **Lyrebird** is a complex oscillator, after the Buchla 259. A second oscillator, the modulator, goes with the keys at a **RATIO** or runs by itself at **RATE HZ**. **FM** moves the pitch through zero, **AM** takes from the loudness and **STIR** moves the folding. **SHAPE** brightens the wave before it goes into the **FOLDER**, and **SYNC** ties the two together, hard or soft.
-- **Taproot** builds downwards, after the Mixtur-Trautonium of Oskar Sala. Beside the note stand up to four parts of it, a half, a third, down to a twenty-fourth, each as loud as its **LEVEL**. A formant gives them a mouth. The picture names the notes that they make of a middle C, and how many cents they are off the piano.
-- **Fold X15** is a wave folder: the five cells side by side of the 259, four stages one after the other, a triangle or a sine. **FOLD** drives it, **SYMMETRY** leans it to one side, and the jack **Fold** moves it.
-- **Lumen E19** is a low-pass gate, after the Buchla 292: a filter and an amplifier that open as one, so that what gets quieter also gets darker. A gate on **Strike** hits it. An **Optical** cell lets go slowly at the end, as the lamp and light cell of the original do, and a **Diode** one quickly.
-- **Foothills** goes up and down, after the slope generator of Serge. **Trigger** makes it an envelope, **Cycle** a slow wave, **Hold** stays up as long as the gate does, and **Slew** slows down what comes in at **In**. **Rise end** and **End** say where it is, so that one can set off the next.
-- **Dandelion** makes random voltages, after the Source of Uncertainty. At each tick there is a new value, in steps and gliding, while another wanders by itself, and **CHANCE** says how many ticks come out at **Gate**. **SCALE** keeps the steps on notes. **LOOP** goes round a stretch of them, and **CHANGE** replaces some each time. The same **SEED** always gives the same numbers.
+- **Lyrebird** is a complex oscillator. A second oscillator, the modulator, goes with the keys at a **RATIO** or runs by itself at **RATE HZ**. **FM** moves the pitch through zero, **AM** takes from the loudness and **STIR** moves the folding. **SHAPE** brightens the wave before it goes into the **FOLDER**, and **SYNC** ties the two together, hard or soft.
+- **Taproot** builds undertones by dividing the input pitch. Beside the note stand up to four parts of it, a half, a third, down to a twenty-fourth, each as loud as its **LEVEL**. A formant gives them a mouth. The picture names the notes that they make of a middle C, and how many cents they are off the piano.
+- **Fold X15** offers five parallel folding cells, four stages in series, triangle folding or sine folding. **FOLD** drives it, **SYMMETRY** leans it to one side, and the jack **Fold** moves it.
+- **Lumen E19** opens a filter and an amplifier together. As the sound gets quieter, it also gets darker. A gate on **Strike** hits it. The **Optical** response fades slowly. **Diode** releases quickly.
+- **Foothills** is a rising and falling slope generator. **Trigger** makes it an envelope, **Cycle** a slow wave, **Hold** stays up as long as the gate does, and **Slew** slows down what comes in at **In**. **Rise end** and **End** say where it is, so that one can set off the next.
+- **Dandelion** generates stepped and smooth random voltages. At each tick there is a new value, in steps and gliding, while another wanders by itself, and **CHANCE** says how many ticks come out at **Gate**. **SCALE** keeps the steps on notes. **LOOP** goes round a stretch of them, and **CHANGE** replaces some each time. The same **SEED** always gives the same numbers.
 
 ### Driftwood
 
@@ -2462,9 +2462,9 @@ Both patches are in **Instruments**. The following three polyphonic helpers live
 
 Open [Phase Workshop](Phase%20Workshop.symbiosis) and start playback. The clips are empty. Play a low note on **Swing and Crush** and turn **SWING** through zero. The filter and oscillator follow the changing rhythm, while the odd steps change the crunch before the echo. On **Polar Drift**, hold a chord and move the mod wheel. Key pressure turns the editable **Polar J2 Lab** patch, and the wheel rotates the pair again in **Polar J2**.
 
-These Symbiosis devices draw on four modules in [HetrickCV’s VCV library](https://library.vcvrack.com/HetrickCV). Find the first three in **Envelopes and LFOs** and Compand in **Drive**.
+These devices use phase, coordinate and amplitude processing described in [HetrickCV’s module library](https://library.vcvrack.com/HetrickCV). Find the first three in **Envelopes and LFOs** and Compand in **Drive**.
 
-| Device | Try this | VCV reference |
+| Device | Try this | Design reference |
 | --- | --- | --- |
 | **Shuffle S6** | Start with eight **PAIRS** per bar. Positive **SWING** delays each offbeat, negative swing brings it forward. Patch **Even** and **Odd** to separate envelopes. | [Phasor Swing](https://library.vcvrack.com/HetrickCV/PhasorSwing) |
 | **Stutter P4** | Patch Shuffle’s **Phase** to **Phase**. Try four **STEPS** with three **REPEATS** each. Send **Ramp** to grain position and switch **REVERSE** on to scan alternate repeats backwards. **Accent** marks the first repeat of each step. | [Phasor Stutter](https://library.vcvrack.com/HetrickCV/PhasorStutter) |
@@ -2586,19 +2586,19 @@ To make your own, choose **WIDE** or **3U**, press **MAKE A MODULE** above the r
 
 ### Vintage circuits
 
-These follow what happens in the circuit instead of imitating its sound. The filters solve the equations of all their capacitors together with the feedback, at twice the sample rate or more. The oscillators shape their waves from the ramp of the timing capacitor.
+The models track voltages and currents through the circuit. The filters solve the equations of all their capacitors together with the feedback, at twice the sample rate or more. The oscillators shape their waves from the ramp of the timing capacitor.
 
 | Device | Sound, chip or circuit |
 | --- | --- |
-| Castor 43 VCO | **Bright CEM3340.** Saw, pulse, triangle and a sub-oscillator, with a sharp clean edge |
-| Pollux 44 VCO, Pollux F44 | **Raw SSM2030** oscillator and **open SSM2040** filter, which stays wide as the resonance rises |
+| Castor 43 VCO | **Bright oscillator.** Saw, pulse, triangle and a sub-oscillator, with a sharp clean edge |
+| Pollux 44 VCO, Pollux F44 | **Raw oscillator** and **open four-pole filter**, which stays wide as the resonance rises |
 | Mira 45 VCO | **Gliding transistors** in place of a chip. **SHAPE** goes from the triangle over the saw to the pulse |
-| Castor F43 | **Smooth CEM3320.** Four poles that can also band pass and high pass |
-| Mira F45 | **Airy CA3080 SVF.** **MORPH** goes from low pass over notch to high pass, and each of them has a jack |
+| Castor F43 | **Smooth multimode filter.** Four poles that can also band pass and high pass |
+| Mira F45 | **Airy state-variable filter.** **MORPH** goes from low pass over notch to high pass, and each of them has a jack |
 | Mira F49 | **Shifting pole mix.** Four cells and a sum of what stands before and behind each of them. **MODE** takes 15 shapes: low passes, high passes and band passes, notches, filters that only turn the phase, and several of these with a low pass behind |
-| Nix 49 | **Glassy CEM3394.** A whole voice on a chip: an oscillator, a filter that the oscillator can shake, and an amplifier |
-| Castor A43 | **Snappy CEM3310** envelope. With **KEY** high notes are over sooner, and the jack **Time** hurries all of it |
-| Castor A44 | **Clean CEM3360.** An amplifier with pan, which follows its CV in a straight line or in decibels |
+| Nix 49 | **Glassy integrated voice.** An oscillator, a filter with oscillator modulation and an amplifier |
+| Castor A43 | **Snappy envelope**. With **KEY** high notes are over sooner, and the jack **Time** hurries all of it |
+| Castor A44 | **Clean amplifier** with pan and a choice of linear or decibel gain control |
 | Phase A45 | An envelope and an oscillator that bend the pitch, the pulse and the filter, for each voice on its own |
 | Swoop A50 | **A dipping envelope.** It waits **DIP** below where the filter is set, rises to **PEAK** above it, comes back and stays, and goes down again once the key is up |
 | Vector mixer | Four sounds and a stick between them |
@@ -2609,51 +2609,52 @@ These follow what happens in the circuit instead of imitating its sound. The fil
 | Hydra A42 | **Soft looping envelope**, with a delay in front, a hold and a loop |
 | Lyra 46 DCO | **Steady clocked DCO.** A clock sets the pitch and a capacitor draws the ramp |
 | Ion 47 VCO, Ion F47 | **Rubbery transistors** and **squelchy diodes**: an acid oscillator and its ladder |
-| Rhea 48 VCO, Rhea F48 | **Gritty transistors** and a **screaming Korg35**, with a later circuit of OTAs beside it |
-| Lyra F46 | **Silky IR3109**, as 24 or 12 dB low pass, band pass or high pass |
+| Rhea 48 VCO, Rhea F48 | **Gritty transistor oscillator** and a **resonant filter** with selectable diode or OTA circuitry |
+| Lyra F46 | **Smooth OTA filter** with 24 or 12 dB low pass, band pass or high pass |
 | Hydra F41 | **Fat transistor ladder** |
-| RC envelope, Lyra A46 | An envelope whose capacitor charges and discharges, and a **punchy BA662** amplifier |
-| Zorya F51 | **Howling KR140UD12.** Two Soviet amplifiers whose speed follows a current, without any capacitor. They distort when a loud sound is faster than they are |
-| Mimosa F52 | **Dirty CD4069.** Logic chips in the place of amplifiers. The louder, the more they grind |
+| RC envelope, Lyra A46 | An envelope whose capacitor charges and discharges, and a **punchy amplifier** |
+| Zorya F51 | **Slew-limited filter.** Current sets the response speed of the two amplifiers. Loud, fast signals push them into distortion |
+| Mimosa F52 | **Inverter filter.** Logic inverters act as amplifiers and distort as input level rises |
 | Nunki F53 | **Vocal diode bridge.** A string of diodes that screams from about 80 percent of **RESO** on |
 | Kraz 54 osc | **Buzzing gas tubes,** as in the first electronic instruments around 1930. Two lower tubes divide the pitch by **DIVIDE 1** and **DIVIDE 2**, and with less **LOCK** they slip |
 | Noise + S&H, Ring mod | White and pink noise, and a held value. Four diodes |
 
 - **AGE** moves the parts of the eight voices a little apart, as in an instrument that was tuned a while ago. At 0 all voices are alike.
-- **SYNC** of the CEM3340 and of the Mira 45 VCO sets the oscillator back hard, softly or by turning it around. The SSM2030, the Model D and the 921 know the first two.
+- Castor 43 and Mira 45 offer hard, soft and reversing **SYNC**. Pollux 44, Hydra 41 and Hydra 42 offer hard and soft sync.
 - The jack **Lin FM** bends the pitch in cycles instead of octaves, even below zero, so that the note stays in tune.
-- The SSM2040 and the CEM3320 are low passes with 24, 18, 12 or 6 dB per octave, band passes or high passes. The ladder has the four low passes. **BASS** gives back the low tones that resonance takes away.
+- Pollux F44 and Castor F43 work as low passes with 24, 18, 12 or 6 dB per octave, band passes or high passes. The ladder has the four low passes. **BASS** gives back the low tones that resonance takes away.
 
 ![Four Winds: the path of its stick at the left, with a light for each voice, and the vector mixer](../src/app/assets/vector.png)
 
 Drag the stick of the Vector mixer, or the points of the Vector path. Both are two knobs, so clips and MIDI devices can move them as well. The lights show where the voices are.
 
-With these you can build:
+Try these combinations to build your own patches.
 
-| Synthesizer | Modules |
+| Patch | Modules |
 | --- | --- |
-| Prophet-5, the first ones | 2 × Pollux 44 VCO, Pollux F44, 2 × Castor A43, Poly-Mod |
-| Prophet-5, the later ones, and Pro-One | 2 × Castor 43 VCO, Castor F43, 2 × Castor A43, Poly-Mod. Delphi and Kestrel are patches of this kind |
-| Six-Trak, MAX, Split-8 | CEM3394, 2 × Castor A43 |
-| Prophet VS | 4 × Prism 04 osc, Vector mixer, Vector path, Castor F43 with **BASS** in place of its CEM3379, Castor A44 |
-| Prophet-6 | 2 × Mira 45 VCO, Pollux F44 |
-| OB-6 | 2 × Mira 45 VCO, Mira F45. Redwood is a patch of this kind |
-| Xpander, Matrix-12 | 2 × Castor 43 VCO, Mira F49, envelopes, LFOs and Poly-Mods as you need them. Banyan is a patch of this kind |
-| CS-80, CS-60 | Two layers, each with an oscillator, Mira F45 as a high pass, Lyra F46, Swoop A50 and Castor A43. Condor is a patch of this kind |
-| Trigon-6 | 3 × Mira 45 VCO, Hydra F41 |
-| Moog modular | Hydra 42 VCO, Hydra F42, Hydra A42, Castor A44 in place of the 902, Causeway for the 914 |
-| Minimoog | 3 × Hydra 41 VCO, Hydra F41, 2 × Hydra A42. Bison is a patch of this kind |
-| Taurus | 2 × Hydra 41 VCO, Hydra F41, 2 × Hydra A42. Mammoth is a patch of this kind |
-| Prodigy | 2 × Hydra 41 VCO with **SYNC**, Hydra F41, 2 × Hydra A42 |
-| Memorymoog | 3 × Castor 43 VCO, Hydra F41, 2 × Castor A43. Thunderhead is a patch of this kind |
-| Voyager | 3 × Mira 45 VCO or Hydra 41 VCO with **ROUND**, 2 × Hydra F41, one for each side |
+| Raw dual oscillator | 2 × Pollux 44 VCO, Pollux F44, 2 × Castor A43, Phase A45 |
+| Bright sync lead | 2 × Castor 43 VCO, Castor F43, 2 × Castor A43, Phase A45. Delphi and Kestrel are patches of this kind |
+| Integrated voice | Nix 49, 2 × Castor A43 |
+| Vector pad | 4 × Prism 04 osc, Vector mixer, Vector path, Castor F43 with **BASS**, Castor A44 |
+| Discrete oscillator pair | 2 × Mira 45 VCO, Pollux F44 |
+| Wide state-variable pad | 2 × Mira 45 VCO, Mira F45. Redwood is a patch of this kind |
+| Matrix synth | 2 × Castor 43 VCO, Mira F49, envelopes, LFOs and Phase A45 modules as needed. Banyan is a patch of this kind |
+| Dual-layer brass | Two layers, each with an oscillator, Mira F45 as a high pass, Lyra F46, Swoop A50 and Castor A43. Condor is a patch of this kind |
+| Three-oscillator ladder | 3 × Mira 45 VCO, Hydra F41 |
+| Filtered modular voice | Hydra 42 VCO, Hydra F42, Hydra A42, Castor A44 and Causeway E15 |
+| Mono bass and lead | 3 × Hydra 41 VCO, Hydra F41, 2 × Hydra A42. Bison is a patch of this kind |
+| Pedal bass | 2 × Hydra 41 VCO, Hydra F41, 2 × Hydra A42. Mammoth is a patch of this kind |
+| Hard-sync bass | 2 × Hydra 41 VCO with **SYNC**, Hydra F41, 2 × Hydra A42 |
+| Polyphonic ladder | 3 × Castor 43 VCO, Hydra F41, 2 × Castor A43. Thunderhead is a patch of this kind |
+| Stereo dual ladder | 3 × Mira 45 VCO or Hydra 41 VCO with **ROUND**, 2 × Hydra F41, one for each side |
 
-All of these are models of the circuits as published, not measurements of single instruments. The sources are
+The models use published circuit descriptions. They still need comparisons with measured instruments.
 
-- for Sequential and Oberheim, the data sheets of the [SSM2040](https://bitsavers.mirrorservice.org/components/solidStateMusic/SSM2040.pdf), the [SSM2033](https://bitsavers.mirrorservice.org/components/solidStateMusic/SSM2033.pdf), the [SSM2056](https://bitsavers.mirrorservice.org/components/solidStateMusic/SSM2056.pdf) and the [V3320](https://akizukidenshi.com/goodsaffix/v3320.pdf), the [service manual of the Prophet-5](https://archive.org/stream/synthmanual-sequential-circuits-prophet-5-service-manual/sequentialcircuitsprophet-5servicemanual_djvu.txt), the [schematics of the SEM](https://archive.org/details/Oberheim_SEM_1A_Schematics), Electric Druid on the [CEM3320](https://electricdruid.net/cem3320-filter-designs/), and what MAME knows of the [CEM3310](https://raw.githubusercontent.com/mamedev/mame/master/src/devices/sound/cem3310.cpp) and the [CEM3394](https://raw.githubusercontent.com/mamedev/mame/master/src/devices/sound/cem3394.cpp)
-- for Moog, the [patent of the ladder and of the high pass](https://patents.google.com/patent/US3475623A/en), the [service manual of the modular system](https://synthfool.com/docs/Moog/modular/Moog_Modular_System_Service_Manual.pdf) with the drawings of the [904A](https://synthfool.com/docs/Moog/modular/moog_904a.gif), [904B](https://synthfool.com/docs/Moog/modular/moog_904b.gif), [904C](https://synthfool.com/docs/Moog/modular/moog_904c.gif), [914](https://synthfool.com/docs/Moog/modular/moog914schemo.gif) and [921](https://synthfool.com/docs/Moog/modular/moog_921.gif), the [service manual of the Minimoog](https://synthfool.com/docs/Moog/minimoog/Minimoog_Service_Manual.pdf), the [drawing of the Taurus](https://synthfool.com/docs/Moog/taurus1/Moog_Taurus_Schematic.jpg), the page of modularsynthesis.com on the [907A](https://modularsynthesis.com/moog/907/907.htm), a [measured saw of the Voyager](https://link.springer.com/article/10.1155/2011/785103), a [list of synthesizers by chip](https://sdiy.info/wiki/CEM), and Wikipedia on the parts of the [Memorymoog](https://en.wikipedia.org/wiki/Memorymoog), the [Prodigy](https://en.wikipedia.org/wiki/Moog_Prodigy) and the [Voyager](https://en.wikipedia.org/wiki/Minimoog_Voyager)
-- for Zorya, Mimosa, Nunki and Kraz, published schematics of the Polivoks and of the synthesizers with logic filters, a paper of the DAFx conference 2022 on their inverters, the Yusynth version of the diode filter, and descriptions of the Trautonium. How exactly the gas lights, how uneven it is and where the logic chips and Soviet amplifiers reach their ends are partly guesses
-- for the others, Roland's service notes for the SH-101, Tim Stinchcombe's studies of the [diode ladder](https://www.timstinchcombe.co.uk/index.php?pge=diode) and of the [MS-20 filter](http://www.timstinchcombe.co.uk/synth/MS20_study.pdf), Thea Flowers on the [Juno's oscillator](https://blog.thea.codes/the-design-of-the-juno-dco/), and measurements of the [Juno-60's chorus](https://github.com/pendragon-andyh/Juno60)
+- **Voice components.** See the data sheets for the [four-pole filter](https://bitsavers.mirrorservice.org/components/solidStateMusic/SSM2040.pdf), [oscillator](https://bitsavers.mirrorservice.org/components/solidStateMusic/SSM2033.pdf), [envelope](https://bitsavers.mirrorservice.org/components/solidStateMusic/SSM2056.pdf) and [multimode filter](https://akizukidenshi.com/goodsaffix/v3320.pdf), the [dual-oscillator service manual](https://archive.org/stream/synthmanual-sequential-circuits-prophet-5-service-manual/sequentialcircuitsprophet-5servicemanual_djvu.txt) and the [state-variable filter schematics](https://archive.org/details/Oberheim_SEM_1A_Schematics). Additional sources include Electric Druid’s [filter design study](https://electricdruid.net/cem3320-filter-designs/) and the MAME project’s [envelope model](https://raw.githubusercontent.com/mamedev/mame/master/src/devices/sound/cem3310.cpp) and [integrated voice model](https://raw.githubusercontent.com/mamedev/mame/master/src/devices/sound/cem3394.cpp).
+- **Ladders and filter banks.** See the [ladder filter patent](https://patents.google.com/patent/US3475623A/en) and [modular service manual](https://synthfool.com/docs/Moog/modular/Moog_Modular_System_Service_Manual.pdf), with drawings for the [low-pass filter](https://synthfool.com/docs/Moog/modular/moog_904a.gif), [high-pass filter](https://synthfool.com/docs/Moog/modular/moog_904b.gif), [coupler](https://synthfool.com/docs/Moog/modular/moog_904c.gif), [fixed filter bank](https://synthfool.com/docs/Moog/modular/moog914schemo.gif) and [oscillator](https://synthfool.com/docs/Moog/modular/moog_921.gif). The [mono voice manual](https://synthfool.com/docs/Moog/minimoog/Minimoog_Service_Manual.pdf), [pedal bass schematic](https://synthfool.com/docs/Moog/taurus1/Moog_Taurus_Schematic.jpg), modularsynthesis.com’s [fixed filter bank notes](https://modularsynthesis.com/moog/907/907.htm) and a [measured saw waveform](https://link.springer.com/article/10.1155/2011/785103) provide further detail.
+- **Voice layouts.** See the [voice component index](https://sdiy.info/wiki/CEM) and the reference configurations for the [three-oscillator poly](https://en.wikipedia.org/wiki/Memorymoog), [two-oscillator mono](https://en.wikipedia.org/wiki/Moog_Prodigy) and [stereo ladder voice](https://en.wikipedia.org/wiki/Minimoog_Voyager).
+- **Zorya, Mimosa, Nunki and Kraz.** Sources include amplifier and logic-filter schematics, a 2022 DAFx paper on inverters, the Yusynth diode filter design and descriptions of gas-tube oscillators. Ignition, drift and saturation thresholds are approximate.
+- **Other voices.** Sources include mono synth service notes, Tim Stinchcombe’s studies of the [diode ladder](https://www.timstinchcombe.co.uk/index.php?pge=diode) and [resonant filter](http://www.timstinchcombe.co.uk/synth/MS20_study.pdf), Thea Flowers’s work on the [clocked oscillator](https://blog.thea.codes/the-design-of-the-juno-dco/) and published [chorus measurements](https://github.com/pendragon-andyh/Juno60).
 
 ## The lab
 
@@ -3139,7 +3140,7 @@ If the end came while a song was being opened, one of its plug-ins may be the re
 | [src/motion](../src/motion) | Modulation, physics, chaos, evolving patterns, MIDI scheduling and clip capture |
 | [src/rack](../src/rack) | Signals, modules, the tracks, the patch and its compiled plan, plug-ins, and the engine shared with the audio thread |
 | [src/synth](../src/synth) | The oscillators, filters and envelope, ported from GLIESE_710, and the parts of Spectre-Filter and Z1 |
-| [src/analog](../src/analog) | The circuits: the SH-101, those of Moog, and the chips of Roland, Korg, Sequential and Oberheim |
+| [src/analog](../src/analog) | Circuit models for oscillators, filters, amplifiers, envelopes and complete voices |
 | [src/fx](../src/fx) | The effects |
 | [src/midi](../src/midi) | The MIDI effects |
 | [src/theory](../src/theory) | Keys, chords and what follows them, how a score is engraved, and the MIDI and MusicXML files |
@@ -3181,7 +3182,7 @@ If the end came while a song was being opened, one of its plug-ins may be the re
 - **GLIESE_710's string** was 4 to 60 cents flat. Here it is in tune.
 - **Caves R02** has neither the Custom IR model nor the presets of the original. Its EQ shapes the reverb alone unless **EQ ON** says otherwise.
 - **Wolf 16** is a drum with one voice in the original. Playing it by key, its voices, **ONE SHOT** and seven of its eight built-in sounds are new.
-- **Z1's** SEM and Formant filters differ at high cutoffs, where the original howls. The Arc 10 osc has no fixed pitches, key scaling or pitch envelope.
+- **Z1's** state-variable and formant filters differ at high cutoffs, where the original howls. The Arc 10 osc has no fixed pitches, key scaling or pitch envelope.
 - **The Mira F49** adds its taps in the ideal amounts, not with the resistor values of the Xpander, and does not make up for the levels of the shapes as that instrument does. **Coral Reef**, the **Swoop A50** and Condor are built after how such instruments work, not from their circuits.
 
 ## Limits
@@ -3354,13 +3355,13 @@ All sequencers share CLOCK (Off to 8/1), RATE HZ, SEED, SCALE, ROOT, LOW KEY, SP
 |---|---|---|
 | Hydra 41 VCO (Fat transistor core) | Transistor VCO with a thick saw and sync modes, with PWM and age drift. | WAVE, ROUND, PWM AMT, SYNC |
 | Hydra 42 VCO (Pure discrete core) | Discrete-transistor VCO that mixes sine, triangle, saw and pulse, with start and age. | SINE, TRIANGLE, SAW, PULSE |
-| Castor 43 VCO (Bright CEM3340) | Bright CEM3340-style VCO with saw, pulse, triangle and sub levels. | SAW, PULSE, SUB TYPE, SYNC |
-| Pollux 44 VCO (Raw SSM2030) | Raw SSM2030-style VCO with saw, pulse and triangle outputs and linear FM. | WIDTH, PWM AMT, LIN AMT, SYNC |
+| Castor 43 VCO (Bright core) | VCO with saw, pulse, triangle and sub levels. | SAW, PULSE, SUB TYPE, SYNC |
+| Pollux 44 VCO (Raw core) | VCO with saw, pulse and triangle outputs and linear FM. | WIDTH, PWM AMT, LIN AMT, SYNC |
 | Mira 45 VCO (Gliding transistors) | Transistor VCO with a shape control, sub oscillator and four outputs. | SHAPE, SHAPE AMT, SUB, SYNC |
 | Lyra 46 DCO (Steady clocked DCO) | Clocked digitally controlled oscillator with range select and a noise source. | RANGE (16', 8', 4'), SAW, PULSE, SUB |
 | Ion 47 VCO (Rubbery transistors) | Simple transistor VCO with saw and square outputs and age drift. | WAVE (Saw / Square), FM AMT, AGE |
 | Rhea 48 VCO (Gritty transistors) | Gritty transistor VCO with saw, pulse and triangle, curve and age. | SAW, PULSE, TRIANGLE, CURVE |
-| Nix 49 (Glassy CEM3394) | CEM3394-style glassy oscillator with its own built-in filter, cutoff and resonance. | WAVE, CUTOFF, RESO, OSC FM |
+| Nix 49 (Integrated voice) | Glassy oscillator with its own built-in filter, cutoff and resonance. | WAVE, CUTOFF, RESO, OSC FM |
 
 #### Shapers, gates, noise and CV sources
 
@@ -3384,15 +3385,15 @@ All sequencers share CLOCK (Off to 8/1), RATE HZ, SEED, SCALE, ROOT, LOW KEY, SP
 | Flux F02 | Hybrid filter running many classic circuits, with low, band and high outputs mixed in any combination. | MODEL, MODE, CUTOFF, RESO |
 | Hydra F41 | Fat transistor ladder filter with 6, 12, 18 or 24 dB slopes and a bass control. | MODE, CUTOFF, RESO, DRIVE DB |
 | Hydra F42 | Deep dual-ladder filter in low, high, band or reject modes, with a width control that spreads the two ladders. | MODE, CUTOFF, RESO, WIDTH |
-| Pollux F44 | Open SSM2040-style filter with low-pass slopes from 6 to 24 dB, a band mode and a high-pass mode. | MODE, CUTOFF, RESO, KEY |
-| Castor F43 | Smooth CEM3320-style filter with low-pass slopes from 6 to 24 dB, a band mode and a high-pass mode. | MODE, CUTOFF, RESO, DRIVE DB |
-| Mira F45 | Airy CA3080-style state-variable filter giving low, band and high outputs together, with a morph control. | MORPH, BAND, CUTOFF, RESO |
+| Pollux F44 | Open-sounding filter with low-pass slopes from 6 to 24 dB, a band mode and a high-pass mode. | MODE, CUTOFF, RESO, KEY |
+| Castor F43 | Smooth multimode filter with low-pass slopes from 6 to 24 dB, a band mode and a high-pass mode. | MODE, CUTOFF, RESO, DRIVE DB |
+| Mira F45 | Airy state-variable filter giving low, band and high outputs together, with a morph control. | MORPH, BAND, CUTOFF, RESO |
 | Mira F49 | Filter with fifteen modes that move the resonance pole, including notch and phase blends. | MODE, CUTOFF, RESO, BASS |
-| Lyra F46 | Silky IR3109-style filter in low-pass, band or high-pass mode with smooth resonance. | MODE, CUTOFF, RESO, KEY |
+| Lyra F46 | Four-stage OTA filter in low-pass, band or high-pass mode with smooth resonance. | MODE, CUTOFF, RESO, KEY |
 | Ion F47 | Squelchy diode-ladder filter, good for acid bass and snappy sweeps. | CUTOFF, RESO, DRIVE DB, CV AMT |
-| Rhea F48 | Harsh Korg35-style filter, low-pass or high-pass, with a diode or OTA circuit choice. | MODE, CIRCUIT, CUTOFF, RESO |
-| Zorya F51 | Howling KR140UD12-style filter in low-pass, band, high-pass or low-plus-high mode. | MODE, CUTOFF, RESO, DRIVE DB |
-| Mimosa F52 | Dirty CD4069-style filter in four modes, with an edgy, gritty tone. | MODE, CUTOFF, RESO, DRIVE DB |
+| Rhea F48 | Resonant filter, low-pass or high-pass, with a diode or OTA circuit choice. | MODE, CIRCUIT, CUTOFF, RESO |
+| Zorya F51 | Slew-limited filter in low-pass, band, high-pass or low-plus-high mode. | MODE, CUTOFF, RESO, DRIVE DB |
+| Mimosa F52 | Inverter filter in four modes, with an edgy, gritty tone. | MODE, CUTOFF, RESO, DRIVE DB |
 | Nunki F53 | Vocal diode-bridge filter that gives voice-like vowel sweeps. | MODE, CUTOFF, RESO, KEY |
 | Icicle F55 | Experimental filter with Lattice, Orbit and Growl models and a depth control. | MODEL, CUTOFF, DEPTH, RESO |
 | Resin F56 | Filter with coil and bell models that gives metallic, ringing resonance. | MODEL, CUTOFF, RESO, TAP |
@@ -3414,7 +3415,7 @@ All sequencers share CLOCK (Off to 8/1), RATE HZ, SEED, SCALE, ROOT, LOW KEY, SP
 | --- | --- | --- |
 | ADSR | Classic attack, decay, sustain and release envelope triggered by a gate. | ATTACK, DECAY, SUSTAIN, RELEASE |
 | RC envelope | Simple RC-style envelope with an inverse output and velocity control. | ATTACK, DECAY, SUSTAIN, VELO |
-| Castor A43 | Snappy CEM3310-style envelope with time and key-tracking controls. | ATTACK, DECAY, TIME AMT, KEY |
+| Castor A43 | Fast envelope with time and key-tracking controls. | ATTACK, DECAY, TIME AMT, KEY |
 | Hydra A42 | Soft envelope with delay and hold stages that can loop while held or always. | DELAY, HOLD, LOOP, DECAY |
 | Swoop A50 | Dip envelope that falls to a set level, then rises to a peak before decaying. | DIP, PEAK, ATTACK, DECAY |
 | Butte | Contour generator that runs one shape once or repeats it in a round loop from a trigger. | MODE, ATTACK MS, DECAY MS, RANGE |
@@ -3425,8 +3426,8 @@ All sequencers share CLOCK (Off to 8/1), RATE HZ, SEED, SCALE, ROOT, LOW KEY, SP
 
 | Device | What it does | Key controls |
 | --- | --- | --- |
-| Lyra A46 | Punchy BA662-style amplifier stage with drive and velocity response. | LEVEL, CV AMT, VELO, DRIVE DB |
-| Castor A44 | Clean CEM3360-style amplifier with linear or decibel response and pan. | LEVEL, LAW, PAN, CV AMT |
+| Lyra A46 | Punchy amplifier stage with drive and velocity response. | LEVEL, CV AMT, VELO, DRIVE DB |
+| Castor A44 | Clean amplifier with linear or decibel response and pan. | LEVEL, LAW, PAN, CV AMT |
 | Amp | Simple gain stage that scales audio by level, CV and velocity. | LEVEL, CV AMT, VELO |
 | Vector mixer | Blends four sounds using an X/Y stick, with linear or even-power fading. | X, Y, VECTOR, LAW |
 | Vector path | Moves the vector stick through five points over set times, looping or stopping. | TIME 0 to 4, LOOP, SPEED %, TIME AMT |
@@ -3733,22 +3734,22 @@ These fourteen compressors share one set of controls: THRESH, RATIO, ATTACK, REL
 
 #### Amplifier heads used by Buttes and Whales
 
-The heads are chosen with AMP A and AMP B on Buttes X18 (guitar heads) and Whales X19 (bass heads). The "modelled after" column gives the kind of amplifier each head stands for, as the source describes it; no brand names are given there.
+Choose a head with **AMP A** or **AMP B** on Buttes X18 (guitar) and Whales X19 (bass).
 
-| Head | Modelled after | Watts |
+| Head | Circuit and response | Watts |
 | --- | --- | --- |
-| Prairie | Small tweed combo | 15 |
-| Wheatfield | Large tweed combo | 45 |
+| Prairie | Small combo with supply sag | 15 |
+| Wheatfield | Large combo | 45 |
 | Salt Flat | Loud and clean amplifier | 85 |
 | Chalk Cliff | Chiming clean amplifier | 30 |
-| Slate | British lead amplifier | 100 |
-| Granite | British master-volume amplifier | 100 |
-| Lighthouse | Stiff British amplifier | 100 |
+| Slate | Lead amplifier with output-stage drive | 100 |
+| Granite | Master-volume amplifier | 100 |
+| Lighthouse | Stiff, high-headroom amplifier | 100 |
 | Lava Field | High-gain amplifier | 100 |
 | Ice Shelf | Transistor amplifier | 90 |
 | Old Harbor | Studio bass amplifier | 40 |
 | Deep Trench | Stadium bass amplifier | 300 |
-| Peat Bog | British bass amplifier | 100 |
+| Peat Bog | Bass amplifier | 100 |
 | Sequoia | Big iron bass amplifier | 120 |
 | Long Canyon | Old transistor bass amplifier | 200 |
 | Steel Pier | Modern bass amplifier | 300 |
@@ -3873,26 +3874,26 @@ Every instrument that takes notes from the keyboard, a MIDI controller or a clip
 
 | Instrument | What it sounds like | Built from |
 | --- | --- | --- |
-| Vela 08 | An analog synth modelled on the SH-101: one voice of bass and lead, raised to eight independent voices with **2** to **8**. | The Vela 08 module (SH-101 model) with Notes, Pitch and Cutoff inputs, an envelope output and an LFO. |
-| Coral Reef 12 | A divide-down machine with twelve top oscillators and a resonator, so every key has its own tone. | The Coral Reef module: divider oscillators in the style of the Korg PS series, with a Cutoff input. |
-| Delphi 31 | A two-oscillator synth for brass, strings and sync sounds, in the style of the Prophet-5. | Two CEM3340 oscillators, a CEM3320 filter, a CEM3360 amplifier, two CEM3310 envelopes, two Voice modulation modules (Phase A45) and an LFO. |
-| Thunderhead 35 | Polyphonic brass and strings, in the style of the Memorymoog. | Three CEM3340 oscillators, two CEM3310 envelopes, a ladder filter, a CEM3360 amplifier, two Voice modulation modules and two LFOs. |
-| Four Winds 37 | A vector pad that moves between four digital wavetables as the stick travels. | Four wavetable oscillators, a Vector path, a Vector mixer, two CEM3310 envelopes, a CEM3320 filter and a CEM3360 amplifier. |
-| Banyan 38 | A matrix synth with modulation and phase-notch sounds, in the style of the Matrix-12. | Two LFOs, two CEM3340 oscillators, three CEM3310 envelopes, two Voice modulation modules, a pole mixer filter (Mira F49) and a CEM3360 amplifier. |
-| Condor 39 | A two-layer synth with ring modulation and expressive aftertouch, in the style of the CS-80. | Two layers, each with its own oscillator, filter and amplifier; a ring modulator, two swoop envelopes, two CEM3310 envelopes, two SEM and two IR3109 filters, and a mixer. |
+| Vela 08 | An analog bass and lead synth. Set **VOICES** from **2** to **8** for independent notes. | The Vela 08 module with Notes, Pitch and Cutoff inputs, an envelope output and an LFO. |
+| Coral Reef 12 | A divide-down machine with twelve top oscillators and a resonator, so every key has its own tone. | The Coral Reef module uses frequency dividers and a Cutoff input. |
+| Delphi 31 | A two-oscillator synth for brass, strings and sync sounds. | Two Castor 43 oscillators, a Castor F43 filter, a Castor A44 amplifier, two Castor A43 envelopes, two Voice modulation modules (Phase A45) and an LFO. |
+| Thunderhead 35 | Polyphonic brass and strings. | Three Castor 43 oscillators, two Castor A43 envelopes, a ladder filter, a Castor A44 amplifier, two Voice modulation modules and two LFOs. |
+| Four Winds 37 | A vector pad that moves between four digital wavetables as the stick travels. | Four wavetable oscillators, a Vector path, a Vector mixer, two Castor A43 envelopes, a Castor F43 filter and a Castor A44 amplifier. |
+| Banyan 38 | A matrix synth with modulation and phase-notch sounds. | Two LFOs, two Castor 43 oscillators, three Castor A43 envelopes, two Voice modulation modules, a pole mixer filter (Mira F49) and a Castor A44 amplifier. |
+| Condor 39 | A two-layer synth with ring modulation and expressive aftertouch. | Two layers, each with its own oscillator, filter and amplifier; a ring modulator, two swoop envelopes, two Castor A43 envelopes, two Mira F45 and two Lyra F46 filters, and a mixer. |
 
 #### Recent synths (2026)
 
 | Instrument | What it sounds like | Built from |
 | --- | --- | --- |
-| Hornbill 90 | A Japanese cross-modulated brass and lead, with two oscillators that set each other back and bend each other. | Two discrete oscillators cross-modulated and synced, an SEM high pass in front of an IR3109 low pass, two CEM3310 envelopes, a CEM3360 amplifier and an LFO on the pulse width. |
-| Stork 91 | An Italian hybrid pad and brass whose loudness and filter follow how hard each key is struck. | Two Juno-style DCOs, a CEM3320 filter, two CEM3310 envelopes, a CEM3360 amplifier and a slow LFO on the pulse width. |
-| Fjord 92 | A routable poly in which two oscillators are multiplied together and then filtered through a band pass and a low pass. | Two CEM3340 oscillators, a ring modulator, an SEM band filter, a CEM3320 low pass, two CEM3310 envelopes, a CEM3360 amplifier and an LFO on the pulse width. |
-| Monsoon 93 | A sync poly: one clocked oscillator resets the other, and their product sits beside them through a low or band filter. | Two Juno-style DCOs (one syncing the other), a ring modulator, two CEM3310 envelopes, a CEM3320 filter and a CEM3360 amplifier. |
-| Tidepool 94 | An organ, a string section and a synth on the same keys, each with its own route through the instrument. | Organ and lead Juno-style DCOs, a CEM3340 string oscillator, three CEM3310 envelopes (gate, bow, pluck), an IR3109 low pass, three CEM3360 amplifiers and a mixer. |
-| Baobab 95 | A fat four-oscillator lead: the second oscillator sets the first back and the fourth shakes the third, into one filter. | Four CEM3340 oscillators, an LFO, two CEM3310 envelopes, an SSM2040 filter and a CEM3360 amplifier. |
-| Firefly 96 | A digital-analog poly: two wavetable voices feed an analog filter, so digital and analog timbres sit on one key. | Two wavetable oscillators, three CEM3310 envelopes, a CEM3320 filter, a CEM3360 amplifier and an LFO. |
-| Lantern 97 | An additive poly whose two banks of harmonics each move from one spectrum to another as the note goes on. | Two Aspen Grove additive oscillators, a Swoop A50, three CEM3310 envelopes, two CEM3360 amplifiers and a mixer. |
+| Hornbill 90 | A cross-modulated brass and lead patch, with two oscillators that set each other back and bend each other. | Two discrete oscillators cross-modulated and synced, a Mira F45 high pass in front of a Lyra F46 low pass, two Castor A43 envelopes, a Castor A44 amplifier and an LFO on the pulse width. |
+| Stork 91 | A hybrid pad and brass patch whose loudness and filter follow how hard each key is struck. | Two Lyra 46 DCOs, a Castor F43 filter, two Castor A43 envelopes, a Castor A44 amplifier and a slow LFO on the pulse width. |
+| Fjord 92 | A routable poly in which two oscillators are multiplied together and then filtered through a band pass and a low pass. | Two Castor 43 oscillators, a ring modulator, a Mira F45 band filter, a Castor F43 low pass, two Castor A43 envelopes, a Castor A44 amplifier and an LFO on the pulse width. |
+| Monsoon 93 | A sync poly: one clocked oscillator resets the other, and their product sits beside them through a low or band filter. | Two Lyra 46 DCOs (one syncing the other), a ring modulator, two Castor A43 envelopes, a Castor F43 filter and a Castor A44 amplifier. |
+| Tidepool 94 | An organ, a string section and a synth on the same keys, each with its own route through the instrument. | Organ and lead Lyra 46 DCOs, a Castor 43 string oscillator, three Castor A43 envelopes (gate, bow, pluck), a Lyra F46 low pass, three Castor A44 amplifiers and a mixer. |
+| Baobab 95 | A fat four-oscillator lead: the second oscillator sets the first back and the fourth shakes the third, into one filter. | Four Castor 43 oscillators, an LFO, two Castor A43 envelopes, a Pollux F44 filter and a Castor A44 amplifier. |
+| Firefly 96 | A digital-analog poly: two wavetable voices feed an analog filter, so digital and analog timbres sit on one key. | Two wavetable oscillators, three Castor A43 envelopes, a Castor F43 filter, a Castor A44 amplifier and an LFO. |
+| Lantern 97 | An additive poly whose two banks of harmonics each move from one spectrum to another as the note goes on. | Two Aspen Grove additive oscillators, a Swoop A50, three Castor A43 envelopes, two Castor A44 amplifiers and a mixer. |
 | Nimbus | A giant eight-voice vector pad: four corner sounds (warm saw, glass bell, choir, shimmer fifth, hollow pulse, string ensemble, drawbar, sub drone) crossfade under a slow orbit, with a vowel filter and chorus. | A four-corner vector oscillator with wavetable scanning, Lissajous orbit, cross-FM, per-voice analog drift, a four-pole ladder filter, an A-E-I-O-U vowel formant filter, a BBD ensemble chorus and a shimmer bloom. Eight voices, with MPE and polyphonic aftertouch. |
 | Pulsar 8 | A fixed-point acid bass with accent, waveform, drive and slide; **MONO** gives glide and **2** to **8** gives chords. | The FM-1 Pulsar engine as a native instrument: two pages of four knobs (page A: cutoff, resonance, envelope depth, decay; page B: accent, waveform, drive, slide), with MIDI Learn and modulation jacks. |
 | Felucca Analog | Detuned oscillators. | The Felucca-Engines analog engine as a native FM-1 instrument, with eight knobs on two pages. |
@@ -3909,7 +3910,7 @@ Every instrument that takes notes from the keyboard, a MIDI controller or a clip
 
 | Instrument | What it sounds like | Built from |
 | --- | --- | --- |
-| Redwood 36 | Wide pads with a slow, spread body, in the style of the Oberheim OB-6. | Two discrete oscillators, two CEM3310 envelopes, an SEM filter, a CEM3360 amplifier and an LFO. |
+| Redwood 36 | Wide pads with a slow, spread body. | Two discrete oscillators, two Castor A43 envelopes, a Mira F45 filter, a Castor A44 amplifier and an LFO. |
 | Luna Moth 58 | A drifting pad that wanders through chaotic motion as the note holds. | A chaos generator (Whirlpool), a six-stage slope (Switchback), two Chameleon sound engines, a six-way filter (Dragonfly) and an amplifier. |
 | Nightjar 54 | Bowed strings, arco and in ensemble. | An LFO, a bowed-string model (Gossamer, two of them), an estuary mixer, an ADSR envelope, a mixer and an amplifier. |
 
@@ -3917,10 +3918,10 @@ Every instrument that takes notes from the keyboard, a MIDI controller or a clip
 
 | Instrument | What it sounds like | Built from |
 | --- | --- | --- |
-| Kestrel 32 | A mono sync lead in the style of the Pro-One. | Two CEM3340 oscillators, a CEM3320 filter, a CEM3360 amplifier, two CEM3310 envelopes, two Voice modulation modules and an LFO. |
-| Bison 33 | Basses and leads with the fat body of the Minimoog Model D. | Three Hydra 41 transistor oscillators, two Hydra A42 looping envelopes, a Voice modulation module, a ladder filter and a CEM3360 amplifier. |
-| Mammoth 34 | Deep bass pedals and drones from one mono voice. | Two Hydra 41 transistor oscillators, two Hydra A42 looping envelopes, a ladder filter and a CEM3360 amplifier. |
-| Red Fox 57 | An acid bass with a squelchy diode ladder and slides. | A Foothills slope generator, two RC envelopes, a Lyrebird complex oscillator, a diode ladder (Ion F47) and a BA662 amplifier. |
+| Kestrel 32 | A mono lead with hard sync and legato slides. | Two Castor 43 oscillators, a Castor F43 filter, a Castor A44 amplifier, two Castor A43 envelopes, two Voice modulation modules and an LFO. |
+| Bison 33 | Thick basses and leads with a shared ladder filter. | Three Hydra 41 transistor oscillators, two Hydra A42 looping envelopes, a Voice modulation module, a ladder filter and a Castor A44 amplifier. |
+| Mammoth 34 | Deep bass pedals and drones from one mono voice. | Two Hydra 41 transistor oscillators, two Hydra A42 looping envelopes, a ladder filter and a Castor A44 amplifier. |
+| Red Fox 57 | An acid bass with a squelchy diode ladder and slides. | A Foothills slope generator, two RC envelopes, a Lyrebird complex oscillator, a diode ladder (Ion F47) and a Lyra A46 amplifier. |
 | Kelp Forest 51 | A West Coast synth: bongo-like plucks and complex, random lines through a wavefolder and a low-pass gate. | A Dandelion random source, a Foothills slope generator, an LFO, a Lyrebird complex oscillator, a Lumen low-pass gate, an ADSR envelope and an amplifier. |
 
 #### Keys, plucks and voices
@@ -3938,25 +3939,25 @@ Every instrument that takes notes from the keyboard, a MIDI controller or a clip
 
 | Instrument | What it sounds like | Built from |
 | --- | --- | --- |
-| Io 61 | A two-layer acid bass: the wheel moves between two 303-style waveforms, and a low Juno pulse takes its own path through a diode ladder. | A Juno-style DCO, an acid VCO (Ion 47), two RC envelopes, an IR3109 filter, a Vector mixer, a diode ladder and a BA662 amplifier. |
-| Titan 62 | A fat three-oscillator bass: two beating saws through a transistor ladder, with a sub that starts in phase with each attack. | Two Hydra 41 transistor oscillators, a Hydra 42 pure discrete oscillator, two Hydra A42 looping envelopes, a Voice modulation module, a ladder filter and a CEM3360 amplifier. |
-| Triton 63 | A twin-filter sync lead: the second oscillator is tuned a fifth above the first and the two filter generations open apart. | Two Rhea 48 gritty oscillators, a ring modulator, two BA662 amplifiers, a Castor A43, an RC envelope and two Korg35 filters (Rhea F48). |
-| Mercury 64 | A hard-synced sync lead: a pluck bends only the slave oscillator, and the wheel holds the sweep up as the pluck dies away. | Two SSM2030 oscillators (driver and slave), two CEM3310 envelopes, a Voice modulation module, an SSM2040 filter and a CEM3360 amplifier. |
-| Saturn 65 | An orbiting stereo pad: its two oscillators pass each other in stereo as their pulses widen and narrow, and pressure opens the low pass. | An LFO, an RC envelope, a Castor A43, a Juno-style DCO, a CEM3340 oscillator, two IR3109 filters, two CEM3360 amplifiers and a BA662 amplifier. |
-| Neptune 66 | Swelling brass: two swells with different attacks, with a little triangle that keeps the centre when the upper layer opens. | An LFO, a Voice modulation module, two Swoop envelopes, a Castor A43, a discrete oscillator (brass), an SSM2030 (reed), an IR3109 and an SEM filter, and two CEM3360 amplifiers. |
-| Europa 67 | A glass choir: two SEM filters, one a vowel and one a glass tone, fed from two oscillators through a vector mixer. | An LFO, two CEM3310 envelopes, two discrete oscillators, two SEM filters, a Vector mixer and a CEM3360 amplifier. |
-| Vega 68 | Modular bells: two phase-reset oscillators give the third and fifth harmonics in the ring, a fast strike damps only the metal, and the fundamental rings on. | Two Hydra 42 oscillators, two Hydra A42 looping envelopes, a ring modulator, a BA662 hammer, a Hydra F42 band filter and a CEM3360 amplifier. |
-| Kepler-16b | Twin keys: two voice chips of a binary system, where one filter closes as the other opens. | Two CEM3310 envelopes, an LFO, two CEM3394 voice chips, a Vector mixer and a CEM3360 amplifier. |
-| Oberon 70 | A phase clav: a plucked, percussive note with a high-pass strike heard beside a slower, phase-shifted note. | A discrete oscillator, two CEM3310 envelopes, two Pole mixer filters (Mira F49), a BA662 click and a CEM3360 amplifier. |
-| Helix 71 | A rotary organ: three continuously running footages and a short percussion stop, with the wheel speeding the rotation. | An LFO (rotor), three Hydra 42 oscillators, a Hydra A42 looping envelope, an RC envelope, a BA662 stop, a ladder filter and a CEM3360 amplifier. |
-| Andromeda 72 | A vector pad: each key's path passes through four generations of oscillator, with MPE timbre and the wheel on different axes. | A Vector path, two CEM3310 envelopes, four oscillators (SSM2030, CEM3340, Juno-style DCO, discrete), a Vector mixer, a CEM3320 filter and a CEM3360 amplifier. |
+| Io 61 | A two-layer acid bass: the wheel moves between saw and square waves, and a low clocked pulse takes its own path through a diode ladder. | A Lyra 46 DCO, an acid VCO (Ion 47), two RC envelopes, a Lyra F46 filter, a Vector mixer, a diode ladder and a Lyra A46 amplifier. |
+| Titan 62 | A fat three-oscillator bass: two beating saws through a transistor ladder, with a sub that starts in phase with each attack. | Two Hydra 41 transistor oscillators, a Hydra 42 pure discrete oscillator, two Hydra A42 looping envelopes, a Voice modulation module, a ladder filter and a Castor A44 amplifier. |
+| Triton 63 | A twin-filter sync lead: the second oscillator is tuned a fifth above the first and the two filter generations open apart. | Two Rhea 48 gritty oscillators, a ring modulator, two Lyra A46 amplifiers, a Castor A43, an RC envelope and two Korg35 filters (Rhea F48). |
+| Mercury 64 | A hard-sync lead: a pluck bends only the slave oscillator, and the wheel holds the sweep up as the pluck dies away. | Two Pollux 44 oscillators (driver and slave), two Castor A43 envelopes, a Voice modulation module, a Pollux F44 filter and a Castor A44 amplifier. |
+| Saturn 65 | An orbiting stereo pad: its two oscillators pass each other in stereo as their pulses widen and narrow, and pressure opens the low pass. | An LFO, an RC envelope, a Castor A43, a Lyra 46 DCO, a Castor 43 oscillator, two Lyra F46 filters, two Castor A44 amplifiers and a Lyra A46 amplifier. |
+| Neptune 66 | Swelling brass: two swells with different attacks, with a little triangle that keeps the centre when the upper layer opens. | An LFO, a Voice modulation module, two Swoop envelopes, a Castor A43, a discrete oscillator (brass), an Pollux 44 (reed), an Lyra F46 and a Mira F45 filter, and two Castor A44 amplifiers. |
+| Europa 67 | A glass choir: two Mira F45 filters, one a vowel and one a glass tone, fed from two oscillators through a vector mixer. | An LFO, two Castor A43 envelopes, two discrete oscillators, two Mira F45 filters, a Vector mixer and a Castor A44 amplifier. |
+| Vega 68 | Modular bells: two phase-reset oscillators give the third and fifth harmonics in the ring, a fast strike damps only the metal, and the fundamental rings on. | Two Hydra 42 oscillators, two Hydra A42 looping envelopes, a ring modulator, a Lyra A46 hammer, a Hydra F42 band filter and a Castor A44 amplifier. |
+| Kepler-16b | Twin keys: two voice chips of a binary system, where one filter closes as the other opens. | Two Castor A43 envelopes, an LFO, two Nix 49 voice chips, a Vector mixer and a Castor A44 amplifier. |
+| Oberon 70 | A phase clav: a plucked, percussive note with a high-pass strike heard beside a slower, phase-shifted note. | A discrete oscillator, two Castor A43 envelopes, two Pole mixer filters (Mira F49), a Lyra A46 click and a Castor A44 amplifier. |
+| Helix 71 | A rotary organ: three continuously running footages and a short percussion stop, with the wheel speeding the rotation. | An LFO (rotor), three Hydra 42 oscillators, a Hydra A42 looping envelope, an RC envelope, a Lyra A46 stop, a ladder filter and a Castor A44 amplifier. |
+| Andromeda 72 | A vector pad: each key's path passes through four generations of oscillator, with MPE timbre and the wheel on different axes. | A Vector path, two Castor A43 envelopes, four oscillators (Pollux 44, Castor 43, Lyra 46 DCO, discrete), a Vector mixer, a Castor F43 filter and a Castor A44 amplifier. |
 
 #### Cabinets patches
 
 | Instrument | What it sounds like | Built from |
 | --- | --- | --- |
 | Enceladus 81 | Three-VCO brass: a saw and a sharp pulse over a low triangle, with pink noise, and an accent that opens the ladder. | Three discrete oscillators, a noise source, a Spillway saturating mixer, a ladder filter, an RC envelope, a Geyser cycling envelope and a Headwaters amplifier. |
-| Miranda 82 | Ring-mod reed: a triangle times its octave gives strong odd partials, and a short dry burst speaks before the reed swells. | Two discrete oscillators, a ring modulator, an IR3109 filter, an RC envelope, a Geyser cycling envelope and a Headwaters amplifier. |
+| Miranda 82 | Ring-mod reed: a triangle times its octave gives strong odd partials, and a short dry burst speaks before the reed swells. | Two discrete oscillators, a ring modulator, a Lyra F46 filter, an RC envelope, a Geyser cycling envelope and a Headwaters amplifier. |
 | Nereid 83 | A tidal pulse pad: each key starts a repeating sweep of pulse width and pan. | A Geyser cycling envelope, a noise source, a discrete oscillator, a Spillway mixer, a ladder filter, an RC envelope and a Headwaters amplifier. |
 | Pleiades 84 | Three-rank brass: two ranks at concert pitch and one an octave below, with the wheel moving the two pulses apart. | A Trident three-pitch bank, three Hydra 42 oscillators, two Hydra A42 envelopes, a Spillway mixer, a Hydra F42 ladder and a Headwaters amplifier. |
 | Rigel 85 | Linear FM tines: the octave is struck against the fundamental through linear FM, and the wheel adds a third-harmonic modulator. | A Trident bank, three Hydra 42 oscillators, two Hydra A42 envelopes and two Headwaters amplifiers. |
@@ -3969,9 +3970,9 @@ Every instrument that takes notes from the keyboard, a MIDI controller or a clip
 | Grain 24 | A granular synth that plays a sample cloud, from classic grains to glass, choir, tape strings, sub drone, bowed metal or your own sample. | The Grain module: a granular engine with Notes and Position inputs, and up to eight voices. |
 | Sample Keys E1 | A sampling keyboard: your own sounds, folders, `.sfz` and `.multisample` instruments, tuned and looped by listening, with up to 16 voices. | One module with Notes, Pitch, Cutoff and Sample in |
 | Homing Pigeon | Makes no sound of its own: it sends each track's notes to an outside synth over MIDI, on channel 1 to 16 or MPE. | The Homing Pigeon module: one MIDI output per track with a channel selector. |
-| Vostok 87 | A howling duo lead: two raw oscillators beat against each other, and the wheel pushes the filter towards its howl. | Two Rhea 48 gritty oscillators, two RC envelopes, a Zorya F51 howling filter, a BA662 amplifier and an LFO. |
-| Mimas 88 | A dirty logic bass: clocked oscillators into a filter of logic chips, driven into its ends; the wheel moves the pulse. | Two Juno-style DCOs, two RC envelopes, a Mimosa F52 logic filter (CD4069) and a BA662 amplifier. |
-| Umbriel 89 | An undertone choir: the played tone with a fourth and fifth below, through two fixed filters like formants. | A Kraz 54 gas-tube oscillator, an RC envelope, two Nunki F53 vocal diode-bridge filters and a BA662 amplifier. |
+| Vostok 87 | A howling duo lead: two raw oscillators beat against each other, and the wheel pushes the filter towards its howl. | Two Rhea 48 gritty oscillators, two RC envelopes, a Zorya F51 howling filter, a Lyra A46 amplifier and an LFO. |
+| Mimas 88 | A dirty logic bass: clocked oscillators into a filter of logic chips, driven into its ends; the wheel moves the pulse. | Two Lyra 46 DCOs, two RC envelopes, a Mimosa F52 logic filter and a Lyra A46 amplifier. |
+| Umbriel 89 | An undertone choir: the played tone with a fourth and fifth below, through two fixed filters like formants. | A Kraz 54 gas-tube oscillator, an RC envelope, two Nunki F53 vocal diode-bridge filters and a Lyra A46 amplifier. |
 | Voices | Not a sound of its own: the note allocator every patch starts from, with up to eight voices, glide, legato and per-voice outputs for pitch, gate, velocity, pressure and timbre. | The Voices module, with 1 to 8 voices, glide in milliseconds and a legato switch. Every instrument above uses it as its first module. |
 
 ## The channel preamp
@@ -3980,11 +3981,11 @@ Every instrument that takes notes from the keyboard, a MIDI controller or a clip
 
 Every mixer channel has a **Clean** preamp, the first thing the channel does to its input. It sits on the **TONE** page of the sidebar, in the **PRE** box beside the channel fader, and in the mixer strip next to the fader. The channel desk runs in this order: the preamp (with its **DRIVE** and **IRON**), then the channel EQ (the four bands, or an old equalizer when one is chosen), then the channel's own **TRIM**, level and pan, sends and inserts. Clean is the default and does nothing: with **IRON** at Off, the channel passes the signal through unchanged at any **DRIVE** setting. Pick one of the 13 circuits below to add colour, and **IRON** to add a transformer on top.
 
-| Model | Modeled after | What to expect |
+| Model | Circuit | What to expect |
 | --- | --- | --- |
 | **Clean** | Nothing. Direct, no coloration | The default. Passes the signal through unchanged, even with **DRIVE** up |
-| **Triode** | 12AX7 in a common-cathode stage | Single-ended tube. Warm, rounded distortion that builds with **DRIVE**, and the tube settles back after a loud hit |
-| **Pentode** | EF86 screen-grid pentode | Steadier screen than a triode, with a firmer, more even overdrive. Also tube recovery |
+| **Triode** | Common-cathode gain stage | Single-ended tube. Warm, rounded distortion that builds with **DRIVE**, and the tube settles back after a loud hit |
+| **Pentode** | Screen-grid pentode | Steadier screen than a triode, with a firmer, more even overdrive. Also tube recovery |
 | **Class A** | Single-ended silicon transistor, 24 V | Clean-running transistor stage. Gentle, even colour that stays fairly steady as **DRIVE** rises. Its response changes a little with temperature |
 | **Germanium** | Leaky vintage germanium transistor | Soft, leaky and dark. Gives way earlier than the others, and its character moves with temperature |
 | **JFET** | Self-biased junction FET | High-impedance, with a soft, slightly asymmetric bend when driven hard |
@@ -3995,7 +3996,7 @@ Every mixer channel has a **Clean** preamp, the first thing the channel does to 
 | **Cascode** | Stacked dual-triode cascode | Two tubes stacked: a tighter, more forceful tube sound, with tube recovery |
 | **1073 Class-A** | Three-stage British Class-A transistor preamp (BA283-inspired) | Three discrete stages in a row. Full, forward colour that changes a little with temperature |
 | **2520 DOA** | Bipolar differential-pair discrete op-amp (2520-inspired) | Discrete op-amp built from a differential pair, with a more solid, controlled top end |
-| **Vari-Mu Tube** | 6386 remote-cutoff dual triode | Gain falls as the signal gets louder, so loud hits squash more than quiet ones. Tube recovery |
+| **Vari-Mu Tube** | Remote-cutoff dual triode | Gain falls as the signal gets louder, so loud hits squash more than quiet ones. Tube recovery |
 
 The table lists the 13 circuits in [the code](../src/fx/studio.zig). Clean is the 14th choice in the PREAMP menu.
 

@@ -1,13 +1,13 @@
-//! Vesper 80: modular component-modelled 1980s and modern algorithmic reverb.
-//! Combines five classic and modern tank architectures (Hall 480, Plate 250,
-//! Gated RMX, Bloom II, Sanctuary) with era-authentic sample-rate clocking and
+//! Vesper R12. modular component-modelled 1980s and modern algorithmic reverb.
+//! Combines five classic and modern tank architectures (Grand Hall, Foil Plate,
+//! Cut Room, Bloom, Sanctuary) with selectable sample-rate clocking and
 //! 4th-order analog reconstruction filters, variable bit-depth floating-point
-//! converter quantization with noise shaping, dual-band Lexicon bass decay,
+//! converter quantization with noise shaping, dual-band bass decay,
 //! quadrature spin/wander modulation, and physically modelled analog circuitry
 //! color flavors (studio.Circuit + studio.Iron).
 const std = @import("std");
-const d = @import("dsp.zig");
-const studio = @import("studio.zig");
+const d = @import("../../dsp.zig");
+const studio = @import("../../studio.zig");
 const Pair = d.Pair;
 const both = d.both;
 const Info = d.Info;
@@ -17,12 +17,12 @@ const Vesper80 = @This();
 const tau = std.math.tau;
 
 pub const Mode = enum {
-    hall_480,
-    plate_250,
-    gated_rmx,
-    bloom_ii,
+    grand_hall,
+    foil_plate,
+    cut_room,
+    bloom,
     sanctuary,
-    pub const names = [_][]const u8{ "Hall 480", "Plate 250", "Gated RMX", "Bloom II", "Sanctuary" };
+    pub const names = [_][]const u8{ "Grand Hall", "Foil Plate", "Cut Room", "Bloom", "Sanctuary" };
 };
 
 pub const Era = enum {
@@ -52,7 +52,7 @@ pub const Color = enum {
     varimu,
     germanium,
     opamp_80s,
-    pub const names = [_][]const u8{ "Clean", "1073 Class-A", "2520 DOA", "Triode", "Vari-Mu", "Germanium", "80s Op-Amp" };
+    pub const names = [_][]const u8{ "Clean", "3-Stage A", "Bipolar OA", "Triode", "Tube Bias", "Germanium", "Fast IC" };
 };
 
 const lines = 8;
@@ -75,7 +75,7 @@ const lfo_rates = [lines]f32{ 0.41, 0.53, 0.61, 0.71, 0.79, 0.89, 0.97, 1.13 };
 pub const info = Info{
     .name = "Vesper 80",
     .what = "80s & modern reverb",
-    .words = "reverb 80s vintage modern valhalla lexicon 224 480l emt 250 rmx16 midiverb gated hall plate bloom bit rate converter",
+    .words = "reverb 80s vintage modern diffuse clocked gated hall plate bloom bit rate converter",
     .cv = "Decay",
     .mix = 35,
     .params = &.{
@@ -119,7 +119,7 @@ lfo_phase: [lines]f32 = .{ 0.0, 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875 },
 rate: f32,
 
 // Mode & parameter state.
-mode: Mode = .hall_480,
+mode: Mode = .grand_hall,
 era: Era = .v1984,
 bits: Bits = .b16,
 color: Color = .class_a_1073,
@@ -159,7 +159,7 @@ aa_setup: [2]d.Svf.Setup = @splat(.{}),
 quant_err: Pair = both(0),
 dither_seed: u32 = 0x51a7c3d9,
 
-// RMX16 transient-triggered gate envelope.
+// Short transient-triggered gate envelope.
 gate_env: f32 = 0,
 gate_hold: u32 = 0,
 peak_env: f32 = 0,
@@ -284,7 +284,7 @@ pub fn begin(s: *Vesper80, p: Reader(info.params), c: *const Clock) void {
     s.aa_setup[0] = .init(.low, cut, 0.5411961, 0, c.rate);
     s.aa_setup[1] = .init(.low, cut, 1.3065630, 0, c.rate);
 
-    // High-frequency damping pole and Lexicon low-frequency crossover (~260 Hz).
+    // High-frequency damping pole and low-frequency crossover (~260 Hz).
     const damp_hz = 1200.0 + (1.0 - damp) * (1.0 - damp) * 14000.0;
     s.damp_coeff = 1.0 - @exp(-tau * @min(0.45 * c.rate, damp_hz) / c.rate);
     s.bass_coeff = 1.0 - @exp(-tau * 260.0 / c.rate);
@@ -292,11 +292,11 @@ pub fn begin(s: *Vesper80, p: Reader(info.params), c: *const Clock) void {
     // Tank line lengths, gate envelope rates and the DC block pole are the same for the whole block.
     const rate_scale = c.rate / 48000.0;
     const mode_size: f32 = switch (s.mode) {
-        .plate_250 => 0.62,
-        .gated_rmx => 0.52,
-        .bloom_ii => 0.88,
+        .foil_plate => 0.62,
+        .cut_room => 0.52,
+        .bloom => 0.88,
         .sanctuary => 1.28,
-        .hall_480 => 1.0,
+        .grand_hall => 1.0,
     };
     for (&s.base_len, base_tank) |*len, base| len.* = base * rate_scale * s.size * mode_size;
     s.gains_for = -1;
@@ -305,10 +305,10 @@ pub fn begin(s: *Vesper80, p: Reader(info.params), c: *const Clock) void {
     s.dc_coeff = d.corner(8, c.rate);
 }
 
-/// Per-line loop gains for one decay time (mid/high band and Lexicon bass band).
+/// Per-line loop gains for one decay time (mid/high band and bass band).
 fn setGains(s: *Vesper80, decay: f32) void {
     s.gains_for = decay;
-    const rt60_mid = if (s.mode == .gated_rmx) @min(1.6, decay * 2.2) else decay;
+    const rt60_mid = if (s.mode == .cut_room) @min(1.6, decay * 2.2) else decay;
     const rt60_bass = std.math.clamp(rt60_mid * s.bass_mult, 0.10, 28.0);
     for (&s.g_mid, &s.g_bass, s.base_len) |*mid, *bass, base_len| {
         mid.* = @exp(-6.907755 * (base_len / (rt60_mid * s.rate)));
@@ -335,7 +335,7 @@ fn quantize(s: *Vesper80, x: Pair) Pair {
         .b8 => 8.0,
     };
     const is_vintage = s.era != .modern;
-    // In Vintage eras, emulate Lexicon-style floating-point exponent stepping
+    // In Vintage eras, emulate range-switched floating-point exponent stepping
     // (3-bit gain-ranging exponent + mantissa) with 1st-order error-feedback shaping.
     var out: Pair = undefined;
     inline for (0..2) |ch| {
@@ -406,20 +406,20 @@ pub fn tick(s: *Vesper80, in: Pair, _: Pair, cv: f32) Pair {
     // 3. Multi-stage input diffusion (scaled by mode & DIFFUSE).
     const rate_scale = s.rate / 48000.0;
     const diff_gain: f32 = switch (s.mode) {
-        .bloom_ii => 0.45 + 0.34 * s.diffuse,
-        .gated_rmx => 0.35 + 0.30 * s.diffuse,
-        .plate_250 => 0.40 + 0.32 * s.diffuse,
+        .bloom => 0.45 + 0.34 * s.diffuse,
+        .cut_room => 0.35 + 0.30 * s.diffuse,
+        .foil_plate => 0.40 + 0.32 * s.diffuse,
         else => 0.25 + 0.42 * s.diffuse,
     };
     var x = pre;
     for (&s.diffs, base_diff, 0..) |*df, base, idx| {
         const len: usize = @intFromFloat(@round(base * rate_scale * (0.7 + 0.3 * s.size)));
-        // Bloom II adds extra smearing by running all 4 stages strongly; Hall/Plate modulate early density.
-        const g = if (idx < 2) diff_gain else diff_gain * (if (s.mode == .bloom_ii) @as(f32, 0.96) else 0.85);
+        // Bloom adds extra smearing by running all 4 stages strongly; Hall/Plate modulate early density.
+        const g = if (idx < 2) diff_gain else diff_gain * (if (s.mode == .bloom) @as(f32, 0.96) else 0.85);
         x = df.tick(x, @max(4, len), g);
     }
 
-    // 4. 8-channel modulated Hadamard FDN tank with Lexicon dual-band bass decay.
+    // 4. 8-channel modulated Hadamard FDN tank with dual-band bass decay.
     if (cv != s.cv_seen) {
         s.cv_seen = cv;
         s.cv_gain = @exp2(cv);
@@ -427,11 +427,11 @@ pub fn tick(s: *Vesper80, in: Pair, _: Pair, cv: f32) Pair {
     const decay = std.math.clamp(s.decay_s * s.cv_gain, 0.12, 20.0);
     if (decay != s.gains_for) s.setGains(decay);
     const mode_mod: f32 = switch (s.mode) {
-        .gated_rmx => 2.5,
-        .plate_250 => 8.0,
-        .bloom_ii => 16.0,
+        .cut_room => 2.5,
+        .foil_plate => 8.0,
+        .bloom => 16.0,
         .sanctuary => 18.0,
-        .hall_480 => 14.0,
+        .grand_hall => 14.0,
     };
     const mod_samples: f32 = s.mod_depth * rate_scale * mode_mod;
 
@@ -446,7 +446,7 @@ pub fn tick(s: *Vesper80, in: Pair, _: Pair, cv: f32) Pair {
         const g_bass = s.g_bass[k];
 
         const raw = readTank(s.tanks[k], s.tank_heads[k], read_len);
-        // Damp first, then split low band (< 260 Hz) vs mid/high band for independent Lexicon bass decay.
+        // Damp first, then split low band (< 260 Hz) vs mid/high band for independent bass decay.
         // The two bands add up to the damped signal again, so the loop gain never exceeds max(g_bass, g_mid).
         s.damp_lp[k] += (raw - s.damp_lp[k]) * s.damp_coeff;
         const damped = s.damp_lp[k];
@@ -468,7 +468,7 @@ pub fn tick(s: *Vesper80, in: Pair, _: Pair, cv: f32) Pair {
         }
     }
     const norm: f32 = 1.0 / @sqrt(@as(f32, lines));
-    const inj: f32 = if (s.mode == .bloom_ii) 0.28 else 0.36;
+    const inj: f32 = if (s.mode == .bloom) 0.28 else 0.36;
     for (0..lines) |k| {
         const ch_in = if (k % 2 == 0) x[0] else x[1];
         const sign: f32 = if ((k & 2) == 0) 1.0 else -1.0;
@@ -482,8 +482,8 @@ pub fn tick(s: *Vesper80, in: Pair, _: Pair, cv: f32) Pair {
         (tapped[1] + tapped[3] - tapped[5] + tapped[7]) * 0.42,
     };
 
-    // 5. Gated RMX16 NonLin2 transient-triggered hold-and-slam envelope.
-    if (s.mode == .gated_rmx) {
+    // 5. Cut Room transient-triggered hold-and-slam envelope.
+    if (s.mode == .cut_room) {
         const level = @max(@abs(in[0]), @abs(in[1]));
         if (level > s.peak_env) {
             s.peak_env = level;
@@ -518,14 +518,14 @@ test "Vesper 80 runs all modes, eras, bit depths and circuit colors cleanly" {
     const rate: f32 = 48000;
     const clock = Clock{ .rate = rate, .tempo = 120, .playing = true, .frames = 64 };
 
-    // 1. All 5 modes produce bounded, finite stereo sound; Gated RMX closes after hold.
+    // 1. All 5 modes produce bounded, finite stereo sound; Cut Room closes after hold.
     for (0..Mode.names.len) |mode_idx| {
         var s = try Vesper80.init(alloc, rate);
         defer s.deinit(alloc);
         var vals: [info.params.len]f32 = undefined;
         for (info.params, &vals) |param, *v| v.* = @floatFromInt(param.initial);
         vals[0] = @floatFromInt(mode_idx);
-        vals[4] = 400; // 400 ms decay (100 ms gate hold in Gated RMX)
+        vals[4] = 400; // 400 ms decay (100 ms gate hold in Cut Room)
         s.begin(.{ .v = &vals }, &clock);
 
         var peak: f32 = 0;
@@ -539,7 +539,7 @@ test "Vesper 80 runs all modes, eras, bit depths and circuit colors cleanly" {
             if (i > 16000) late_peak = @max(late_peak, @abs(y[0]), @abs(y[1]));
         }
         try testing.expect(peak > 0.02);
-        if (mode_idx == @backingInt(Mode.gated_rmx)) try testing.expect(late_peak < peak * 0.05);
+        if (mode_idx == @backingInt(Mode.cut_room)) try testing.expect(late_peak < peak * 0.05);
     }
 
     // 2. Vintage 1978 era attenuates 14 kHz relative to Modern era.

@@ -65,7 +65,7 @@ const grids = [studio.Circuit.count]f32{ 4.2, 1.5, 1.9, 2.4, 1.7, 0.4, 3.4, 1.3,
 const tubes_hum = [4]f32{ 0.8, 0.45, 0.25, 0.1 };
 const others_hum = [4]f32{ 0.2, 0.8, 0.1, 0.45 };
 
-pub const info = d.Info{ .name = "Glowworm", .what = "Preamp", .words = "preamplifier tube valve transistor transformer console channel saturation warm neve api 1073 312 v72 v76 redd 610 microphone push-pull harmonics", .cv = "Drive", .mix = 100, .params = &.{
+pub const info = d.Info{ .name = "Glowworm", .what = "Preamp", .words = "preamplifier tube valve transistor transformer console channel saturation warm discrete class a op amp microphone push-pull harmonics", .cv = "Drive", .mix = 100, .params = &.{
     d.choice("CIRCUIT", &studio.Circuit.names, 2),                 d.tenths("DRIVE DB", -120, 480, 60),
     d.range("BIAS", -100, 100, 0),                                 d.choice("IRON IN", &studio.Iron.names, 1),
     d.choice("IRON OUT", &studio.Iron.names, 2),                   d.tenths("HISS DB", -1000, -300, -1000),

@@ -17,7 +17,7 @@ const models = [_]Model{
 pub fn describe(k: Kind) *const Module.Descriptor {
     const all = comptime blk: {
         var list: [4]Module.Descriptor = undefined;
-        for (models, 0..) |a, i| list[i] = .{ .name = "King Fly " ++ a.name, .what = a.what, .words = "edp wasp gnat cmos monosynth kobol dco morph modular", .in = &.{ v.cv("Pitch"), v.cv("Gate"), v.cv("Shape"), v.cv("Mod"), v.cv("Touch"), v.audio("Bus"), v.audio("In"), v.cv("Velo") }, .out = &.{ v.audio("Out"), v.audio("DCO"), v.cv("Env") }, .params = &.{
+        for (models, 0..) |a, i| list[i] = .{ .name = "King Fly " ++ a.name, .what = a.what, .words = "cmos monosynth dco morph modular", .in = &.{ v.cv("Pitch"), v.cv("Gate"), v.cv("Shape"), v.cv("Mod"), v.cv("Touch"), v.audio("Bus"), v.audio("In"), v.cv("Velo") }, .out = &.{ v.audio("Out"), v.audio("DCO"), v.cv("Env") }, .params = &.{
             v.range("Tune", -36, 36, a.tune),                                                   v.range("Fine", -100, 100, if (i == 2) 6 else 0),
             v.choice("DCO", &.{ "Twin", "Logic", "Morph", "Sub", "Fold", "Ring", "Input" }, i), v.knob("Shape", a.shape),
             v.range("Glide", 0, 1500, if (i == 3) 72 else 12),                                  v.choice("Mode", &.{ "LP", "BP", "HP", "Notch" }, a.mode),

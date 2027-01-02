@@ -1,13 +1,8 @@
-//! Horizon 80: mega 1980s and modern component-modelled stereo delay.
-//! Combines five iconic architectures (Boss DM-2 MN3005 BBD with NE570
-//! compander, Lexicon PCM 42 variable-clock Doppler + hold, Roland SDE-3000
-//! pre/de-emphasis modulated digital, TC 2290 dynamic ducking ping-pong, and
-//! Eventide H3000 dual micro-pitch delay) with 4-point cubic Hermite
-//! interpolation, Vintage/Modern converter eras, variable bit depth with noise
-//! shaping, and physically modelled analog circuitry color flavors.
+//! Horizon T14. Five stereo delay paths with clock motion, pre-emphasis,
+//! level tracking, paired grains, converter profiles and input coloration.
 const std = @import("std");
-const d = @import("dsp.zig");
-const studio = @import("studio.zig");
+const d = @import("../../dsp.zig");
+const studio = @import("../../studio.zig");
 const Pair = d.Pair;
 const both = d.both;
 const Info = d.Info;
@@ -17,12 +12,12 @@ const Horizon80 = @This();
 const tau = std.math.tau;
 
 pub const Mode = enum {
-    bbd_dm2,
-    pcm42,
-    sde3000,
-    tc2290,
-    h3000_micro,
-    pub const names = [_][]const u8{ "BBD DM-2", "PCM 42", "SDE 3000", "TC 2290", "H3000 Micro" };
+    bucket,
+    clock_sweep,
+    emphasis,
+    duck_echo,
+    detune,
+    pub const names = [_][]const u8{ "Bucket", "Clock Sweep", "Emphasis", "Duck Echo", "Detune" };
 };
 
 pub const Era = enum {
@@ -52,7 +47,7 @@ pub const Color = enum {
     varimu,
     germanium,
     opamp_80s,
-    pub const names = [_][]const u8{ "Clean", "1073 Class-A", "2520 DOA", "Triode", "Vari-Mu", "Germanium", "80s Op-Amp" };
+    pub const names = [_][]const u8{ "Clean", "3-Stage A", "Bipolar OA", "Triode", "Tube Bias", "Germanium", "Fast IC" };
 };
 
 /// Smallest delay line: 262,144 samples per channel (> 5.4 s @ 48 kHz, > 2.7 s @ 96 kHz).
@@ -67,7 +62,7 @@ const pitch_win_48k = 1024.0;
 pub const info = Info{
     .name = "Horizon 80",
     .what = "80s & modern delay",
-    .words = "delay echo 80s bbd dm-2 pcm 42 sde 3000 tc 2290 h3000 micro pitch ducking vintage modern bit rate",
+    .words = "delay echo 80s bbd variable clock compander emphasis micro pitch ducking vintage modern bit rate",
     .cv = "Time",
     .mix = 35,
     .params = &.{
@@ -101,7 +96,7 @@ max_delay: f32 = min_line_cap - 512,
 rate: f32,
 
 // Musical & mode settings.
-mode: Mode = .pcm42,
+mode: Mode = .clock_sweep,
 era: Era = .v1983,
 bits: Bits = .b16,
 color: Color = .class_a_1073,
@@ -125,7 +120,7 @@ cv_seen: f32 = 0,
 cv_gain: f32 = 1,
 dc_coeff: f32 = 0,
 
-// Filters (clock-coupled 4th-order Butterworth, SDE-3000 pre/de-emphasis, feedback LP, DC block).
+// Filters (clock-coupled 4th-order Butterworth, high-band pre/de-emphasis, feedback LP, DC block).
 lp_coeff: f32 = 0.5,
 lp_l: f32 = 0,
 lp_r: f32 = 0,
@@ -146,7 +141,7 @@ held_out: Pair = both(0),
 quant_err: Pair = both(0),
 dither_seed: u32 = 0x3b71a9e5,
 
-// NE570 compander & TC 2290 dynamic ducking envelopes.
+// NE570 compander & Duck Echo dynamic ducking envelopes.
 comp_env_l: f32 = 0.08,
 comp_env_r: f32 = 0.08,
 // The expander has its own followers, on the delayed signal.
@@ -251,10 +246,10 @@ pub fn begin(s: *Horizon80, p: Reader(info.params), c: *const Clock) void {
     if (s.smooth_delay < 0) s.smooth_delay = s.target_delay;
 
     s.glide = switch (s.mode) {
-        .bbd_dm2 => d.reach(160, c.rate),
-        .pcm42 => d.reach(95, c.rate),
-        .sde3000 => d.reach(75, c.rate),
-        .tc2290, .h3000_micro => d.reach(30, c.rate),
+        .bucket => d.reach(160, c.rate),
+        .clock_sweep => d.reach(95, c.rate),
+        .emphasis => d.reach(75, c.rate),
+        .duck_echo, .detune => d.reach(30, c.rate),
     };
     s.feedback = p.part("FEEDBACK");
     s.fb_invert = p.on("INVERT");
@@ -272,7 +267,7 @@ pub fn begin(s: *Horizon80, p: Reader(info.params), c: *const Clock) void {
     s.env_att = d.reach(5.0, c.rate);
     s.env_rel = d.reach(120.0, c.rate);
 
-    // Clock-coupled cutoff for BBD DM-2 (T_d = N / (2 * f_clk), N = 4096).
+    // Clock-coupled cutoff for Bucket (T_d = N / (2 * f_clk), N = 4096).
     const bbd_clock_hz = 4096.0 / (2.0 * @max(0.03, seconds));
     const era_clock: f32 = switch (s.era) {
         .v1981 => 20000.0,
@@ -280,7 +275,7 @@ pub fn begin(s: *Horizon80, p: Reader(info.params), c: *const Clock) void {
         .v1985 => 36000.0,
         .modern => c.rate,
     };
-    const eff_clock = if (s.mode == .bbd_dm2) @min(era_clock, bbd_clock_hz) else era_clock;
+    const eff_clock = if (s.mode == .bucket) @min(era_clock, bbd_clock_hz) else era_clock;
     s.clock_ratio = @min(1.0, eff_clock / c.rate);
 
     const era_cut: f32 = switch (s.era) {
@@ -290,19 +285,19 @@ pub fn begin(s: *Horizon80, p: Reader(info.params), c: *const Clock) void {
         .modern => 0.46 * c.rate,
     };
     const bbd_cut = std.math.clamp(bbd_clock_hz * 0.32, 1100.0, 6200.0);
-    const aa_cut = @min(0.45 * c.rate, if (s.mode == .bbd_dm2) bbd_cut else era_cut);
+    const aa_cut = @min(0.45 * c.rate, if (s.mode == .bucket) bbd_cut else era_cut);
     s.aa_setup[0] = .init(.low, aa_cut, 0.5411961, 0, c.rate);
     s.aa_setup[1] = .init(.low, aa_cut, 1.3065630, 0, c.rate);
 
-    // SDE-3000 complementary analog pre-emphasis / de-emphasis shelves at 3.5 kHz.
+    // high-band complementary analog pre-emphasis / de-emphasis shelves at 3.5 kHz.
     s.pre_em_s = .init(.high_shelf, 3500.0, 0.707, 4.5, c.rate);
     s.de_em_s = .init(.high_shelf, 3500.0, 0.707, -4.5, c.rate);
 
     const fb_cut: f32 = switch (s.mode) {
-        .bbd_dm2 => (1200.0 + tone * 3800.0) * std.math.clamp(0.30 / @max(0.04, seconds), 0.35, 1.0),
-        .pcm42 => 2200.0 + tone * 12500.0,
-        .sde3000 => 2600.0 + tone * 13000.0,
-        .tc2290, .h3000_micro => 3500.0 + tone * 15000.0,
+        .bucket => (1200.0 + tone * 3800.0) * std.math.clamp(0.30 / @max(0.04, seconds), 0.35, 1.0),
+        .clock_sweep => 2200.0 + tone * 12500.0,
+        .emphasis => 2600.0 + tone * 13000.0,
+        .duck_echo, .detune => 3500.0 + tone * 15000.0,
     };
     s.lp_coeff = std.math.clamp(1.0 - @exp(-tau * @min(0.45 * c.rate, fb_cut) / c.rate), 0.01, 0.99);
     s.dc_coeff = d.corner(8, c.rate);
@@ -406,7 +401,7 @@ fn runColor(s: *Horizon80, x: Pair) Pair {
 }
 
 fn microPitch(s: *Horizon80, tap: Pair) Pair {
-    // H3000-style dual crossfaded grain micro-pitch shifter: -9 cents Left, +9 cents Right.
+    // Stereo dual crossfaded grain micro-pitch shifter: -9 cents Left, +9 cents Right.
     const pitch_cap = s.pitch_l.len;
     const pitch_mask = pitch_cap - 1;
     s.pitch_l[s.pitch_head] = tap[0];
@@ -461,15 +456,15 @@ pub fn tick(s: *Horizon80, in: Pair, _: Pair, cv: f32) Pair {
     const lfo_l = if (moving) @sin(tau * s.lfo_phase) else 0;
     const lfo_r = if (moving) @cos(tau * s.lfo_phase) else 0;
 
-    // 2. Input analog color stage + SDE-3000 pre-emphasis + vintage ADC AA filter.
+    // 2. Input analog color stage + high-band pre-emphasis + vintage ADC AA filter.
     var dry_in = s.runColor(in);
-    if (s.mode == .sde3000) dry_in = s.pre_em.tick(&s.pre_em_s, dry_in);
-    if (s.era != .modern or s.mode == .bbd_dm2) {
+    if (s.mode == .emphasis) dry_in = s.pre_em.tick(&s.pre_em_s, dry_in);
+    if (s.era != .modern or s.mode == .bucket) {
         dry_in = s.aa_in[1].tick(&s.aa_setup[1], s.aa_in[0].tick(&s.aa_setup[0], dry_in));
     }
 
     var step_clock = true;
-    if ((s.era != .modern or s.mode == .bbd_dm2) and s.clock_ratio < 0.999) {
+    if ((s.era != .modern or s.mode == .bucket) and s.clock_ratio < 0.999) {
         s.clock_acc += s.clock_ratio;
         if (s.clock_acc >= 1.0) {
             s.clock_acc -= 1.0;
@@ -489,7 +484,7 @@ pub fn tick(s: *Horizon80, in: Pair, _: Pair, cv: f32) Pair {
     const fb_sign: f32 = if (s.fb_invert) -1.0 else 1.0;
     const fb = s.feedback * fb_sign;
 
-    // 4. Dynamic ducking envelope (TC 2290 style, usable in every mode).
+    // 4. Dynamic ducking envelope (Duck Echo style, usable in every mode).
     const mono_abs = 0.5 * (@abs(in[0]) + @abs(in[1]));
     s.duck_env += (if (mono_abs > s.duck_env) s.env_att else s.env_rel) * (mono_abs - s.duck_env);
     const duck_gain = 1.0 / (1.0 + s.duck_amount * 14.0 * s.duck_env);
@@ -504,7 +499,7 @@ pub fn tick(s: *Horizon80, in: Pair, _: Pair, cv: f32) Pair {
     }
     var wet = Pair{ s.lp_l, s.lp_r };
     switch (s.mode) {
-        .bbd_dm2 => {
+        .bucket => {
             const abs_l = @abs(dry_in[0]);
             const abs_r = @abs(dry_in[1]);
             s.comp_env_l += (if (abs_l > s.comp_env_l) s.env_att else s.env_rel) * (abs_l - s.comp_env_l);
@@ -524,23 +519,23 @@ pub fn tick(s: *Horizon80, in: Pair, _: Pair, cv: f32) Pair {
             s.exp_env_r += (if (late_r > s.exp_env_r) s.env_att else s.env_rel) * (late_r - s.exp_env_r);
             wet = .{ s.lp_l * expandGain(s.exp_env_l), s.lp_r * expandGain(s.exp_env_r) };
         },
-        .pcm42, .sde3000 => {
+        .clock_sweep, .emphasis => {
             if (!s.hold) {
                 const q = s.quantize(.{ softLimit(dry_in[0] + s.lp_l * fb), softLimit(dry_in[1] + s.lp_r * fb) });
                 s.line_l[s.head] = q[0];
                 s.line_r[s.head] = q[1];
             }
-            if (s.mode == .sde3000) wet = s.de_em.tick(&s.de_em_s, wet);
+            if (s.mode == .emphasis) wet = s.de_em.tick(&s.de_em_s, wet);
         },
-        .tc2290 => {
+        .duck_echo => {
             if (!s.hold) {
                 const q = s.quantize(.{ softLimit(dry_in[0] + s.lp_r * fb), softLimit(dry_in[1] + s.lp_l * fb) });
                 s.line_l[s.head] = q[0];
                 s.line_r[s.head] = q[1];
             }
-            wet = .{ s.lp_l, -s.lp_r }; // Classic TC 2290 wide phase-inverted right tap
+            wet = .{ s.lp_l, -s.lp_r }; // Classic Duck Echo wide phase-inverted right tap
         },
-        .h3000_micro => {
+        .detune => {
             if (!s.hold) {
                 const q = s.quantize(.{ softLimit(dry_in[0] + s.lp_l * fb), softLimit(dry_in[1] + s.lp_r * fb) });
                 s.line_l[s.head] = q[0];
@@ -552,7 +547,7 @@ pub fn tick(s: *Horizon80, in: Pair, _: Pair, cv: f32) Pair {
     s.head = (s.head + 1) & line_mask;
 
     wet *= both(duck_gain);
-    if (s.era != .modern or s.mode == .bbd_dm2) {
+    if (s.era != .modern or s.mode == .bucket) {
         if (step_clock) s.held_out = wet;
         wet = s.aa_out[1].tick(&s.aa_setup[1], s.aa_out[0].tick(&s.aa_setup[0], s.held_out));
     }
@@ -589,7 +584,7 @@ test "Horizon 80 runs all five architectures, ducking, hold, eras and colors cle
         try testing.expect(echo_peak > 0.03);
     }
 
-    // 2. TC 2290 dynamic ducking attenuates wet echoes while dry input is loud.
+    // 2. Duck Echo dynamic ducking attenuates wet echoes while dry input is loud.
     var unducked: f32 = 0;
     var ducked: f32 = 0;
     for ([_]f32{ 0, 100 }, [_]*f32{ &unducked, &ducked }) |duck_pct, out| {
@@ -597,7 +592,7 @@ test "Horizon 80 runs all five architectures, ducking, hold, eras and colors cle
         defer s.deinit(alloc);
         var vals: [info.params.len]f32 = undefined;
         for (info.params, &vals) |param, *v| v.* = @floatFromInt(param.initial);
-        vals[0] = @floatFromInt(@backingInt(Mode.tc2290));
+        vals[0] = @floatFromInt(@backingInt(Mode.duck_echo));
         vals[5] = 20;
         vals[10] = duck_pct;
         s.begin(.{ .v = &vals }, &clock);
@@ -630,7 +625,7 @@ test "Horizon 80 runs all five architectures, ducking, hold, eras and colors cle
     }
 }
 
-test "Horizon 80 H3000 Micro detunes its echo by cents, not by octaves" {
+test "Horizon 80 Detune detunes its echo by cents, not by octaves" {
     const alloc = testing.allocator;
     for ([_]f32{ 48000, 192000 }) |rate| {
         const clock = Clock{ .rate = rate, .tempo = 120, .playing = true, .frames = 64 };
@@ -638,7 +633,7 @@ test "Horizon 80 H3000 Micro detunes its echo by cents, not by octaves" {
         defer s.deinit(alloc);
         var vals: [info.params.len]f32 = undefined;
         for (info.params, &vals) |param, *v| v.* = @floatFromInt(param.initial);
-        vals[0] = @floatFromInt(@backingInt(Mode.h3000_micro));
+        vals[0] = @floatFromInt(@backingInt(Mode.detune));
         vals[1] = @floatFromInt(@backingInt(Era.modern));
         vals[2] = 0; // Float
         vals[3] = 0; // Clean
@@ -672,7 +667,7 @@ test "Horizon 80 H3000 Micro detunes its echo by cents, not by octaves" {
     }
 }
 
-test "Horizon 80 BBD DM-2 brings an echo back at the level of the hit after the input has stopped" {
+test "Horizon 80 Bucket brings an echo back at the level of the hit after the input has stopped" {
     const alloc = testing.allocator;
     const rate: f32 = 48000;
     const clock = Clock{ .rate = rate, .tempo = 120, .playing = true, .frames = 64 };
@@ -681,7 +676,7 @@ test "Horizon 80 BBD DM-2 brings an echo back at the level of the hit after the 
         defer s.deinit(alloc);
         var vals: [info.params.len]f32 = undefined;
         for (info.params, &vals) |param, *v| v.* = @floatFromInt(param.initial);
-        vals[0] = @floatFromInt(@backingInt(Mode.bbd_dm2));
+        vals[0] = @floatFromInt(@backingInt(Mode.bucket));
         vals[3] = 0; // Clean
         vals[5] = 400; // 400 ms (19200 samples)
         vals[6] = 0; // One echo only

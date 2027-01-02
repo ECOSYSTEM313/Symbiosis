@@ -1,6 +1,6 @@
 const Voice = @import("../../../app/voice.zig");
 const Part = Voice.Part;
-pub const patch = Voice.About{ .name = "Daphne EX", .what = "Optical tape lab", .words = "oram radiophonic derbyshire early electronic optical tape relay barron oscillator experimental modular", .patch = Voice.build(.{
+pub const patch = Voice.About{ .name = "Daphne EX", .what = "Optical tape lab", .words = "early electronic optical tape relay feedback oscillator experimental modular", .patch = Voice.build(.{
     .keys = Part{ .kind = .voices, .row_offset = 1, .set = &.{.{ "VOICES", 1 }} },
     .motor = Part{ .kind = .de_motor, .row_offset = 1 },
     .film = Part{ .kind = .de_film, .row_offset = 1 },

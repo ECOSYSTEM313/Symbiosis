@@ -21,7 +21,7 @@ Hold a key and sweep **Tune** on the second Apex. Compare Free, Soft and Hard sy
 
 **Iris Stack** connects Alloy to Iris. Patch two oscillators into A and B, a slow CV into Balance and an envelope into Env. Follow Out with a gated amplifier.
 
-The Digisound notes informed the phase relationships, band feedback and gain law. Sync resets are sample-aligned. High slave pitches and hard resets can alias.
+Sync resets are sample-aligned. High slave pitches and hard resets can alias.
 
 This is a behavioral model without hardware calibration. Audio is mono per lane. Pitch follows one octave per unit around middle C. [Build a device](../Workshop.md) explains how to expose controls and keep a custom panel.
 

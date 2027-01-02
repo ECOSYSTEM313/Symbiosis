@@ -1,0 +1,16 @@
+{
+  "profile": "two",
+  "patches": [
+    {
+      "kind": "fuzz",
+      "wet": 0.39
+    },
+    {
+      "kind": "plate",
+      "wet": 0.33
+    },
+    {},
+    {}
+  ],
+  "ab": "split"
+}

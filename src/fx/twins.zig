@@ -341,5 +341,5 @@ fn trimOf(b: amps.Build) f32 {
     };
 }
 
-pub const Buttes = Twins("Twin Buttes", "Two guitar amps", "amp amplifier guitar head cab cabinet stack tube valve frankenstein dual rig marshall fender vox mesa hiwatt soldano jazz chorus amp simulator modular", &Amp.guitar, .{ 4, 3 });
-pub const Whales = Twins("Two Whales", "Two bass amps", "amp amplifier bass head cab cabinet stack tube valve frankenstein dual rig ampeg svt portaflex sunn acoustic gallien krueger amp simulator modular biamp", &Amp.bass, .{ 1, 0 });
+pub const Buttes = Twins("Twin Buttes", "Two guitar amps", "amp amplifier guitar head cab cabinet stack tube valve dual rig clean high gain combo amp simulator modular", &Amp.guitar, .{ 4, 3 });
+pub const Whales = Twins("Two Whales", "Two bass amps", "amp amplifier bass head cab cabinet stack tube valve dual rig clean high gain amp simulator modular biamp", &Amp.bass, .{ 1, 0 });

@@ -22,7 +22,7 @@ pub const Mode = enum {
     phases,
     pub const names = [_][]const u8{ "Voice", "Morph", "Common", "Keep", "Carve", "Phases" };
 };
-pub const info = d.Info{ .name = "Amethyst", .what = "Spectral cross", .words = "spectrum cross synthesis morph vocoder formant shift hybrid pvs phase vocoder stencil mask csound two sounds", .side = "Other", .cv = "Blend", .mix = 100, .params = &.{
+pub const info = d.Info{ .name = "Amethyst", .what = "Spectral cross", .words = "spectrum cross synthesis morph vocoder formant shift hybrid phase vocoder stencil mask two sounds", .side = "Other", .cv = "Blend", .mix = 100, .params = &.{
     d.choice("MODE", &Mode.names, 0),   d.knob("BLEND", 100),             d.range("SHIFT", -24, 24, 0),
     d.curved("WIDE HZ", 50, 2000, 300), d.curved("SLOW MS", 1, 4000, 10), d.knob("FLAT", 100),
     d.range("OVER DB", -60, 0, -30),    d.tenths("OUT DB", -240, 240, 0),

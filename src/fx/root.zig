@@ -34,8 +34,8 @@ pub const Elk = @import("elk.zig");
 pub const Canyon = @import("canyon.zig");
 pub const OilCan = @import("oil_can.zig");
 pub const Chamber = @import("chamber.zig");
-pub const Vesper80 = @import("vesper80.zig");
-pub const Horizon80 = @import("horizon80.zig");
+pub const Vesper80 = @import("80s/Space80/vesper80.zig");
+pub const Horizon80 = @import("80s/Dynamic80/horizon80.zig");
 pub const JetStream = @import("jet_stream.zig");
 pub const Vox330 = @import("vox330.zig");
 pub const syrinx = @import("syrinx.zig");
@@ -87,7 +87,7 @@ const Pair = dsp.Pair;
 const both = dsp.both;
 
 /// The order of the menu.
-pub const Kind = enum { eq8, eq3, passive_eq, auto_filter, filter_bank, filter_cube, tuned_bands, utility, compressor, vintage_comp, dual_compressor, five_band_comp, spectral_comp, river_stone, drawn_ducker, procyon, sirius, polaris, regulus, scorpius, altair, spica, algol, capella, canopus, deneb, arcturus, perseids, almanac, gate, limiter, microdynamics, clipper, bass_manager, multiband, drum_bus, console, loudness, preamp, tape_machine, saturator, kiln, pedal, fuzz_pedals, tube_amp, mic_cabinet, twin_buttes, two_whales, wildfire, crusher, bit_logic, garnet, erosion, chorus, bbd_chorus, tall_grass, flanger, jet_stream, tape_wobble, phaser, auto_pan, maple_seed, drawn_steps, shifter, echo, twin_delay, pollen, echo_canyon, oil_can, horizon80, cricket, mockingbird, reverb, crystal_caves, great_basin, cistern, frozen_lake, hot_spring, chamber, vesper80, fossil, sapphire, spectral_freeze, beat_repeat, memory_scramble, time_bender, resonators, cobweb, body, vocoder, vox330, howler, nightingale, dawn, kelpie, still_water, denoiser, foghorn, utterance, narrator, pitch_map, amethyst, wolf_space, elder_bus, z1_chain, ricochet, flecks, cl1_repeat, cl1_memory, rev, c2_saturation, c3_dynamics, c4_forge, d1_pressure };
+pub const Kind = enum { eq8, eq3, passive_eq, auto_filter, filter_bank, filter_cube, tuned_bands, utility, compressor, vintage_comp, dual_compressor, five_band_comp, spectral_comp, river_stone, drawn_ducker, procyon, sirius, polaris, regulus, scorpius, altair, spica, algol, capella, canopus, deneb, arcturus, perseids, almanac, gate, limiter, microdynamics, clipper, bass_manager, multiband, drum_bus, console, loudness, preamp, tape_machine, saturator, kiln, pedal, fuzz_pedals, tube_amp, mic_cabinet, twin_buttes, two_whales, wildfire, crusher, bit_logic, garnet, erosion, chorus, bbd_chorus, tall_grass, flanger, jet_stream, tape_wobble, phaser, auto_pan, maple_seed, drawn_steps, shifter, echo, twin_delay, pollen, echo_canyon, oil_can, horizon80, cricket, mockingbird, reverb, crystal_caves, great_basin, cistern, frozen_lake, hot_spring, chamber, vesper80, fossil, sapphire, spectral_freeze, beat_repeat, memory_scramble, time_bender, resonators, cobweb, body, vocoder, vox330, howler, nightingale, dawn, kelpie, still_water, denoiser, foghorn, utterance, narrator, pitch_map, amethyst, wolf_space, elder_bus, z1_chain, ricochet, flecks, cl1_repeat, cl1_memory, rev, c2_saturation, c3_dynamics, c4_forge, d1_pressure, ecofx4, harmonize80, parallax80, contour80, afterglow80, backspin80, lattice80, latch80 };
 pub const count = std.enums.values(Kind).len;
 fn Type(comptime kind: Kind) type {
     return switch (kind) {
@@ -154,6 +154,14 @@ fn Type(comptime kind: Kind) type {
         .horizon80 => Horizon80,
         .chamber => Chamber,
         .vesper80 => Vesper80,
+        .ecofx4 => @import("80s/ECOFX4/native.zig"),
+        .harmonize80 => @import("80s/Harmonize80/harmonize.zig"),
+        .parallax80 => @import("80s/Parallax80/parallax.zig"),
+        .contour80 => @import("80s/Contour80/contour.zig"),
+        .afterglow80 => @import("80s/Afterglow80/afterglow.zig"),
+        .backspin80 => @import("80s/Backspin80/backspin.zig"),
+        .latch80 => @import("80s/Contour80/latch.zig"),
+        .lattice80 => @import("80s/Space80/lattice.zig"),
         .cricket => Cricket,
         .mockingbird => @import("mockingbird.zig"),
         .crusher => tone.Crusher,
@@ -338,6 +346,14 @@ test {
     _ = OilCan;
     _ = Chamber;
     _ = Vesper80;
+    _ = Type(.ecofx4);
+    _ = Type(.harmonize80);
+    _ = Type(.parallax80);
+    _ = Type(.contour80);
+    _ = Type(.afterglow80);
+    _ = Type(.backspin80);
+    _ = Type(.lattice80);
+    _ = Type(.latch80);
     _ = Horizon80;
     _ = JetStream;
     _ = Loudness;

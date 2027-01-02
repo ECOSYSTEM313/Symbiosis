@@ -14,7 +14,7 @@ const Reader = d.Reader;
 const Tundra = @This();
 const bins = spectrum.bins;
 
-pub const info = d.Info{ .name = "Spectral Comp", .what = "Spectral comp", .words = "spectral compressor tonal balance stabilizer match eq reference mastering upward ott soothe gullfoss", .side = "Side", .env = "Reduce", .mix = 100, .params = &.{
+pub const info = d.Info{ .name = "Spectral Comp", .what = "Spectral comp", .words = "spectral compressor tonal balance stabilizer match eq reference mastering upward", .side = "Side", .env = "Reduce", .mix = 100, .params = &.{
     d.choice("MODE", &.{ "Line", "Own balance", "Side's sound" }, 0), d.knob("AMOUNT", 100),
     d.tenths("LINE DB", -900, 0, -360),                               d.tenths("TILT", -120, 30, -45),
     d.fine("RATIO", 10, 200, 30),                                     d.knob("LIFT", 0),

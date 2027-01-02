@@ -1,0 +1,40 @@
+{
+  "profile": "plus",
+  "patches": [
+    {
+      "kind": "mod_delay",
+      "wet": 0.54,
+      "time": 0.165,
+      "rate": 0.37,
+      "depth": 0.26,
+      "fb": 0.18,
+      "time_cv": 0.4
+    },
+    {
+      "kind": "flange",
+      "wet": 0.63,
+      "rate": 0.12,
+      "depth": 0.71,
+      "fb": -0.35
+    },
+    {
+      "kind": "van_der_pol",
+      "wet": 0.29,
+      "drive": 2.9,
+      "tone": 5250
+    },
+    {
+      "kind": "hall",
+      "wet": 0.4,
+      "pre": 0.029,
+      "decay": 3.8,
+      "tone": 5900
+    }
+  ],
+  "ab": "feedback2",
+  "feedback": 0.46,
+  "balance": 0.58,
+  "source_ohms": 150,
+  "load_ohms": 47000,
+  "master": 0.76
+}

@@ -19,7 +19,7 @@ fn singer(comptime n: []const u8, step: i32, level: i32, pan: i32) [3]d.Param {
 pub const info = Info{
     .name = "Dawn Chorus",
     .what = "Harmony singers",
-    .words = "harmonizer harmoniser harmony vocal voice choir doubler double tracking formant intelligent pitch singers thirds fifths octaver backing",
+    .words = "harmony vocal voice choir doubler double tracking formant intelligent pitch singers thirds fifths octaver backing",
     .cv = "Transpose",
     .whole = true,
     .params = &([_]d.Param{

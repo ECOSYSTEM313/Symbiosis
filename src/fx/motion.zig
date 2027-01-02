@@ -331,7 +331,7 @@ pub const Shifter = struct {
     wide: bool = false,
     feedback: f32 = 0,
     time: f32 = 1,
-    pub const info = Info{ .name = "Passing Star", .what = "Frequency shift", .words = "shifter ring modulator bode", .cv = "Freq", .mix = 100, .params = &.{
+    pub const info = Info{ .name = "Passing Star", .what = "Frequency shift", .words = "frequency shifter ring modulator", .cv = "Freq", .mix = 100, .params = &.{
         d.choice("MODE", &.{ "Shift", "Ring" }, 0), d.range("FREQ", -5000, 5000, 0), d.tenths("FINE HZ", -500, 500, 20),
         d.toggle("WIDE", false),                    d.range("FEEDBACK", 0, 95, 0),   d.curved("TIME MS", 1, 1000, 60),
     } };

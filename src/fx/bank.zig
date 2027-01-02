@@ -121,7 +121,7 @@ const own = blk: {
     a[bands + 1] = d.knob("HIGH", 70);
     break :blk a;
 };
-pub const info = d.Info{ .name = "Causeway", .what = "Fixed filters", .words = "moog 914 907 filter bank murf comb bands pattern", .cv = "Shift", .mix = 100, .params = &(own ++ [_]d.Param{
+pub const info = d.Info{ .name = "Causeway", .what = "Fixed filters", .words = "fixed filter bank stepped comb bands pattern sequencer resonant", .cv = "Shift", .mix = 100, .params = &(own ++ [_]d.Param{
     .{ .name = "COILS", .min = 5, .max = 80, .initial = 20, .log = true },
     d.range("SHIFT", -24, 24, 0),
     d.choice("PATTERN", &patterns, 0),

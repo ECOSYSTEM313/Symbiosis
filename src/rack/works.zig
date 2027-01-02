@@ -171,8 +171,8 @@ const mill_params = blk: {
 const table = blk: {
     @setEvalBranchQuota(20000);
     break :blk std.enums.EnumArray(Kind, Module.Descriptor).init(.{
-        .orb_weaver = .{ .name = "Orb Weaver", .what = "Step sequencer", .words = "cartesian grid rene cv sequencer 16 step pitch gate probability moog 960 sq-10 marbles", .in = &.{ cv("Clock"), cv("Reset"), cv("Down"), cv("Add") }, .out = &.{ cv("Pitch"), cv("Gate"), cv("Round") }, .params = &weaver_params },
-        .cicada = .{ .name = "Cicada", .what = "Clock and rhythms", .words = "clock divider euclidean trigger pulse swing master pamela tempi", .in = &.{ cv("Clock"), cv("Reset") }, .out = &.{ cv("A"), cv("B"), cv("C"), cv("D"), cv("Ramp") }, .params = &cicada_params },
+        .orb_weaver = .{ .name = "Orb Weaver", .what = "Step sequencer", .words = "cartesian grid cv sequencer 16 step pitch gate probability stages", .in = &.{ cv("Clock"), cv("Reset"), cv("Down"), cv("Add") }, .out = &.{ cv("Pitch"), cv("Gate"), cv("Round") }, .params = &weaver_params },
+        .cicada = .{ .name = "Cicada", .what = "Clock and rhythms", .words = "clock divider euclidean trigger pulse swing master timing", .in = &.{ cv("Clock"), cv("Reset") }, .out = &.{ cv("A"), cv("B"), cv("C"), cv("D"), cv("Ramp") }, .params = &cicada_params },
         .stepping_stones = .{ .name = "Stepping Stones", .what = "Quantizer", .words = "quantize scale sample hold pitch notes key", .in = &.{ cv("In"), cv("Trig"), cv("Add") }, .out = &.{ cv("Out"), cv("New") }, .params = &.{
             choice("SCALE", &scale_names, 1),
             choice("ROOT", &root_names, 0),
@@ -208,7 +208,7 @@ const table = blk: {
         } },
         .river_delta = .{ .name = "River Delta", .what = "Voices apart", .words = "split poly polyphonic voices mono channels demultiplex fan out", .in = &.{audio("In")}, .out = &.{ audio("1"), audio("2"), audio("3"), audio("4"), audio("5"), audio("6"), audio("7"), audio("8") }, .params = &.{} },
         .confluence = .{ .name = "Confluence", .what = "Voices together", .words = "merge join poly polyphonic voices mono channels multiplex", .in = &.{ audio("1"), audio("2"), audio("3"), audio("4"), audio("5"), audio("6"), audio("7"), audio("8") }, .out = &.{audio("Out")}, .params = &.{} },
-        .millipede = .{ .name = "Millipede", .what = "Drum sequencer", .words = "xox 808 909 step trigger gate pattern beat grid programmer drum machine rows sixteen accent swing modular", .in = &.{ cv("Clock"), cv("Reset") }, .out = &.{ .{ .name = "Notes", .type = .notes }, cv("1"), cv("2"), cv("3"), cv("4"), cv("5"), cv("6"), cv("7"), cv("8"), cv("Accent") }, .params = &mill_params },
+        .millipede = .{ .name = "Millipede", .what = "Drum sequencer", .words = "step trigger gate pattern beat grid programmer drum machine rows sixteen accent swing modular", .in = &.{ cv("Clock"), cv("Reset") }, .out = &.{ .{ .name = "Notes", .type = .notes }, cv("1"), cv("2"), cv("3"), cv("4"), cv("5"), cv("6"), cv("7"), cv("8"), cv("Accent") }, .params = &mill_params },
         .shift_r8 = .{ .name = "Shift R8", .what = "CV tape loop", .words = "analog analogue shift register sample hold eight taps clock memory loop reverse grain", .in = &.{ cv("In"), cv("Clock"), cv("Reset"), cv("Hold"), cv("Loop"), cv("Reverse") }, .out = &.{ cv("1"), cv("2"), cv("3"), cv("4"), cv("5"), cv("6"), cv("7"), cv("8") }, .params = &.{
             choice("SYNC", &division_names, 2),
             rate_hz,

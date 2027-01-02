@@ -22,7 +22,7 @@ pub fn describe(kind: Kind) *const Module.Descriptor {
         .twin_lag = .{
             .name = "Vesta1 Lag",
             .what = "Dual gate delay",
-            .words = "cabinet moog modular 911A trigger delay gate cascade parallel",
+            .words = "cabinet modular dual trigger delay gate cascade parallel",
             .in = &.{ cv("Gate"), cv("Time"), cv("Reset") },
             .out = &.{ cv("A"), cv("B") },
             .params = &.{ range("A MS", 0, 4000, 95), range("B MS", 0, 4000, 480), vintage.choice("MODE", &.{ "Parallel", "Series" }, 0), range("TIME CV", -100, 100, 50) },
@@ -30,7 +30,7 @@ pub fn describe(kind: Kind) *const Module.Descriptor {
         .prism_cv = .{
             .name = "Vesta1 Prism",
             .what = "Filter CV mixer",
-            .words = "cabinet moog modular 992 routing attenuverter inversion offset",
+            .words = "cabinet modular routing attenuverter inversion offset",
             .in = &.{ cv("A"), cv("B"), cv("C"), cv("D") },
             .out = &.{ cv("Sum"), cv("Inverse") },
             .params = &.{ range("A", -100, 100, 100), range("B", -100, 100, 50), range("C", -100, 100, 25), range("D", -100, 100, 25), range("BIAS", -100, 100, 0) },
@@ -38,7 +38,7 @@ pub fn describe(kind: Kind) *const Module.Descriptor {
         .trident = .{
             .name = "Vesta1 Triad",
             .what = "Three pitches + PWM",
-            .words = "cabinet oscillator controller 921A detune interval spread pulse width",
+            .words = "cabinet oscillator controller detune interval spread pulse width",
             .in = &.{ cv("Pitch"), cv("Bend"), cv("Spread"), cv("PWM") },
             .out = &.{ cv("A"), cv("B"), cv("C"), cv("Width") },
             .params = &.{ range("B TUNE", -24, 24, 0), range("C TUNE", -24, 24, 0), range("DETUNE", 0, 50, 6), range("BEND", -24, 24, 2), range("PWM AMT", -100, 100, 100), range("WIDTH", -100, 100, 0) },
@@ -54,7 +54,7 @@ pub fn describe(kind: Kind) *const Module.Descriptor {
         .spillway = .{
             .name = "Vesta1 Mix",
             .what = "Four into saturation",
-            .words = "cabinet stereo mixer CP3 bias asymmetric drive inverter clean",
+            .words = "cabinet stereo mixer bias asymmetric drive inverter clean",
             .in = &.{ audio("A"), audio("B"), audio("C"), audio("D"), cv("Drive") },
             .out = &.{ audio("Out"), audio("Inverse"), audio("Clean") },
             .params = &.{ knob("A", 50), knob("B", 50), knob("C", 50), knob("D", 50), range("DRIVE DB", 0, 24, 3), range("BIAS", -100, 100, 0), knob("LEVEL", 70) },

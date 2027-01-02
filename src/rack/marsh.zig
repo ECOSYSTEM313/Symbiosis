@@ -81,8 +81,8 @@ const table = blk: {
             range("TIME CV", -100, 100, 50),
             choice("MODE", &.{ "Start anew", "Let finish", "While held" }, 0),
         } },
-        .melody_walker = .{ .name = "Melody Walker", .what = "Wandering melody", .words = "markov chain logistic map chaos random generative sequencer probability melody turing marbles", .in = &.{ cv("Clock"), cv("Reset"), cv("Add"), cv("Leap") }, .out = &.{ cv("Pitch"), cv("Gate"), cv("Value"), cv("Phrase") }, .params = &bower_params },
-        .quad_phase_lfo = .{ .name = "Quad Phase LFO", .what = "Four phases", .words = "quadrature oscillator lfo batumi 281 quad phase harmonic divide multiply modulation", .in = &.{ cv("Rate"), cv("Reset") }, .out = &.{ cv("A"), cv("B"), cv("C"), cv("D"), cv("Round") }, .params = &.{
+        .melody_walker = .{ .name = "Melody Walker", .what = "Wandering melody", .words = "markov chain logistic map chaos random generative sequencer probability melody probability", .in = &.{ cv("Clock"), cv("Reset"), cv("Add"), cv("Leap") }, .out = &.{ cv("Pitch"), cv("Gate"), cv("Value"), cv("Phrase") }, .params = &bower_params },
+        .quad_phase_lfo = .{ .name = "Quad Phase LFO", .what = "Four phases", .words = "quadrature oscillator lfo quad phase harmonic divide multiply modulation", .in = &.{ cv("Rate"), cv("Reset") }, .out = &.{ cv("A"), cv("B"), cv("C"), cv("D"), cv("Round") }, .params = &.{
             choice("SYNC", &round_names, 0),
             .{ .name = "RATE HZ", .min = 1, .max = 100000, .initial = 50, .log = true, .digits = 2 },
             range("CV AMT", -100, 100, 50),
@@ -93,7 +93,7 @@ const table = blk: {
             knob("AMOUNT", 100),
             choice("RANGE", &.{ "-1 to 1", "0 to 1" }, 0),
         } },
-        .twin_tied_filter = .{ .name = "Twin Tied Filter", .what = "Two tied filters", .words = "dual filter linked pair coupled serial parallel twin peaks bandpass vcf resonance stereo formant", .in = &.{ audio("In"), cv("Cutoff"), cv("Pitch"), cv("Apart") }, .out = &.{ audio("Out"), audio("A"), audio("B") }, .params = &.{
+        .twin_tied_filter = .{ .name = "Twin Tied Filter", .what = "Two tied filters", .words = "dual filter linked pair coupled serial parallel dual peak bandpass vcf resonance stereo formant", .in = &.{ audio("In"), cv("Cutoff"), cv("Pitch"), cv("Apart") }, .out = &.{ audio("Out"), audio("A"), audio("B") }, .params = &.{
             curved("CUTOFF", 20, 18000, 700),
             range("APART", -60, 60, 24),
             knob("SHAPE A", 67),

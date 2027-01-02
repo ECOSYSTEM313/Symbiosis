@@ -1,0 +1,28 @@
+{
+  "profile": "plus",
+  "patches": [
+    {
+      "kind": "reverse2",
+      "wet": 0.91,
+      "time": 0.62,
+      "pre": 0.001,
+      "time_cv": 0.5
+    },
+    {
+      "kind": "pitch",
+      "wet": 0.54,
+      "shift": 7
+    },
+    {
+      "kind": "gated",
+      "wet": 0.8,
+      "time": 0.27
+    },
+    {
+      "kind": "plate",
+      "wet": 0.28
+    }
+  ],
+  "join": "parallel",
+  "balance": 0.4
+}

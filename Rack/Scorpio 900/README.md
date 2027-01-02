@@ -23,7 +23,7 @@ Hold a note and turn **Compass → Wet** up to hear the sample-and-hold moving t
 
 **Stellar Cross** connects Cross to Compass. Use two Helix oscillators for X and Y. Patch a clocked Amber into Sweep. Follow Out with Twin and drive its Lin and Exp inputs with different contours.
 
-The supplied Aries notes inspired these circuits. The rack represents nominal ten-volt signals in normalized units. This software has no calibrated hardware voltage output.
+The rack represents nominal ten-volt signals in normalized units. This software has no calibrated hardware voltage output.
 
 This is a behavioral model without hardware calibration. Audio is mono per lane. Pitch follows one octave per unit around middle C. [Build a device](../Workshop.md) explains how to expose controls and keep a custom panel.
 

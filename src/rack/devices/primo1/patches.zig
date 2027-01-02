@@ -3,7 +3,7 @@ const Part = Voice.Part;
 pub const patch = Voice.About{
     .name = "Primo1",
     .what = "Capacitor cabinet",
-    .words = "paia analog ujt linear oscillator",
+    .words = "primo1 analog ujt linear oscillator",
     .patch = Voice.build(.{
         .keys = Part{ .kind = .voices, .set = &.{.{ "VOICES", 4 }} },
         .a = Part{ .kind = .pr_core },

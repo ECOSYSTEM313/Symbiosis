@@ -24,9 +24,9 @@ const Room = struct {
 };
 
 pub const rooms = [_]Room{
-    .{ .name = "Capitol", .dims = .{ 8.4, 5.8, 3.6 }, .tile = 0.96, .horn_hz = 1650 },
-    .{ .name = "Abbey", .dims = .{ 6.7, 4.9, 3.4 }, .tile = 0.93, .horn_hz = 1950 },
-    .{ .name = "Gold Star", .dims = .{ 5.5, 4.1, 3.1 }, .tile = 0.91, .horn_hz = 1400 },
+    .{ .name = "Large Tile", .dims = .{ 8.4, 5.8, 3.6 }, .tile = 0.96, .horn_hz = 1650 },
+    .{ .name = "Mid Tile", .dims = .{ 6.7, 4.9, 3.4 }, .tile = 0.93, .horn_hz = 1950 },
+    .{ .name = "Small Tile", .dims = .{ 5.5, 4.1, 3.1 }, .tile = 0.91, .horn_hz = 1400 },
     .{ .name = "Stairwell", .dims = .{ 4.2, 3.8, 9.5 }, .tile = 0.98, .horn_hz = 1200 },
 };
 
@@ -54,7 +54,7 @@ const base_primes = [lines]f32{ 1103, 1307, 1523, 1747, 1987, 2239, 2503, 2791 }
 pub const info = Info{
     .name = "Echo Chamber",
     .what = "Acoustic tile chamber",
-    .words = "reverb chamber room capitol abbey road gold star vintage acoustic speaker mic tile",
+    .words = "reverb chamber room vintage acoustic speaker mic tile plaster stairwell",
     .cv = "Decay",
     .mix = 30,
     .params = &.{

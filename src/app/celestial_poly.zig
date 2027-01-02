@@ -8,7 +8,7 @@ const build = Voice.build;
 pub const saturn = Voice.About{
     .name = "Saturn",
     .what = "Orbiting stereo pad",
-    .words = "celestial vintage analog roland juno jupiter ir3109 dco cem3340 stereo strings pad pwm aftertouch",
+    .words = "celestial vintage analog ota dco vco stereo strings pad pwm aftertouch",
     .patch = build(.{
         .voices = Part{ .kind = .voices, .set = &.{.{ "CARDS", 1 }} },
         .orbit = Part{ .kind = .lfo, .set = &.{ .{ "RATE HZ", 9 }, .{ "PHASE", 15 } } },
@@ -52,7 +52,7 @@ pub const saturn = Voice.About{
 pub const neptune = Voice.About{
     .name = "Neptune",
     .what = "Swelling brass",
-    .words = "celestial vintage analog yamaha cs-80 cs80 layered brass horn swoop velocity aftertouch vibrato",
+    .words = "celestial vintage analog bipolar contour layered brass horn swoop velocity aftertouch vibrato",
     .patch = build(.{
         .voices = Part{ .kind = .voices, .set = &.{ .{ "CARDS", 1 }, .{ "VIBRATO", 9 }, .{ "VIB HZ", 485 } } },
         .wave = Part{ .kind = .lfo, .set = &.{.{ "RATE HZ", 540 }} },
@@ -103,7 +103,7 @@ pub const neptune = Voice.About{
 pub const europa = Voice.About{
     .name = "Europa",
     .what = "Glass choir",
-    .words = "celestial vintage analog oberheim ob-6 sem glass choir formant strings pad vector aftertouch",
+    .words = "celestial vintage analog multimode glass choir formant strings pad vector aftertouch",
     .patch = build(.{
         .voices = Part{ .kind = .voices, .set = &.{.{ "CARDS", 1 }} },
         .drift = Part{ .kind = .lfo, .set = &.{ .{ "SHAPE", 1 }, .{ "RATE HZ", 21 } } },

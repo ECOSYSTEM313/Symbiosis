@@ -31,7 +31,7 @@ The Stage controls the formants and pulse width. Press harder to lift the forman
 
 ## References and scope
 
-The archived [VCO specification and panel](https://www.oldtech.com/synth/PolyMVCO.html) documents the six range centers, sensitivity, span and narrow pulse. The [LPF](https://www.oldtech.com/synth/PolyMVCLPF.html), [VCA](https://www.oldtech.com/synth/PolyMDVCA.html) and [Random](https://www.oldtech.com/synth/PolyMRandom.html) photos informed the dark faceplates, metal caps and dial markings. See the [Series 2000 list](https://www.oldtech.com/synth/PolyModPList1.html) for the original lineup.
+The oscillator has six range centers, adjustable sensitivity and span, and a narrow pulse setting. Dark faceplates, metal caps and dial scales keep the same layout conventions across the bank.
 
 This native Zig model uses behavioral approximations. The filter topology, oscillator revisions, voltage mapping outside the VCO and leakage are design assumptions pending bench measurements. The 3U adaptation keeps host jacks along the bottom and adds controls for simulation parameters. DSP state is preallocated. No data collection or training is involved.
 

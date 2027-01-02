@@ -1,0 +1,64 @@
+//! Render the actual wide and 3U rack faces without relying on a palette key.
+//! Use as zz_pictures.zig per tools/pictures/README.md.
+const std = @import("std");
+const Ui = @import("../ui.zig");
+const Test = @import("tests.zig").Test;
+const Module = @import("../../rack/module.zig");
+const scale = @import("../screen.zig").scale;
+
+test "80s FX panel pictures" {
+    const alloc = std.testing.allocator;
+    const Shot = struct { kind: Module.Kind, circuit: ?i32 = null, path: ?[]const u8 = null };
+    for ([_]Shot{
+        .{ .kind = .ecofx4 },                                              .{ .kind = .harmonize80 },                                     .{ .kind = .parallax80 },                                        .{ .kind = .afterglow80 },
+        .{ .kind = .contour80 },                                           .{ .kind = .backspin80 },                                      .{ .kind = .latch80 },                                           .{ .kind = .lattice80 },
+        .{ .kind = .horizon80 },                                           .{ .kind = .vesper80 },                                        .{ .kind = .chamber },                                           .{ .kind = .d1_pressure },
+        .{ .kind = .preamp, .circuit = 10, .path = "preamp-three-stage" }, .{ .kind = .preamp, .circuit = 11, .path = "preamp-bipolar" }, .{ .kind = .preamp, .circuit = 12, .path = "preamp-tube-bias" },
+    }) |shot| {
+        const kind = shot.kind;
+        const t = try Test.init();
+        defer t.deinit();
+        const ui = t.ui;
+        ui.low = false;
+        ui.side = false;
+        ui.view = .rack;
+        ui.screen.resize(1700, 1300);
+        const m = try t.s.put(kind, 4, t.s.strip().module.id);
+        if (shot.circuit) |i| {
+            try std.testing.expect(m.setNamed("CIRCUIT", i));
+            try std.testing.expect(m.setNamed("DRIVE DB", 90));
+        }
+        if (kind == .d1_pressure) {
+            try std.testing.expect(m.setNamed("RATIO", 5));
+            try std.testing.expect(m.setNamed("HARMONICS", 1));
+            try std.testing.expect(m.setNamed("KEY HP", 1));
+        }
+        try t.s.engine.publish(&t.s.patch);
+        for ([_]bool{ false, true }) |plate| {
+            if (plate and @import("eighties.zig").forKind(kind) == null) continue;
+            Ui.rack.mode(ui, t.s, .panels, plate);
+            Ui.rack.reveal(ui, t.s, m.id);
+            ui.draw(t.s);
+            const b = Ui.rack.box(ui, m.id) orelse return error.MissingPanel;
+            const g = &ui.screen;
+            const w: usize = @intCast(b.w * scale);
+            const h: usize = @intCast(Ui.rack.height(ui) * scale);
+            const x: usize = @intCast(b.x * scale);
+            const y: usize = @intCast(b.y * scale);
+            try std.testing.expect(y + h <= g.rows and x + w <= g.columns);
+            var header: [48]u8 = undefined;
+            const pre = try std.fmt.bufPrint(&header, "P6\n{d} {d}\n255\n", .{ w, h });
+            const ppm = try alloc.alloc(u8, pre.len + w * h * 3);
+            defer alloc.free(ppm);
+            @memcpy(ppm[0..pre.len], pre);
+            var at = pre.len;
+            for (y..y + h) |row| for (g.pixels[row * g.columns + x ..][0..w]) |pixel| {
+                ppm[at..][0..3].* = .{ @truncate(pixel >> 16), @truncate(pixel >> 8), @truncate(pixel) };
+                at += 3;
+            };
+            var buf: [256]u8 = undefined;
+            const file = try std.fmt.bufPrint(&buf, "/tmp/symbiosis-pictures/{s}{s}.ppm", .{ shot.path orelse @tagName(kind), if (plate) "-3u" else "" });
+            try std.Io.Dir.cwd().writeFile(std.testing.io, .{ .sub_path = file, .data = ppm });
+        }
+    }
+}
