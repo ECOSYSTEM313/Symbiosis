@@ -329,3 +329,15 @@ test "Slice X4 performance pads roll, loop and stop, and the dice repeat" {
     r.seek(0);
     for (a, r.run(a.len)) |x, y| try near(x.audio, y.audio);
 }
+
+test "Slice X4 performance controls follow the existing four-row lock matrix" {
+    try equal(48, P.dest(0));
+    try equal(59, P.ix(.mute_d));
+    try equal(60, P.cell(0, 0));
+    try equal(507, P.lock(3, 15, 5));
+    try equal(508, P.ix(.chaos));
+    try equal(525, P.ix(.fx_throw));
+    try std.testing.expectEqualStrings("D16 LOCK 6", P.params[P.lock(3, 15, 5)].name);
+    try std.testing.expectEqualStrings("CHAOS", P.params[P.ix(.chaos)].name);
+    try std.testing.expectEqualStrings("PAD THROW", P.params[P.ix(.fx_throw)].name);
+}

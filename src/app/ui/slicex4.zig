@@ -217,7 +217,7 @@ pub fn press(ui: *Ui, s: *Session, a: Action, area: Area, x: i32, y: i32, twice:
         .clear, .fill, .shuffle, .restore => {
             if (!history(ui, s)) return;
             if (a.what == .restore) {
-                for (ix(.dest_a)..P.count) |i| m.set(i, P.params[i].initial);
+                for (ix(.dest_a)..P.matrix_end) |i| m.set(i, P.params[i].initial);
             } else {
                 var rng = std.Random.DefaultPrng.init(@intCast(m.get(ix(.seed))));
                 const random = rng.random();
@@ -720,7 +720,12 @@ test "Slice X4 rack opens, TRIG toggles, LOCK edits the selected step, resets an
     try t.click(act(id, .step, 63));
     try t.click(act(id, .mute, 3));
     try eq(1, m.get(ix(.mute_d)));
+    // Restoring the pattern must not reset the performance section.
+    m.set(ix(.chaos), 37);
+    m.set(ix(.fx_throw), 1);
     try t.click(act(id, .restore, 0));
+    try eq(37, m.get(ix(.chaos)));
+    try eq(1, m.get(ix(.fx_throw)));
     try eq(P.Target.filter, P.target(m, 1));
     try eq(0, m.get(ix(.mute_d)));
     try expect(t.ui.key(t.s, 27, .{}));

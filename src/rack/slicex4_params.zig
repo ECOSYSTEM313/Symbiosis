@@ -11,7 +11,13 @@ pub const Target = enum { slice, filter, spectrum, reverb, delay, glitch };
 pub const titles = [_][]const u8{ "SLICE", "FILTER", "SPECTRUM", "REVERB", "DELAY", "GLITCH" };
 pub const repeats = [_]usize{ 1, 2, 3, 4, 6, 8 };
 pub const durations = [_]f32{ 0.125, 0.25, 0.375, 0.5, 0.75, 1, 2 };
-pub const Id = enum {
+// Cable inputs and automation refer to physical offsets. The four rows
+// and their lock matrix keep their original slots even as controls grow.
+pub const globals = 60;
+pub const slots = 6;
+pub const matrix_end = globals + 4 * 16 * (1 + slots);
+
+pub const Id = enum(u16) {
     source,
     hold,
     mode,
@@ -60,8 +66,20 @@ pub const Id = enum {
     range,
     random,
     seed,
+    dest_a,
+    length_a,
+    mute_a,
+    dest_b,
+    length_b,
+    mute_b,
+    dest_c,
+    length_c,
+    mute_c,
+    dest_d,
+    length_d,
+    mute_d,
     // Glitch knobs: the chance that a step is mangled. CHAOS raises all of them.
-    chaos,
+    chaos = matrix_end,
     jump,
     stutter,
     flip,
@@ -80,18 +98,6 @@ pub const Id = enum {
     fx_crush,
     fx_freeze,
     fx_throw,
-    dest_a,
-    length_a,
-    mute_a,
-    dest_b,
-    length_b,
-    mute_b,
-    dest_c,
-    length_c,
-    mute_c,
-    dest_d,
-    length_d,
-    mute_d,
 };
 pub fn ix(id: Id) usize {
     return @backingInt(id);
@@ -112,10 +118,8 @@ pub fn controls(t: Target) []const Id {
         .glitch => &.{ .glitch, .crunch, .roll, .reverse, .pitch, .gate },
     };
 }
-pub const globals = std.enums.values(Id).len;
 pub const none = -101;
-pub const slots = 6;
-pub const count = globals + 4 * 16 * (1 + slots);
+pub const count = ix(.fx_throw) + 1;
 pub fn cell(row: usize, step: usize) usize {
     return globals + (row * 16 + step) * (1 + slots);
 }
@@ -159,18 +163,22 @@ pub const params = blk: {
         knob("CRUNCH", 75),                                                                   knob("COMPRESS", 0),
         knob("RND PITCH", 0),                                                                 range("RND SPAN", 1, 24, 10),
         choice("RND MODE", &.{ "Up", "Bipolar" }, 1),                                         range("SEED", 1, 999, 7),
-        knob("CHAOS", 0),                                                                     knob("JUMP", 0),
-        knob("STUTTER", 0),                                                                   knob("FLIP", 0),
-        knob("WARP", 0),                                                                      knob("BITS", 0),
-        dsp.toggle("PAD X4", false),                                                          dsp.toggle("PAD X8", false),
-        dsp.toggle("PAD X16", false),                                                         dsp.toggle("PAD LOOP", false),
-        dsp.toggle("PAD REVERSE", false),                                                     dsp.toggle("PAD HALF", false),
-        dsp.toggle("PAD OCTAVE", false),                                                      dsp.toggle("PAD STOP", false),
-        dsp.toggle("PAD SCATTER", false),                                                     dsp.toggle("PAD CRUSH", false),
-        dsp.toggle("PAD FREEZE", false),                                                      dsp.toggle("PAD THROW", false),
     };
-    if (base.len != ix(.dest_a)) @compileError("Slice X4 parameter order");
+    const performance = [_]Param{
+        knob("CHAOS", 0),                 knob("JUMP", 0),
+        knob("STUTTER", 0),               knob("FLIP", 0),
+        knob("WARP", 0),                  knob("BITS", 0),
+        dsp.toggle("PAD X4", false),      dsp.toggle("PAD X8", false),
+        dsp.toggle("PAD X16", false),     dsp.toggle("PAD LOOP", false),
+        dsp.toggle("PAD REVERSE", false), dsp.toggle("PAD HALF", false),
+        dsp.toggle("PAD OCTAVE", false),  dsp.toggle("PAD STOP", false),
+        dsp.toggle("PAD SCATTER", false), dsp.toggle("PAD CRUSH", false),
+        dsp.toggle("PAD FREEZE", false),  dsp.toggle("PAD THROW", false),
+    };
+    if (base.len != ix(.dest_a) or ix(.mute_d) + 1 != globals or matrix_end + performance.len != count)
+        @compileError("Slice X4 parameter order");
     a[0..base.len].* = base;
+    a[matrix_end..].* = performance;
     for ("ABCD", 0..) |letter, row| {
         const offset = dest(row);
         a[offset] = choice(&.{ letter, ' ', 'T', 'A', 'R', 'G', 'E', 'T' }, &titles, row);
