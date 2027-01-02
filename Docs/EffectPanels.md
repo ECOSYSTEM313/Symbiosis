@@ -310,22 +310,105 @@ The `CIRCUIT` selector holds thirteen models. All thirteen captures use one stag
 
 [![Glowworm X02 rack panel](EffectPanels/preamp.png)](EffectPanels/preamp.png)
 
-The plots show a modeled test waveform and its harmonics. Yellow bars are even harmonics and teal bars are odd harmonics. Some long circuit names are shortened on the rack. Select any preview to inspect its settings.
+The plots show a modeled test waveform and its harmonics. Yellow bars are even harmonics and teal bars are odd harmonics. Some long circuit names are shortened on the rack. Select a circuit to inspect its settings.
 
-| Circuit | Panel | Modeled stage |
-| --- | --- | --- |
-| **1073 Class-A** | <a href="EffectPanels/preamp-1073.png"><img src="EffectPanels/preamp-1073.png" width="338" alt="Glowworm 1073 Class-A"></a> | Three-stage Class A transistor amplifier |
-| **2520 DOA** | <a href="EffectPanels/preamp-2520.png"><img src="EffectPanels/preamp-2520.png" width="338" alt="Glowworm 2520 DOA"></a> | Discrete op-amp with a bipolar differential pair |
-| **Vari-Mu Tube** | <a href="EffectPanels/preamp-vari-mu.png"><img src="EffectPanels/preamp-vari-mu.png" width="338" alt="Glowworm Vari-Mu Tube"></a> | Remote-cutoff tube pair |
-| **Triode** | <a href="EffectPanels/preamp-triode.png"><img src="EffectPanels/preamp-triode.png" width="338" alt="Glowworm Triode"></a> | Common-cathode tube |
-| **Pentode** | <a href="EffectPanels/preamp-pentode.png"><img src="EffectPanels/preamp-pentode.png" width="338" alt="Glowworm Pentode"></a> | Pentode with a steady screen voltage |
-| **Germanium** | <a href="EffectPanels/preamp-germanium.png"><img src="EffectPanels/preamp-germanium.png" width="338" alt="Glowworm Germanium"></a> | Bipolar transistor with leakage |
-| **JFET** | <a href="EffectPanels/preamp-jfet.png"><img src="EffectPanels/preamp-jfet.png" width="338" alt="Glowworm JFET"></a> | Self-biased junction FET |
-| **Op-amp** | <a href="EffectPanels/preamp-op-amp.png"><img src="EffectPanels/preamp-op-amp.png" width="338" alt="Glowworm Op-amp"></a> | High-gain integrated op-amp |
-| **Push-pull** | <a href="EffectPanels/preamp-push-pull.png"><img src="EffectPanels/preamp-push-pull.png" width="338" alt="Glowworm Push-pull"></a> | Balanced pair of triodes |
-| **Class AB** | <a href="EffectPanels/preamp-class-ab.png"><img src="EffectPanels/preamp-class-ab.png" width="338" alt="Glowworm Class AB"></a> | Complementary output pair |
-| **Discrete** | <a href="EffectPanels/preamp-discrete.png"><img src="EffectPanels/preamp-discrete.png" width="338" alt="Glowworm Discrete"></a> | Asymmetric discrete gain stage |
-| **Cascode** | <a href="EffectPanels/preamp-cascode.png"><img src="EffectPanels/preamp-cascode.png" width="338" alt="Glowworm Cascode"></a> | Stacked triodes |
+[1073 Class-A](#preamp-1073) · [2520 DOA](#preamp-2520) · [Vari-Mu Tube](#preamp-vari-mu) · [Triode](#preamp-triode) · [Pentode](#preamp-pentode) · [Germanium](#preamp-germanium) · [JFET](#preamp-jfet) · [Op-amp](#preamp-op-amp) · [Push-pull](#preamp-push-pull) · [Class AB](#preamp-class-ab) · [Discrete](#preamp-discrete) · [Cascode](#preamp-cascode)
+
+<a id="preamp-1073"></a>
+
+##### 1073 Class-A
+
+Three-stage Class A transistor amplifier.
+
+[![Glowworm 1073 Class-A](EffectPanels/preamp-1073.png)](EffectPanels/preamp-1073.png)
+
+<a id="preamp-2520"></a>
+
+##### 2520 DOA
+
+Discrete op-amp with a bipolar differential pair.
+
+[![Glowworm 2520 DOA](EffectPanels/preamp-2520.png)](EffectPanels/preamp-2520.png)
+
+<a id="preamp-vari-mu"></a>
+
+##### Vari-Mu Tube
+
+Remote-cutoff tube pair.
+
+[![Glowworm Vari-Mu Tube](EffectPanels/preamp-vari-mu.png)](EffectPanels/preamp-vari-mu.png)
+
+<a id="preamp-triode"></a>
+
+##### Triode
+
+Common-cathode tube.
+
+[![Glowworm Triode](EffectPanels/preamp-triode.png)](EffectPanels/preamp-triode.png)
+
+<a id="preamp-pentode"></a>
+
+##### Pentode
+
+Pentode with a steady screen voltage.
+
+[![Glowworm Pentode](EffectPanels/preamp-pentode.png)](EffectPanels/preamp-pentode.png)
+
+<a id="preamp-germanium"></a>
+
+##### Germanium
+
+Bipolar transistor with leakage.
+
+[![Glowworm Germanium](EffectPanels/preamp-germanium.png)](EffectPanels/preamp-germanium.png)
+
+<a id="preamp-jfet"></a>
+
+##### JFET
+
+Self-biased junction FET.
+
+[![Glowworm JFET](EffectPanels/preamp-jfet.png)](EffectPanels/preamp-jfet.png)
+
+<a id="preamp-op-amp"></a>
+
+##### Op-amp
+
+High-gain integrated op-amp.
+
+[![Glowworm Op-amp](EffectPanels/preamp-op-amp.png)](EffectPanels/preamp-op-amp.png)
+
+<a id="preamp-push-pull"></a>
+
+##### Push-pull
+
+Balanced pair of triodes.
+
+[![Glowworm Push-pull](EffectPanels/preamp-push-pull.png)](EffectPanels/preamp-push-pull.png)
+
+<a id="preamp-class-ab"></a>
+
+##### Class AB
+
+Complementary output pair.
+
+[![Glowworm Class AB](EffectPanels/preamp-class-ab.png)](EffectPanels/preamp-class-ab.png)
+
+<a id="preamp-discrete"></a>
+
+##### Discrete
+
+Asymmetric discrete gain stage.
+
+[![Glowworm Discrete](EffectPanels/preamp-discrete.png)](EffectPanels/preamp-discrete.png)
+
+<a id="preamp-cascode"></a>
+
+##### Cascode
+
+Stacked triodes.
+
+[![Glowworm Cascode](EffectPanels/preamp-cascode.png)](EffectPanels/preamp-cascode.png)
 
 <a id="console"></a>
 
@@ -447,7 +530,7 @@ Choose how often a repeat starts with `INTERVAL` and how finely it cuts the audi
 
 #### DICE T11
 
-Start with `CHANCE` and `GRID`, then use `SKIPS` and `BACKS` to introduce gaps and reversals.
+Draw pitch changes or rests in the step display. Use `SKIPS` and `BACKS` to introduce more gaps and reversals.
 
 [![DICE T11 rack panel](EffectPanels/dice.png)](EffectPanels/dice.png)
 

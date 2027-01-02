@@ -445,6 +445,64 @@ Effects, drums and samplers. [Browse the full-size effects panels](Docs/EffectPa
 | <a href="Docs/SliceX4/README.md"><img src="Docs/SliceX4/Panel.png" alt="Slice X4" width="220"></a> | [Slice X4](Docs/SliceX4/README.md) | Four-row loop slicer. |
 | <a href="Docs/SAMPLING_KEYBOARDS.md"><img src="src/app/assets/sample-keys.png" alt="Sample Keys E1" width="220"></a> | [Sample Keys E1](Docs/SAMPLING_KEYBOARDS.md) | Play your own samples. |
 
+<!-- effect-previews -->
+
+<details>
+<summary>Compressors · 33 panels</summary>
+
+| | | | |
+| :---: | :---: | :---: | :---: |
+| <a href="Docs/EffectPanels.md#vintage_comp"><img width="185" src="Docs/EffectPanels/vintage_comp.png" alt="Vintage D02"><br>Vintage D02</a> | <a href="Docs/EffectPanels.md#dual_compressor"><img width="185" src="Docs/EffectPanels/dual_compressor.png" alt="Dual Comp D03"><br>Dual Comp D03</a> | <a href="Docs/EffectPanels.md#d1_pressure"><img width="185" src="Docs/EffectPanels/d1_pressure.png" alt="D1 Pressure"><br>D1 Pressure</a> | <a href="Docs/EffectPanels.md#compressor"><img width="185" src="Docs/EffectPanels/compressor.png" alt="Boa D01"><br>Boa D01</a> |
+| <a href="Docs/EffectPanels.md#procyon"><img width="185" src="Docs/EffectPanels/procyon.png" alt="X_01 Procyon"><br>X_01 Procyon</a> | <a href="Docs/EffectPanels.md#sirius"><img width="185" src="Docs/EffectPanels/sirius.png" alt="X_02 Sirius"><br>X_02 Sirius</a> | <a href="Docs/EffectPanels.md#polaris"><img width="185" src="Docs/EffectPanels/polaris.png" alt="X_03 Polaris"><br>X_03 Polaris</a> | <a href="Docs/EffectPanels.md#regulus"><img width="185" src="Docs/EffectPanels/regulus.png" alt="X_04 Regulus"><br>X_04 Regulus</a> |
+| <a href="Docs/EffectPanels.md#scorpius"><img width="185" src="Docs/EffectPanels/scorpius.png" alt="X_05 Scorpius"><br>X_05 Scorpius</a> | <a href="Docs/EffectPanels.md#altair"><img width="185" src="Docs/EffectPanels/altair.png" alt="X_06 Altair"><br>X_06 Altair</a> | <a href="Docs/EffectPanels.md#spica"><img width="185" src="Docs/EffectPanels/spica.png" alt="X_07 Spica"><br>X_07 Spica</a> | <a href="Docs/EffectPanels.md#algol"><img width="185" src="Docs/EffectPanels/algol.png" alt="X_08 Algol"><br>X_08 Algol</a> |
+| <a href="Docs/EffectPanels.md#capella"><img width="185" src="Docs/EffectPanels/capella.png" alt="X_09 Capella"><br>X_09 Capella</a> | <a href="Docs/EffectPanels.md#canopus"><img width="185" src="Docs/EffectPanels/canopus.png" alt="X_10 Canopus"><br>X_10 Canopus</a> | <a href="Docs/EffectPanels.md#deneb"><img width="185" src="Docs/EffectPanels/deneb.png" alt="X_11 Deneb"><br>X_11 Deneb</a> | <a href="Docs/EffectPanels.md#arcturus"><img width="185" src="Docs/EffectPanels/arcturus.png" alt="X_12 Arcturus"><br>X_12 Arcturus</a> |
+| <a href="Docs/EffectPanels.md#perseids"><img width="185" src="Docs/EffectPanels/perseids.png" alt="X_13 Perseids"><br>X_13 Perseids</a> | <a href="Docs/EffectPanels.md#almanac"><img width="185" src="Docs/EffectPanels/almanac.png" alt="X_14 Almanac"><br>X_14 Almanac</a> | <a href="Docs/EffectPanels.md#five_band_comp"><img width="185" src="Docs/EffectPanels/five_band_comp.png" alt="5-Band D04"><br>5-Band D04</a> | <a href="Docs/EffectPanels.md#spectral_comp"><img width="185" src="Docs/EffectPanels/spectral_comp.png" alt="Spectral D05"><br>Spectral D05</a> |
+| <a href="Docs/EffectPanels.md#multiband"><img width="185" src="Docs/EffectPanels/multiband.png" alt="Chimera D12"><br>Chimera D12</a> | <a href="Docs/EffectPanels.md#river_stone"><img width="185" src="Docs/EffectPanels/river_stone.png" alt="Pebble D06"><br>Pebble D06</a> | <a href="Docs/EffectPanels.md#drawn_ducker"><img width="185" src="Docs/EffectPanels/drawn_ducker.png" alt="Ducker D07"><br>Ducker D07</a> | <a href="Docs/EffectPanels.md#gate"><img width="185" src="Docs/EffectPanels/gate.png" alt="Airlock D08"><br>Airlock D08</a> |
+| <a href="Docs/EffectPanels.md#denoiser"><img width="185" src="Docs/EffectPanels/denoiser.png" alt="Hush D18"><br>Hush D18</a> | <a href="Docs/EffectPanels.md#limiter"><img width="185" src="Docs/EffectPanels/limiter.png" alt="Firmament D09"><br>Firmament D09</a> | <a href="Docs/EffectPanels.md#microdynamics"><img width="185" src="Docs/EffectPanels/microdynamics.png" alt="Finch D10"><br>Finch D10</a> | <a href="Docs/EffectPanels.md#clipper"><img width="185" src="Docs/EffectPanels/clipper.png" alt="Timber D11"><br>Timber D11</a> |
+| <a href="Docs/EffectPanels.md#drum_bus"><img width="185" src="Docs/EffectPanels/drum_bus.png" alt="Stampede D13"><br>Stampede D13</a> | <a href="Docs/EffectPanels.md#loudness"><img width="185" src="Docs/EffectPanels/loudness.png" alt="Tidemark D14"><br>Tidemark D14</a> | <a href="Docs/EffectPanels.md#transient"><img width="185" src="Docs/EffectPanels/transient.png" alt="Transient D15"><br>Transient D15</a> | <a href="Docs/EffectPanels.md#utility"><img width="185" src="Docs/EffectPanels/utility.png" alt="Compass D16"><br>Compass D16</a> |
+| <a href="Docs/EffectPanels.md#macros"><img width="185" src="Docs/EffectPanels/macros.png" alt="Macros"><br>Macros</a> |  |  |  |
+
+</details>
+
+<details>
+<summary>Preamps · 15 panels</summary>
+
+| | | | |
+| :---: | :---: | :---: | :---: |
+| <a href="Docs/EffectPanels.md#preamp"><img width="185" src="Docs/EffectPanels/preamp.png" alt="Glowworm X02"><br>Glowworm X02</a> | <a href="Docs/EffectPanels.md#preamp-1073"><img width="185" src="Docs/EffectPanels/preamp-1073.png" alt="1073 Class-A"><br>1073 Class-A</a> | <a href="Docs/EffectPanels.md#preamp-2520"><img width="185" src="Docs/EffectPanels/preamp-2520.png" alt="2520 DOA"><br>2520 DOA</a> | <a href="Docs/EffectPanels.md#preamp-vari-mu"><img width="185" src="Docs/EffectPanels/preamp-vari-mu.png" alt="Vari-Mu Tube"><br>Vari-Mu Tube</a> |
+| <a href="Docs/EffectPanels.md#preamp-triode"><img width="185" src="Docs/EffectPanels/preamp-triode.png" alt="Triode"><br>Triode</a> | <a href="Docs/EffectPanels.md#preamp-pentode"><img width="185" src="Docs/EffectPanels/preamp-pentode.png" alt="Pentode"><br>Pentode</a> | <a href="Docs/EffectPanels.md#preamp-germanium"><img width="185" src="Docs/EffectPanels/preamp-germanium.png" alt="Germanium"><br>Germanium</a> | <a href="Docs/EffectPanels.md#preamp-jfet"><img width="185" src="Docs/EffectPanels/preamp-jfet.png" alt="JFET"><br>JFET</a> |
+| <a href="Docs/EffectPanels.md#preamp-op-amp"><img width="185" src="Docs/EffectPanels/preamp-op-amp.png" alt="Op-amp"><br>Op-amp</a> | <a href="Docs/EffectPanels.md#preamp-push-pull"><img width="185" src="Docs/EffectPanels/preamp-push-pull.png" alt="Push-pull"><br>Push-pull</a> | <a href="Docs/EffectPanels.md#preamp-class-ab"><img width="185" src="Docs/EffectPanels/preamp-class-ab.png" alt="Class AB"><br>Class AB</a> | <a href="Docs/EffectPanels.md#preamp-discrete"><img width="185" src="Docs/EffectPanels/preamp-discrete.png" alt="Discrete"><br>Discrete</a> |
+| <a href="Docs/EffectPanels.md#preamp-cascode"><img width="185" src="Docs/EffectPanels/preamp-cascode.png" alt="Cascode"><br>Cascode</a> | <a href="Docs/EffectPanels.md#console"><img width="185" src="Docs/EffectPanels/console.png" alt="Conflux X01"><br>Conflux X01</a> | <a href="Docs/EffectPanels.md#color"><img width="185" src="Docs/EffectPanels/color.png" alt="Color X13"><br>Color X13</a> |  |
+
+</details>
+
+<details>
+<summary>Delays · 18 panels</summary>
+
+| | | | |
+| :---: | :---: | :---: | :---: |
+| <a href="Docs/EffectPanels.md#horizon80"><img width="185" src="Docs/EffectPanels/horizon80.png" alt="Horizon T14"><br>Horizon T14</a> | <a href="Docs/EffectPanels.md#echo_canyon"><img width="185" src="Docs/EffectPanels/echo_canyon.png" alt="Canyon T04"><br>Canyon T04</a> | <a href="Docs/EffectPanels.md#oil_can"><img width="185" src="Docs/EffectPanels/oil_can.png" alt="Oil Can T13"><br>Oil Can T13</a> | <a href="Docs/EffectPanels.md#echo"><img width="185" src="Docs/EffectPanels/echo.png" alt="Valley T01"><br>Valley T01</a> |
+| <a href="Docs/EffectPanels.md#twin_delay"><img width="185" src="Docs/EffectPanels/twin_delay.png" alt="Binary T02"><br>Binary T02</a> | <a href="Docs/EffectPanels.md#cricket"><img width="185" src="Docs/EffectPanels/cricket.png" alt="Cricket T05"><br>Cricket T05</a> | <a href="Docs/EffectPanels.md#mockingbird"><img width="185" src="Docs/EffectPanels/mockingbird.png" alt="Mimic T06"><br>Mimic T06</a> | <a href="Docs/EffectPanels.md#pollen"><img width="185" src="Docs/EffectPanels/pollen.png" alt="Pollen T03"><br>Pollen T03</a> |
+| <a href="Docs/EffectPanels.md#rainfall"><img width="185" src="Docs/EffectPanels/rainfall.png" alt="Rainfall T12"><br>Rainfall T12</a> | <a href="Docs/EffectPanels.md#ricochet"><img width="185" src="Docs/EffectPanels/ricochet.png" alt="Ricochet T15"><br>Ricochet T15</a> | <a href="Docs/EffectPanels.md#beat_repeat"><img width="185" src="Docs/EffectPanels/beat_repeat.png" alt="Rattle T07"><br>Rattle T07</a> | <a href="Docs/EffectPanels.md#dice"><img width="185" src="Docs/EffectPanels/dice.png" alt="DICE T11"><br>DICE T11</a> |
+| <a href="Docs/EffectPanels.md#memory_scramble"><img width="185" src="Docs/EffectPanels/memory_scramble.png" alt="Scramble T08"><br>Scramble T08</a> | <a href="Docs/EffectPanels.md#time_bender"><img width="185" src="Docs/EffectPanels/time_bender.png" alt="Bender T09"><br>Bender T09</a> | <a href="Docs/EffectPanels.md#flecks"><img width="185" src="Docs/EffectPanels/flecks.png" alt="Flecks T16"><br>Flecks T16</a> | <a href="Docs/EffectPanels.md#cl1_repeat"><img width="185" src="Docs/EffectPanels/cl1_repeat.png" alt="CL1 Repeat"><br>CL1 Repeat</a> |
+| <a href="Docs/EffectPanels.md#cl1_memory"><img width="185" src="Docs/EffectPanels/cl1_memory.png" alt="CL1 Memory"><br>CL1 Memory</a> | <a href="Docs/EffectPanels.md#slice_x4"><img width="185" src="Docs/EffectPanels/slice_x4.png" alt="Slice X4"><br>Slice X4</a> |  |  |
+
+</details>
+
+<details>
+<summary>Reverbs · 13 panels</summary>
+
+| | | | |
+| :---: | :---: | :---: | :---: |
+| <a href="Docs/EffectPanels.md#vesper80"><img width="185" src="Docs/EffectPanels/vesper80.png" alt="Vesper R12"><br>Vesper R12</a> | <a href="Docs/EffectPanels.md#rev"><img width="185" src="Docs/EffectPanels/rev.png" alt="Rev"><br>Rev</a> | <a href="Docs/EffectPanels.md#great_basin"><img width="185" src="Docs/EffectPanels/great_basin.png" alt="Basin R03"><br>Basin R03</a> | <a href="Docs/EffectPanels.md#reverb"><img width="185" src="Docs/EffectPanels/reverb.png" alt="Temple R01"><br>Temple R01</a> |
+| <a href="Docs/EffectPanels.md#crystal_caves"><img width="185" src="Docs/EffectPanels/crystal_caves.png" alt="Caves R02"><br>Caves R02</a> | <a href="Docs/EffectPanels.md#cistern"><img width="185" src="Docs/EffectPanels/cistern.png" alt="Cistern R04"><br>Cistern R04</a> | <a href="Docs/EffectPanels.md#frozen_lake"><img width="185" src="Docs/EffectPanels/frozen_lake.png" alt="Glacier R05"><br>Glacier R05</a> | <a href="Docs/EffectPanels.md#hot_spring"><img width="185" src="Docs/EffectPanels/hot_spring.png" alt="Spring R06"><br>Spring R06</a> |
+| <a href="Docs/EffectPanels.md#chamber"><img width="185" src="Docs/EffectPanels/chamber.png" alt="Chamber R11"><br>Chamber R11</a> | <a href="Docs/EffectPanels.md#fossil"><img width="185" src="Docs/EffectPanels/fossil.png" alt="Fossil R07"><br>Fossil R07</a> | <a href="Docs/EffectPanels.md#wolf_space"><img width="185" src="Docs/EffectPanels/wolf_space.png" alt="Wolf Echo R08"><br>Wolf Echo R08</a> | <a href="Docs/EffectPanels.md#spectral_freeze"><img width="185" src="Docs/EffectPanels/spectral_freeze.png" alt="Freeze R09"><br>Freeze R09</a> |
+| <a href="Docs/EffectPanels.md#sapphire"><img width="185" src="Docs/EffectPanels/sapphire.png" alt="Sapphire R10"><br>Sapphire R10</a> |  |  |  |
+
+</details>
+
+<!-- end-effect-previews -->
+
 ### MIDI
 
 Notes, sequencing and control messages.
@@ -571,6 +629,7 @@ Mixing, recording and playing live.
 | Picture | Device | What it is |
 | --- | --- | --- |
 | <a href="Docs/CircuitBench.md"><img src="Rack/Dark%20Lord/Preview/Bench.png" alt="Circuit Bench" width="220"></a> | [Circuit Bench](Docs/CircuitBench.md) | Build and measure a circuit in the Studio IDE. |
+| <a href="Docs/CircuitBench.md#offline-tests"><img src="Docs/CircuitTest.png" alt="Offline circuit test" width="220"></a> | [Offline circuit tests](Docs/CircuitBench.md#offline-tests) | Inspect a waveform, check the solver and compare a scope capture. |
 | <a href="Docs/GUIDE.md#mixing"><img src="src/app/assets/mix.png" alt="Mix and Mixer Window" width="220"></a> | [Mix and Mixer Window](Docs/GUIDE.md#mixing) | Channels, sends, VCAs, scenes. |
 | <a href="Docs/MIXING.md"><img src="src/app/assets/studio.png" alt="Mastering chain" width="220"></a> | [Mastering chain](Docs/MIXING.md) | Console, tape, limiter, loudness. |
 | <a href="Docs/GUIDE.md#emerald-the-sound-analyser"><img src="src/app/assets/emerald.png" alt="Emerald analyser" width="220"></a> | [Emerald analyser](Docs/GUIDE.md#emerald-the-sound-analyser) | Compare spectra. |

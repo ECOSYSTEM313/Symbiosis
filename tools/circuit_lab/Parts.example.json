@@ -1,0 +1,17 @@
+[
+  {"ref":"Rin","kind":"resistor","amount":10000,"tolerance":1,"origin":"nominal","source":"Panasonic ERJ3EKF1002V / chip resistor"},
+  {"ref":"Rload","kind":"resistor","amount":68000,"tolerance":1,"origin":"nominal","source":"Panasonic ERJ3EKF6802V / chip resistor"},
+  {"ref":"C1","kind":"capacitor","amount":1,"tolerance":5,"origin":"nominal","source":"TDK C1608C0G1H102J080AA / C0G"},
+  {"ref":"C10","kind":"capacitor","amount":10,"tolerance":5,"origin":"nominal","source":"TDK C1608C0G1H103J080AA / C0G"},
+  {"ref":"C100","kind":"capacitor","amount":100,"tolerance":10,"origin":"nominal","source":"TDK C1608X7R1H104K080AA / X7R"},
+  {"ref":"Rpad","kind":"resistor","amount":4700,"tolerance":1,"origin":"simulated","source":"Synthetic example / lower clipper drive impedance"},
+  {"ref":"Cshunt","kind":"capacitor","amount":2.2,"tolerance":5,"origin":"simulated","source":"Synthetic example / clipper high frequency bypass"},
+
+  {"ref":"Rsource","kind":"resistor","amount":38000,"tolerance":1,"origin":"simulated","source":"Classic tone bridge / driving stage equivalent"},
+  {"ref":"Rslope","kind":"resistor","amount":100000,"tolerance":1,"origin":"simulated","source":"Classic tone bridge / slope"},
+  {"ref":"Ctreble","kind":"capacitor","amount":0.25,"tolerance":5,"origin":"simulated","source":"Classic tone bridge / treble"},
+  {"ref":"Cbass","kind":"capacitor","amount":100,"tolerance":5,"origin":"simulated","source":"Classic tone bridge / bass"},
+  {"ref":"Cmid","kind":"capacitor","amount":47,"tolerance":5,"origin":"simulated","source":"Classic tone bridge / mid"},
+  {"ref":"Rtreble","kind":"resistor","amount":125000,"tolerance":10,"origin":"simulated","source":"Classic tone bridge / half of the centered treble pot"},
+  {"ref":"Rprobe","kind":"resistor","amount":1000000,"tolerance":1,"origin":"simulated","source":"Classic tone bridge / probe load"}
+]

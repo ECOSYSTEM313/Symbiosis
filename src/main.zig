@@ -39,9 +39,11 @@ const usage = Fm1.help ++
     \\                                   file. Without bars or options these are 8 bars, 2
     \\                                   seconds more, and 16 bits. "saved" takes the
     \\                                   options that the project was exported with.
-    \\Symbiosis picture FILE.bmp [BEAT] [grid|timeline|rack|rack-3u|circuit-bench|rack-core|rack-strips|rack-zoom=PERCENT|patch-bay|cables|lab|studio|clip-view|session|dj|controls|controls-mixer|controls-steps|set-list|preflight|reference=SONG|touch-grid|quick-mix|touch-size=0..4|clip-style=NAME|mixer-window|stage-display|fm1-panel|slice-x4|slice-x4-rack|s5|s5-matrix|s5-color|s5-vector|s5-stack|poly-editor|poly-card=KIND|ion-p8|ion-p8-circuit|ion-p8-env|ion-p8-matrix|ion-p8-motion|ion-p8-presets|ion-p8-cards|ion-p8-rack|wave16|wave16-matrix|wave16-presets|wave16-rack|wing-setup|wing-remote|wing-patch|model24] [locked] [clip|notes|chord-pads|chrono|chrono-tracks|players|canyon|canyon-pads|groovebox|tracker|score|automation|chords|chord-sheet|tuning|tuning=NAME|lyrics|devices|mix|hardware-stack|midi|audio|cv|cv-in|cv-tune|settings-audio|settings-midi|settings-sh4d|settings-xd|settings-pro800|pro800-widget|pro8000-widget|pro8000-capture|pro800-library|pro800-morph|analog-setup|analog-kobol|analog-cat|analog-k2|analog-model-d|analog-widget|analog-library|analog-settings|wing-daw|deepmind-setup|deepmind-editor|deepmind-widget|opsix-editor|opsix-widget|opsix-motion|synth-sounds|pro800-motion|pro800-voices|mappings|xd-widget|settings-dj|settings-plugins|settings-drums|settings-look|skin=NAME|export|versions] [WIDTHxHEIGHT] [PROJECT.symbiosis]
+    \\Symbiosis picture FILE.bmp [BEAT] [grid|timeline|rack|rack-3u|circuit-bench|circuit-test|rack-core|rack-strips|rack-zoom=PERCENT|patch-bay|cables|lab|studio|clip-view|session|dj|controls|controls-mixer|controls-steps|set-list|preflight|reference=SONG|touch-grid|quick-mix|touch-size=0..4|clip-style=NAME|mixer-window|stage-display|fm1-panel|slice-x4|slice-x4-rack|s5|s5-matrix|s5-color|s5-vector|s5-stack|poly-editor|poly-card=KIND|ion-p8|ion-p8-circuit|ion-p8-env|ion-p8-matrix|ion-p8-motion|ion-p8-presets|ion-p8-cards|ion-p8-rack|wave16|wave16-matrix|wave16-presets|wave16-rack|wing-setup|wing-remote|wing-patch|model24] [locked] [clip|notes|chord-pads|chrono|chrono-tracks|players|canyon|canyon-pads|groovebox|tracker|score|automation|chords|chord-sheet|tuning|tuning=NAME|lyrics|devices|mix|hardware-stack|midi|audio|cv|cv-in|cv-tune|settings-audio|settings-midi|settings-sh4d|settings-xd|settings-pro800|pro800-widget|pro8000-widget|pro8000-capture|pro800-library|pro800-morph|analog-setup|analog-kobol|analog-cat|analog-k2|analog-model-d|analog-widget|analog-library|analog-settings|wing-daw|deepmind-setup|deepmind-editor|deepmind-widget|opsix-editor|opsix-widget|opsix-motion|synth-sounds|pro800-motion|pro800-voices|mappings|xd-widget|settings-dj|settings-plugins|settings-drums|settings-look|skin=NAME|export|versions] [WIDTHxHEIGHT] [PROJECT.symbiosis]
     \\                                   draw the window without opening it
     \\Symbiosis save PROJECT.symbiosis   write the song that the window opens with
+    \\Symbiosis circuit-lab measure JOB_JSON
+    \\Symbiosis circuit-lab trace rc|rc-pulse|stack|diode RATE SAMPLES HZ PEAK_VOLTS
     \\Symbiosis modules                  list all modules with their jacks and settings
     \\Symbiosis readers FOLDER           read every sound in it with our own readers and with
     \\                                   the ones of the Mac, and say where they differ
@@ -68,6 +70,12 @@ const usage = Fm1.help ++
 pub fn main(init: std.process.Init) !void {
     const alloc = std.heap.smp_allocator;
     const args = try init.minimal.args.toSlice(init.arena.allocator());
+    if (args.len >= 2 and std.mem.eql(u8, args[1], "circuit-lab")) {
+        var buf: [8192]u8 = undefined;
+        var stream = std.Io.File.stdout().writerStreaming(init.io, &buf);
+        try @import("analog").Lab.command(alloc, args[2..], &stream.interface);
+        return stream.interface.flush();
+    }
     // Restore locally approved plug-in roots before a song or an isolated
     // worker can try to load a bundle. No search paths come from projects.
     if (init.environ_map.get("HOME")) |home| {
@@ -478,6 +486,17 @@ fn picture(init: std.process.Init, alloc: std.mem.Allocator, path: []const u8, h
         if (std.mem.eql(u8, arg, "touch-grid") or std.mem.eql(u8, arg, "quick-mix")) break true;
     } else false;
     for (how) |x| if (!isProject(x)) {
+        if (std.mem.eql(u8, x, "circuit-test")) {
+            // This picture command has no DAW audio interface or session callback.
+            ui.visit(s, .lab);
+            ui.lab.bench.visible = true;
+            const meter = &ui.lab.bench.meter;
+            meter.visible = true;
+            meter.fixture = .diodes;
+            meter.result = try @import("analog").Lab.measure(.{ .fixture = .diodes });
+            ui.low = false;
+            continue;
+        }
         if (std.mem.eql(u8, x, "circuit-bench")) {
             ui.visit(s, .lab);
             ui.lab.bench.visible = true;

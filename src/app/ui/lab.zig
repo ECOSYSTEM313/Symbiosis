@@ -1692,6 +1692,7 @@ fn entry(ui: *Ui, x: i32, y: i32, w: i32, name: []const u8, what: []const u8, co
     ui.hit(x, y, w, 18, .{ .lab = press_ });
 }
 pub fn hint(ui: *const Ui, s: *const Session) []const u8 {
+    if (ui.lab.bench.visible and ui.lab.bench.meter.visible) return "Select a fixture. Click settings to cycle values. Design returns to the drawing.";
     if (ui.lab.bench.visible) return "Drag a part to the board. Select a pin, then assign a net below. Click the response plot to measure gain and phase.";
     if (!inSight(ui, s)) return "Choose what it should be, or copy one that comes close.";
     if (wet(ui, s)) return Pond.hint(ui);

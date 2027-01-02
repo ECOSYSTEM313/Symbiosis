@@ -1,5 +1,5 @@
 //! Lab page. Electrical nets use pin labels, independent of screen layout.
-//! Solving, serialization and Protein generation all run on the editor thread.
+//! Static plots and Protein export run in the editor. Transients run in a child process.
 const std = @import("std");
 const analog = @import("analog");
 const net = analog.network;
@@ -11,6 +11,7 @@ const Shapes = @import("shapes.zig");
 const style = @import("style.zig");
 const Area = style.Area;
 const Self = @This();
+const Meter = @import("circuit_meter.zig");
 const nets = [_][]const u8{ "GND", "IN", "OUT", "N3", "N4", "N5", "N6", "N7", "N8", "N9" };
 const colors = [_]u32{ style.dim, style.cv, style.teal, style.audio, 0xff96c8, 0xc4afff, 0xaadc6a, 0xff855b, 0x77deff, 0xef9aab };
 pub const Press = union(enum) {
@@ -22,6 +23,9 @@ pub const Press = union(enum) {
     load,
     slot,
     library,
+    page,
+    testing,
+    measure: Meter.Action,
     build,
     remove,
     part: u8,
@@ -40,7 +44,9 @@ cursor: usize = 0,
 end: usize = 0,
 right: bool = false,
 slot: u8 = 1,
-custom: [catalog.len]analog.parts.Stock = undefined,
+meter: Meter = .{},
+page: usize = 0,
+custom: [catalog.len * 16]analog.parts.Stock = undefined,
 stock: usize = 0,
 confirm: ?std.meta.Tag(Press) = null,
 dirty: bool = true,
@@ -53,6 +59,7 @@ limits: [2]f64 = .{ 0, 0 },
 // This history is local to the bench. It never edits a song or Protein draft.
 fn remember(b: *Self, old: Board) void {
     if (std.meta.eql(old, b.board)) return;
+    b.meter.invalidate();
     if (b.cursor == b.history.len) {
         std.mem.copyForwards(Board, b.history[0 .. b.history.len - 1], b.history[1..]);
         b.cursor -= 1;
@@ -64,6 +71,10 @@ fn remember(b: *Self, old: Board) void {
 }
 pub fn command(ui: *Ui, s: *Session, what: Ui.Command) bool {
     const b = &ui.lab.bench;
+    if (b.meter.visible) return switch (what) {
+        .undo, .redo, .delete, .cut, .copy, .paste, .duplicate, .all, .rename => true,
+        else => false,
+    };
     switch (what) {
         .undo, .redo => {
             if (what == .undo and b.cursor == 0 or what == .redo and b.cursor == b.end) return true;
@@ -71,6 +82,7 @@ pub fn command(ui: *Ui, s: *Session, what: Ui.Command) bool {
             std.mem.swap(Board, &b.board, &b.history[b.cursor]);
             if (what == .redo) b.cursor += 1;
             b.confirm = null;
+            b.meter.invalidate();
             b.selected = @min(b.selected, b.board.count -| 1);
             b.dirty = true;
         },
@@ -95,6 +107,7 @@ fn current(b: *Self) ?*Board.Item {
     return &b.board.items[b.selected];
 }
 fn library(b: *Self, ui: *Ui, s: *Session) !void {
+    b.page = 0;
     if (b.stock != 0) {
         b.stock = 0;
         return;
@@ -106,11 +119,11 @@ fn library(b: *Self, ui: *Ui, s: *Session) !void {
     const name = "Parts.json";
     const path = try std.fs.path.join(alloc, &.{ folder, name });
     defer alloc.free(path);
-    const data = std.Io.Dir.cwd().readFileAlloc(io, path, alloc, .limited(16384)) catch |err| switch (err) {
+    const data = std.Io.Dir.cwd().readFileAlloc(io, path, alloc, .limited(65536)) catch |err| switch (err) {
         error.FileNotFound => blk: {
             const template = try std.json.Stringify.valueAlloc(alloc, catalog, .{ .whitespace = .indent_2 });
             errdefer alloc.free(template);
-            if (try Shapes.store(alloc, io, folder, name, template, 16384, false) == .there) return error.FileAlreadyExists;
+            if (try Shapes.store(alloc, io, folder, name, template, 65536, false) == .there) return error.FileAlreadyExists;
             ui.status = "Edit Parts.json in the Proteins folder, then switch back to MY PARTS to reload.";
             break :blk template;
         },
@@ -157,16 +170,32 @@ fn file(b: *Self, ui: *Ui, s: *Session, save: bool, replace: bool) !void {
 }
 pub fn press(ui: *Ui, s: *Session, what: Press, x: i32, y: i32) !void {
     const b = &ui.lab.bench;
-    b.dirty = true;
     ui.focus = .lab;
+    if (what == .testing) {
+        b.meter.visible = !b.meter.visible;
+        b.meter.confirm_save = false;
+        b.confirm = null;
+        return;
+    }
+    if (what == .measure) {
+        if (b.meter.visible) try b.meter.press(ui, s, what.measure);
+        return;
+    }
+    if (b.meter.visible and what != .open and what != .back) return;
+    b.dirty = true;
     const old = b.board;
     defer b.remember(old);
     const prior = b.confirm;
     b.confirm = null;
     const a = area(ui);
     switch (what) {
+        .measure, .testing => unreachable,
+        .page => if (b.stock != 0) {
+            b.page = (b.page + 1) % ((b.stock + catalog.len - 1) / catalog.len);
+        },
         .open => {
             if (!Ui.Lab.flush(ui, s)) return;
+            b.meter.visible = false;
             b.visible = true;
         },
         .back => b.visible = false,
@@ -219,7 +248,7 @@ pub fn press(ui: *Ui, s: *Session, what: Press, x: i32, y: i32) !void {
                 -1 => it.amount - 1,
                 1 => it.amount + 1,
                 else => it.entry().amount,
-            }, 1, 10000000);
+            }, 0.001, 10000000);
             b.dirty = true;
         },
         .scope => b.probe = @intCast(std.math.clamp(@divTrunc((x - a.x) * 96, a.w - 1), 0, 96)),
@@ -228,7 +257,7 @@ pub fn press(ui: *Ui, s: *Session, what: Press, x: i32, y: i32) !void {
 pub fn drop(ui: *Ui, g: Grip, x: i32, y: i32) void {
     const b = &ui.lab.bench;
     const a = area(ui);
-    if (!a.has(x, y) or !b.visible) return;
+    if (!a.has(x, y) or !b.visible or b.meter.visible) return;
     const old = b.board;
     defer b.remember(old);
     const left = coord(x - g.dx - a.x - 58, a.w - 116);
@@ -309,6 +338,13 @@ fn drawScope(b: *Self, ui: *Ui, a: Area) void {
     g.text(.small, a.x, y + 71, style.bright, style.fit(style.print(&buf, "20 Hz - 20 kHz     /     {d:.1} Hz     {d:.2} dB     {d:.1} deg     /     16 dB per div", .{ freq(b.probe), db(at.gain), at.phase }), style.small(a.w)));
     ui.hit(a.x, y, a.w, 66, .{ .lab = .{ .bench = .scope } });
 }
+fn legend(buf: []u8, e: analog.parts.Entry, value: f64, cells: usize) []const u8 {
+    var tmp: [48]u8 = undefined;
+    const unit: []const u8 = if (e.kind == .resistor) "R" else "nF";
+    const v = style.print(&tmp, "{d}", .{value});
+    const digits = if (v.len <= 9) v else style.print(&tmp, "{e:.3}", .{value});
+    return style.print(buf, "{s}  {s}{s}", .{ style.fit(e.ref, cells -| (digits.len + unit.len + 2)), digits, unit });
+}
 fn symbol(ui: *Ui, x: i32, y: i32, it: Board.Item, lit: bool) void {
     const g = &ui.screen;
     const e = it.entry();
@@ -316,7 +352,7 @@ fn symbol(ui: *Ui, x: i32, y: i32, it: Board.Item, lit: bool) void {
     var buf: [56]u8 = undefined;
     g.rect(x - 54, y - 23, 108, 47, style.panel);
     g.frame(x - 54, y - 23, 108, 47, if (lit) style.cv else style.edge);
-    g.center(.small, x, y - 13, col, style.print(&buf, "{s}  {d}{s}", .{ e.ref, it.amount, if (e.kind == .resistor) @as([]const u8, "R") else "n" }), 0);
+    g.center(.small, x, y - 13, col, legend(&buf, e, it.effective(), 17), 0);
     g.rect(x - 39, y + 3, 27, 2, col);
     g.rect(x + 12, y + 3, 27, 2, col);
     if (e.kind == .capacitor) {
@@ -334,12 +370,14 @@ pub fn draw(ui: *Ui) void {
     ui.within(m);
     defer ui.whole();
     g.rect(m.x, m.y, m.w, m.h, style.deep);
+    if (b.meter.visible and m.w >= 637 and m.h >= 385) return b.meter.draw(ui, m);
     button(ui, m.x + 8, m.y + 8, 52, "BACK", style.dim, false, .back);
     if (m.w < 637 or m.h < 385) {
         g.text(.small, m.x + 70, m.y + 11, style.cv, "Expand Lab to use the circuit bench.");
         return;
     }
-    g.text(.body, m.x + 74, m.y + 11, style.bright, "CIRCUIT BENCH");
+    button(ui, m.x + 68, m.y + 8, 101, "TEST BENCH", style.teal, false, .testing);
+    if (m.w > 786) g.text(.body, m.x + 184, m.y + 11, style.bright, "CIRCUIT BENCH");
     const right = m.x + m.w;
     const y = m.y + 8;
     button(ui, right - 456, y, 54, "CLEAR", style.red, b.confirm == .clear, .clear);
@@ -348,17 +386,20 @@ pub fn draw(ui: *Ui) void {
     button(ui, right - 254, y, 54, "LOAD", style.dim, b.confirm == .load, .load);
     button(ui, right - 194, y, 54, "SAVE", style.dim, b.confirm == .save, .save);
     button(ui, right - 126, y, 114, "MAKE PROTEIN", style.teal, false, .build);
-    g.text(.small, m.x + 12, a.y, style.dim, "PARTS   /   DRAG");
-    for (0..if (b.stock == 0) catalog.len else b.stock) |i| {
+    g.text(.small, m.x + 12, a.y, style.dim, if (b.stock > catalog.len) "DRAG PARTS" else "PARTS   /   DRAG");
+    const first = b.page * catalog.len;
+    const pitch: i32 = if (m.h < 404) 28 else 31;
+    for (first..if (b.stock == 0) catalog.len else @min(b.stock, first + catalog.len)) |i| {
         const e = if (b.stock == 0) catalog[i] else b.custom[i].entry();
-        const top = a.y + 18 + @as(i32, @intCast(i)) * 31;
+        const top = a.y + 18 + @as(i32, @intCast(i - first)) * pitch;
         const col = if (e.kind == .resistor) @as(u32, style.cv) else style.audio;
-        g.rect(m.x + 10, top, 128, 28, style.raised);
-        g.rect(m.x + 10, top, 3, 28, col);
-        g.text(.small, m.x + 18, top + 8, col, style.print(&buf, "{s}   {d} {s}", .{ e.ref, e.amount, if (e.kind == .resistor) @as([]const u8, "R") else "nF" }));
-        ui.hit(m.x + 10, top, 128, 28, .{ .lab = .{ .bench = .{ .part = @intCast(i) } } });
+        g.rect(m.x + 10, top, 128, pitch - 3, style.raised);
+        g.rect(m.x + 10, top, 3, pitch - 3, col);
+        g.text(.small, m.x + 18, top + 8, col, legend(&buf, e, e.measured orelse e.amount, 19));
+        ui.hit(m.x + 10, top, 128, pitch - 3, .{ .lab = .{ .bench = .{ .part = @intCast(i) } } });
     }
-    button(ui, m.x + 10, a.y + 236, 128, if (b.stock == 0) "MY PARTS" else "FACTORY PARTS", style.audio, false, .library);
+    if (b.stock > catalog.len) button(ui, m.x + 97, a.y - 3, 41, style.print(&buf, "{d} >", .{b.page + 1}), style.cv, false, .page);
+    button(ui, m.x + 10, a.y + 19 + 7 * pitch, 128, if (b.stock == 0) "MY PARTS" else "FACTORY PARTS", style.audio, false, .library);
     g.rect(a.x, a.y, a.w, a.h, style.back);
     var row: i32 = 12;
     while (row < a.h) : (row += 16) {
@@ -403,7 +444,7 @@ pub fn draw(ui: *Ui) void {
     const base = a.y + a.h + 5;
     if (b.current()) |it| {
         const entry = it.entry();
-        g.text(.small, a.x, base + 5, style.bright, style.fit(style.print(&buf, "{s}   +/-{d}%", .{ entry.source, entry.tolerance }), style.small(a.w - 260)));
+        g.text(.small, a.x, base + 5, style.bright, style.fit(style.print(&buf, "{s} +/-{d}%  {s}", .{ @tagName(entry.origin), entry.tolerance, entry.source }), style.small(a.w - 260)));
         for ([_]i8{ -10, -1, 0, 1, 10 }, [_][]const u8{ "/10", "-1", "RESET", "+1", "x10" }, 0..) |n, title, i| button(ui, right - 266 + @as(i32, @intCast(i)) * 41, base, 39, title, style.dim, false, .{ .change = n });
         button(ui, right - 60, base, 48, "DEL", style.red, false, .remove);
         const id = if (b.right) it.b else it.a;

@@ -21,6 +21,10 @@ pub const prophet = @import("prophet.zig");
 pub const vesta1 = @import("vesta1/circuits.zig");
 pub const small = @import("small.zig");
 test {
+    _ = wdf;
+    _ = Lab;
+    _ = Lab.diode;
+    _ = Lab.tone;
     _ = @import("transfer.zig");
     _ = @import("board.zig");
     _ = @import("network.zig");
@@ -37,3 +41,5 @@ pub const parts = @import("parts.zig");
 pub const network = @import("network.zig");
 pub const Board = @import("board.zig");
 pub const transfer = @import("transfer.zig");
+pub const wdf = @import("wdf.zig");
+pub const Lab = @import("lab.zig");

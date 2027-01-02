@@ -609,3 +609,45 @@ test "Circuit bench drag, net reassignment, save, recall and build an effect" {
     try lab(t, .{ .bench = .back });
     try expect(!b.visible);
 }
+
+test "Circuit bench test settings, edit isolation and saved report" {
+    const t = try make();
+    defer t.deinit();
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const folder = try std.fmt.allocPrint(alloc, ".zig-cache/tmp/{s}/Own", .{tmp.sub_path});
+    defer alloc.free(folder);
+    t.ui.lab.shapes.folder = folder;
+    try t.click(.{ .view = .lab });
+    try lab(t, .{ .bench = .open });
+    try lab(t, .{ .bench = .{ .change = 1 } });
+    try lab(t, .{ .bench = .testing });
+    const bench = &t.ui.lab.bench;
+    const meter = &bench.meter;
+    try expect(meter.visible);
+    const before = bench.board;
+    t.ui.command(t.s, .delete);
+    t.ui.command(t.s, .undo);
+    try std.testing.expectEqualDeep(before, bench.board);
+    try lab(t, .{ .bench = .{ .measure = .diode_pair } });
+    try lab(t, .{ .bench = .{ .measure = .oversample } });
+    try equal(.diodes, meter.fixture);
+    try equal(1, meter.factor);
+    meter.result = try @import("analog").Lab.measure(.{ .fixture = .diodes, .factor = 2 });
+    try lab(t, .{ .bench = .{ .measure = .save } });
+    try expect(meter.confirm_save);
+    try lab(t, .{ .bench = .{ .measure = .save } });
+    try expect(!meter.confirm_save);
+    const report = try tmp.dir.readFileAlloc(std.testing.io, "Own/Bench-1.test.json", alloc, .limited(65536));
+    defer alloc.free(report);
+    try expect(std.mem.indexOf(u8, report, "\"factor\": 2") != null);
+    try lab(t, .{ .bench = .{ .measure = .hz } });
+    try expect(meter.result == null);
+    try lab(t, .{ .bench = .{ .measure = .bridge } });
+    try lab(t, .{ .bench = .{ .measure = .bass } });
+    try equal(6, meter.bass);
+    try lab(t, .{ .bench = .testing });
+    try expect(!meter.visible);
+    t.ui.command(t.s, .undo);
+    try expect(!std.meta.eql(before, bench.board));
+}

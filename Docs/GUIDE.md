@@ -135,7 +135,7 @@ Requires **Zig 0.17.1** (and Apple Command Line Tools on macOS). On the first ma
 | --- | --- | --- |
 | ![Modular Rack](../src/app/assets/rack.png)<br>**The Rack** — Freeform audio, CV & note cable patching | ![CV Cables](../src/app/assets/cv-cables.png)<br>**Parameter CV** — Bipolar depth & muted rack cables | ![Wavetable & Granular](../src/app/assets/waves.png)<br>**Wavetable & Granular** — Custom sample tables & grain clouds |
 | ![West Coast](../src/app/assets/west.png)<br>**West Coast Modules** — Complex oscs, folders & low-pass gates | ![Driftwood](../src/app/assets/driftwood.png)<br>**Driftwood** — Modal & physical bar/string resonators | ![Physical Models](../src/app/assets/played.png)<br>**Bowed & Blown** — Gossamer, Bulrush, Bullfrog, Comet & Pine Cone |
-| ![Tubes & Folders](../src/app/assets/glow.png)<br>**Glowworm & Chameleon** — Tube saturation & wavefolding | ![Clocks & Routers](../src/app/assets/works.png)<br>**Clock & Logic** — Orb Weaver, Cicada, Stepping Stones & rivers | ![Modular Wilds](../src/app/assets/wilds.png)<br>**Modular Wilds** — Beehive, Dragonfly, Centipede & Crossroads |
+| [![Glowworm](EffectPanels/preamp-1073.png)](EffectPanels.md#preamp)<br>**Glowworm** — Thirteen preamp circuits | ![Clocks & Routers](../src/app/assets/works.png)<br>**Clock & Logic** — Orb Weaver, Cicada, Stepping Stones & rivers | ![Modular Wilds](../src/app/assets/wilds.png)<br>**Modular Wilds** — Beehive, Dragonfly, Centipede & Crossroads |
 | ![Modular Marsh](../src/app/assets/marsh.png)<br>**Modular Marsh** — Burst C01, Walker C02, Quad LFO C03 & Tied VCF F05 | ![Four Winds Vector](../src/app/assets/vector.png)<br>**Four Winds** — 2D vector synthesis & voice path mixer | ![Motion](../src/app/assets/motion.png)<br>**Motion** — Physics, chaos, gravity sequencers & Mod Matrix |
 | ![Macros](../src/app/assets/macros.png)<br>**Macros** — Multi-target parameter reins & scaling | ![Plug-in Patch Bay](../src/app/assets/patchbay.png)<br>**Plug-in Patch Bay** — Expose AU/CLAP/VST3 params & meters as jacks | ![Guest Plug-in](../src/app/assets/guest.png)<br>**Exported Plug-ins** — 185 Symbiosis devices as VST3/CLAP/AU |
 | ![Protein Lab](../src/app/assets/lab.png)<br>**Protein Lab** — Live-compiled block & text DSP devices | ![Gemstones](../src/app/assets/gems.png)<br>**Gemstones** — Scanned, stochastic, waveset, binaural & spectral devices | ![Filters](../src/app/assets/filters.png)<br>**Faceplates** — Odd filters, echoes and contours as tall panels |
@@ -146,8 +146,8 @@ Requires **Zig 0.17.1** (and Apple Command Line Tools on macOS). On the first ma
 
 | | | |
 | --- | --- | --- |
-| ![Reverbs](../src/app/assets/reverbs.png)<br>**Reverbs** — Basin R03, Fossil IR, Glacier R05, Cistern & Spring R06 | ![Delays & Pitch](../src/app/assets/echoes.png)<br>**Echoes** — Canyon T04 multi-head, Cricket & Mimic T06 | ![Amps & Pedals](../src/app/assets/drive.png)<br>**Drive & Cabs** — Pedals X06, Tube Amp X07 & Cabinet X08 |
-| ![Twin Amps](../src/app/assets/twin-amps.png)<br>**Twin Amps** — Buttes X18 stereo stacks & Whales X19 bass amps | ![Dynamics & EQ](../src/app/assets/badger.png)<br>**Vintage D02 & Passive E12** — Analog-modeled compression & EQ | ![Multiband & Sidechain](../src/app/assets/presses.png)<br>**Presses** — 5-Band D04, Ducker D07, Dual Comp D03 & Spectral D05 |
+| [![Reverbs](EffectPanels/vesper80.png)](EffectPanels.md#reverbs)<br>**Reverbs** — Vesper R12, Rev, Basin R03 and the room models | [![Delays and pitch](EffectPanels/echo_canyon.png)](EffectPanels.md#delays)<br>**Echoes** — Canyon T04 multi-head, Cricket & Mimic T06 | ![Amps & Pedals](../src/app/assets/drive.png)<br>**Drive & Cabs** — Pedals X06, Tube Amp X07 & Cabinet X08 |
+| ![Twin Amps](../src/app/assets/twin-amps.png)<br>**Twin Amps** — Buttes X18 stereo stacks & Whales X19 bass amps | [![Vintage D02](EffectPanels/vintage_comp.png)](EffectPanels.md#vintage_comp)<br>**Vintage D02** — Five compressor models | [![Multiband and sidechain](../src/app/assets/presses.png)](EffectPanels.md#bands-and-detection)<br>**Presses** — 5-Band D04, Ducker D07, Dual Comp D03 & Spectral D05 |
 | ![Modulation & Glitch](../src/app/assets/oxbow.png)<br>**Motion & Glitch** — Steps M07, Freeze R09 & Bender T09 | ![Spectral & Filters](../src/app/assets/cube.png)<br>**Spectral** — Cube E16 3D filter, Bands E17, Bit Logic X11 & Scramble T08 | ![Voices](../src/app/assets/voices.png)<br>**Voices** — Talk box, tuning, harmony, vocoder & voice care |
 
 ### 8. Control Surfaces, Sync, CV, Tablets, Linux & Handhelds
@@ -1298,6 +1298,8 @@ With clip automation selected, choose **LATCH** and click **WRITE** in [**MIX**]
 
 ## Instruments
 
+[Poly panels](PolyPanels.md) · [Rack panels](RackPanels.md) · [Keys](PolyPanels.md#keys) · [Mallet](PolyPanels.md#mallet)
+
 Browse [Poly, Mono and Modular](../Instruments/README.md) under Instruments. Poly also groups factory sounds by **Lead, Pad, Arp, Bass, Pianos and Mallets**. Search even when the folders are closed. Try `leto pad` or `ceres arp`. Double-click to load the sound. Hover over a Poly instrument for voice capacity, oscillator design, typical sounds and circuit notes. In Devices click **Expand** to play the larger panel. For instruments built from rack modules, expand Voices and use the Part arrows. [Poly projects and controls](../Instruments/Poly/README.md) lists the whole collection. Press **Esc** to return to the strip. Hold several notes to play the arpeggiator.
 
 | Instrument | What it is |
@@ -1638,6 +1640,10 @@ In the rack, each zone is a jack with notes, so it can also lead to a MIDI effec
 
 ## Audio effects
 
+Full-size panels appear in the [effects gallery](EffectPanels.md). Select a linked device name in the table to see its controls.
+
+[Compressors](EffectPanels.md#compressors) · [Preamps](EffectPanels.md#preamps) · [Reverbs](EffectPanels.md#reverbs) · [Delays](EffectPanels.md#delays)
+
 | Effect | What it is | What it does |
 | --- | --- | --- |
 | Peaks E08 | 8-band EQ | Bands of any type, with cuts of 12 or 48 dB per octave. **MODEL** turns its bells and shelves into one of eight [old equalizers](#old-equalizers) |
@@ -1647,42 +1653,42 @@ In the rack, each zone is a jack with notes, so it can also lead to a MIDI effec
 | Cube E16 | Filter cube | [Eight filters at the corners of a cube](#cubes-bands-bits-and-memory), and a point that moves between them |
 | Bands E17 | Tuned bands | [Sixteen bands that ring](#cubes-bands-bits-and-memory), tuned to a chord, and that can trade their loudness |
 | Moon Tide E14 | Moving filter | Moved by the level of the sound and by a slow wave |
-| Compass D16 | Level and width | Level, width, side, mono bass, swapped or inverted channels |
-| Boa D01 | Compressor | [Presses what is loud, or lifts what is quiet](#more-compressors), and the other way round. With a jack for a side chain, and one that sends what it does as CV |
-| Vintage D02 | Vintage compressor | [Five kinds of compressor](#compressor-equalizer-and-what-listens-to-the-spectrum): transistor, optical, tube, VCA and diodes |
-| Dual Comp D03 | Two compressors | [One after the other, or side by side](#more-compressors), each of any of those five kinds |
-| 5-Band D04 | 5-band compressor | [A compressor of another kind for each band](#more-compressors) |
-| Spectral D05 | Spectral compressor | [Evens out a thousand narrow bands](#more-compressors), or gives a sound the balance of another |
-| Ducker D07 | Drawn ducking | [Pulls the sound down along a curve that you draw](#more-compressors), with the beat, a kick or a gate |
-| X_01 Procyon | Many-curve VCA | [Eight curves and overtones of one kind](#compressors-named-after-stars) |
-| X_02 Sirius | Feedback FET | [Very fast, and hears its own output](#compressors-named-after-stars). With all buttons in |
-| X_03 Polaris | Bus glue VCA | [Holds a bus together](#compressors-named-after-stars), and lets go of hits sooner than of long passages |
-| X_04 Regulus | Tilted-key VCA | [Does not let the bass decide](#compressors-named-after-stars) |
-| X_05 Scorpius | Optical tube | [A light cell that glows on](#compressors-named-after-stars), and a triode |
-| X_06 Altair | RMS VCA | [Lets the front of a hit through](#compressors-named-after-stars), and is quicker the louder it is |
-| X_07 Spica | Lookahead clean | [Adds nothing of its own](#compressors-named-after-stars), with hold, range and a look ahead |
-| X_08 Algol | Variable tube | [Four kinds of tube](#compressors-named-after-stars) and six fixed times |
-| X_09 Capella | Diode bridge | [Thick, with steel behind it](#compressors-named-after-stars) |
-| X_10 Canopus | Power tube sag | [Its supply gives way](#compressors-named-after-stars) under a loud sound |
-| X_11 Deneb | Germanium | [Dark and soft](#compressors-named-after-stars) |
-| X_12 Arcturus | Zener limiter | [Hard and bent](#compressors-named-after-stars), for rooms |
-| X_13 Perseids | Drum compressor | [Say which drum it is](#compressors-named-after-stars), and choose any star to do the work |
-| X_14 Almanac | Instrument comp | [The same for 24 instruments](#compressors-named-after-stars), from voice to horns |
-| Pebble D06 | Peak smoother | [Turns down only the tones that stick out](#compressor-equalizer-and-what-listens-to-the-spectrum), or those that a second sound needs |
-| Airlock D08 | Gate | With the same two jacks |
-| Firmament D09 | Limiter | Looks 1.5 to 6 ms ahead, so nothing passes **CEILING**. With **PEAKS** on **Between**, neither does what the wave does between two samples. **AUTO** lets go quickly after a single peak and slowly in a loud passage, and **SPLIT** takes more from the band that causes a peak |
-| Chimera D12 | 3-band compressor | Presses each band down from above and lifts it from below |
-| Stampede D13 | Drum punch | Drive, crunch, transients and a low boom |
-| Finch D10 | Microdynamics | Makes starts and tails stronger or weaker, in nine bands by themselves. **DELTA** plays only what it changes |
-| Timber D11 | Clipper | Cuts peaks off at **CEILING**, and **KEEP** holds on to the detail that rides on top of the bass |
+| [Compass D16](EffectPanels.md#utility) | Level and width | Level, width, side, mono bass, swapped or inverted channels |
+| [Boa D01](EffectPanels.md#compressor) | Compressor | [Presses what is loud, or lifts what is quiet](#more-compressors), and the other way round. With a jack for a side chain, and one that sends what it does as CV |
+| [Vintage D02](EffectPanels.md#vintage_comp) | Vintage compressor | [Five kinds of compressor](#compressor-equalizer-and-what-listens-to-the-spectrum): transistor, optical, tube, VCA and diodes |
+| [Dual Comp D03](EffectPanels.md#dual_compressor) | Two compressors | [One after the other, or side by side](#more-compressors), each of any of those five kinds |
+| [5-Band D04](EffectPanels.md#five_band_comp) | 5-band compressor | [A compressor of another kind for each band](#more-compressors) |
+| [Spectral D05](EffectPanels.md#spectral_comp) | Spectral compressor | [Evens out a thousand narrow bands](#more-compressors), or gives a sound the balance of another |
+| [Ducker D07](EffectPanels.md#drawn_ducker) | Drawn ducking | [Pulls the sound down along a curve that you draw](#more-compressors), with the beat, a kick or a gate |
+| [X_01 Procyon](EffectPanels.md#procyon) | Many-curve VCA | [Eight curves and overtones of one kind](#compressors-named-after-stars) |
+| [X_02 Sirius](EffectPanels.md#sirius) | Feedback FET | [Very fast, and hears its own output](#compressors-named-after-stars). With all buttons in |
+| [X_03 Polaris](EffectPanels.md#polaris) | Bus glue VCA | [Holds a bus together](#compressors-named-after-stars), and lets go of hits sooner than of long passages |
+| [X_04 Regulus](EffectPanels.md#regulus) | Tilted-key VCA | [Does not let the bass decide](#compressors-named-after-stars) |
+| [X_05 Scorpius](EffectPanels.md#scorpius) | Optical tube | [A light cell that glows on](#compressors-named-after-stars), and a triode |
+| [X_06 Altair](EffectPanels.md#altair) | RMS VCA | [Lets the front of a hit through](#compressors-named-after-stars), and is quicker the louder it is |
+| [X_07 Spica](EffectPanels.md#spica) | Lookahead clean | [Adds nothing of its own](#compressors-named-after-stars), with hold, range and a look ahead |
+| [X_08 Algol](EffectPanels.md#algol) | Variable tube | [Four kinds of tube](#compressors-named-after-stars) and six fixed times |
+| [X_09 Capella](EffectPanels.md#capella) | Diode bridge | [Thick, with steel behind it](#compressors-named-after-stars) |
+| [X_10 Canopus](EffectPanels.md#canopus) | Power tube sag | [Its supply gives way](#compressors-named-after-stars) under a loud sound |
+| [X_11 Deneb](EffectPanels.md#deneb) | Germanium | [Dark and soft](#compressors-named-after-stars) |
+| [X_12 Arcturus](EffectPanels.md#arcturus) | Zener limiter | [Hard and bent](#compressors-named-after-stars), for rooms |
+| [X_13 Perseids](EffectPanels.md#perseids) | Drum compressor | [Say which drum it is](#compressors-named-after-stars), and choose any star to do the work |
+| [X_14 Almanac](EffectPanels.md#almanac) | Instrument comp | [The same for 24 instruments](#compressors-named-after-stars), from voice to horns |
+| [Pebble D06](EffectPanels.md#river_stone) | Peak smoother | [Turns down only the tones that stick out](#compressor-equalizer-and-what-listens-to-the-spectrum), or those that a second sound needs |
+| [Airlock D08](EffectPanels.md#gate) | Gate | With the same two jacks |
+| [Firmament D09](EffectPanels.md#limiter) | Limiter | Looks 1.5 to 6 ms ahead, so nothing passes **CEILING**. With **PEAKS** on **Between**, neither does what the wave does between two samples. **AUTO** lets go quickly after a single peak and slowly in a loud passage, and **SPLIT** takes more from the band that causes a peak |
+| [Chimera D12](EffectPanels.md#multiband) | 3-band compressor | Presses each band down from above and lifts it from below |
+| [Stampede D13](EffectPanels.md#drum_bus) | Drum punch | Drive, crunch, transients and a low boom |
+| [Finch D10](EffectPanels.md#microdynamics) | Microdynamics | Makes starts and tails stronger or weaker, in nine bands by themselves. **DELTA** plays only what it changes |
+| [Timber D11](EffectPanels.md#clipper) | Clipper | Cuts peaks off at **CEILING**, and **KEEP** holds on to the detail that rides on top of the bass |
 | Bedrock E18 | Bass management | A subsonic cut, mono below a chosen pitch, overtones and an octave below, and turned phases that even out a lopsided wave |
-| Tidemark D14 | Loudness meter | Loudness in LUFS, its range, the true peak, and how alike the two sides are |
-| Hush D18 | Noise reduction | Takes steady noise out of a recording: hiss, a fan, and with **WHAT** at **Hum too** also mains hum |
-| Conflux X01 | Console | An amplifier for every track, a supply that they share, and the amplifier and transformer of the bus |
-| Glowworm X02 | Preamp | [Nine circuits](#the-studio), from a triode to discrete transistors, one to three in a row, between two transformers |
+| [Tidemark D14](EffectPanels.md#loudness) | Loudness meter | Loudness in LUFS, its range, the true peak, and how alike the two sides are |
+| [Hush D18](EffectPanels.md#denoiser) | Noise reduction | Takes steady noise out of a recording: hiss, a fan, and with **WHAT** at **Hum too** also mains hum |
+| [Conflux X01](EffectPanels.md#console) | Console | An amplifier for every track, a supply that they share, and the amplifier and transformer of the bus |
+| [Glowworm X02](EffectPanels.md#preamp) | Preamp | [Thirteen circuits](EffectPanels.md#preamp), from a triode to discrete transistors, one to three in a row, between two transformers |
 | Lodestone X03 | Tape machine | Three kinds of tape at five speeds, with wow, flutter, hiss and age |
-| Transient D15 | Attack shaper | Makes the start of a sound stronger or softer. **Hit** sends a signal at each start |
-| Color X13 | Tubes and iron | Tubes, transistors and transformer iron, in eight models |
+| [Transient D15](EffectPanels.md#transient) | Attack shaper | Makes the start of a sound stronger or softer. **Hit** sends a signal at each start |
+| [Color X13](EffectPanels.md#color) | Tubes and iron | Tubes, transistors and transformer iron, in eight models |
 | Hearth X04 | Saturation | Eight curves, from a warm one to folds and a hard clip |
 | Kiln X22 | Clean saturator | [Adds only what it changes](#a-saturator-that-leaves-the-sound-alone), for voices, buses and mixes. Keeps the bass clean and lets you hear the change alone |
 | Dragon X05 | Drive and fuzz | Overdrive, distortion and fuzz with tone controls |
@@ -1709,32 +1715,35 @@ In the rack, each zone is a jack with notes, so it can also lead to a MIDI effec
 | Steps M07 | Drawn steps | [Sixteen steps that you draw](#time-that-is-drawn-stopped-and-held) move the level, a filter, the place or the drive |
 | Warble M10 | Tape transport | [Only the movement of a tape machine](#a-tape-that-wobbles): wow, flutter, scrape, snags and holes, the same on every track that shares a reel |
 | Doppler P01 | Frequency shift | Shifts every overtone by the same number of hertz, or rings |
-| Valley T01 | Echo | In time or free, ping pong, worn tape, and ducked by the sound itself |
-| Binary T02 | Delay | A time of its own for each side, as a clean, tape, bucket brigade or sampler delay. **HOLD** keeps what is in it, and it can play backwards |
-| Pollen T03 | Grain echo | Plays short pieces of what it heard again, each from a moment, at a pitch and on a side of its own. **CHORD** keeps scattered pitches in tune, **GLIDE** bends each grain, **FLOCK** has them follow one another in waves, and **FREEZE** holds the sound and goes on over it |
-| Canyon T04 | Tape head echo | [Four heads on a tape or a drum](#three-more-echoes). Turning the time bends the echoes, and **STOP** drags them down |
-| Cricket T05 | Multitap echo | [Up to 32 taps in a pattern](#three-more-echoes) |
-| Mimic T06 | Pitch echo | [Answers in another voice](#three-more-echoes): climbing, in chords or backwards |
+| [Valley T01](EffectPanels.md#echo) | Echo | In time or free, ping pong, worn tape, and ducked by the sound itself |
+| [Binary T02](EffectPanels.md#twin_delay) | Delay | A time of its own for each side, as a clean, tape, bucket brigade or sampler delay. **HOLD** keeps what is in it, and it can play backwards |
+| [Pollen T03](EffectPanels.md#pollen) | Grain echo | Plays short pieces of what it heard again, each from a moment, at a pitch and on a side of its own. **CHORD** keeps scattered pitches in tune, **GLIDE** bends each grain, **FLOCK** has them follow one another in waves, and **FREEZE** holds the sound and goes on over it |
+| [Canyon T04](EffectPanels.md#echo_canyon) | Tape head echo | [Four heads on a tape or a drum](#three-more-echoes). Turning the time bends the echoes, and **STOP** drags them down |
+| [Cricket T05](EffectPanels.md#cricket) | Multitap echo | [Up to 32 taps in a pattern](#three-more-echoes) |
+| [CL1 Repeat](EffectPanels.md#cl1_repeat) | Spectral repeat | Listen to a track and hold one band or the whole signal. |
+| [CL1 Memory](EffectPanels.md#cl1_memory) | Three-band repeater | Give each frequency range its own timing, direction and level. |
+| [Rev](EffectPanels.md#rev) | Neural room | Size the room and choose separate wall, ceiling and floor materials. |
+| [Mimic T06](EffectPanels.md#mockingbird) | Pitch echo | [Answers in another voice](#three-more-echoes): climbing, in chords or backwards |
 | [North P07](#north-p07) | Chromatic tuner | Measures a single note, shows its frequency and cents from the target, and sends pitch, gate and error to the rack |
 | Starling P06 | Sound to notes | [Hears the notes in a sound](#notes-from-a-sound) and plays a MIDI track with them |
 | Concord P16 | Pitch mapping | [Moves the notes inside a chord, a loop or a mix](#pitch-mapping) to a scale, the song's chords or what another track plays |
-| Temple R01 | Reverb | Up to a minute long, and **FREEZE** holds it |
-| Basin R03 | Decay EQ hall | Bass, middle and treble each last as long as you say, up to a minute. The first echoes are those of a room of your size and walls |
-| Cistern R04 | Vintage tank | The tank of early digital reverbs, at the sample rate and word length of its time if you like |
-| Glacier R05 | Metal plate | A sheet of steel, aluminum, brass or gold, with a driver and two pickups that you move |
-| Spring R06 | Spring tank | Four springs that chirp. A pulse on **Kick** hits the tank |
-| Freeze R09 | Spectral freeze | [Holds, blurs and delays a sound frequency by frequency](#time-that-is-drawn-stopped-and-held) |
-| Fossil R07 | Convolution | Eight built-in spaces, or any sound file as one |
-| Sapphire R10 | Around the head | [Puts a sound anywhere around you](#five-gemstones), for headphones, and lets it circle, swing or fly past |
-| Caves R02 | Reverb | 14 rooms from [Caves R02](https://github.com/deastrobooking/Crystal-Caves), among them halls, plates, a spring and a neural one, with shimmer, freeze, gated and reversed tails, ducking, dynamics and EQ |
-| Wolf Echo R08 | Echo and reverb | The 16-bit memory echo and the reverb of [Wolf 16](https://github.com/deastrobooking/Wolf-16-Sampler) |
-| Rattle T07 | Stutter | Repeats slices in time with the song. A gate on **Hold** repeats for as long as it lasts |
+| [Temple R01](EffectPanels.md#reverb) | Reverb | Up to a minute long, and **FREEZE** holds it |
+| [Basin R03](EffectPanels.md#great_basin) | Decay EQ hall | Bass, middle and treble each last as long as you say, up to a minute. The first echoes are those of a room of your size and walls |
+| [Cistern R04](EffectPanels.md#cistern) | Vintage tank | The tank of early digital reverbs, at the sample rate and word length of its time if you like |
+| [Glacier R05](EffectPanels.md#frozen_lake) | Metal plate | A sheet of steel, aluminum, brass or gold, with a driver and two pickups that you move |
+| [Spring R06](EffectPanels.md#hot_spring) | Spring tank | Four springs that chirp. A pulse on **Kick** hits the tank |
+| [Freeze R09](EffectPanels.md#spectral_freeze) | Spectral freeze | [Holds, blurs and delays a sound frequency by frequency](#time-that-is-drawn-stopped-and-held) |
+| [Fossil R07](EffectPanels.md#fossil) | Convolution | Eight built-in spaces, or any sound file as one |
+| [Sapphire R10](EffectPanels.md#sapphire) | Around the head | [Puts a sound anywhere around you](#five-gemstones), for headphones, and lets it circle, swing or fly past |
+| [Caves R02](EffectPanels.md#crystal_caves) | Reverb | 14 rooms from [Caves R02](https://github.com/deastrobooking/Crystal-Caves), among them halls, plates, a spring and a neural one, with shimmer, freeze, gated and reversed tails, ducking, dynamics and EQ |
+| [Wolf Echo R08](EffectPanels.md#wolf_space) | Echo and reverb | The 16-bit memory echo and the reverb of [Wolf 16](https://github.com/deastrobooking/Wolf-16-Sampler) |
+| [Rattle T07](EffectPanels.md#beat_repeat) | Stutter | Repeats slices in time with the song. A gate on **Hold** repeats for as long as it lasts |
 | [Slice X4](SliceX4/README.md) | Four-lane clip reslicer | Cut a clip at transients or capture live audio. Lock the slice, pitch, roll, filter, spectrum and effects on individual steps. |
-| DICE T11 | Modular stutter | [Throws repeats at places of the song or by cable](#dice), in drawn steps, with five dice that change them |
-| Scramble T08 | Memory scrambler | [Puts pieces of the sound in the wrong places](#cubes-bands-bits-and-memory), by chance but always the same way |
-| Bender T09 | Time bender | [Half speed, backwards, tape stop and scratch](#time-that-is-drawn-stopped-and-held), and back in time afterwards |
-| Ricochet T15 | Bouncing echo | [A run of echoes](#ricochet-flecks-and-grain) with shorter or longer gaps, ending on the chosen division |
-| Flecks T16 | Micro splicer | [Tiny cuts and pitched pings](#ricochet-flecks-and-grain) with a new Position signal on each strike |
+| [DICE T11](EffectPanels.md#dice) | Modular stutter | [Throws repeats at places of the song or by cable](#dice), in drawn steps, with five dice that change them |
+| [Scramble T08](EffectPanels.md#memory_scramble) | Memory scrambler | [Puts pieces of the sound in the wrong places](#cubes-bands-bits-and-memory), by chance but always the same way |
+| [Bender T09](EffectPanels.md#time_bender) | Time bender | [Half speed, backwards, tape stop and scratch](#time-that-is-drawn-stopped-and-held), and back in time afterwards |
+| [Ricochet T15](EffectPanels.md#ricochet) | Bouncing echo | [A run of echoes](#ricochet-flecks-and-grain) with shorter or longer gaps, ending on the chosen division |
+| [Flecks T16](EffectPanels.md#flecks) | Micro splicer | [Tiny cuts and pitched pings](#ricochet-flecks-and-grain) with a new Position signal on each strike |
 | Wind Harp P02 | Tuned strings | Five strings that the sound makes ring. **Pitch** plays them |
 | Cobweb P03 | Singing strings | Up to sixteen strings on one bridge that sing along with what they hear, as in a sitar or a piano with the pedal down. **BUZZ** lets them rattle on the bridge |
 | Shell P04 | Resonant body | A string, beam, marimba, membrane, plate or pipe that the sound strikes. **Pitch** plays it |
@@ -2237,6 +2246,8 @@ Each of the three is one file with all devices in it. Your program lists them on
 
 ## The rack
 
+[Open the gallery of modular rack panels](RackPanels.md).
+
 ![The rack: the same song as modules with cables](../src/app/assets/rack.png)
 
 Press **⌘6** to open the rack. **Tab** switches between the grid and the timeline. All four rack views share the same devices, controls and cables.
@@ -2513,7 +2524,7 @@ Nine filters and effects and three oscillators that are not the usual ones. How 
 | Walrus F59 | A screaming studio filter, or two of them as a band or a hole |
 | Shale F60 | Two early ladders, one with a band pass beside it |
 | Lamprey F61 | A wet, whistling ladder of diodes |
-| Rainfall T12 | Echoes that come apart by pitch |
+| [Rainfall T12](EffectPanels.md#rainfall) | Echoes that come apart by pitch |
 | Butte | A contour that can run round as a slow oscillator |
 
 ![The oscillators Tumbleweed with its orbit, Lark with its mouth and Ammonite](../src/app/assets/new-voices.png)
@@ -2646,6 +2657,8 @@ All of these are models of the circuits as published, not measurements of single
 
 ## The lab
 
+Use [Circuit Bench](CircuitBench.md) to draw and export an RC network. **Test Bench → Stop + Test** pauses the audio interface for an [offline circuit measurement](CircuitBench.md#offline-tests) and leaves transport stopped.
+
 ![The lab: an echo as boxes and cables, and the same echo as text](../src/app/assets/lab.png)
 
 Open **LAB → Circuit Bench** to [draw passive circuits](CircuitBench.md), test component tolerances and make a Protein effect. In an open Protein editor click **Bench**.
@@ -2674,7 +2687,7 @@ On Drum Canyon, choose a supported pad and click **LAB+** on the kit in Rack. On
 | Burst C01 | Burst C01 Lab | Pulse count, width and gap. A synced gap becomes milliseconds at the current tempo. Set **BEATS** to zero for external triggers. |
 | Hammerhead K24 | Clay Pot | Pitch, sweep, hold, fall and decay. Try reshaping the fall by adding a fourth argument to `drop`. |
 | Clap K04 | Rain Clap | Number of hands and tail length. Change **GAP** to separate the individual strikes. |
-| Flecks T16 | Backscatter | Threshold as a linear amplitude, grain length, reverse probability and mix level. A delayed trigger places the attack near the middle of each grain. |
+| [Flecks T16](EffectPanels.md#flecks) | Backscatter | Threshold as a linear amplitude, grain length, reverse probability and mix level. A delayed trigger places the attack near the middle of each grain. |
 
 Each starter has a single output. The comments in **CODE** explain how to choose a signal or turn off the built-in test modulation. Shift R8 Lab uses **STEPS** as the starting tap on an eight-stage register. Gate Echo D4 Lab takes its starting delay in milliseconds at the current tempo, up to two seconds. Set **BEATS** to zero on that starter to use only external gates.
 
@@ -3430,7 +3443,7 @@ All sequencers share CLOCK (Off to 8/1), RATE HZ, SEED, SCALE, ROOT, LOW KEY, SP
 | Device | What it does | Key controls |
 | --- | --- | --- |
 | Trident | Makes three pitch outputs from one pitch input, with detune and a pulse-width output. | B TUNE, C TUNE, DETUNE, PWM AMT |
-| Compass D16 | Gain, width and pan for one signal, with a gain CV input. | GAIN DB, WIDTH, PAN |
+| [Compass D16](EffectPanels.md#utility) | Gain, width and pan for one signal, with a gain CV input. | GAIN DB, WIDTH, PAN |
 | Channel | Mixer strip with level, pan, mute, solo, 16 sends, EQ and a preamp. | LEVEL, PAN, PREAMP, EQ MODEL |
 | Output | Final output stage with level, four VCA trims and a master gain. | LEVEL, VCA 1 to 4 DB, MASTER DB |
 | Audio in | Brings interface inputs into a track, from a chosen group of channels. | GAIN DB, CHANNELS |
@@ -3619,16 +3632,16 @@ Peaks and Rivers both take a **Desk EQ** model in MODEL (Oak 73 to Clay M5, desc
 
 | Device | What it does | Key controls |
 | --- | --- | --- |
-| Boa D01 (compressor) | General-purpose compressor with peak or RMS detection, makeup gain and a choice of what the gain does. | THRESH, RATIO, ATTACK, RELEASE, DETECT, DOES |
-| Vintage D02 (vintage compressor) | Vintage-style compressor with five circuit types, a colour control and a key filter. | CELL, THRESH, RATIO, COLOR, MAKEUP |
-| Dual Comp D03 (two compressors) | Two compressors in one device, chained, side by side or stacked, each with its own circuit and detector. | ROUTE, CELL A/B, THRESH A/B, RATIO A/B, DRY |
-| 5-Band D04 (5-band compressor) | Splits the sound into five bands and compresses each one with its own threshold, ratio and circuit. | EDGE 1 to 4, THRESH 1 to 5, RATIO 1 to 5, HEAR |
-| Spectral D05 (spectral compressor) | Compresses each frequency region to match a target spectral balance, with the option of learning from a side input. | MODE, AMOUNT, TILT, RATIO, LEARN S |
-| Pebble D06 (peak smoother) | Tames resonant peaks in the spectrum, or ducks the sound where a side input is loud. | MODE, DEPTH, FROM HZ, TO HZ, HEAR |
-| Ducker D07 (drawn ducking) | Ducks the sound on a rhythm you draw or set, from the beat, side hits or a gate. | START, EVERY, LASTS, DEPTH DB, MIX |
-| Chimera D12 (3-band compressor) | Three-band compressor with crossover frequencies, downward and upward thresholds for each band, and overall press and lift. | AMOUNT, LOW HZ, HIGH HZ, PRESS, LIFT |
-| Stampede D13 (drum punch) | Adds punch, crunch and low boom to drums, with a drive stage and an optional squeeze. | DRIVE, TYPE, TRANSIENT, BOOM, BOOM HZ |
-| Finch D10 (microdynamics) | Shapes attack and sustain of the sound, adjusting the transients up or down without a threshold. | ATTACK, SUSTAIN, BASS, MID, HIGH |
+| [Boa D01](EffectPanels.md#compressor) (compressor) | General-purpose compressor with peak or RMS detection, makeup gain and a choice of what the gain does. | THRESH, RATIO, ATTACK, RELEASE, DETECT, DOES |
+| [Vintage D02](EffectPanels.md#vintage_comp) (vintage compressor) | Vintage-style compressor with five circuit types, a colour control and a key filter. | CELL, THRESH, RATIO, COLOR, MAKEUP |
+| [Dual Comp D03](EffectPanels.md#dual_compressor) (two compressors) | Two compressors in one device, chained, side by side or stacked, each with its own circuit and detector. | ROUTE, CELL A/B, THRESH A/B, RATIO A/B, DRY |
+| [5-Band D04](EffectPanels.md#five_band_comp) (5-band compressor) | Splits the sound into five bands and compresses each one with its own threshold, ratio and circuit. | EDGE 1 to 4, THRESH 1 to 5, RATIO 1 to 5, HEAR |
+| [Spectral D05](EffectPanels.md#spectral_comp) (spectral compressor) | Compresses each frequency region to match a target spectral balance, with the option of learning from a side input. | MODE, AMOUNT, TILT, RATIO, LEARN S |
+| [Pebble D06](EffectPanels.md#river_stone) (peak smoother) | Tames resonant peaks in the spectrum, or ducks the sound where a side input is loud. | MODE, DEPTH, FROM HZ, TO HZ, HEAR |
+| [Ducker D07](EffectPanels.md#drawn_ducker) (drawn ducking) | Ducks the sound on a rhythm you draw or set, from the beat, side hits or a gate. | START, EVERY, LASTS, DEPTH DB, MIX |
+| [Chimera D12](EffectPanels.md#multiband) (3-band compressor) | Three-band compressor with crossover frequencies, downward and upward thresholds for each band, and overall press and lift. | AMOUNT, LOW HZ, HIGH HZ, PRESS, LIFT |
+| [Stampede D13](EffectPanels.md#drum_bus) (drum punch) | Adds punch, crunch and low boom to drums, with a drive stage and an optional squeeze. | DRIVE, TYPE, TRANSIENT, BOOM, BOOM HZ |
+| [Finch D10](EffectPanels.md#microdynamics) (microdynamics) | Shapes attack and sustain of the sound, adjusting the transients up or down without a threshold. | ATTACK, SUSTAIN, BASS, MID, HIGH |
 
 #### Star compressors (X_01 to X_14)
 
@@ -3636,47 +3649,47 @@ These fourteen compressors share one set of controls: THRESH, RATIO, ATTACK, REL
 
 | Device | What it does | Key controls |
 | --- | --- | --- |
-| X_01 Procyon (many-curve VCA) | VCA compressor with a menu of ratio curves from 1:1 to 20:1 and a harmonic colour choice. | CURVE, HARM, KEY BAND, CIRCUIT |
-| X_02 Sirius (feedback FET) | Fast feedback FET compressor with a button count that sets its ratio, for punchy squash. | BUTTONS, INPUT DB, ATTACK, RELEASE |
-| X_03 Polaris (bus glue VCA) | VCA bus compressor with set ratios and attack steps, and auto release for glueing a mix. | RATIO, ATTACK, RELEASE, KEY CUT |
-| X_04 Regulus (tilted-key VCA) | VCA compressor whose detector favours low or high frequencies, with a choice of knee softness. | KEY TILT, KNEE, LISTENS, RATIO |
-| X_05 Scorpius (optical tube) | Optical-style levelling compressor that can switch to limiting, with a slow, programme-dependent release. | REDUCE, MODE, RELEASE, KEY TOP |
-| X_06 Altair (RMS VCA) | VCA compressor that listens to average level (RMS) rather than peaks, with a hard or wide knee. | THRESH, RATIO, KNEE, ATTACK |
-| X_07 Spica (lookahead clean) | Clean compressor that looks ahead before it reacts, so transients are not missed. | LOOK MS, HOLD MS, KNEE DB, RANGE DB |
-| X_08 Algol (variable tube) | Variable-mu tube compressor with a choice of tube character and optional fixed time settings. | TUBE, TIMES, UNEVEN, RATIO |
-| X_09 Capella (diode bridge) | Diode-bridge compressor with auto release, for a dense and gritty squeeze. | AUTO, RATIO, ATTACK, RELEASE |
-| X_10 Canopus (power tube sag) | Power-tube compressor where the output sags under load, softening the attack. | SAG, AUTO, RATIO, ATTACK |
-| X_11 Deneb (germanium) | Germanium-style compressor with a warm, rounded colour. | COLOR, RATIO, ATTACK, RELEASE |
-| X_12 Arcturus (zener limiter) | Zener-style limiter that can compress or limit, driven by an input gain stage. | INPUT DB, MODE, ATTACK, RELEASE |
-| X_13 Perseids (drum compressor) | Drum compressor with harness presets (kick, snare, toms, hats, room and more) and a model pick from the star set. | HARNESS, MODEL, SQUEEZE, PUNCH, BODY |
-| X_14 Almanac (instrument compressor) | Instrument compressor with harness presets for voice, bass, guitars, keys, brass, strings and whole mixes. | HARNESS, MODEL, SQUEEZE, PUNCH, TIGHT |
+| [X_01 Procyon](EffectPanels.md#procyon) (many-curve VCA) | VCA compressor with a menu of ratio curves from 1:1 to 20:1 and a harmonic colour choice. | CURVE, HARM, KEY BAND, CIRCUIT |
+| [X_02 Sirius](EffectPanels.md#sirius) (feedback FET) | Fast feedback FET compressor with a button count that sets its ratio, for punchy squash. | BUTTONS, INPUT DB, ATTACK, RELEASE |
+| [X_03 Polaris](EffectPanels.md#polaris) (bus glue VCA) | VCA bus compressor with set ratios and attack steps, and auto release for glueing a mix. | RATIO, ATTACK, RELEASE, KEY CUT |
+| [X_04 Regulus](EffectPanels.md#regulus) (tilted-key VCA) | VCA compressor whose detector favours low or high frequencies, with a choice of knee softness. | KEY TILT, KNEE, LISTENS, RATIO |
+| [X_05 Scorpius](EffectPanels.md#scorpius) (optical tube) | Optical-style levelling compressor that can switch to limiting, with a slow, programme-dependent release. | REDUCE, MODE, RELEASE, KEY TOP |
+| [X_06 Altair](EffectPanels.md#altair) (RMS VCA) | VCA compressor that listens to average level (RMS) rather than peaks, with a hard or wide knee. | THRESH, RATIO, KNEE, ATTACK |
+| [X_07 Spica](EffectPanels.md#spica) (lookahead clean) | Clean compressor that looks ahead before it reacts, so transients are not missed. | LOOK MS, HOLD MS, KNEE DB, RANGE DB |
+| [X_08 Algol](EffectPanels.md#algol) (variable tube) | Variable-mu tube compressor with a choice of tube character and optional fixed time settings. | TUBE, TIMES, UNEVEN, RATIO |
+| [X_09 Capella](EffectPanels.md#capella) (diode bridge) | Diode-bridge compressor with auto release, for a dense and gritty squeeze. | AUTO, RATIO, ATTACK, RELEASE |
+| [X_10 Canopus](EffectPanels.md#canopus) (power tube sag) | Power-tube compressor where the output sags under load, softening the attack. | SAG, AUTO, RATIO, ATTACK |
+| [X_11 Deneb](EffectPanels.md#deneb) (germanium) | Germanium-style compressor with a warm, rounded colour. | COLOR, RATIO, ATTACK, RELEASE |
+| [X_12 Arcturus](EffectPanels.md#arcturus) (zener limiter) | Zener-style limiter that can compress or limit, driven by an input gain stage. | INPUT DB, MODE, ATTACK, RELEASE |
+| [X_13 Perseids](EffectPanels.md#perseids) (drum compressor) | Drum compressor with harness presets (kick, snare, toms, hats, room and more) and a model pick from the star set. | HARNESS, MODEL, SQUEEZE, PUNCH, BODY |
+| [X_14 Almanac](EffectPanels.md#almanac) (instrument compressor) | Instrument compressor with harness presets for voice, bass, guitars, keys, brass, strings and whole mixes. | HARNESS, MODEL, SQUEEZE, PUNCH, TIGHT |
 
 #### Gates, limiters and clippers
 
 | Device | What it does | Key controls |
 | --- | --- | --- |
-| Airlock D08 (gate) | Mutes the sound below a threshold, with hold and release so the gate does not chatter. | THRESH, HOLD, RELEASE, FLOOR, FLIP |
-| Firmament D09 (limiter) | Brick-wall limiter that stops peaks at a ceiling, with look-ahead and inter-sample peak detection. | CEILING, GAIN DB, RELEASE, LOOK, PEAKS |
-| Timber D11 (clipper) | Clips the peaks off the sound with a soft or hard shape, keeping the bass from being clipped. | DRIVE DB, CEILING, SOFT, FROM HZ |
+| [Airlock D08](EffectPanels.md#gate) (gate) | Mutes the sound below a threshold, with hold and release so the gate does not chatter. | THRESH, HOLD, RELEASE, FLOOR, FLIP |
+| [Firmament D09](EffectPanels.md#limiter) (limiter) | Brick-wall limiter that stops peaks at a ceiling, with look-ahead and inter-sample peak detection. | CEILING, GAIN DB, RELEASE, LOOK, PEAKS |
+| [Timber D11](EffectPanels.md#clipper) (clipper) | Clips the peaks off the sound with a soft or hard shape, keeping the bass from being clipped. | DRIVE DB, CEILING, SOFT, FROM HZ |
 
 #### Metering and bass management
 
 | Device | What it does | Key controls |
 | --- | --- | --- |
-| Tidemark D14 (loudness meter) | Measures loudness against a target, either from the start of playback or continuously. | TARGET, MEASURE |
-| Hush D18 (noise reduction) | Learns the steady noise by itself and takes it down. | CUT DB, SENSE DB, WHAT, HOLD |
+| [Tidemark D14](EffectPanels.md#loudness) (loudness meter) | Measures loudness against a target, either from the start of playback or continuously. | TARGET, MEASURE |
+| [Hush D18](EffectPanels.md#denoiser) (noise reduction) | Learns the steady noise by itself and takes it down. | CUT DB, SENSE DB, WHAT, HOLD |
 | Bedrock E18 (bass management) | Splits the low end: makes the bass mono, adds harmonics and sub, and can rotate the phase. | MONO HZ, CUT HZ, HARMONIC, SUB, ROTATE |
 
 #### Consoles and channel
 
 | Device | What it does | Key controls |
 | --- | --- | --- |
-| Conflux X01 (console) | Console emulation with five desk types that adds drive, spread, bleed and sag to the sound. | CONSOLE, DRIVE DB, SPREAD, BLEED, SAG, IRON |
+| [Conflux X01](EffectPanels.md#console) (console) | Console emulation with five desk types that adds drive, spread, bleed and sag to the sound. | CONSOLE, DRIVE DB, SPREAD, BLEED, SAG, IRON |
 | Channel | The strip for each track: level, pan, mute and solo, trim, polarity and 16 sends. | LEVEL, PAN, TRIM DB, POLARITY, SEND A to P |
 | Output | The output stage with four VCA groups and a master level for the mix. | LEVEL, VCA 1 to 4 DB, MASTER DB |
 | Mix | Sums three inputs and a return into one output, with a level for each. | A, B, C, RETURN |
-| Conflux X01 (console role) | Sums up to eight inputs into one output, so a group of voices works as one. | Inputs 1 to 8, Out |
-| Compass D16 (level and width) | Sets gain, pan, stereo width and mono bass, and can swap or invert channels. | GAIN DB, WIDTH, PAN, BASS MONO, BASS HZ |
+| [Conflux X01](EffectPanels.md#console) (console role) | Sums up to eight inputs into one output, so a group of voices works as one. | Inputs 1 to 8, Out |
+| [Compass D16](EffectPanels.md#utility) (level and width) | Sets gain, pan, stereo width and mono bass, and can swap or invert channels. | GAIN DB, WIDTH, PAN, BASS MONO, BASS HZ |
 
 ### Catalog: Drive, tape and colour
 
@@ -3702,12 +3715,12 @@ These fourteen compressors share one set of controls: THRESH, RATIO, ATTACK, REL
 
 | Device | What it does | Key controls |
 | --- | --- | --- |
-| Glowworm X02 (preamp) | Colours a sound with one of 13 preamp circuits, including iron transformers, hum and hiss. | CIRCUIT, DRIVE DB, IRON IN / IRON OUT, BIAS |
+| [Glowworm X02](EffectPanels.md#preamp) (preamp) | Colours a sound with one of 13 preamp circuits, including iron transformers, hum and hiss. | CIRCUIT, DRIVE DB, IRON IN / IRON OUT, BIAS |
 | Lodestone X03 (tape machine) | Records to tape at a chosen speed and formulation, adding wow, flutter, bump and age. | SPEED, TAPE, DRIVE DB, WOW / FLUTTER |
 | Hearth X04 (saturation) | Adds warm saturation or hard folding, with a colour filter and soft clipping. | CURVE, DRIVE DB, COLOR HZ / COLOR DB, SOFT CLIP |
 | Kiln X22 (clean saturator) | Adds saturation beside an untouched sound, with a clean bass and a matched comparison. | DRIVE DB, BIAS, PROTECT, EDGE, LISTEN, MATCH |
-| Color X13 (tubes and iron) | Drives a sound through tube, British, American, germanium or hybrid stages, or clean iron. | MODEL, DRIVE DB, CHAR, TONE |
-| Transient D15 (attack shaper) | Makes the attack of a sound louder or softer without changing its level. | AMOUNT, CV AMT |
+| [Color X13](EffectPanels.md#color) (tubes and iron) | Drives a sound through tube, British, American, germanium or hybrid stages, or clean iron. | MODEL, DRIVE DB, CHAR, TONE |
+| [Transient D15](EffectPanels.md#transient) (attack shaper) | Makes the attack of a sound louder or softer without changing its level. | AMOUNT, CV AMT |
 
 #### Bit and grain damage
 
@@ -3765,55 +3778,55 @@ Device names are Symbiosis names. Aliases: Mockingbird is Mimic T06; Rattlesnake
 
 | Device | What it does | Key controls |
 | --- | --- | --- |
-| Valley T01 (echo) | Stereo or ping-pong echo with tone filters, drive, wobble and ducking. | MODE, TIME MS / SYNC, FEEDBACK, MIX |
-| Binary T02 (twin delay) | Two delay lines with their own times, four machine types, cross feedback and reverse. | MACHINE, MS L / MS R, FEEDBACK, CROSS |
-| Pollen T03 (grain echo) | Echo made of tiny grains that scatter, pitch and freeze into a cloud of repeats. | TIME MS, DENSITY, SPRAY, FREEZE |
-| Canyon T04 (tape head echo) | Tape or drum echo with selectable playback heads, wow, age and tape inertia. | MODEL, HEADS, TIME MS, WOW |
-| Oil Can T13 | Echo with a thick, viscous feel that can swell or wobble like an oil-can drum. | MODE, VISCOSITY, WOBBLE, FEEDBACK |
-| Horizon T14 (80s and modern delay) | Delay that copies classic digital and analogue units from the 1980s and today. | MODE, ERA, BITS, TIME MS |
-| Cricket T05 (multitap echo) | Up to 32 taps placed in patterns such as golden, primes, euclid or swing. | TAPS, PATTERN, TIME MS, PAN |
-| Mimic T06 (pitch echo) | Echo whose repeats climb, reverse or stack into a chord, each one shifted in pitch. | MODE, INTERVAL, CHORD, FEEDBACK |
-| Rainfall T12 (16-band delay) | Splits the sound into 16 bands and delays each one, so the repeats spread out in colour. | ORDER, TIME MS, SMEAR, TILT |
+| [Valley T01](EffectPanels.md#echo) (echo) | Stereo or ping-pong echo with tone filters, drive, wobble and ducking. | MODE, TIME MS / SYNC, FEEDBACK, MIX |
+| [Binary T02](EffectPanels.md#twin_delay) (twin delay) | Two delay lines with their own times, four machine types, cross feedback and reverse. | MACHINE, MS L / MS R, FEEDBACK, CROSS |
+| [Pollen T03](EffectPanels.md#pollen) (grain echo) | Echo made of tiny grains that scatter, pitch and freeze into a cloud of repeats. | TIME MS, DENSITY, SPRAY, FREEZE |
+| [Canyon T04](EffectPanels.md#echo_canyon) (tape head echo) | Tape or drum echo with selectable playback heads, wow, age and tape inertia. | MODEL, HEADS, TIME MS, WOW |
+| [Oil Can T13](EffectPanels.md#oil_can) | Echo with a thick, viscous feel that can swell or wobble like an oil-can drum. | MODE, VISCOSITY, WOBBLE, FEEDBACK |
+| [Horizon T14](EffectPanels.md#horizon80) (80s and modern delay) | Delay that copies classic digital and analogue units from the 1980s and today. | MODE, ERA, BITS, TIME MS |
+| [Cricket T05](EffectPanels.md#cricket) (multitap echo) | Up to 32 taps placed in patterns such as golden, primes, euclid or swing. | TAPS, PATTERN, TIME MS, PAN |
+| [Mimic T06](EffectPanels.md#mockingbird) (pitch echo) | Echo whose repeats climb, reverse or stack into a chord, each one shifted in pitch. | MODE, INTERVAL, CHORD, FEEDBACK |
+| [Rainfall T12](EffectPanels.md#rainfall) (16-band delay) | Splits the sound into 16 bands and delays each one, so the repeats spread out in colour. | ORDER, TIME MS, SMEAR, TILT |
 | Delay T10 | A simple delay line with its time set in milliseconds. | TIME MS |
 
 #### Reverbs
 
 | Device | What it does | Key controls |
 | --- | --- | --- |
-| Temple R01 (reverb) | Room reverb with decay, size, damping and a freeze switch. | DECAY MS, SIZE, DAMP HZ, FREEZE |
-| Caves R02 (reverb) | Multi-model reverb with fourteen spaces, shimmer, gating and optional colour and crunch. | MODEL, DECAY, SIZE, SHIMMER |
-| Basin R03 (decay EQ hall) | Hall reverb where you set decay separately for low, mid and high frequencies, plus room walls. | LOW S / MID S / HIGH S, WALLS, ROOM W/D/H |
-| Cistern R04 (vintage tank) | Reverb modelled on a vintage digital tank, with 1970s, 1980s and modern eras. | DECAY S, SIZE, ERA, MOD |
-| Glacier R05 (metal plate) | Metal plate reverb where you choose the metal and the pick and drive positions. | METAL, DECAY S, DRIVE X/Y, PICK X/Y |
-| Spring R06 (spring tank) | Spring reverb with guitar, studio, dub and broken tanks, plus a kick input for splashes. | TANK, DECAY S, TENSION, KICK |
-| Chamber R11 (acoustic tile chamber) | Reverb of a tiled echo room, with four famous room choices and a speaker control. | ROOM, DECAY MS, DISTANCE, DRIVE |
-| Vesper R12 (80s and modern reverb) | Hall, plate and gated reverbs in four eras, with bit depth and colour choices. | MODE, ERA, DECAY MS, SIZE |
-| Fossil R07 (convolution) | Reverb from recorded spaces such as a cathedral, tunnel or forest, or from your own file. | SPACE, LENGTH, REVERSE, PRE MS |
-| Sapphire R10 (around the head) | Places the sound around the listener's head and moves it in a circle, swing or fly-past. | ANGLE, MOVE, SPEED, DOPPLER |
+| [Temple R01](EffectPanels.md#reverb) (reverb) | Room reverb with decay, size, damping and a freeze switch. | DECAY MS, SIZE, DAMP HZ, FREEZE |
+| [Caves R02](EffectPanels.md#crystal_caves) (reverb) | Multi-model reverb with fourteen spaces, shimmer, gating and optional colour and crunch. | MODEL, DECAY, SIZE, SHIMMER |
+| [Basin R03](EffectPanels.md#great_basin) (decay EQ hall) | Hall reverb where you set decay separately for low, mid and high frequencies, plus room walls. | LOW S / MID S / HIGH S, WALLS, ROOM W/D/H |
+| [Cistern R04](EffectPanels.md#cistern) (vintage tank) | Reverb modelled on a vintage digital tank, with 1970s, 1980s and modern eras. | DECAY S, SIZE, ERA, MOD |
+| [Glacier R05](EffectPanels.md#frozen_lake) (metal plate) | Metal plate reverb where you choose the metal and the pick and drive positions. | METAL, DECAY S, DRIVE X/Y, PICK X/Y |
+| [Spring R06](EffectPanels.md#hot_spring) (spring tank) | Spring reverb with guitar, studio, dub and broken tanks, plus a kick input for splashes. | TANK, DECAY S, TENSION, KICK |
+| [Chamber R11](EffectPanels.md#chamber) (acoustic tile chamber) | Reverb of a tiled echo room, with four famous room choices and a speaker control. | ROOM, DECAY MS, DISTANCE, DRIVE |
+| [Vesper R12](EffectPanels.md#vesper80) (80s and modern reverb) | Hall, plate and gated reverbs in four eras, with bit depth and colour choices. | MODE, ERA, DECAY MS, SIZE |
+| [Fossil R07](EffectPanels.md#fossil) (convolution) | Reverb from recorded spaces such as a cathedral, tunnel or forest, or from your own file. | SPACE, LENGTH, REVERSE, PRE MS |
+| [Sapphire R10](EffectPanels.md#sapphire) (around the head) | Places the sound around the listener's head and moves it in a circle, swing or fly-past. | ANGLE, MOVE, SPEED, DOPPLER |
 
 #### Freezes and spectral space
 
 | Device | What it does | Key controls |
 | --- | --- | --- |
-| Freeze R09 (spectral freeze) | Freezes the sound's spectrum into a sustained, drifting pad that can keep echoing. | FREEZE, BLUR, DRIFT, FEEDBACK |
+| [Freeze R09](EffectPanels.md#spectral_freeze) (spectral freeze) | Freezes the sound's spectrum into a sustained, drifting pad that can keep echoing. | FREEZE, BLUR, DRIFT, FEEDBACK |
 
 #### Stutters and time bending
 
 | Device | What it does | Key controls |
 | --- | --- | --- |
-| Rattle T07 (stutter) | Repeats a short slice of the sound on a grid while you hold, with pitch and decay. | INTERVAL, GATE, GRID, CHANCE |
+| [Rattle T07](EffectPanels.md#beat_repeat) (stutter) | Repeats a short slice of the sound on a grid while you hold, with pitch and decay. | INTERVAL, GATE, GRID, CHANCE |
 | [Slice X4](SliceX4/README.md) (clip reslicer) | Sequence cuts from a clip or the previous 16 live steps and lock effects per hit. | SLICER, SENS, RATE, SWING, MIX |
-| DICE T11 (modular stutter) | Rolls dice on each step to choose when to repeat, skip, jump or change pitch. | THROW, GRID, CHANCE, KEEP |
-| Scramble T08 (memory scrambler) | Records recent audio and replays it in scrambled ways such as shuffle, reverse or skip. | DOES, LENGTH, CHANCE, PARTS |
-| Bender T09 (time bender) | Speeds, reverses, stops or scratches the sound like a turntable or tape deck. | MODE, SPEED, LENGTH, RUN |
-| Ricochet T15 (bouncing echo) | Fits a falling or rising series of stereo echoes into a chosen span. | SYNC, BOUNCES, REBOUND, ORDER |
-| Flecks T16 (micro splicer) | Triggers short cuts and pings from a grid, input peaks or a gate. Sends a held Position CV. | MODE, TRIGGER, SIZE MS, SCATTER |
+| [DICE T11](EffectPanels.md#dice) (modular stutter) | Rolls dice on each step to choose when to repeat, skip, jump or change pitch. | THROW, GRID, CHANCE, KEEP |
+| [Scramble T08](EffectPanels.md#memory_scramble) (memory scrambler) | Records recent audio and replays it in scrambled ways such as shuffle, reverse or skip. | DOES, LENGTH, CHANCE, PARTS |
+| [Bender T09](EffectPanels.md#time_bender) (time bender) | Speeds, reverses, stops or scratches the sound like a turntable or tape deck. | MODE, SPEED, LENGTH, RUN |
+| [Ricochet T15](EffectPanels.md#ricochet) (bouncing echo) | Fits a falling or rising series of stereo echoes into a chosen span. | SYNC, BOUNCES, REBOUND, ORDER |
+| [Flecks T16](EffectPanels.md#flecks) (micro splicer) | Triggers short cuts and pings from a grid, input peaks or a gate. Sends a held Position CV. | MODE, TRIGGER, SIZE MS, SCATTER |
 
 #### Whole chains
 
 | Device | What it does | Key controls |
 | --- | --- | --- |
-| Wolf Echo R08 (echo and reverb) | An echo that feeds a reverb in one unit, with a memory size and a filter on the echo. | ECHO, FEEDBACK, SPACE, MEMORY |
+| [Wolf Echo R08](EffectPanels.md#wolf_space) (echo and reverb) | An echo that feeds a reverb in one unit, with a memory size and a filter on the echo. | ECHO, FEEDBACK, SPACE, MEMORY |
 | Box Elder X16 (delay and reverb chain) | A delay and a reverb in one chain, with a filter and resonance ahead of them. | CUTOFF, DELAY, SIZE, REVERB |
 | Flux X14 (chorus to reverb chain) | Chorus, echo, reverb and drive in one chain, with two switchable routings A and B. | CHORUS, ECHO, REVERB, CHAIN |
 
@@ -3962,6 +3975,8 @@ Every instrument that takes notes from the keyboard, a MIDI controller or a clip
 | Voices | Not a sound of its own: the note allocator every patch starts from, with up to eight voices, glide, legato and per-voice outputs for pitch, gate, velocity, pressure and timbre. | The Voices module, with 1 to 8 voices, glide in milliseconds and a legato switch. Every instrument above uses it as its first module. |
 
 ## The channel preamp
+
+[See the mixer and all thirteen preamp circuits](EffectPanels.md#preamps).
 
 Every mixer channel has a **Clean** preamp, the first thing the channel does to its input. It sits on the **TONE** page of the sidebar, in the **PRE** box beside the channel fader, and in the mixer strip next to the fader. The channel desk runs in this order: the preamp (with its **DRIVE** and **IRON**), then the channel EQ (the four bands, or an old equalizer when one is chosen), then the channel's own **TRIM**, level and pan, sends and inserts. Clean is the default and does nothing: with **IRON** at Off, the channel passes the signal through unchanged at any **DRIVE** setting. Pick one of the 13 circuits below to add colour, and **IRON** to add a transformer on top.
 

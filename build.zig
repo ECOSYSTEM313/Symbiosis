@@ -248,6 +248,9 @@ pub fn build(b: *std.Build) !void {
     share(b, effects, fx, 4);
     const circuits = b.step("test-analog", "Test the circuit models");
     share(b, circuits, analog, 4);
+    const spice = b.step("test-spice", "Compare the offline circuit fixtures with local ngspice");
+    const verify = b.addSystemCommand(&.{ "python3", "-B", "tools/circuit_lab/verify.py" });
+    spice.dependOn(&verify.step);
     const devices = b.step("test-midi", "Test the MIDI devices");
     share(b, devices, midi, 4);
     const streams = b.step("test-watershed", "Test what takes a sound apart");

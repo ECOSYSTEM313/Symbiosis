@@ -1,0 +1,12 @@
+* Classic three-band bridge at center, as in Lab.tone.parts
+Rsource IN N3 38k
+Rslope N3 N6 100k
+Ctreble N3 N4 250p
+Cbass N6 N5 100n
+Cmid N6 N7 47n
+Rtop N4 OUT 125k
+Rbottom OUT N5 125k
+Rbass N5 N7 62.5k
+Rmid N7 GND 5k
+Rload OUT GND 1Meg
+.end

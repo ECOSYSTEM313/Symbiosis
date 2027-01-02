@@ -263,6 +263,8 @@ Open **Instruments** in the browser. The number after a name is a model number, 
 
 | Instrument | What it is |
 | --- | --- |
+| [Keys](PolyPanels.md#keys) | Sixteen voices with grand, upright, tine, reed, electric grand, FM and analog piano models |
+| [Mallet](PolyPanels.md#mallet) | Two resonators with eight body types, played with a strike or brush |
 | Vela 08 | An analog-circuit mono synth, up to eight voices |
 | Coral Reef 12 | A voice for every key, like a string machine with filters |
 | Grain 24 | Granular synth with drums, freeze, bar fitting and seeded ratchets |
@@ -321,6 +323,8 @@ They go before the instrument and change the notes it gets.
 There are also eight sequencers that move on their own, such as **Gravity Seq** and **Markov Seq**. **CAPTURE TO CLIP** keeps what they played.
 
 ## 10. Audio effects
+
+[Compressors](EffectPanels.md#compressors) · [Preamps](EffectPanels.md#preamps) · [Reverbs](EffectPanels.md#reverbs) · [Delays](EffectPanels.md#delays)
 
 Drag an effect onto a track, a return, a group or the master. Order matters: the sound passes from left to right. The dot switches an effect off.
 
@@ -406,6 +410,8 @@ Press **REFERENCE** on the mix tab, then **LOAD…** or drop a finished song the
 
 ## 13. The rack and the lab
 
+[Browse full-size rack panels](RackPanels.md).
+
 ![The rack, with modules and cables](../src/app/assets/rack.png)
 
 Press **⌘6** to open the rack. The four views show the same song. You can mix in one view and pick up the same patch in another.
@@ -437,6 +443,8 @@ A yellow **CV** output, for example from an LFO, can be dragged onto most knobs.
 **A drum machine in the rack:** drag **Barnyard** from the premade modules and connect its **Out**. Click the steps while the song plays. A second click makes a step loud, and a third clears it. To build your own, use the sequencer **Millipede** and connect its outputs **1** to **8** to the **Gate** of drum modules. See [Drum circuits](GUIDE.md#drum-circuits).
 
 **⌘7** opens the **lab**, where you build your own devices, called **Proteins**, from blocks and cables or as text, while the song plays. There are 43 to start from. A Protein with an error only silences itself.
+
+Open **Studio → Lab → Circuit Bench** to [build an RC effect](CircuitBench.md) or [test a circuit offline](CircuitBench.md#offline-tests). **Stop + Test** stops playback and closes the interface for the test. Press Play when you are ready to resume.
 
 Try [Phase Workshop](Phase%20Workshop.symbiosis). Start playback, hold a note on **Swing and Crush** and adjust **SWING** on **Shuffle S6**. Click **LAB+** on its rack panel to build a separate Protein with your settings. Its output starts unconnected so you can edit while the original plays. On **Polar Drift**, click **EDIT** on **Polar J2 Lab** to change the patch you hear. See the [rack and Protein examples](GUIDE.md#phase-workshop).
 
