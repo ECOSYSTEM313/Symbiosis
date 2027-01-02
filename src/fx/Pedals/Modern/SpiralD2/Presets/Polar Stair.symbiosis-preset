@@ -1,0 +1,29 @@
+{
+  "symbiosis_preset": 1,
+  "device": {
+    "id": 0,
+    "kind": "spiral_d2",
+    "row": 0,
+    "settings": [
+      {"name": "ROUTE", "value": 1},
+      {"name": "A CORE", "value": 1},
+      {"name": "A SYNC", "value": 8},
+      {"name": "A MS", "value": 375},
+      {"name": "A FEED", "value": 47},
+      {"name": "A TONE", "value": 64},
+      {"name": "A MOTION", "value": 34},
+      {"name": "B CORE", "value": 3},
+      {"name": "B SYNC", "value": 9},
+      {"name": "B MS", "value": 500},
+      {"name": "B FEED", "value": 51},
+      {"name": "B TONE", "value": 73},
+      {"name": "B MOTION", "value": 16},
+      {"name": "BALANCE", "value": 72},
+      {"name": "SHIFT", "value": 12},
+      {"name": "SMEAR", "value": 51},
+      {"name": "DUCK", "value": 60},
+      {"name": "CV AMT", "value": 50},
+      {"name": "MIX", "value": 43}
+    ]
+  }
+}

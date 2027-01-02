@@ -35,7 +35,7 @@ Look at each picture before it replaces an old one. Those with a state of their 
 
 ## Native effects
 
-[eighties.zig](eighties.zig) draws both panel sizes for all eleven 80s effects, the two 70s pedals, three selected preamps, the chamber and D1 Pressure. In a disposable source copy use the same import described above with this file in place of `devices.zig`. The test writes cropped PPM images directly. On macOS, run the following from that copy.
+[eighties.zig](eighties.zig) draws both panel sizes for all thirteen 80s effects, eight 70s pedals, two modern pedals, Board Split and Board Return, three selected preamps, the chamber and D1 Pressure. In a disposable source copy use the same import described above with this file in place of `devices.zig`. The test writes cropped PPM images directly. On macOS, run the following from that copy.
 
 ```sh
 mkdir -p /tmp/symbiosis-pictures /tmp/symbiosis-png
@@ -43,7 +43,7 @@ CL1/Tools/zig build test-app -- "80s FX panel pictures"
 sips -s format png /tmp/symbiosis-pictures/*.ppm --out /tmp/symbiosis-png
 ```
 
-Compare the full and 3U titles, parameter labels, socket rows and values at native size before copying the PNGs into [EffectPanels](../../Docs/EffectPanels/). For the CL1 starter picture use the executable built by `CL1/Tools/zig build install`.
+Compare the full and 3U titles, parameter labels, socket rows and values at native size before copying the PNGs into [EffectPanels](../../Docs/EffectPanels/). For the starter pictures use the executable built by `CL1/Tools/zig build install`.
 
 ```sh
 zig-out/Symbiosis.app/Contents/MacOS/Symbiosis picture /tmp/signal-garden.bmp 0 rack-zoom=75 devices 2610x978 "src/fx/Pedals/Signal Garden.symbiosis"

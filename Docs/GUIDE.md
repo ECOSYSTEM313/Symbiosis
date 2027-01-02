@@ -1644,7 +1644,9 @@ Double-click [Board Split](EffectPanels.md#board_split) in **Audio effects → P
 
 Open **Audio effects → Pedals → 70s** for [eight stompboxes](EffectPanels.md#70s-pedals). Drag Wah701 to the left of Fuzz701 for a sweep that follows the original attack. Reverse them to filter the harmonics after clipping. Click the silver footswitch to switch a pedal out. All eight pedals report 23 frames each for delay compensation. See the [circuit and control guide](../src/fx/Pedals/70s/README.md).
 
-Open **Audio effects → 80s FX** for the [twelve stereo processors](EffectPanels.md#80s-fx). The [rack guide](../src/fx/80s/README.md) explains the routing, the 34 built-in presets and the fourteen programs in ECOFX 4. The same settings work in both Wide and 3U layouts.
+In **Audio effects → Pedals → Modern**, add [Cinder X](EffectPanels.md#cinder_x) and [Spiral D2](EffectPanels.md#spiral_d2). Try **Copper Crown** and **Echo Lace**, then add [Velvet Sky 80](EffectPanels.md#velvet_sky80) from **80s FX**. The [Neon Current starter](../src/fx/Pedals/Modern/README.md) has all three wired and ready to play.
+
+Open **Audio effects → 80s FX** for the [thirteen stereo processors](EffectPanels.md#80s-fx). The [rack guide](../src/fx/80s/README.md) explains the routing, the 40 built-in presets and the fourteen programs in ECOFX 4. The same settings work in both Wide and 3U layouts.
 
 For an echo that leaves space for the attack, start with [Tide Relay 80](EffectPanels.md#tide_relay80). Set **MODE** to Dynamic, **ROUTE** to Output and **MIX** to 30%. Raise **DUCK** and listen to the level of the repeats as the input decays. The display follows **TIME MS** or the selected division when **SYNC** is on. **HLD** lights while the buffer is held.
 

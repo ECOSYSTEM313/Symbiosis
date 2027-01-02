@@ -23,6 +23,7 @@ pub fn forKind(k: Module.Kind) ?Self {
         .vesper80 => face(0x292c33, 0xf1c56f, 0xffad65, "DIGITAL REVERBERATOR", "VESPER R12"),
         .board_split => face(0x29372e, 0xffcf73, 0x9cf8af, "DUAL AMP SEND", "BOARD SPLIT"),
         .board_return => face(0x332a2e, 0xffb880, 0x9cf8af, "STEREO MIXER", "BOARD RETURN"),
+        .velvet_sky80 => face(0x282437, 0xe1b788, 0x93eae6, "STEREO ENSEMBLE", "VELVET SKY 80"),
         .arc_flange80 => face(0x26314b, 0xf299ca, 0x71f4f8, "CLOCKED STEREO DELAY", "ARC FLANGE 80"),
         .tide_relay80 => face(0x242933, 0xf69156, 0xa7e94b, "DYNAMIC ECHO SYSTEM", "TIDE RELAY 80"),
         .horizon80 => face(0x203c40, 0x62e0d7, 0x99ffb6, "DYNAMIC DELAY", "HORIZON T14"),

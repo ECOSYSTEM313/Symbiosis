@@ -8,11 +8,13 @@ const Module = @import("../../rack/module.zig");
 const style = @import("style.zig");
 const panel = @import("panel.zig");
 const Self = @This();
+const Modern = @import("modern_pedals.zig").Device;
 
 pub const span = 310;
 const black = 0x191715;
 const ivory = 0xffefd1;
 const nick = 0xc4b7a4;
+modern: ?Modern = null,
 mark: enum { sun, wave, peak, eclipse, ridge, bolt, bloom, echo },
 case: u32,
 plinth: u32,
@@ -21,6 +23,8 @@ title: []const u8,
 caption: []const u8,
 pub fn forKind(kind: Module.Kind) ?Self {
     return switch (kind) {
+        .cinder_x => .{ .modern = .drive, .mark = .bolt, .case = 0x13151a, .plinth = black, .stripe = .{ 0, 0, 0 }, .title = "CINDER X", .caption = "MULTISTAGE DRIVE" },
+        .spiral_d2 => .{ .modern = .delay, .mark = .echo, .case = 0x13151a, .plinth = black, .stripe = .{ 0, 0, 0 }, .title = "SPIRAL D2", .caption = "DUAL DELAY" },
         .fuzz701 => .{ .mark = .sun, .case = 0x853922, .plinth = 0x301d1b, .stripe = .{ 0xe95b2d, 0xff9b33, 0xffdc76 }, .title = "FUZZ 701", .caption = "TRANSISTOR FUZZ" },
         .wah701 => .{ .mark = .wave, .case = 0x19504f, .plinth = 0x102c2e, .stripe = .{ 0x51aaa0, 0xcade79, 0xffbf56 }, .title = "WAH 701", .caption = "ENVELOPE WAH" },
         .boost701 => .{ .mark = .peak, .case = 0x73501d, .plinth = 0x2d2416, .stripe = .{ 0xf07035, 0xffbf34, 0xffe39d }, .title = "BOOST 701", .caption = "TREBLE BOOST" },
@@ -33,10 +37,17 @@ pub fn forKind(kind: Module.Kind) ?Self {
     };
 }
 
+pub fn width(f: Self) i32 {
+    return if (f.modern) |v| v.width() else span;
+}
+pub fn bay(f: Self) i32 {
+    return if (f.modern != null) 360 else 180;
+}
 fn px(x: i32) f32 {
     return @floatFromInt(x * Screen.scale);
 }
 pub fn shell(f: Self, g: *Screen, x: i32, y: i32, w: i32, h: i32) void {
+    if (f.modern) |v| return v.shell(g, x, y, w, h);
     g.rect(x + 1, y + 1, w - 2, h - 2, f.case);
     g.rect(x + 1, y + 1, w - 2, 20, f.plinth);
     g.rect(x + 1, y + 21, w - 2, 1, f.stripe[1]);
@@ -49,6 +60,7 @@ pub fn shell(f: Self, g: *Screen, x: i32, y: i32, w: i32, h: i32) void {
 }
 
 pub fn heading(f: Self, g: *Screen, x: i32, y: i32, w: i32, off: bool) void {
+    if (f.modern) |v| return v.heading(g, x, y, w, off, f.title, f.caption);
     for (f.stripe, 0..) |ink, i| {
         const a = px(x + 6 + 5 * @as(i32, @intCast(i)));
         g.stroke(a, px(y + 16), a + 8, px(y + 6), 7, ink, 1, true);
@@ -161,6 +173,7 @@ fn crest(f: Self, g: *Screen, x: i32, y: i32) void {
 }
 
 pub fn wide(f: Self, ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32) void {
+    if (f.modern) |v| return v.wide(ui, s, m, x, y);
     const g = &ui.screen;
     for (1..6) |i| panel.setting(ui, s, m, i, x + 50 * @as(i32, @intCast(i - 1)), y);
     panel.setting(ui, s, m, 0, x, y + 53);
@@ -176,6 +189,7 @@ pub fn wide(f: Self, ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i3
 }
 
 pub fn plate(f: Self, ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32, w: i32) void {
+    if (f.modern) |v| return v.plate(ui, s, m, x, y, w);
     const g = &ui.screen;
     const mid = x + @divTrunc(w, 2);
     for (1..7) |i| {
@@ -197,6 +211,7 @@ pub fn plate(f: Self, ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i
     bolt(g, x + w - 10, y + 365);
 }
 pub fn foot(f: Self, g: *Screen, x: i32, y: i32, w: i32) void {
+    if (f.modern) |v| return v.foot(g, x, y, w);
     g.rect(x + 4, y + 131, w - 8, 41, f.plinth);
     const mid = x + @divTrunc(w, 2) + 25;
     for (f.stripe, 0..) |ink, i| g.rect(mid - 78, y + 148 + 4 * @as(i32, @intCast(i)), 156, 3, ink);
@@ -204,6 +219,7 @@ pub fn foot(f: Self, g: *Screen, x: i32, y: i32, w: i32) void {
     g.center(.small, mid, y + 153, ivory, "SERIES 70", 0);
 }
 pub fn select(f: Self, g: *Screen, x: i32, y: i32, label: []const u8, value: []const u8) void {
+    if (f.modern) |v| return v.select(g, x, y, label, value);
     g.center(.small, x + 50, y + 7, ivory, label, 2);
     g.rect(x + 5, y + 17, 90, 26, black);
     g.rect(x + 7, y + 18, 86, 22, f.stripe[2]);
@@ -215,6 +231,7 @@ pub fn select(f: Self, g: *Screen, x: i32, y: i32, label: []const u8, value: []c
     }
 }
 pub fn control(f: Self, g: *Screen, x: i32, y: i32, label: []const u8, val: f32, turning: bool, main: bool) void {
+    if (f.modern) |v| return v.control(g, x, y, label, val, turning);
     const a = px(x + 25);
     const b = px(y + 31);
     const ink = if (turning or main) f.stripe[2] else ivory;
@@ -245,6 +262,7 @@ pub fn control(f: Self, g: *Screen, x: i32, y: i32, label: []const u8, val: f32,
     g.line(a + 16 * dx, b + 16 * dy, a + 24 * dx, b + 24 * dy, 3, ink);
 }
 pub fn jack(f: Self, g: *Screen, at: [2]i32, name: []const u8, output: bool, fits: bool) void {
+    if (f.modern) |v| return v.jack(g, at, name, output, fits);
     const x = px(at[0]);
     const y = px(at[1]);
     g.disc(x, y + 1, 20, black, 1);

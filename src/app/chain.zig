@@ -510,11 +510,17 @@ pub fn unlayer(s: *Session, i: usize, k: u8) !void {
 /// Puts something on a track: an effect before another one or at the end, a
 /// MIDI device likewise, and an instrument instead of the one that was there.
 pub fn load(s: *Session, i: usize, item: Item, before: ?u32) !*Module {
+    if (item == .kind and item.kind == .board_split) return Board.build(s, i, before);
+    return loadSingle(s, i, item, before);
+}
+
+/// The single-module API can insert an individual splitter without implicitly
+/// creating five other devices. The browser uses load to assemble a board.
+pub fn loadSingle(s: *Session, i: usize, item: Item, before: ?u32) !*Module {
     const role = item.role();
     const midi = i < s.strips.items.len and s.strips.items[i].sort() == .midi;
     if ((role == .device or role == .instrument) and !midi) return error.NeedsMidi;
     if (role == .instrument) return replace(s, i, item);
-    if (item == .kind and item.kind == .board_split) return Board.build(s, i, before);
     if (item == .kind and item.kind == .zones) return divide(s, i);
     const m = try make(s, item, rowOf(s, s.goal(i).id), if (i < s.strips.items.len) s.strips.items[i].module.id else 0);
     errdefer s.drop(m.id);

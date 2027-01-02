@@ -443,7 +443,8 @@ test "whatever is put on tracks, moved and taken away, the rack stays whole" {
         const midi = i < many and s.strips.items[i].sort() == .midi;
         const list = if (midi and r.boolean()) s.devices(i, &room) else s.chain(i, &room);
         const other = if (list.len > 0) list[r.uintLessThan(usize, list.len)] else null;
-        switch (r.uintLessThan(u32, 12)) {
+        const action = r.uintLessThan(u32, 12);
+        switch (action) {
             0, 1, 2 => {
                 const kind = r.enumValue(Module.Kind);
                 const role = (Session.Item{ .kind = kind }).role();
@@ -462,15 +463,31 @@ test "whatever is put on tracks, moved and taken away, the rack stays whole" {
             3 => if (midi) {
                 _ = try s.load(i, .{ .voice = .analog }, null);
             },
-            4, 5, 6 => if (other) |id| {
-                const to = r.uintLessThan(usize, many + 1);
-                s.moveEffect(id, to, null) catch |e| {
-                    try expect(e == error.NeedsMidi);
-                    continue;
-                };
-                try equal(to, s.chainOf(id));
+            4, 5, 6, 7, 8 => if (other) |id| {
+                const to = if (action <= 6) r.uintLessThan(usize, many + 1) else null;
+                const m = s.patch.find(id).?;
+                const board = m.kind == .board_split or m.kind == .board_return;
+                // Board endpoints cannot move as serial effects. A standalone
+                // return can still be removed when its second jack is free.
+                const wired_b = board and for (s.patch.cables.items) |c| {
+                    if ((c.from == id and c.output == 1) or (c.to == id and c.input == 1)) break true;
+                } else false;
+                if (board and (to != null or wired_b)) {
+                    const before = try alloc.dupe(Patch.Cable, s.patch.cables.items);
+                    defer alloc.free(before);
+                    if (to) |dest| {
+                        try std.testing.expectError(error.CheckBoardWiring, s.moveEffect(id, dest, null));
+                    } else try std.testing.expectError(error.DisconnectBoardB, s.removeModule(id));
+                    try same(before, s.patch.cables.items);
+                    try equal(i, s.chainOf(id));
+                } else if (to) |dest| {
+                    s.moveEffect(id, dest, null) catch |e| {
+                        try expect(e == error.NeedsMidi);
+                        continue;
+                    };
+                    try equal(dest, s.chainOf(id));
+                } else try s.removeModule(id);
             },
-            7, 8 => if (other) |id| try s.removeModule(id),
             9 => if (many < 9) {
                 _ = s.addTrack(r.enumValue(Session.Kind)) catch |e| try expect(e == error.TooManyReturns);
             },

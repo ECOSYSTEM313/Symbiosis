@@ -52,6 +52,9 @@ const tide_relay = factory(.tide_relay80, "80s/TideRelay80", &.{
     "Detroit Dynamic", "Motor City Dub", "Tokyo Clock",           "Submerged Circuit",
     "Chrome Repeater", "Warehouse Echo", "Electric Transmission", "Broken Clock",
 });
+const cinder_x = factory(.cinder_x, "Pedals/Modern/CinderX", &.{ "Copper Crown", "Soft Collapse", "Violet Arc", "Glass Kiln" });
+const spiral_d2 = factory(.spiral_d2, "Pedals/Modern/SpiralD2", &.{ "Polar Stair", "Bronze Wheel", "Echo Lace", "Ribbon Return", "Radio Tide", "Twin Lanterns" });
+const velvet_sky80 = factory(.velvet_sky80, "80s/VelvetSky80", &.{ "Detroit Silk", "Electric Velvet", "Motor City Strings", "Static Cathedral", "Sub Safe", "Dream Machine" });
 const arc_flange80 = factory(.arc_flange80, "80s/ArcFlange80", &.{ "Detroit Drainpipe", "Chrome Machine", "Motor City Stereo", "Neon Chorus" });
 const boost701 = factory(.boost701, "Pedals/70s", &.{ "Violet Spark", "Hazel Chime" });
 const fuzz702 = factory(.fuzz702, "Pedals/70s", &.{ "Ruby Gate", "Clara Glass" });
@@ -121,9 +124,12 @@ fn clean(name: []const u8, buf: []u8) []const u8 {
 }
 fn hasBoard(kind: Module.Kind) bool {
     return switch (kind) {
-        .board_split, .board_return, .tube_amp, .mic_cabinet, .arc_flange80, .wah701, .fuzz701, .fuzz702, .fuzz703, .vibe701, .chorus701, .drive701, .boost701 => true,
+        .board_split, .board_return, .tube_amp, .mic_cabinet, .arc_flange80, .wah701, .fuzz701, .fuzz702, .fuzz703, .vibe701, .chorus701, .drive701, .boost701, .cinder_x, .spiral_d2 => true,
         else => false,
     };
+}
+fn hasNeon(kind: Module.Kind) bool {
+    return kind == .cinder_x or kind == .spiral_d2 or kind == .velvet_sky80;
 }
 /// Looks for all that there are.
 pub fn read(x: *Presets, alloc: Alloc, io: ?std.Io, m: *const Module) !void {
@@ -151,6 +157,11 @@ pub fn read(x: *Presets, alloc: Alloc, io: ?std.Io, m: *const Module) !void {
         }
         order(list.items);
     };
+    if (x.chain and hasNeon(m.kind)) try list.append(a, .{
+        .sort = .brought,
+        .name = "Neon Current",
+        .embedded = .{ .kind = m.kind, .chain = true, .data = @embedFile("../fx/Pedals/Modern/Neon Current.symbiosis-chain") },
+    });
     if (x.chain and hasBoard(m.kind)) try list.append(a, .{
         .sort = .brought,
         .name = "Signal Garden",
@@ -161,6 +172,9 @@ pub fn read(x: *Presets, alloc: Alloc, io: ?std.Io, m: *const Module) !void {
         .cut_bloom80 => try list.appendSlice(a, &nonlinear),
         .canal_loop80 => try list.appendSlice(a, &canal_loop),
         .tide_relay80 => try list.appendSlice(a, &tide_relay),
+        .cinder_x => try list.appendSlice(a, &cinder_x),
+        .spiral_d2 => try list.appendSlice(a, &spiral_d2),
+        .velvet_sky80 => try list.appendSlice(a, &velvet_sky80),
         .arc_flange80 => try list.appendSlice(a, &arc_flange80),
         .boost701 => try list.appendSlice(a, &boost701),
         .fuzz702 => try list.appendSlice(a, &fuzz702),
@@ -424,7 +438,7 @@ test "DRUM CANYON keeps a 48-control legacy kit alongside a new preset with the 
 }
 
 test "80s FX loads every factory sound offline on the intended rack device" {
-    for ([_]Module.Kind{ .glass_nave80, .cut_bloom80, .canal_loop80, .tide_relay80, .fuzz701, .wah701, .arc_flange80, .boost701, .fuzz702, .fuzz703, .drive701, .vibe701, .chorus701 }, [_]usize{ 10, 7, 5, 8, 3, 3, 4, 2, 2, 2, 2, 2, 2 }) |kind, count| {
+    for ([_]Module.Kind{ .glass_nave80, .cut_bloom80, .canal_loop80, .tide_relay80, .fuzz701, .wah701, .arc_flange80, .boost701, .fuzz702, .fuzz703, .drive701, .vibe701, .chorus701, .cinder_x, .spiral_d2, .velvet_sky80 }, [_]usize{ 10, 7, 5, 8, 3, 3, 4, 2, 2, 2, 2, 2, 2, 4, 6, 6 }) |kind, count| {
         try testFactory(kind, count);
     }
 }
@@ -463,7 +477,7 @@ fn testFactory(kind: Module.Kind, count: usize) !void {
     }
     browser.chain = true;
     try browser.read(alloc, null, s.patch.find(id).?);
-    try std.testing.expectEqual(@as(usize, @intFromBool(hasBoard(kind))), browser.all.len);
+    try std.testing.expectEqual(@as(usize, @intFromBool(hasBoard(kind))) + @as(usize, @intFromBool(hasNeon(kind))), browser.all.len);
 }
 
 test "pedalboard factory chain travels offline with the amp and keeps both sends" {
@@ -489,4 +503,27 @@ test "pedalboard factory chain travels offline with the amp and keeps both sends
     try T.expectEqual(2, sends);
     try T.expectEqual(2, returns);
     try T.expect(s.patch.find(amp.id) == amp);
+}
+
+test "pedalboard Neon Current adds the three stereo devices in order and leaves the original track intact" {
+    const T = std.testing;
+    const s = try Session.create(T.allocator, 48000);
+    defer s.destroy();
+    const members = [_]Module.Kind{ .cinder_x, .spiral_d2, .velvet_sky80 };
+    for (members) |kind| {
+        const m = try s.load(0, .{ .kind = kind }, null);
+        var browser = Presets{ .chain = true };
+        defer browser.deinit();
+        try browser.read(T.allocator, null, m);
+        try T.expectEqualStrings("Neon Current", browser.all[0].name);
+        const i = s.strips.items.len;
+        _ = try browser.load(T.allocator, null, s, m.id, 0);
+        try T.expectEqual(i + 1, s.strips.items.len);
+        try T.expect(s.strips.items[i].sort() == .audio);
+        var room: [Session.longest]u32 = undefined;
+        const chain = s.chain(i, &room);
+        try T.expectEqual(members.len, chain.len);
+        for (chain, members) |id, expected| try T.expectEqual(expected, s.patch.find(id).?.kind);
+        try T.expectEqual(0, s.chainOf(m.id).?);
+    }
 }

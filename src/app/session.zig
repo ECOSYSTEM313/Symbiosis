@@ -728,7 +728,7 @@ fn thinLanes(s: *const Session, all: *Curves) bool {
 /// The new module belongs to the open track. An effect goes between its channel
 /// and all that leads there, so that it is heard at once.
 pub fn addModule(s: *Session, kind: Module.Kind, row: u16) !*Module {
-    if (Module.inserts(kind)) return s.load(s.open.strip, .{ .kind = kind }, null);
+    if (Module.inserts(kind)) return Chain.loadSingle(s, s.open.strip, .{ .kind = kind }, null);
     const owner = s.strip().module.id;
     const m = if (kind == .drums) try s.putKit(row, owner) else try s.put(kind, row, owner);
     errdefer s.drop(m.id);

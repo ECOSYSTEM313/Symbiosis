@@ -11,9 +11,9 @@ const Jack = struct { m: *Module, input: u8 = 0 };
 
 fn suggested(kind: Module.Kind) ?Route {
     return switch (kind) {
-        .wah701, .boost701, .fuzz701, .fuzz702, .fuzz703, .drive701, .fuzz_pedals, .pedal => .front,
+        .wah701, .boost701, .fuzz701, .fuzz702, .fuzz703, .drive701, .fuzz_pedals, .pedal, .cinder_x => .front,
         .vibe701, .chorus701, .arc_flange80 => .loop_a,
-        .tide_relay80 => .out,
+        .tide_relay80, .spiral_d2, .velvet_sky80 => .out,
         else => null,
     };
 }
@@ -238,4 +238,19 @@ test "pedalboard keeps the whole bus at the front and leaves manual key cables a
     try s.connect(key);
     _ = try s.load(master, .{ .kind = .fuzz702 }, null);
     try T.expect(source(s, .{ .m = echo, .input = 1 }).?.same(key));
+}
+
+test "pedalboard Auto keeps Cinder X in front of both sends and stereo delays and ensembles after the return" {
+    const T = std.testing;
+    const s = try Session.create(T.allocator, 48000);
+    defer s.destroy();
+    const i = try s.addTrack(.audio);
+    const split = try s.load(i, .{ .kind = .board_split }, null);
+    const drive = try s.load(i, .{ .kind = .cinder_x }, null);
+    const delay = try s.load(i, .{ .kind = .spiral_d2 }, null);
+    const chorus = try s.load(i, .{ .kind = .velvet_sky80 }, null);
+    try T.expectEqual(drive.id, source(s, .{ .m = split }).?.from);
+    const ret = s.patch.find(source(s, .{ .m = delay }).?.from).?;
+    try T.expectEqual(Module.Kind.board_return, ret.kind);
+    try T.expectEqual(delay.id, source(s, .{ .m = chorus }).?.from);
 }

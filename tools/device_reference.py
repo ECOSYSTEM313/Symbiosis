@@ -20,10 +20,11 @@ for kinds, shelf in re.findall(r"^\s*((?:\.\w+,\s*)*\.\w+)\s*=>\s*\.(\w+),", bod
 titles = dict(re.findall(r'^\s*\.(\w+) => "([^"]+)",', browser, re.M))
 
 # Keep the parent visible for decade labels that could belong to another family.
-titles["seventies"] = f'{titles["pedals"]} · {titles["seventies"]}'
+for key in ("seventies", "modern_pedals"):
+    titles[key] = f'{titles["pedals"]} · {titles[key]}'
 
 order = ["instruments", "poly", "mono", "drums", "midi", "dynamics", "tone", "drive", "motion", "space",
-         "pitch", "eighties", "pedals", "seventies", "voice", "strips", "sources", "filters", "vintage", "control",
+         "pitch", "eighties", "pedals", "seventies", "modern_pedals", "voice", "strips", "sources", "filters", "vintage", "control",
          "generators", "nature", "chaos", "life", "processors", "tools", "proteins"]
 
 devices = []

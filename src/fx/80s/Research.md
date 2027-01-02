@@ -1,6 +1,6 @@
 # 80s rack research
 
-Choose one of the 25 studies below to explore a specific sound or signal path. Each study gives rack settings, a repeatable input and a way to measure the result. All settings refer to native Symbiosis effects.
+Choose one of the 28 studies below to explore a specific sound or signal path. Each study gives rack settings, a repeatable input and a way to measure the result. All settings refer to native Symbiosis effects.
 
 ## A repeatable first pass
 
@@ -13,6 +13,9 @@ Choose one of the 25 studies below to explore a specific sound or signal path. E
 
 | Signal path | What you can test now | Outside the current model |
 | --- | --- | --- |
+| Stereo width | [Velvet Sky 80](VelvetSky80/README.md) adds eight charge lines, eight digital taps and four pitch voices around a protected center. | Measured clock jitter, analog part tolerances and a user-defined modulation matrix. |
+| Through-zero sweep | [Arc Flange 80](ArcFlange80/README.md) moves two clocked delay lines around a fixed 4 ms dry reference with ZERO enabled. | Measured charge-transfer losses and chip-specific clock feedthrough. |
+| Dynamic repeats | [Tide Relay 80](TideRelay80/README.md) can attenuate new input, feedback or the audible return from a separate key. | Hardware measurements of detector behavior and individual converter errors. |
 | Halls and reflections | [Glass Nave 80](Space80/GlassNave.md) has ten early taps, eight feedback lines, periodic or random motion, frequency-dependent decay and hold. | Measured room geometry, independent spectral tanks and a coupled dual-machine engine. |
 | Plate and chords | Plate adds eight inharmonic modes. Chords tunes the bank to a root note and one of five voicings. | Calibrated plate materials, movable pickups and a bank of tuned delay combs. |
 | Wet conversion | [Studio, Float 12 and SAR 16](Space80/converter.zig) color the wet output. Set `COLOR` to 100 to compare them. | Reduced-rate tank memory, transformer calibration and measured comparator errors. |
@@ -53,3 +56,6 @@ See the [ensemble study](DuskChoir80/Study.md) for the pitch calculations, impul
 | [Dusk Choir 80](DuskChoir80/dusk_choir.zig) | [Gain staging](DuskChoir80/Research/gain-staging/README.md) | Locate peak changes between two effects. |
 | [Reel Mist 80](ReelMist80/reel_mist.zig) | [Loop seams and reverse playback](ReelMist80/Research/loop-seams/README.md) | Check wrap points as speed and direction change. |
 | [Reel Mist 80](ReelMist80/reel_mist.zig) | [Stereo tap distribution](ReelMist80/Research/stereo-taps/README.md) | Map channel crossings and feedback echoes. |
+| [Velvet Sky 80](VelvetSky80/README.md) | [Stereo width and the mono sum](VelvetSky80/Research/center-and-width/README.md) | Measure the untouched center and the new side signal. |
+| [Arc Flange 80](ArcFlange80/README.md) | [Timing across the dry reference](ArcFlange80/Research/dry-crossing/README.md) | Find the moving peak before and after the compensated dry path. |
+| [Tide Relay 80](TideRelay80/README.md) | [Key placement in a delay loop](TideRelay80/Research/key-placement/README.md) | Separate input ducking, feedback reduction and return ducking. |

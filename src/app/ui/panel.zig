@@ -103,7 +103,7 @@ pub fn widthOf(kind: Module.Kind, lines: i32) i32 {
     return wide(kind, null, lines) + Ui.PolyVintage.rail(kind);
 }
 fn wide(kind: Module.Kind, m: ?*const Module, lines: i32) i32 {
-    if (Pedals.forKind(kind) != null) return Pedals.span;
+    if (Pedals.forKind(kind)) |f| return f.width();
     if (std.mem.findScalar(Module.Kind, &Module.Pocket.kinds, kind) != null) return Ui.Fm1.width;
     if (kind == .slice_x4) return Ui.SliceX4.width;
     if (kind == .cl1_morph) return Ui.Spectral.width;

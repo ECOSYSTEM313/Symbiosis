@@ -35,3 +35,5 @@ The display shows **PG** for the selected mode, the base time in milliseconds or
 The [Zig processor](tide_relay.zig) uses one stereo ring allocated at initialization, about 2 MiB at 48 kHz. It accepts 8–384 kHz. Clock advances at most once per host frame and slows beyond 1,500 ms, trading bandwidth for duration. Switching between clock rates can change the pitch of material already in memory. The converters and preamp are behavioral models. The cents target is approximate, particularly with short delays, slow sweeps or irregular modulation. Read-head travel is limited to 40 ms and 60% of the delay.
 
 [80s FX](../README.md) · [Effect panels](../../../../Docs/EffectPanels.md#tide_relay80)
+
+[Listening study · Key placement in a delay loop](Research/key-placement/README.md)

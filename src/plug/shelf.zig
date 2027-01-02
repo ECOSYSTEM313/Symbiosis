@@ -107,6 +107,7 @@ fn sortOf(kind: Module.Kind) Sort {
         .space => .space,
         .pitch, .voice => .pitch,
         .strips => .strip,
+        .modern_pedals => if (kind == .cinder_x) .drive else .space,
         .seventies => switch (kind) {
             .wah701 => .tone,
             .vibe701, .chorus701 => .motion,
@@ -114,7 +115,7 @@ fn sortOf(kind: Module.Kind) Sort {
         },
         .eighties => switch (kind) {
             .harmonize80 => .pitch,
-            .copper_air80, .dusk_choir80, .arc_flange80 => .motion,
+            .copper_air80, .dusk_choir80, .arc_flange80, .velvet_sky80 => .motion,
             .ecofx4 => .strip,
             else => .space,
         },

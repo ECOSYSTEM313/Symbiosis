@@ -328,7 +328,9 @@ Double-click **Board Split** in **Audio effects → Pedals** to wire up two amps
 
 For [the eight stompboxes](EffectPanels.md#70s-pedals), open **Audio effects → Pedals → 70s**. Choose a preset with the triangle and click the silver footswitch for bypass. Set Wah701 **SWEEP** and **LFO** to zero and automate **BASE HZ** for manual wah.
 
-For the twelve [80s FX rack processors](EffectPanels.md#80s-fx), open **Audio effects → 80s FX**. Change the first selector to choose a program or mode. The small triangle beside the power switch opens the preset browser. Live loops and frozen tails are temporary. Record a return before closing the session if you want to keep that audio.
+Open **Audio effects → Pedals → Modern** for [Cinder X and Spiral D2](EffectPanels.md#modern-pedals). With Board Split on Auto, Cinder X feeds both amps and Spiral D2 repeats their combined output. Select **Loop B** before adding the delay for echoes on B alone.
+
+For the thirteen [80s FX rack processors](EffectPanels.md#80s-fx), open **Audio effects → 80s FX**. Change the first selector to choose a program or mode. The small triangle beside the power switch opens the preset browser. Live loops and frozen tails are temporary. Record a return before closing the session if you want to keep that audio.
 
 [Compressors](EffectPanels.md#compressors) · [Preamps](EffectPanels.md#preamps) · [Reverbs](EffectPanels.md#reverbs) · [Delays](EffectPanels.md#delays)
 
@@ -338,7 +340,8 @@ Drag an effect onto a track, a return, a group or the master. Order matters: the
 | --- | --- |
 | Pedals | [Board Split](EffectPanels.md#board_split), [Board Return](EffectPanels.md#board_return) |
 | Pedals → 70s | [Three fuzzes, boost, distortion, envelope wah, phaser and chorus](EffectPanels.md#70s-pedals) |
-| 80s FX | [Arc Flange 80](EffectPanels.md#arc_flange80), [Tide Relay 80](EffectPanels.md#tide_relay80), [Cut Bloom 80](EffectPanels.md#cut_bloom80), [Canal Loop 80](EffectPanels.md#canal_loop80), [Dusk Choir 80](EffectPanels.md#dusk_choir80), [Glass Nave 80](EffectPanels.md#glass_nave80) |
+| Pedals → Modern | [Cinder X](EffectPanels.md#cinder_x), [Spiral D2](EffectPanels.md#spiral_d2) |
+| 80s FX | [Velvet Sky 80](EffectPanels.md#velvet_sky80), [Arc Flange 80](EffectPanels.md#arc_flange80), [Tide Relay 80](EffectPanels.md#tide_relay80), [Cut Bloom 80](EffectPanels.md#cut_bloom80), [Canal Loop 80](EffectPanels.md#canal_loop80), [Dusk Choir 80](EffectPanels.md#dusk_choir80), [Glass Nave 80](EffectPanels.md#glass_nave80) |
 | Dynamics | Boa D01 (compressor), Vintage D02, Airlock D08 (gate), Firmament D09 (limiter), Tidemark D14 (loudness meter), Hush D18 (noise reduction), the star compressors |
 | EQ and filters | Peaks E08 (8 bands), Rivers E03 (3 bands), Passive E12, Moon Tide E14 (moving filter) |
 | Drive | Glowworm X02 (preamp), Lodestone X03 (tape), Hearth X04, Kiln X22 (clean saturator), Pedals X06 (pedals), Buttes X18 (guitar amps), Whales X19 (bass amps) |

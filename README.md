@@ -214,7 +214,8 @@ Drag an effect onto a track, a return, a group or the master. The sound passes f
 | Kind | Devices |
 | --- | --- |
 | [Pedals → 70s](src/fx/Pedals/70s/README.md) | Eight pedals, 18 factory presets and two editable amp sends. [Play Signal Garden](src/fx/Pedals/README.md#signal-garden). |
-| [80s FX](src/fx/80s/README.md) | Arc Flange 80, Tide Relay 80, Glass Nave 80, Cut Bloom 80, Canal Loop 80 and seven more stereo rack effects |
+| [Pedals → Modern](src/fx/Pedals/Modern/README.md) | Cinder X stereo drive and Spiral D2 dual delay, with ten presets. [Play Neon Current](src/fx/Pedals/Modern/Neon%20Current.symbiosis). |
+| [80s FX](src/fx/80s/README.md) | Velvet Sky 80, Arc Flange 80, Tide Relay 80, Glass Nave 80, Cut Bloom 80, Canal Loop 80 and seven more stereo rack effects |
 | Dynamics | Boa D01, Vintage D02, Airlock D08 (gate), Firmament D09 (limiter), Tidemark D14 (loudness meter), and fourteen compressors named after stars |
 | EQ and filters | Peaks E08 (8 bands, with old equalizer models), Rivers E03, Passive E12, Moon Tide E14, Cube E16 |
 | Drive and amps | Glowworm X02 (preamp), Lodestone X03 (tape), Kiln X22 (clean saturator), Pedals X06, Tube Amp X07, Cabinet X08, Buttes X18 and Whales X19 (two amps at once) |
@@ -426,7 +427,8 @@ Effects, drums and samplers. [Browse the full-size effects panels](Docs/EffectPa
 | Picture | Device | What it is |
 | --- | --- | --- |
 | <a href="Docs/EffectPanels.md#70s-pedals"><img src="Docs/EffectPanels/fuzz701.png" alt="Fuzz701" width="220"></a> | [70s pedals](Docs/EffectPanels.md#70s-pedals) | [Build a pedalboard](src/fx/Pedals/README.md) with parallel amps, eight stompboxes and [send and return controls](Docs/EffectPanels.md#pedalboard-routing). |
-| <a href="Docs/EffectPanels.md#80s-fx"><img src="Docs/EffectPanels/tide_relay80.png" alt="80s FX" width="220"></a> | [80s FX](Docs/EffectPanels.md#80s-fx) | Twelve stereo effects with [wide and 3U panels](Docs/EffectPanels.md#80s-fx) and [listening studies](src/fx/80s/Research.md). |
+| <a href="Docs/EffectPanels.md#modern-pedals"><img src="Docs/EffectPanels/spiral_d2.png" alt="Spiral D2" width="220"></a> | [Modern pedals](Docs/EffectPanels.md#modern-pedals) | Stack [Cinder X](Docs/EffectPanels.md#cinder_x) and [Spiral D2](Docs/EffectPanels.md#spiral_d2) with [Velvet Sky 80](Docs/EffectPanels.md#velvet_sky80) in [Neon Current](src/fx/Pedals/Modern/README.md). |
+| <a href="Docs/EffectPanels.md#80s-fx"><img src="Docs/EffectPanels/tide_relay80.png" alt="80s FX" width="220"></a> | [80s FX](Docs/EffectPanels.md#80s-fx) | Thirteen stereo effects with [wide and 3U panels](Docs/EffectPanels.md#80s-fx) and [listening studies](src/fx/80s/Research.md). |
 | <a href="Docs/EffectPanels.md#compressors"><img src="Docs/EffectPanels/vintage_comp.png" alt="Vintage compressors" width="220"></a> | [Vintage compressors](Docs/EffectPanels.md#compressors) · [Reference](Docs/compressors.md) | Vintage D02, paired gain stages and dynamics tools. |
 | <a href="Docs/EffectPanels.md#dual_compressor"><img src="Docs/EffectPanels/dual_compressor.png" alt="Dual Comp D03" width="220"></a> | [Dual Comp D03](Docs/EffectPanels.md#dual_compressor) · [Reference](Docs/DEVICE_REFERENCE.md#dynamics) | Two compressors with independent controls. |
 | <a href="Docs/EffectPanels.md#sirius"><img src="Docs/EffectPanels/sirius.png" alt="Star compressors" width="220"></a> | [Star compressors](Docs/EffectPanels.md#sirius) · [Reference](Docs/compressors.md) | Twelve compressor designs and two multi-model devices. |
@@ -471,13 +473,23 @@ Effects, drums and samplers. [Browse the full-size effects panels](Docs/EffectPa
 </details>
 
 <details>
-<summary>80s FX · 12 panels</summary>
+<summary>Modern pedals · 2 panels</summary>
 
 | | | | |
 | :---: | :---: | :---: | :---: |
-| <a href="Docs/EffectPanels.md#arc_flange80"><img width="185" src="Docs/EffectPanels/arc_flange80.png" alt="Arc Flange 80"><br>Arc Flange 80</a> | <a href="Docs/EffectPanels.md#tide_relay80"><img width="185" src="Docs/EffectPanels/tide_relay80.png" alt="Tide Relay 80"><br>Tide Relay 80</a> | <a href="Docs/EffectPanels.md#glass_nave80"><img width="185" src="Docs/EffectPanels/glass_nave80.png" alt="Glass Nave 80"><br>Glass Nave 80</a> | <a href="Docs/EffectPanels.md#cut_bloom80"><img width="185" src="Docs/EffectPanels/cut_bloom80.png" alt="Cut Bloom 80"><br>Cut Bloom 80</a> |
-| <a href="Docs/EffectPanels.md#canal_loop80"><img width="185" src="Docs/EffectPanels/canal_loop80.png" alt="Canal Loop 80"><br>Canal Loop 80</a> | <a href="Docs/EffectPanels.md#dusk_choir80"><img width="185" src="Docs/EffectPanels/dusk_choir80.png" alt="Dusk Choir 80"><br>Dusk Choir 80</a> | <a href="Docs/EffectPanels.md#copper_air80"><img width="185" src="Docs/EffectPanels/copper_air80.png" alt="Copper Air 80"><br>Copper Air 80</a> | <a href="Docs/EffectPanels.md#harmonize80"><img width="185" src="Docs/EffectPanels/harmonize80.png" alt="Harmonize 80"><br>Harmonize 80</a> |
-| <a href="Docs/EffectPanels.md#reel_mist80"><img width="185" src="Docs/EffectPanels/reel_mist80.png" alt="Reel Mist 80"><br>Reel Mist 80</a> | <a href="Docs/EffectPanels.md#ecofx4"><img width="185" src="Docs/EffectPanels/ecofx4.png" alt="ECOFX 4"><br>ECOFX 4</a> | <a href="Docs/EffectPanels.md#horizon80"><img width="185" src="Docs/EffectPanels/horizon80.png" alt="Horizon T14"><br>Horizon T14</a> | <a href="Docs/EffectPanels.md#vesper80"><img width="185" src="Docs/EffectPanels/vesper80.png" alt="Vesper R12"><br>Vesper R12</a> |
+| <a href="Docs/EffectPanels.md#cinder_x"><img width="185" src="Docs/EffectPanels/cinder_x.png" alt="Cinder X"><br>Cinder X</a> | <a href="Docs/EffectPanels.md#spiral_d2"><img width="185" src="Docs/EffectPanels/spiral_d2.png" alt="Spiral D2"><br>Spiral D2</a> |  |  |
+
+</details>
+
+<details>
+<summary>80s FX · 13 panels</summary>
+
+| | | | |
+| :---: | :---: | :---: | :---: |
+| <a href="Docs/EffectPanels.md#velvet_sky80"><img width="185" src="Docs/EffectPanels/velvet_sky80.png" alt="Velvet Sky 80"><br>Velvet Sky 80</a> | <a href="Docs/EffectPanels.md#arc_flange80"><img width="185" src="Docs/EffectPanels/arc_flange80.png" alt="Arc Flange 80"><br>Arc Flange 80</a> | <a href="Docs/EffectPanels.md#tide_relay80"><img width="185" src="Docs/EffectPanels/tide_relay80.png" alt="Tide Relay 80"><br>Tide Relay 80</a> | <a href="Docs/EffectPanels.md#glass_nave80"><img width="185" src="Docs/EffectPanels/glass_nave80.png" alt="Glass Nave 80"><br>Glass Nave 80</a> |
+| <a href="Docs/EffectPanels.md#cut_bloom80"><img width="185" src="Docs/EffectPanels/cut_bloom80.png" alt="Cut Bloom 80"><br>Cut Bloom 80</a> | <a href="Docs/EffectPanels.md#canal_loop80"><img width="185" src="Docs/EffectPanels/canal_loop80.png" alt="Canal Loop 80"><br>Canal Loop 80</a> | <a href="Docs/EffectPanels.md#dusk_choir80"><img width="185" src="Docs/EffectPanels/dusk_choir80.png" alt="Dusk Choir 80"><br>Dusk Choir 80</a> | <a href="Docs/EffectPanels.md#copper_air80"><img width="185" src="Docs/EffectPanels/copper_air80.png" alt="Copper Air 80"><br>Copper Air 80</a> |
+| <a href="Docs/EffectPanels.md#harmonize80"><img width="185" src="Docs/EffectPanels/harmonize80.png" alt="Harmonize 80"><br>Harmonize 80</a> | <a href="Docs/EffectPanels.md#reel_mist80"><img width="185" src="Docs/EffectPanels/reel_mist80.png" alt="Reel Mist 80"><br>Reel Mist 80</a> | <a href="Docs/EffectPanels.md#ecofx4"><img width="185" src="Docs/EffectPanels/ecofx4.png" alt="ECOFX 4"><br>ECOFX 4</a> | <a href="Docs/EffectPanels.md#horizon80"><img width="185" src="Docs/EffectPanels/horizon80.png" alt="Horizon T14"><br>Horizon T14</a> |
+| <a href="Docs/EffectPanels.md#vesper80"><img width="185" src="Docs/EffectPanels/vesper80.png" alt="Vesper R12"><br>Vesper R12</a> |  |  |  |
 
 </details>
 

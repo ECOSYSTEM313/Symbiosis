@@ -18,6 +18,7 @@ TERMS = re.compile(r"""(?ix)
     spx90\w*|sde[- ]?3000|h3000|pcm[- ]?[476]\d|sh[- ]?101|tr[- ]?(?:808|909)|tb[- ]?303|
     ems[ ]vcs\w*|fender|marshall|vox[ ]ac\w*|prophet[- ]?[56]|juno[- ]?[16]\d*|
     larc|1176|la-2a|api[ ]2\d+|dx[- ]?7|jupiter[- ]?8|steinway|electro-harmonix|
+    dimension[ ](?:d|ultra)|sdd[- ]?320|tc[ ]1210|strymon|timeline[ ]mx|proco[ ]rat|
     rmx[- ]?16|dmx[- ]?15|alesis|digitech|emt[- ]?\d+|shure|tc[ ]2290|urei|
     dbx|manley|(?<!\d\.)(?:303|808|909|1073|2520)(?!\.\d|\s*(?:Hz|ms|Ω|mA|dB)\b)|reaktor|ableton|uad|elektron|akg|klark[ ]teknik|sennheiser|
     neumann|cs[- ]80|tube[ ]screamer|clavinet|mistress|a/da|hydrasynth|ms[- ]?20|vcs[- ]?3|korg35|vari[- ]mu|10[ ]opto|dist[ ][23]|nuke|

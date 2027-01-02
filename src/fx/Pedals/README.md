@@ -1,5 +1,9 @@
 # Pedals
 
+[70s pedals](70s/README.md) · [Modern pedals](Modern/README.md) · [Build your own board](#build-your-own-board)
+
+Choose from ten pedals with 28 factory presets. Try [Neon Current](Modern/README.md) for a single stereo path through Cinder X, Spiral D2 and Velvet Sky 80, or use Signal Garden for two parallel amps.
+
 ## Signal Garden
 
 [Play the Witch King project](Signal%20Garden.symbiosis) · [Audio track chain](Signal%20Garden.symbiosis-chain) · [Pedal gallery](../../../Docs/EffectPanels.md#70s-pedals)
@@ -26,7 +30,7 @@ Start with **MIX** on Board Return. Hard left isolates the driven amp, hard righ
 
 | NEXT | Where a new effect goes |
 | --- | --- |
-| Auto | Gain, fuzz and wah before the split. Vibe701, Chorus701 and Arc Flange 80 in loop A. Tide Relay 80 after the amps. |
+| Auto | Gain, fuzz, wah and Cinder X before the split. Vibe701, Chorus701 and Arc Flange 80 in loop A. Spiral D2, Tide Relay 80 and Velvet Sky 80 after the amps. |
 | Front | Before the splitter, so both amps hear it. |
 | A In / B In | Before the selected amp. |
 | Loop A / Loop B | After that amp and before its speaker. |

@@ -8,9 +8,9 @@ Choose a family, then select a panel to open its full-resolution image. To see t
 | :---: | :---: | :---: | :---: |
 | <a href="#compressors"><img src="EffectPanels/sirius.png" width="192" alt="Compressors"></a> | <a href="#preamps"><img src="EffectPanels/preamp-three-stage.png" width="192" alt="Preamps"></a> | <a href="#delays"><img src="EffectPanels/cricket.png" width="192" alt="Delays"></a> | <a href="#reverbs"><img src="EffectPanels/frozen_lake.png" width="192" alt="Reverbs"></a> |
 
-These screenshots show 87 native devices in the running interface. Settings and meter readings are examples. [Open the 80s FX collection](#80s-fx) to compare wide and 3U panels. For exact ranges, defaults and jack types, see the [device reference](DEVICE_REFERENCE.md).
+These screenshots show 90 native devices in the running interface. Settings and meter readings are examples. [Open the 80s FX collection](#80s-fx) to compare wide and 3U panels. For exact ranges, defaults and jack types, see the [device reference](DEVICE_REFERENCE.md).
 
-[Board routing](#pedalboard-routing) · [Pedals · 70s](#70s-pedals) · [80s FX](#80s-fx)
+[Board routing](#pedalboard-routing) · [Pedals · 70s](#70s-pedals) · [Pedals · Modern](#modern-pedals) · [80s FX](#80s-fx)
 
 ## Pedalboard routing
 
@@ -120,11 +120,45 @@ Start with **Harbor Glass**. For dry sound on the left and a moving delay on the
 
 [![Chorus701 wide panel](EffectPanels/chorus701.png)](EffectPanels/chorus701.png)
 
+## Modern pedals
+
+Open **Audio effects → Pedals → Modern**. The light ring around the footswitch shows bypass state. Click the triangle for a preset or try both pedals with a stereo rack in [Neon Current](../src/fx/Pedals/Modern/README.md).
+
+<a id="cinder_x"></a>
+
+#### Cinder X
+
+Start with **Copper Crown**. Turn up SAG and listen to the gain recover after a loud chord. Compare the Dual Tube and Germanium cores at the same output level.
+
+[3U panel](EffectPanels/cinder_x-3u.png) · [Device guide](../src/fx/Pedals/Modern/CinderX/README.md)
+
+[![Cinder X wide panel](EffectPanels/cinder_x.png)](EffectPanels/cinder_x.png)
+
+<a id="spiral_d2"></a>
+
+#### Spiral D2
+
+Choose **Echo Lace** and play a short centered sound. The cyan and violet lines show feedback for the two clocks. Try **Series** with BALANCE at 100 to hear the second engine repeat the first.
+
+[3U panel](EffectPanels/spiral_d2-3u.png) · [Device guide](../src/fx/Pedals/Modern/SpiralD2/README.md)
+
+[![Spiral D2 wide panel](EffectPanels/spiral_d2.png)](EffectPanels/spiral_d2.png)
+
 ## 80s FX
 
-[Collection guide](../src/fx/80s/README.md) · [25 listening studies](../src/fx/80s/Research.md)
+[Collection guide](../src/fx/80s/README.md) · [28 listening studies](../src/fx/80s/Research.md)
 
 Find these under **Audio effects → 80s FX**. Select the picture for the wide view or **3U panel** for the tall rack layout. Click the little triangle beside the power switch for device presets. The illuminated digits follow the first selector.
+
+<a id="velvet_sky80"></a>
+
+#### Velvet Sky 80
+
+Try **Detroit Silk** with CENTER set to Lock. Raise MIX and compare stereo with a mono sum. Switch to Blend to hear some of the movement in mono.
+
+[3U panel](EffectPanels/velvet_sky80-3u.png) · [Device guide](../src/fx/80s/VelvetSky80/README.md)
+
+[![Velvet Sky 80 wide panel](EffectPanels/velvet_sky80.png)](EffectPanels/velvet_sky80.png)
 
 <a id="arc_flange80"></a>
 

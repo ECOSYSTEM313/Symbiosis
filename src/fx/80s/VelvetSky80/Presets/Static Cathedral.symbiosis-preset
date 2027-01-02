@@ -1,0 +1,29 @@
+{
+  "symbiosis_preset": 1,
+  "device": {
+    "id": 0,
+    "kind": "velvet_sky80",
+    "row": 0,
+    "settings": [
+      {"name": "MODE", "value": 11},
+      {"name": "RATE HZ", "value": 25},
+      {"name": "DEPTH", "value": 65},
+      {"name": "DELAY MS", "value": 17},
+      {"name": "WANDER", "value": 0},
+      {"name": "ANALOG", "value": 15},
+      {"name": "DIGITAL", "value": 85},
+      {"name": "PITCH", "value": 0},
+      {"name": "CENTS", "value": 0},
+      {"name": "DIFFUSE", "value": 92},
+      {"name": "CROSS", "value": 30},
+      {"name": "DRIVE DB", "value": 1},
+      {"name": "BASS HZ", "value": 170},
+      {"name": "AIR", "value": 62},
+      {"name": "WIDTH", "value": 150},
+      {"name": "PROTECT", "value": 46},
+      {"name": "CENTER", "value": 0},
+      {"name": "CV AMT", "value": 50},
+      {"name": "MIX", "value": 87}
+    ]
+  }
+}

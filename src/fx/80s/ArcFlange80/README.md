@@ -30,3 +30,5 @@ For a through-zero sweep, turn on **ZERO**, choose Stereo, set **CENTER MS** nea
 The [processor](arc_flange.zig) uses two [clocked bucket lines](../../bucket.zig), each with 512 two-phase cells, and separate input and reconstruction filters. It accepts 8–384 kHz. Component losses, bias and detector times are design estimates. The inline tests cover timing, routing, charge history, leakage, polarity and dry-path compensation.
 
 [Presets](Presets/) · [80s FX](../README.md) · [Rack panels](../../../../Docs/EffectPanels.md#80s-fx)
+
+[Listening study · Timing across the dry reference](Research/dry-crossing/README.md)
