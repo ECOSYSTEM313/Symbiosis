@@ -1,10 +1,23 @@
 # Chrono for drum clips
 
-Select a MIDI clip and open **CHRONO → STEPS**. A track routed only to drums opens the rhythm editor automatically. A song or row part assigned to **DRUMS** does the same. On a mixed track, playing a drum pad or selecting the drum input lane leaves the four generators available.
+Select a MIDI clip and open **CHRONO → STEPS**. A track routed only to drums opens the rhythm editor automatically. A **DRUMS** assignment also opens rhythm controls on a plug-in or mixed rack. On a mixed track, playing a drum pad or selecting the drum input lane leaves the four generators available.
 
 [![Circuit 16 in Chrono with one generator and three drum rows](ChronoDrums.png)](ChronoDrums.png)
 
 The [Circuit 16 project](../Instruments/Drums/Circuit%2016.symbiosis) opens with an empty clip. Chrono previews the style before you enable **SEQUENCER**. Switch to **DRUMS → STEPS** to [write hits directly on any pad](DrumStation.md#build-a-kit).
+
+## Choose the part for one clip
+
+In the Clip sequencer, click the part name beside **SEQUENCER** to cycle through the parts the instrument can play. The same choice appears at the left of **CHRONO → STEPS**. Changing it sets the part for this track in this scene. Other scenes keep their own settings.
+
+| Connected instrument | Default | Available parts |
+| --- | --- | --- |
+| Drum Station | Drums | Drums |
+| Mono synth | Bass | Bass, Lead |
+| Poly synth | Melody | Melody, Bass, Chords |
+| Instrument plug-in | Melody | Melody, Bass, Chords, Drums |
+
+Lead uses the Melody generator. To clear a clip choice, use **TRACKS → ROW → USE SONG**. An existing compatible assignment takes priority over the default. Mixed racks retain the four-lane editor so that separate instruments can play together. Recorded MIDI remains in the clip when you switch generators.
 
 ## Make a beat
 

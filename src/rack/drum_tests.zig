@@ -412,3 +412,26 @@ test "Kit Rack sends each pad to exactly one post-fader output with a safe main 
         try expect(peak > 0.0001);
     }
 }
+
+test "Drum Station step sends split post-fader audio and reset on the next hit" {
+    var r = try Rack.init();
+    defer r.deinit();
+    try r.add(0);
+    r.m.state.drums.fed = 31;
+    try r.note(0, Drum.keyOf(0), 7, true);
+    r.notes[0].items[0].locks = @bitCast(Drum.Locks{ .pitch = 5, .filter = 63, .a = 31, .c = 15 });
+    r.run(0, 13);
+    r.run(13, sig.block);
+    var peak: f32 = 0;
+    for (0..sig.block) |i| {
+        const main = r.m.out[0].audio.data[0][i][0];
+        try equal(main, r.m.out[1].audio.data[0][i][0]);
+        try equal(@as(f32, 0), r.m.out[2].audio.data[0][i][0]);
+        try equal(main * (@as(f32, 15) / 31), r.m.out[3].audio.data[0][i][0]);
+        peak = @max(peak, @abs(main));
+    }
+    try expect(peak > 0);
+    try r.note(0, Drum.keyOf(0), 0, true);
+    r.blocks(1);
+    for (r.m.out[1].audio.data[0]) |pair| try equal(@as(f32, 0), pair[0]);
+}

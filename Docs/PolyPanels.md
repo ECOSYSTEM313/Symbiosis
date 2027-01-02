@@ -24,6 +24,8 @@ Select an image to open the original at full resolution.
 
 ## Helix F8
 
+Start with the eight operator pairs in the second row. Adjust one level at a time, then compare the two graphs above them.
+
 [Guide](../Instruments/Poly/Helix/README.md) · [All panels](#poly-panels)
 
 [![Helix F8 — Expanded](../Instruments/Poly/Helix/Expanded.png)](../Instruments/Poly/Helix/Expanded.png)
@@ -31,6 +33,8 @@ Select an image to open the original at full resolution.
 [![Helix F8 — Panel](../Instruments/Poly/Helix/Panel.png)](../Instruments/Poly/Helix/Panel.png)
 
 ## Artemis 16
+
+Shape the attack with phase distortion, then explore the four pairs in the next row.
 
 [Guide](../Instruments/Poly/Artemis/README.md) · [All panels](#poly-panels)
 
@@ -40,6 +44,8 @@ Select an image to open the original at full resolution.
 
 ## Octavia 12
 
+Tune the two oscillators around Sync. Use Topology between the two filter sections to hear how the routing changes the sound.
+
 [Guide](../Instruments/Poly/Octavia/README.md) · [All panels](#poly-panels)
 
 [![Octavia 12 — Expanded](../Instruments/Poly/Octavia/Expanded.png)](../Instruments/Poly/Octavia/Expanded.png)
@@ -47,6 +53,8 @@ Select an image to open the original at full resolution.
 [![Octavia 12 — Panel](../Instruments/Poly/Octavia/Panel.png)](../Instruments/Poly/Octavia/Panel.png)
 
 ## Traveler 01
+
+Build a registration with the six Orchestra stops, then bring in the ensemble and shape the swell.
 
 [Guide](../Instruments/Poly/Traveler/README.md) · [All panels](#poly-panels)
 
@@ -63,6 +71,8 @@ Select an image to open the original at full resolution.
 [![LETO X Poly — Panel](../Instruments/Poly/LETO/Panel.png)](../Instruments/Poly/LETO/Panel.png)
 
 ## CERES 01
+
+Balance the two oscillator banks, then adjust Beat for slow movement. The filter and amplifier envelopes sit side by side.
 
 [Guide](../Instruments/Poly/CERES/README.md) · [All panels](#poly-panels)
 

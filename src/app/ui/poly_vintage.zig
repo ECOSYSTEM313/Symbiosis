@@ -111,10 +111,10 @@ pub fn paint(k: Module.Kind) Paint {
     return switch (k) {
         .keys => .{ .wood = 0x704531, .metal = 0x14252c, .face = 0x253f48, .ink = 0xf3e9d7, .accent = 0x87ddcb, .light = 0xa1f1de, .cap = 0xd8c5ac },
         .mallet => .{ .wood = 0x65311e, .metal = 0x21191d, .face = 0x392c30, .ink = 0xf2dcc0, .accent = 0xf2bc75, .light = 0xffd888, .cap = 0x995039 },
-        .leto => .{ .wood = 0x633425, .metal = 0x211c22, .face = 0x363038, .ink = 0xf1ddbf, .accent = 0xf19b58, .light = 0xffcd83, .cap = 0xd8c5ac },
+        .leto => .{ .wood = 0x633425, .metal = 0x211c22, .face = 0x48352e, .ink = 0xf1ddbf, .accent = 0xf19b58, .light = 0xffcd83, .cap = 0xd8c5ac },
         .ceres => .{ .wood = 0x172934, .metal = 0x0b141b, .face = 0x1d2e38, .ink = 0xc7dfe2, .accent = 0x69e2c6, .light = 0x9dffdb, .cap = 0x597581 },
-        .helix_f8 => .{ .wood = 0x393447, .metal = 0x161927, .face = 0x2b3246, .ink = 0xf0edda, .accent = 0xaef588, .light = 0x9fe5fc, .cap = 0x7673a0 },
-        .artemis => .{ .wood = 0x373546, .metal = 0x171726, .face = 0x292940, .ink = 0xe6e7ff, .accent = 0x9fbaff, .light = 0x86fbe9, .cap = 0x7979a3 },
+        .helix_f8 => .{ .wood = 0x393447, .metal = 0x161927, .face = 0x15232b, .ink = 0xf0edda, .accent = 0xaef588, .light = 0x9fe5fc, .cap = 0x7673a0 },
+        .artemis => .{ .wood = 0x373546, .metal = 0x171726, .face = 0x33254a, .ink = 0xe6e7ff, .accent = 0x9fbaff, .light = 0x86fbe9, .cap = 0x7979a3 },
         .octavia => .{ .wood = 0x59423c, .metal = 0x151821, .face = 0x323644, .ink = 0xf6ecdc, .accent = 0xff8068, .light = 0xffad80, .cap = 0xa29c90 },
         else => if (k != .traveler) blk: {
             const tint = if (catalog.get(k)) |c| c.accent else 0xf3bc74;
@@ -237,9 +237,30 @@ fn control(ui: *Ui, s: *const Session, m: *const Module, p: Paint, j: usize, x: 
             .octavia => env or j >= 12 and j < 24,
             .traveler => env or j >= 54,
             .ceres => j >= 12 and j <= 23,
+            .leto => env,
             else => false,
         };
-        if (slide) slider(g, mid, cy, r, t, p) else dial(g, mid, cy, r, t, p, m.kind == .ceres);
+        if (m.kind == .traveler and j >= 54) {
+            // Six organ stops with long, numbered tabs.
+            const stop = cy + r - @as(i32, @intFromFloat(2 * f(r) * t));
+            g.rect(mid - 6, cy - r, 12, 2 * r, black);
+            for (0..9) |n| g.rect(mid + 10, cy + r - @divTrunc(int(n) * r, 4), if (n % 2 == 0) 8 else 4, 1, p.ink);
+            const tab: u32 = switch (j) {
+                54, 55 => 0xffefd0,
+                56, 57 => 0xd46c32,
+                else => 0x65493b,
+            };
+            g.rect(mid - 16, stop - 7, 32, 17, black);
+            g.rect(mid - 15, stop - 6, 30, 13, tab);
+            g.rect(mid - 15, stop - 6, 30, 2, ivory);
+            g.rect(mid - 10, stop + 2, 20, 1, black);
+        } else if (m.kind == .ceres and slide) {
+            for (0..11) |n| {
+                const yy = cy + r - @divTrunc(int(n) * r, 5);
+                const on = f(n) <= t * 10;
+                g.rect(mid - 14, yy - 1, 28, 3, if (on) p.light else p.metal);
+            }
+        } else if (slide) slider(g, mid, cy, r, t, p) else instrumentDial(g, m.kind, mid, cy, r, t, p);
         var buf: [16]u8 = undefined;
         const value = if (m.kind == .helix_f8) ratioLabel(j, m.nearest(j), &buf) orelse struckValue(m.kind, j, m.nearest(j), &buf) else if (m.kind == .keys or m.kind == .mallet) struckValue(m.kind, j, m.nearest(j), &buf) else panel.shown(param, m.nearest(j), &buf);
         g.center(.small, mid, y + h - 8, if (m.kind == .traveler) 0x843615 else p.light, value, 0);
@@ -337,6 +358,125 @@ const performance = [_][]const Section{
         .{ .title = "ARPEGGIO", .params = &.{ 46, 47 } },
     },
 };
+
+// Each row follows a playable gesture. Parameter addresses stay in the engine.
+fn group(title: []const u8, params: []const usize) Section {
+    return .{ .title = title, .params = params };
+}
+const assign = &[_]Section{ group("PLAY", &.{ 0, 1, 2, 3, 4 }), group("UNISON", &.{ 5, 6, 7 }), group("CHORD", &.{ 8, 9, 10 }), group("OUT", &.{11}) };
+const tone = &[_]Section{ group("FILTER", &.{ 24, 25, 26, 27, 28 }), group("CONTOUR", &.{ 29, 30, 31, 32 }), group("TOUCH", &.{ 33, 34, 35 }) };
+const mod = &[_]Section{ group("AMPLIFIER", &.{ 36, 37, 38, 39 }), group("LFO", &.{ 40, 41, 42 }), group("ENSEMBLE", &.{ 43, 44, 45 }), group("ARP", &.{ 46, 47 }) };
+const waves = &[_]Section{ group("OSCILLATOR I", &.{ 12, 13, 14, 15 }), group("OSCILLATOR II", &.{ 16, 17, 18, 19, 20, 21 }), group("MIX", &.{ 22, 23 }) };
+const Layout = []const []const Section;
+fn layout(k: Module.Kind) Layout {
+    return switch (k) {
+        .leto => comptime &.{ waves, tone, mod, assign },
+        .ceres => comptime &.{ &.{ group("DCO BANK", &.{ 12, 13, 14, 15 }), group("VCO BANK", &.{ 16, 17, 18, 21 }), group("BEAT", &.{ 19, 20 }), group("HYBRID", &.{ 22, 23 }) }, &.{ group("TONE", &.{ 24, 25, 26, 27, 28 }), group("MOTION", &.{ 35, 40, 41, 42 }), group("CHORUS", &.{ 43, 44, 45 }) }, &.{ group("VCF", &.{ 29, 30, 31, 32 }), group("VCA", &.{ 36, 37, 38, 39 }), group("TOUCH", &.{ 33, 34 }), group("ARP", &.{ 46, 47 }) }, assign },
+        .traveler => comptime &.{
+            &.{ group("ORCHESTRA", &.{ 54, 55, 56, 57, 58, 59 }), group("DIVIDER", &.{ 48, 23 }), group("ENSEMBLE", &.{ 43, 44, 45, 11 }) },
+            &.{ group("LOWER", &.{ 12, 13, 14, 15 }), group("UPPER", &.{ 16, 17, 18, 21 }), group("TUNING", &.{ 19, 20, 22, 35 }) },
+            &.{ group("LOWER MANUAL", &.{ 49, 50, 51, 52, 53 }), group("UPPER FILTER", &.{ 24, 25, 26, 27, 28 }), group("TOUCH", &.{ 33, 34 }) },
+            &.{ group("SWELL", &.{ 29, 30, 31, 32 }), group("AMPLIFIER", &.{ 36, 37, 38, 39 }), group("VIBRATO", &.{ 40, 41, 42 }) },
+            &.{ group("REGISTRATION", &.{ 0, 1, 2, 3, 4 }), group("CHORD", &.{ 8, 9, 10 }), group("SPREAD", &.{ 5, 6, 7 }), group("ARP", &.{ 46, 47 }) },
+        },
+        .octavia => comptime &.{
+            &.{ group("VCO A", &.{ 12, 13, 14, 15 }), group("SYNC", &.{ 48, 19, 20 }), group("VCO B", &.{ 16, 17, 18, 21 }), group("MIX", &.{ 22, 23 }) },
+            &.{ group("STATE A", &.{ 52, 24, 25, 49 }), group("TOPOLOGY", &.{ 53, 54, 59 }), group("STATE B", &.{ 56, 55, 57, 58 }), group("SLEW", &.{ 50, 51 }) },
+            &.{ group("TRACKING", &.{ 26, 27, 28 }), group("FILTER ENVELOPE", &.{ 29, 30, 31, 32 }), group("EXPRESSION", &.{ 33, 34, 35 }) },
+            mod,
+            assign,
+        },
+        .artemis => comptime &.{
+            &.{ group("PHASE DISTORTION", &.{ 12, 13, 14, 15, 16, 17 }), group("CASCADE", &.{ 18, 19, 20, 21 }), group("DAC", &.{ 22, 23 }) },
+            &.{ group("PAIR A", &.{ 48, 49, 50 }), group("PAIR B", &.{ 51, 52, 53 }), group("PAIR C", &.{ 54, 55, 56 }), group("PAIR D", &.{ 57, 58, 59 }) },
+            tone,
+            mod,
+            assign,
+        },
+        .helix_f8 => comptime &.{
+            &.{ group("GRAPH A", &.{ 12, 14, 15 }), group("GRAPH B", &.{ 13, 16, 17 }), group("PATCH", &.{ 58, 59 }) },
+            &.{ group("A", &.{ 18, 19 }), group("B", &.{ 20, 21 }), group("C", &.{ 22, 23 }), group("D", &.{ 48, 49 }), group("E", &.{ 50, 51 }), group("F", &.{ 52, 53 }), group("G", &.{ 54, 55 }), group("H", &.{ 56, 57 }) },
+            tone,
+            mod,
+            assign,
+        },
+        else => unreachable,
+    };
+}
+const knobs = @import("theme/knobs.zig");
+const kits = @import("theme/kit.zig");
+fn instrumentDial(g: *Screen, k: Module.Kind, x: i32, y: i32, r: i32, v: f32, p: Paint) void {
+    const hardware: struct { knobs.Knob, kits.Kit } = switch (k) {
+        .leto => .{ .chicken, .fifties },
+        .traveler => .{ .bakelite, .sixties },
+        .artemis => .{ .halo, .synthwave },
+        .octavia => .{ .skirt, .seventies },
+        .helix_f8 => .{ .segment, .cyber },
+        .ceres => .{ .knurl, .hifi },
+        .keys => .{ .ivory, .console },
+        .mallet => .{ .dome, .seventies },
+        else => return dial(g, x, y, r, v, p, false),
+    };
+    const palette = kits.own(hardware[1]);
+    if (r >= 22) for (0..13) |j| {
+        const angle = (f(j) / 12 - 0.5) * 4.75;
+        g.disc(f(2 * x) + 48 * @sin(angle), f(2 * y) - 48 * @cos(angle), if (j % 3 == 0) 2.5 else 1.4, if (f(j) <= 12 * v) p.accent else p.ink, 0.84);
+    };
+    knobs.draw(g, hardware[0], &palette, x, y, r < 15, 0, v, p.accent);
+}
+fn synthPanel(ui: *Ui, s: *const Session, m: *const Module, p: Paint, x: i32, y: i32, w: i32, rh: i32) void {
+    const g = &ui.screen;
+    const colors = [_]u32{ 0x6affe0, 0x80c5ff, 0xc29dff, 0xff94c4, 0xffad75, 0xffdd79, 0xc7fb7d, 0x68e8a0 };
+    for (layout(m.kind), 0..) |sections, row| {
+        const top = y + int(row) * rh;
+        var count: i32 = 0;
+        for (sections) |sec| count += int(sec.params.len);
+        var at: i32 = 0;
+        for (sections, 0..) |sec, index| {
+            const left = x + @divTrunc(w * at, count);
+            at += int(sec.params.len);
+            const width = x + @divTrunc(w * at, count) - left - 4;
+            const tint = switch (m.kind) {
+                .artemis => colors[(index + row + 1) % 4],
+                .helix_f8 => if (row == 1) colors[index] else p.accent,
+                .traveler => if (row == 0) @as(u32, 0xffac54) else 0xf3d498,
+                .octavia => if (index % 2 == 0) @as(u32, 0xff9068) else 0xb0d2f0,
+                .ceres => if (row == 0) @as(u32, 0x83ffe1) else 0x91c7e8,
+                else => p.accent,
+            };
+            var local = p;
+            local.accent = tint;
+            if (m.kind != .traveler) local.light = tint;
+            const ribbon = m.kind == .octavia or m.kind == .helix_f8 and row == 1 or m.kind == .artemis and row == 1;
+            const face = Screen.mix(p.face, tint, if (ribbon) 10 else 3, 100);
+            g.rect(left, top, width, rh - 4, face);
+            for (0..6) |i| g.tint(left, top + 16 + @divTrunc(int(i) * (rh - 20), 6), width, @divTrunc(rh - 20, 6) + 1, black, @intCast(i * 5));
+            g.rect(left, top, width, 16, if (ribbon) tint else p.metal);
+            if (!ribbon) g.rect(left, top + 13, width, 2, tint);
+            const ink = if (ribbon) black else tint;
+            g.spaced(.small, left + 7, top + 1, ink, sec.title, 1);
+            if (m.kind == .helix_f8 and row == 0 and index < 2) {
+                var buf: [80]u8 = undefined;
+                const links = @import("../../instruments/poly/helix.zig").routing(&buf, @intCast(m.nearest(12 + index)), @intCast(m.nearest(58)), @intCast(m.nearest(59)), m.nearest(2) == 1);
+                const skip: i32 = 72;
+                g.text(.small, left + skip, top + 1, p.light, style.fit(links, style.small(width - skip - 5)));
+            }
+            if (m.kind == .helix_f8 and row == 1) {
+                const level = sec.params[1];
+                const amount = m.shareAt(level, m.heard(level));
+                g.rect(left + 24, top + 5, width - 31, 5, Screen.mix(tint, black, 20, 100));
+                g.rect(left + 24, top + 5, @intFromFloat(f(width - 31) * amount), 5, black);
+            }
+            for (sec.params, 0..) |j, b| {
+                const a = left + @divTrunc(int(b) * width, int(sec.params.len));
+                const end = left + @divTrunc(int(b + 1) * width, int(sec.params.len));
+                if (b > 0) g.tint(a, top + 23, 1, rh - 34, black, 42);
+                control(ui, s, m, local, j, a + 1, top + 16, end - a - 2, rh - 20);
+            }
+        }
+    }
+}
+
 fn struckPanel(ui: *Ui, s: *const Session, m: *const Module, p: Paint, x: i32, y: i32, w: i32, row_h: i32) void {
     const g = &ui.screen;
     const rows = if (m.kind == .keys) piano_sections ++ performance else resonators ++ performance;
@@ -495,33 +635,7 @@ pub fn draw(ui: *Ui, s: *const Session, m: *const Module) void {
         struckPanel(ui, s, m, p, a, y + 79, area, row_h);
         return keyboard(ui, m, p, a, y + h - key_h - 6, area, key_h);
     }
-    const titles = if (m.kind == .helix_f8) [_][]const u8{ "VOICE ASSIGNMENT", "TUNING  /  CHORD", "GRAPH A", "GRAPH B", "FILTER  /  MODULATOR ENVELOPE", "CONTOUR  /  TOUCH", "AMPLIFIER  /  LFO", "ENSEMBLE  /  ARP", "OPERATORS D  E  F", "OPERATORS G  H  /  PATCH" } else [_][]const u8{ "VOICE ASSIGNMENT", "TUNING  /  CHORD", if (m.kind == .artemis) "PHASE DISTORTION" else "OSCILLATOR I", if (m.kind == .artemis) "CLOCK  /  CONVERSION" else "OSCILLATOR II  /  MIX", "FILTER", "CONTOUR  /  TOUCH", "AMPLIFIER  /  LFO", "ENSEMBLE  /  ARP", if (m.kind == .artemis) "PAIR A  /  B" else if (m.kind == .octavia) "SYNC  /  CONTROL VOLTAGE" else "DUAL FILTER ROUTING", if (m.kind == .artemis) "PAIR C  /  D" else if (m.kind == .octavia) "FILTER NETWORK" else "ORCHESTRA" };
-    for (0..@intCast(rows * 2)) |i| {
-        const left = a + int(i % 2) * half(area);
-        const top = y + 79 + int(i / 2) * row_h;
-        const width = half(area) - 4;
-        g.rect(left, top, width, row_h - 4, p.face);
-        for (0..8) |band| {
-            const yy = top + 16 + @divTrunc(int(band) * (row_h - 20), 8);
-            g.tint(left, yy, width, @divTrunc(row_h - 20, 8) + 1, black, @intCast(4 * band));
-        }
-        g.tint(left, top + 16, width, 1, ivory, 65);
-        g.rect(left, top, width, 16, if (m.kind == .traveler) 0x573627 else 0x14171c);
-        g.rect(left, top, 6, 16, p.accent);
-        g.text(.small, left + 12, top + 2, p.light, titles[i]);
-        if (m.kind == .helix_f8 and (i == 2 or i == 3)) {
-            var buf: [80]u8 = undefined;
-            const label = @import("../../instruments/poly/helix.zig").routing(&buf, @intCast(m.nearest(i + 10)), @intCast(m.nearest(58)), @intCast(m.nearest(59)), m.nearest(2) == 1);
-            const start = left + 12 + Screen.measure(.small, titles[i], 0) + 16;
-            g.text(.small, start, top + 2, p.accent, style.fit(label, style.small(left + width - start - 4)));
-        }
-        for (0..6) |j| {
-            const xx = left + @divTrunc(int(j) * width, 6);
-            const next = left + @divTrunc(int(j + 1) * width, 6);
-            if (j != 0) g.tint(xx, top + 20, 1, row_h - 30, black, 50);
-            control(ui, s, m, p, 6 * i + j, xx + 1, top + 16, next - xx - 2, row_h - 20);
-        }
-    }
+    synthPanel(ui, s, m, p, a, y + 79, area, row_h);
     keyboard(ui, m, p, a, y + h - key_h - 6, area, key_h);
 }
 

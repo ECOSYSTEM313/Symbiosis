@@ -23,6 +23,8 @@ pub const Cell = struct { pad: u8, step: u16 };
 pub const Press = union(enum) {
     keys: DrumKeys.Hit,
     keys_page: DrumKeys.Page,
+    layer: DrumKeys.Layer,
+    fx_toggle: Ui.Setting,
     keys_follow: u16,
     key_color: DrumKeys.Palette,
     key_style: DrumKeys.Look,
@@ -60,6 +62,7 @@ pub const Press = union(enum) {
 };
 pub const Grip = struct {
     keys: ?DrumKeys.Hit = null,
+    layer: DrumKeys.Layer = .hits,
     id: u32,
     rack: u32,
     first: Cell,
@@ -67,6 +70,7 @@ pub const Grip = struct {
     field: Field,
     y: i32,
     locating: bool = false,
+    moving: u128 = 0,
     erase: bool = false,
     original: i32 = 0,
     note: usize = 0,
@@ -89,12 +93,20 @@ preferred: ?u32 = null,
 key_color: DrumKeys.Palette = .classic,
 key_style: DrumKeys.Look = .retro,
 strip_steps: bool = false,
+selection_id: u32 = 0,
+selection: u128 = 0,
+hover: ?u8 = null,
 field: Field = .note,
 page: u16 = 0,
 follow: bool = true,
 first_row: i32 = 0,
 pads: bool = false,
 modules: bool = false,
+rack_faces: bool = false,
+xox: bool = false,
+second_row: ?u16 = null,
+layer: DrumKeys.Layer = .hits,
+
 synths_first: bool = false,
 destination: u8 = 1,
 mode: Kit.Mode = .equal,
@@ -138,9 +150,12 @@ pub fn open(ui: *Ui, s: *Session, id: ?u32) void {
 }
 
 pub fn hint(ui: *const Ui) []const u8 {
+    if (ui.canyon.selection != 0 and (ui.canyon.modules or ui.canyon.pads)) return "Shift-click sounds to toggle selection. Drag a selected sound to move the group. Occupied pads swap back.";
     if (ui.canyon.pending != null) return "Confirm replaces the indicated pads. Undo restores the previous kit.";
     if (ui.canyon.box.on) return "SHIFT shows what else a button does. MENU writes the project for the box. STEPS goes back.";
     if (browsing(ui)) return if (ui.canyon.synths_first) "Drag a drum synth onto a pad or any step in its row." else "Click to preview. Drag to a pad or double-click to load the selected pad.";
+    if (ui.canyon.modules and !ui.canyon.rack_faces and ui.canyon.layer != .hits) return "Drag a lit step vertically to edit. Double-click to reset. HITS returns to writing notes.";
+    if (ui.canyon.modules and ui.canyon.xox) return "Paint steps across a row. Select a layer to change individual hits. Arrows move 16 steps.";
     if (ui.canyon.modules) return "Select a pad or play its keys. STEPS and PAD GRID keep the selected pad and the same clip.";
     if (ui.canyon.pads) return "Tap the name to play and select. ▶ hears just that pad. Drag the map to change banks. TOUCH opens large steps.";
     if (ui.canyon.field == .condition) return "Drag to choose a pass. 4/4 plays every fourth pass. Double-click for all.";
@@ -154,6 +169,12 @@ fn browsing(ui: *const Ui) bool {
 fn visibleRows(height: i32) i32 {
     return std.math.clamp(@divTrunc(height - 164, 22), 1, Drum.bank);
 }
+// Both step views use the same row geometry, including the detached header offset.
+pub fn revealPad(pad: u8, height: i32) i32 {
+    const start: i32 = pad / Drum.bank * Drum.bank;
+    return @max(start, @as(i32, pad) + 1 - visibleRows(height));
+}
+
 fn browse(ui: *Ui, s: *const Session, synths: bool) void {
     if (ui.navigationBlocked()) return;
     if (browsing(ui) and ui.canyon.synths_first == synths) {
@@ -187,6 +208,54 @@ pub fn sample(ui: *Ui, s: *Session, path: []const u8) !void {
 
 /// Keep a selected pad in view in the three editors. The miniature map selects
 /// without audition and uses the same coordinate system as the rack.
+fn bitAt(i: usize) u128 {
+    return @as(u128, 1) << @intCast(i);
+}
+pub fn marked(ui: *const Ui, id: u32, index: usize) bool {
+    const v = &ui.canyon;
+    return v.selection_id == id and index < Drum.pads and (v.selection & bitAt(index) != 0 or (v.hover != null and v.hover.? == index));
+}
+pub fn pressPad(ui: *Ui, s: *Session, m: *Module, index: usize) void {
+    if (m.kind != .drums or index >= Drum.pads) return;
+    const v = &ui.canyon;
+    const i: u8 = @intCast(index);
+    const loaded = s.patch.onPad(m.id, i) != null;
+    if (v.selection_id != m.id) {
+        v.selection_id = m.id;
+        v.selection = 0;
+    }
+    if (ui.fine) {
+        if (loaded) v.selection ^= bitAt(i);
+        return;
+    }
+    if (!loaded or v.selection & bitAt(i) == 0) v.selection = 0;
+    select(ui, m, index);
+    if (v.selection == 0) {
+        Drum.audition(m, index);
+        return;
+    }
+    ui.drag = .{ .canyon = .{ .id = 0, .rack = m.id, .first = .{ .pad = i, .step = 0 }, .last = i, .field = .note, .y = 0, .moving = v.selection } };
+}
+fn landing(ui: *Ui, s: *Session, id: u32, x: i32, y: i32) ?u8 {
+    const h = ui.over(x, y) orelse return null;
+    const target = targetOf(s, h.action) orelse ui.drum_rack.editor.under(ui, s, x, y) orelse return null;
+    return if (target.id == id and target.index < Drum.pads) @intCast(target.index) else null;
+}
+pub fn dropPads(ui: *Ui, s: *Session, g: Grip, x: i32, y: i32) void {
+    ui.canyon.hover = null;
+    if (g.moving == 0 or g.rack != ui.canyon.selection_id or g.moving != ui.canyon.selection) return;
+    const target = landing(ui, s, g.rack, x, y) orelse return;
+    if (target == g.first.pad) return;
+    const m = s.patch.find(g.rack) orelse return;
+    ui.canyon.selection = Kit.moveGroup(s, g.rack, g.moving, g.first.pad, target) catch |err| {
+        if (err == error.NotEnoughPads) {
+            ui.status = "The selection would extend beyond the kit.";
+            return;
+        }
+        return ui.say(err);
+    };
+    select(ui, m, target);
+}
 pub fn select(ui: *Ui, rack: *Module, pad: usize) void {
     if (rack.kind != .drums or pad >= Drum.pads) return;
     rack.chosen = @intCast(pad);
@@ -245,7 +314,7 @@ pub fn wheel(ui: *Ui, s: *Session, dy: i32) void {
     if (ui.canyon.box.on or dy == 0) return;
     if (ui.canyon.pads or ui.canyon.modules) {
         const rack = kitOf(ui, s) orelse return;
-        const current = if (ui.canyon.modules) @as(i32, rack.chosen / Drum.bank) else @divTrunc(ui.canyon.first_row, Drum.bank);
+        const current: i32 = rack.chosen / Drum.bank;
         const bank = std.math.clamp(current + std.math.sign(dy), 0, Drum.banks - 1);
         return press(ui, s, .{ .bank = .{ .id = rack.id, .index = @intCast(bank) } }, 0, false);
     }
@@ -288,7 +357,7 @@ pub fn perform(ui: *Ui, s: *Session, rack: *const Module, slicing: bool, replace
 pub fn press(ui: *Ui, s: *Session, p: Press, y: i32, twice: bool) void {
     const v = &ui.canyon;
     switch (p) {
-        .keys => |hit| return DrumKeys.down(ui, s, hit),
+        .keys => |hit| return DrumKeys.begin(ui, s, hit, y, twice),
         .keys_page => |to| return DrumKeys.page(ui, s, to),
         .keys_follow => |number| {
             v.page = number;
@@ -304,6 +373,10 @@ pub fn press(ui: *Ui, s: *Session, p: Press, y: i32, twice: bool) void {
             return;
         },
         .strip_steps => |pair| {
+            if (!pair) if (v.second_row) |n| {
+                if (n == v.page + 1) v.page = n;
+            };
+            v.second_row = null;
             v.strip_steps = pair;
             return;
         },
@@ -349,11 +422,29 @@ pub fn press(ui: *Ui, s: *Session, p: Press, y: i32, twice: bool) void {
             ui.drag = .{ .canyon = .{ .locating = true, .id = 0, .rack = target.id, .first = .{ .pad = @intCast(target.index), .step = 0 }, .last = 0, .y = y, .field = .note } };
             return;
         },
+        .layer => |l| {
+            v.layer = l;
+            return;
+        },
+        .fx_toggle => |target| {
+            const m = s.patch.find(target.id) orelse return;
+            if (m.kind != .drums or target.index >= Drum.slots or twice) return;
+            const i = Drum.insert(m.chosen, target.index);
+            const kind = m.nearest(i);
+            const last = &m.state.drums.fx_memory[m.chosen][target.index];
+            if (kind != 0) last.* = @intCast(kind);
+            m.set(i, if (kind == 0) @intCast(last.*) else 0);
+            s.balance();
+            return;
+        },
         .fx_move => |target| {
             const m = s.patch.find(target.id) orelse return;
             if (m.kind != .drums or target.index >= Drum.slots or twice) return;
             const a = Drum.insert(m.chosen, target.index);
-            const b = Drum.insert(m.chosen, if (target.index == 0) 1 else target.index - 1);
+            const other = if (target.index == 0) 1 else target.index - 1;
+            const memory = &m.state.drums.fx_memory[m.chosen];
+            std.mem.swap(u8, &memory[target.index], &memory[other]);
+            const b = Drum.insert(m.chosen, other);
             for (0..2) |j| {
                 const old = m.get(a + j);
                 m.set(a + j, m.get(b + j));
@@ -410,7 +501,7 @@ pub fn press(ui: *Ui, s: *Session, p: Press, y: i32, twice: bool) void {
     }
     const rack = kitOf(ui, s) orelse return;
     switch (p) {
-        .keys, .keys_page, .keys_follow, .key_color, .key_style, .strip_steps, .pad_detail, .kit_rack, .open, .touch, .preview_pad, .locate, .new_kit, .samples, .synths, .bank, .fx_move, .sound, .box => unreachable,
+        .keys, .keys_page, .keys_follow, .key_color, .key_style, .strip_steps, .pad_detail, .kit_rack, .open, .touch, .preview_pad, .locate, .new_kit, .samples, .synths, .bank, .layer, .fx_toggle, .fx_move, .sound, .box => unreachable,
         .steps, .pads, .modules => {
             v.pads = p == .pads and !v.pads;
             v.modules = p == .modules and !v.modules;
@@ -572,6 +663,10 @@ fn adjust(s: *Session, c: *Clip, g: *Grip, value: u32) void {
 }
 
 pub fn move(ui: *Ui, s: *Session, g: *Grip, x: i32, y: i32) void {
+    if (g.moving != 0) {
+        ui.canyon.hover = landing(ui, s, g.rack, x, y);
+        return;
+    }
     if (g.keys != null) return DrumKeys.drag(ui, s, g, x, y);
     if (g.locating) {
         const a = (ui.over(x, y) orelse return).action;
@@ -631,7 +726,7 @@ pub fn tiles(ui: *Ui, s: *const Session, rack: *const Module, c: *const Clip, ba
 fn button(ui: *Ui, x: i32, y: i32, w: i32, title: []const u8, lit: bool, action: Press) void {
     ui.small(x, y, w, 22, title, if (lit) style.drums else style.dim, lit, .{ .canyon = action });
 }
-fn tools(ui: *Ui, m: *const Module, c: ?*const Clip, d: style.Area) void {
+fn tools(ui: *Ui, s: *const Session, m: *const Module, c: ?*const Clip, d: style.Area) void {
     const v = &ui.canyon;
     const g = &ui.screen;
     const y = d.y + 34;
@@ -642,7 +737,7 @@ fn tools(ui: *Ui, m: *const Module, c: ?*const Clip, d: style.Area) void {
     const bank_w: i32 = if (tight) 21 else 26;
     const bank_x: i32 = if (tight) 77 else 139;
     for (0..Drum.banks) |b| {
-        const active = if (v.modules) m.chosen / Drum.bank == b else @divTrunc(v.first_row, Drum.bank) == b;
+        const active = if (v.modules or v.pads) m.chosen / Drum.bank == b else @divTrunc(v.first_row, Drum.bank) == b;
         button(ui, d.x + bank_x + @as(i32, @intCast(b)) * bank_w, y, bank_w - 3, &.{'A' + @as(u8, @intCast(b))}, active, .{ .bank = .{ .id = m.id, .index = b } });
     }
     var next = d.x + bank_x + bank_w * Drum.banks + 6;
@@ -657,8 +752,14 @@ fn tools(ui: *Ui, m: *const Module, c: ?*const Clip, d: style.Area) void {
     button(ui, next, y, 64, "MODULES", v.modules, .modules);
     next += 68;
     button(ui, next, y, 39, "BOX", false, .{ .box = .view });
-    DrumKeys.styleButtons(ui, next + 48, y);
+
     const action_w: i32 = if (d.w < 945) 50 else if (tight) 60 else 69;
+    if (next + 160 <= right - 5 * action_w) {
+        DrumKeys.styleButtons(ui, next + 48, y);
+    } else if (next + 106 <= right - 5 * action_w) {
+        const retro = v.key_style == .retro;
+        ui.small(next + 44, y, 60, 22, if (retro) "CHRONO" else "RETRO", style.teal, false, .{ .canyon = .{ .key_style = if (retro) .chrono else .retro } });
+    }
     ui.small(right - 5 * action_w, y, action_w - 4, 22, if (d.w < 945) "POP" else "POP OUT", style.teal, false, .{ .canyon = .{ .kit_rack = m.id } });
     button(ui, right - 4 * action_w, y, action_w - 4, "SYNTHS", browsing(ui) and v.synths_first, .synths);
     button(ui, right - 3 * action_w, y, action_w - 4, "SAMPLES", browsing(ui) and !v.synths_first, .samples);
@@ -667,9 +768,9 @@ fn tools(ui: *Ui, m: *const Module, c: ?*const Clip, d: style.Area) void {
     if (v.modules) return;
     if (v.pads) {
         g.text(.body, d.x + 18, y + 34, style.dim, "Drag the map to select. Drop samples or synths. Tap a name to play, or ▶ to preview.");
-    } else stepTools(ui, c, d);
+    } else stepTools(ui, s, m, c, d, false);
 }
-fn stepTools(ui: *Ui, c: ?*const Clip, d: style.Area) void {
+fn stepTools(ui: *Ui, s: *const Session, rack: *const Module, c: ?*const Clip, d: style.Area, detached: bool) void {
     const g = &ui.screen;
     const v = &ui.canyon;
     const y = d.y + 34;
@@ -684,7 +785,15 @@ fn stepTools(ui: *Ui, c: ?*const Clip, d: style.Area) void {
             button(ui, x, y + 28, w, label, v.field == item[0], .{ .field = item[0] });
             x += w + 4;
         }
-        var buf: [24]u8 = undefined;
+        var buf: [48]u8 = undefined;
+        // Bring the active lane back after scrolling without auditioning it.
+        const room = right - 200 - x;
+        if (room >= 90) {
+            const bank = rack.chosen / Drum.bank;
+            const action: Ui.Action = if (detached) .{ .drum_rack = .{ .bank = @intCast(bank) } } else .{ .canyon = .{ .bank = .{ .id = rack.id, .index = bank } } };
+            ui.small(right - 290, y + 28, 90, 22, style.print(&buf, "PAD {d}  GO", .{rack.chosen + 1}), style.teal, false, action);
+            if (room >= 244) g.text(.small, right - 437, y + 33, style.dim, style.print(&buf, "SCENE {d}  /  MIDI {d}", .{ s.open.scene + 1, Drum.keyOf(rack.chosen) }));
+        }
         button(ui, right - 192, y + 28, 60, "FOLLOW", v.follow, .follow);
         button(ui, right - 122, y + 28, 24, "<", false, .{ .page = -1 });
         g.center(.small, right - 61, y + 39, style.bright, style.print(&buf, "{d} / {d}", .{ v.page + 1, (clip.steps + columns - 1) / columns }), 0);
@@ -901,7 +1010,7 @@ pub fn rackSteps(ui: *Ui, s: *const Session, rack: *const Module, a: style.Area)
     // The regular editor has 31 more points above the field row and
     // 42 below the grid for sampler tools. Give this room to the table.
     const d = style.Area{ .x = a.x, .y = a.y - 31, .w = a.w, .h = a.h + 73 };
-    stepTools(ui, clip, d);
+    stepTools(ui, s, rack, clip, d, true);
     table(ui, s, rack, clip, if (page) |*p| p else null, play, Ui.panel.anySolo(s, rack), d);
 }
 
@@ -924,7 +1033,14 @@ pub fn draw(ui: *Ui, s: *const Session) void {
     const play = clipCursor(ui, s, clip);
     const any_solo = Ui.panel.anySolo(s, rack);
     if (v.box.on) return Box.draw(ui, s, rack, clip, play, any_solo, d);
-    tools(ui, rack, clip, d);
+    // A pad selected in the other window can be outside the displayed grid.
+    // Preserve the two-bank layout when the new selection is already visible.
+    if (v.pads) {
+        const count: i32 = if (d.h >= 540) 32 else 16;
+        const start = @min(@divTrunc(v.first_row, Drum.bank) * Drum.bank, Drum.pads - count);
+        if (rack.chosen < start or rack.chosen >= start + count) v.first_row = rack.chosen / Drum.bank * Drum.bank;
+    } else if (!v.modules) v.first_row = std.math.clamp(v.first_row, 0, Drum.pads - visibleRows(d.h));
+    tools(ui, s, rack, clip, d);
     if (v.modules) return @import("drum_rack.zig").inlineRack(ui, s, rack, .{ .x = d.x, .y = d.y + 61, .w = d.w, .h = d.h - 61 });
     sampleTools(ui, s, rack, d);
     if (v.pads) return padGrid(ui, s, rack, d, any_solo);

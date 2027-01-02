@@ -74,6 +74,7 @@ pub const Press = union(enum) {
     enable: usize,
     scope: Scope,
     assign: ?Session.LaneRole,
+    clip_role: u2,
     scroll: i8,
     group_page: i8,
     create,
@@ -106,6 +107,7 @@ seen: ?usize = null,
 group_page: u8 = 0,
 id: u32 = 0,
 lane: u2 = 0,
+resolved: ?u2 = null,
 step: u8 = 0,
 voice: u8 = 0,
 page: u8 = 0,
@@ -133,7 +135,7 @@ fn focus(v: *Chrono, lane: u2, step: u8) void {
 /// a kit. Use the actual destination and explicit song/row part assignment.
 pub fn rhythmOnly(s: *const Session, i: usize) bool {
     if (i >= s.strips.items.len or s.strips.items[i].sort() != .midi) return false;
-    if (!s.time.front and s.assignedRole(i, s.open.scene) == .drums) return true;
+    if (!s.time.front) return s.clipRole(i, s.open.scene) == .drums;
     return s.unheard(i) == ~(@as(u4, 1) << kit);
 }
 
@@ -145,6 +147,19 @@ pub fn rhythmView(ui: *const Ui, s: *const Session) bool {
     return !ui.chrono.overview and ui.row.view.lens == .steps and rhythmOnly(s, s.open.strip);
 }
 
+pub fn single(s: *const Session) ?u2 {
+    if (s.time.front or s.instrumentType(s.open.strip) == .mixed) return null;
+    return s.clipRole(s.open.strip, s.open.scene).lane();
+}
+pub fn roleName(s: *const Session, l: u2) []const u8 {
+    return if (l == 0 and s.instrumentType(s.open.strip) == .mono) "LEAD" else names[l];
+}
+pub fn nextRole(s: *const Session, l: u2) u2 {
+    const profile = s.instrumentType(s.open.strip);
+    var next = l +% 1;
+    while (!profile.accepts(next)) next +%= 1;
+    return next;
+}
 fn part(s: *const Session, i: usize) u2 {
     if (rhythmOnly(s, i)) return kit;
     return s.roleFor(i, s.open.scene).lane() orelse 0;
@@ -156,6 +171,12 @@ fn eligible(s: *const Session, i: usize) bool {
 
 fn sync(v: *Chrono, s: *const Session) void {
     const id = if (s.slot()) |own| own.clip.id else 0;
+    const resolved = if (!v.overview) single(s) else null;
+    if (v.resolved != resolved) {
+        v.resolved = resolved;
+        v.catalog = null;
+        if (resolved) |lane| v.focus(lane, v.step);
+    }
     if (v.id == id) {
         // Routing and role can change without replacing a clip.
         if (rhythmOnly(s, s.open.strip)) {
@@ -170,7 +191,7 @@ fn sync(v: *Chrono, s: *const Session) void {
     v.page = 0;
     v.catalog = null;
     v.pads = pad_defaults;
-    v.focus(if (id != 0) part(s, s.open.strip) else 0, 0);
+    v.focus(resolved orelse if (id != 0) part(s, s.open.strip) else 0, 0);
 }
 
 /// A scene can have different clip lengths, pattern cycles and launch
@@ -299,6 +320,24 @@ pub fn press(ui: *Ui, s: *Session, p: Press, twice: bool) void {
         .catalog => |src| src.strip,
         else => null,
     };
+    if (p == .clip_role) {
+        if ((ui.tab == .chrono and v.overview) or !eligible(s, s.open.strip) or !s.instrumentType(s.open.strip).accepts(p.clip_role)) return;
+        s.setRole(s.open.strip, s.open.scene, .of(p.clip_role));
+        s.pickLane(p.clip_role);
+        v.catalog = null;
+        v.focus(p.clip_role, v.step);
+        return;
+    }
+    if (!v.overview) if (single(s)) |l| {
+        const requested: ?u2 = switch (p) {
+            .lane => |a| a,
+            .cell => |a| a.lane,
+            .change => |a| a.source.lane,
+            .catalog => |a| a.lane,
+            else => null,
+        };
+        if (requested != null and requested.? != l) return;
+    };
     // Check the target before a stale overview click can select another track.
     if (!v.allows(p, rhythmOnly(s, target orelse s.open.strip))) return;
     if (target) |i| {
@@ -363,7 +402,7 @@ pub fn press(ui: *Ui, s: *Session, p: Press, twice: bool) void {
     const c = &(s.slot() orelse return).clip;
     if (v.id != c.id) return;
     switch (p) {
-        .create, .overview, .track, .enable, .make, .scope, .assign, .scroll, .group_page, .select => unreachable,
+        .clip_role, .create, .overview, .track, .enable, .make, .scope, .assign, .scroll, .group_page, .select => unreachable,
         .lane => |lane| return v.focus(lane, v.step),
         .step => |step| {
             if (step < span(c)) v.focus(v.lane, step);
@@ -739,12 +778,15 @@ fn matrix(ui: *Ui, s: *const Session, own: *const Session.Notes, x: i32, right: 
     ruler(ui, .{ .x = left, .w = right - left, .y = y, .h = h }, v.page, span(c), play);
     for (0..Track.lanes) |i| {
         if (rhythm and i != kit) continue;
+        if (v.resolved) |only| if (i != only) continue;
         const lane: u2 = @intCast(i);
-        const top = if (rhythm) y else y + @as(i32, lane) * h;
+        const top = if (rhythm or v.resolved != null) y else y + @as(i32, lane) * h;
         const middle = top + @divTrunc(h - 26, 2);
         const muted = c.silent >> lane & 1 != 0;
         const color = style.lanes[lane];
-        button(ui, x, middle, 65, names[lane], color, v.lane == lane, .{ .lane = lane });
+        if (v.resolved != null and s.instrumentType(s.open.strip) != .drums) {
+            button(ui, x, middle, 65, roleName(s, lane), color, true, .{ .clip_role = nextRole(s, lane) });
+        } else button(ui, x, middle, 65, names[lane], color, v.lane == lane, .{ .lane = lane });
         ui.small(x + 69, middle, 24, 22, "M", if (muted) style.red else style.dim, muted, .{ .voice = i });
         selector(ui, c, x + 100, middle, left - x - 111, .{ .lane = lane, .kind = primary[lane] }, switch (lane) {
             0 => "Style melody",
@@ -844,10 +886,11 @@ pub fn draw(ui: *Ui, s: *const Session, a: style.Area) void {
     header(ui, s, own, x, right, a.y + 6);
     const rhythm = rhythmOnly(s, s.open.strip);
     matrix(ui, s, own, x, right, y, h, play, rhythm);
-    const bottom = y + h * 4 + 6;
+    const focused = v.resolved != null and !rhythm;
+    const bottom = y + h * @as(i32, if (focused) 1 else 4) + 6;
     inspector(ui, s, own, x, right, bottom, rhythm);
     if (bottom + 80 <= a.y + a.h) {
-        const tip = if (!c.sequencer)
+        const tip = if (v.resolved != null and s.instrumentType(s.open.strip) != .drums) "Click the lane name to switch the part for this clip. TRACKS sets the song default." else if (!c.sequencer)
             "Chrono is off. Edit a step or choose a generator to switch it on. Recorded notes stay in the clip."
         else if (v.select)
             "Select a step to inspect it. Click SELECT to return to drawing. LANE AUTO releases all unlocked edits on the lane."

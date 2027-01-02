@@ -206,7 +206,7 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
         .edit,
         => {},
         .canyon => |p| switch (p) {
-            .bank, .locate, .preview_pad, .kit_rack, .keys, .keys_page, .keys_follow, .key_color, .key_style, .strip_steps, .cell, .field, .page, .follow, .commit_drums, .fx_move => {},
+            .bank, .locate, .preview_pad, .kit_rack, .keys, .keys_page, .keys_follow, .key_color, .key_style, .strip_steps, .cell, .field, .page, .follow, .commit_drums, .layer, .fx_toggle, .fx_move => {},
             else => return inProject(ui),
         },
         // Dialogs, library commands and destructive actions stay in the project.
@@ -414,6 +414,11 @@ test "detached rack edits the open clip through both sequencer looks while the m
         }
     }.click;
     const key_hit = Ui.Action{ .canyon = .{ .keys = .{ .id = child.id, .clip = clip_id, .pitch = 37, .lane = @import("../../rack/track.zig").drum_lane, .step = 2 } } };
+    try tap(u, s, .{ .drum_rack = .xox });
+    try tap(u, s, .{ .canyon = .{ .layer = .pitch } });
+    try std.testing.expectEqual(.pitch, u.canyon.layer);
+    try tap(u, s, .{ .canyon = .{ .layer = .hits } });
+    try tap(u, s, .{ .drum_rack = .{ .faces = false } });
     try tap(u, s, key_hit);
     try std.testing.expectEqual(1, s.slot().?.clip.count);
     try std.testing.expectEqual(1, kit.chosen);

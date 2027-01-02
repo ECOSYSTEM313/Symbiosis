@@ -5,7 +5,7 @@ Open a MIDI clip on a [Drum Station](DrumStation.md) track. Choose **DRUMS → M
 ![Drum Station showing five lit steps on pad eight, with the color swatches below the keys](DrumStationStrip.png)
 
 1. Tap a key to add a sixteenth note. Tap it again to remove the hit. Drag from an empty key to paint several hits, or start on a lit key to erase them. Dragging stays on that row and page.
-2. Use the arrows to turn pages. Each arrow moves 16 steps in the single row or 32 steps in the paired rows. Switching to a single row keeps the last edited half visible. The last page disables keys beyond the clip length. **FOLLOW** tracks playback. A white bar below a Retro key or a teal bar across a Chrono tile marks the playhead.
+2. Use the arrows to turn pages. Each arrow moves 16 steps in either layout. Switching to a single row keeps the last edited half visible. The last page disables keys beyond the clip length. **FOLLOW** tracks playback. A white bar below a Retro key or a teal bar across a Chrono tile marks the playhead.
 3. Choose a swatch below the keys. The first three palettes are classic groups of orange, red, yellow and white, neon groups, and a rainbow. The other nine use one color each. The palette applies across the window and leaves the clip unchanged.
 4. Open **STEPS** for velocity, timing and repeats. A dim key with a dot represents a generated hit. Use **DRUMS TO NOTES** to convert the current drum pass before editing those hits.
 

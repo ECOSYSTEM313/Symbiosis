@@ -17,7 +17,7 @@ Choose **Instruments → Modular → Daphne EX**, then **Rack → 3U**. The proj
 
 ## Patch map
 
-The first row below the channel holds the keyboard, optical controls, percussion and oscillator bank. The second row holds Colony, Exchange, Shutter, Coil and Splice. Search for Daphne under **Modules → Vintage circuits** for loose parts. Mint sockets carry audio and peach sockets carry control signals. Square surrounds indicate outputs. Pitch uses octaves relative to middle C.
+The first row below the channel holds the keyboard, optical controls, percussion and oscillator bank. The second row holds Colony, Exchange, Shutter, Coil and Splice. Search for Daphne under **Modules → Vintage circuits** for loose parts. Brass sockets have sage collars for audio and orange collars for control signals. Square surrounds indicate outputs. Pitch uses octaves relative to middle C.
 
 | Panel | Mechanism | Independent use |
 | --- | --- | --- |

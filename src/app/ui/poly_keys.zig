@@ -72,7 +72,7 @@ pub fn draw(ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32) void {
         const index = parameterAt(m.kind, page * 12 + j);
         const left = x + 153 + @as(i32, @intCast(j % 6)) * 100;
         const top = y + 3 + @as(i32, @intCast(j / 6)) * 51;
-        g.rect(left, top, 98, 49, if (struck) paint.face else 0x151c25);
+        g.rect(left, top, 98, 49, if (struck) paint.face else @import("../screen.zig").mix(paint.face, back, 35, 100));
         if (m.about.params[index].labels != null) {
             panel.setting(ui, s, m, index, left, top);
         } else {

@@ -263,3 +263,29 @@ test "workspace performance windows are available from every layout and preserve
     try t.click(.{ .touch_window = .touch_grid });
     try equal(null, ui.wants);
 }
+
+test "workspace Clip quick track buttons work on empty scenes and Master" {
+    const t = try Test.init();
+    defer t.deinit();
+    const s = t.s;
+    const ui = t.ui;
+    ui.screen.resize(1000, 640);
+    try t.click(clip);
+    s.show(.{ .strip = 0, .scene = 3 });
+    try expect(s.opened() == null);
+    for ([_]Session.Kind{ .midi, .audio }) |kind| {
+        const n = s.strips.items.len;
+        ui.select(s, n);
+        try expect(ui.master);
+        try t.click(.{ .add_track = kind });
+        try equal(n + 1, s.strips.items.len);
+        try expect(!ui.master and ui.expandedClip() and ui.tab == .clip);
+        try equal(kind, s.strip().sort());
+        try equal(3, s.open.scene);
+        try expect(s.opened() == null);
+    }
+    try t.click(.{ .add_track = .midi });
+    try equal(4, s.strips.items.len);
+    _ = try t.spot(.new_clip);
+    _ = try t.spot(.{ .row = .{ .open = 3 } });
+}

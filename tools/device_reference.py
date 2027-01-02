@@ -4,10 +4,14 @@
     zig build
     zig-out/Symbiosis.app/Contents/MacOS/Symbiosis modules | python3 tools/device_reference.py
 """
+import argparse
 import re
 import sys
 from pathlib import Path
 
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("--check", action="store_true", help="fail on stale documentation without writing")
+args = parser.parse_args()
 root = Path(__file__).resolve().parent.parent
 browser = (root / "src/app/ui/browser.zig").read_text()
 
@@ -86,6 +90,11 @@ for d in devices:
     shelf = shelf_of.get(d["kind"])
     if shelf:
         shelves.setdefault(shelf, []).append(d)
+# These are project infrastructure. Every other module belongs on a browser shelf.
+internal = {"track", "tape", "channel", "out", "plugin"}
+unlisted = {d["kind"] for d in devices} - shelf_of.keys() - internal
+if unlisted:
+    sys.exit(f"Missing browser shelf for {sorted(unlisted)}")
 missing = set(shelves) - set(order)
 if missing:
     sys.exit(f"shelves without a place: {missing}")
@@ -117,6 +126,8 @@ def panel(device):
         return "Foundry.md"
     if kind == "surround51":
         return "Surround51.md"
+    if kind == "pigeon":
+        return "../src/app/assets/hardware-synth.png"
     if kind == "cc_line":
         return "DeviceCoverage.md#midi-and-performance"
     if kind == "drums":
@@ -162,5 +173,13 @@ for shelf in order:
             group = pad_settings if d["kind"] == "drums" else folded
             out += [f"| {cell(n)} | {cell(v)} |" for n, v in group(d["settings"])]
 
-(root / "Docs/DEVICE_REFERENCE.md").write_text("\n".join(out) + "\n")
+reference = root / "Docs/DEVICE_REFERENCE.md"
+text = "\n".join(out) + "\n"
+if not any(shelves.values()):
+    sys.exit("No devices found. Supply the output of Symbiosis modules.")
+if args.check:
+    if reference.read_text() != text:
+        sys.exit("Stale device reference. Regenerate with tools/device_reference.py and review the diff.")
+else:
+    reference.write_text(text)
 print(sum(map(len, shelves.values())), "devices")

@@ -1,8 +1,30 @@
 # Drum Station on two screens
 
-Select the MIDI track in [Hybrid 16](../Instruments/Drums/Hybrid%2016.symbiosis). Open **DRUMS → MODULES**. Each panel in this 4×4 bank is a pad in [Drum Station](DrumStation.md). Click the title on pad 1 to hear the kick. Click a few numbered keys and press Space. Switch to **STEPS** to see those same hits in the kick lane, or **CLIP** to edit the notes in the usual MIDI editor.
+Select the MIDI track in [Hybrid 16](../Instruments/Drums/Hybrid%2016.symbiosis). Open **DRUMS → MODULES → SEQ**. Each panel in this 4×4 bank is a pad in [Drum Station](DrumStation.md). Click the title on pad 1 to hear the kick. Click a few numbered keys and press Space. Switch to **STEPS** to see those same hits in the kick lane, or **CLIP** to edit the notes in the usual MIDI editor.
 
 [![Retro module panels in the Rack window, with the selected kick and its signal path on the right](KitRack.png)](KitRack.png)
+
+## Switch between sequencing and sound design
+
+The buttons on the left switch the same 16 pads between three views. **SEQ** gives each voice a 4×4 step keyboard. **RACK** replaces the keyboards with voice controls on four rails. Select a title to audition the pad and show the full instrument, mixer and processor chain on the right.
+
+**XOX** fills the panel with two columns of eight rainbow sequencers. Each horizontal row plays one pad. Scroll to see lower rows on a short display. The map changes banks and the arrows move through the clip in groups of 16 steps. [Edit individual hits](DrumStation.md#edit-individual-hits) or press **POP OUT** to put this layout on a second screen.
+
+[![XOX with two columns of eight rainbow sequencers](KitXox.png)](KitXox.png)
+
+[![Sixteen sequencers with a compact bank map](KitSeq.png)](KitSeq.png)
+
+[![Sixteen instrument panels with a compact bank map](KitFaces.png)](KitFaces.png)
+
+The four-column map stays on the left when the editor scrolls. Each square represents one of the 128 pad positions. Bank A starts at the bottom. Click or drag across the map to select a pad, or scroll over it to move between banks. The selected pad, pattern and routing stay together when switching layouts. **POP OUT** opens the same layout in the Rack window.
+
+## See every loaded voice
+
+In **DRUMS**, press **POP OUT** (**POP** in a narrow window), then **ROWS** in the Rack toolbar. Scroll vertically through the loaded voices across all eight banks. Empty pads are skipped. Click **A–H** to jump to the first loaded sound in a bank. Each row contains its step keys, sound controls, mute, solo and output. **INSERTS** switches that row from mixer controls to effects.
+
+[![Drum Station with a separate row for each loaded voice](KitRows.png)](KitRows.png)
+
+Use **MODULES** for 16 compact panels at once, or **STEPS** to compare rhythms across lanes. **PATCH** shows the cables.
 
 ## Pop out the current view
 
@@ -11,7 +33,7 @@ On macOS press **POP OUT** in the drum toolbar or device strip. From **STEPS** i
 [![The same clip in the detached Chrono step editor](KitSteps.png)](KitSteps.png)
 
 - **MODULES** shows one bank. Select a voice to use its two rows of [step keys](DrumKeys.md), synthesis controls, mixer and rack chain. Press **+ FX** on a panel to bring its chain into view.
-- **STEPS** gives each sound a lane. Choose **HITS** to paint notes, then **VELOCITY** or **CHANCE** and drag vertically. The palette changes key colors. **RETRO** uses raised switches. **CHRONO** shows flat tiles with velocity bars.
+- **STEPS** gives each sound a lane. Choose **HITS** to paint notes, then **VELOCITY** or **CHANCE** and drag vertically. The highlighted bank follows the first visible row when you scroll. On wider screens, **PAD … GO** brings the selected pad back into view without playing it. The scene and MIDI number appear beside it when space allows. The palette changes key colors. **RETRO** uses raised switches. **CHRONO** shows flat tiles with velocity bars.
 - **ROWS** in the Rack window shows a wide panel per loaded sound. Click **INSERTS** for the three built-in effects or **MIXER** for the pad controls. Scroll horizontally to see a wide panel.
 - **A–H** select banks across all 128 pads. **PATCH** opens the cable view. Press **POP OUT** in the project to refocus the window on the kit.
 

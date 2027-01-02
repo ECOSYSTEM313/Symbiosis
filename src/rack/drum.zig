@@ -206,7 +206,7 @@ fn hit(d: *Drum, m: *const Module, velocity: f32, key: i32, cue: drums.Cue) void
     d.wake();
     const play = d.values[m.params.len - 2];
     // A pad has a pitch of its own, whatever it played before it came there.
-    if (m.parent != 0) d.move(0);
+    if (m.parent != 0) d.move(@as(f32, @floatFromInt(cue.semitones)) / 12);
     switch (d.synth) {
         .wolf16 => |s| s.triggerAs(velocity, cue),
         .monster_hat => d.synth.trigger(velocity, key, play == 2 or play == 0 and key == 46),
@@ -452,7 +452,19 @@ const Insert = struct {
         }
     }
 };
+// One word per strike. Signed semitones, filter closure and four independent sends.
+pub const Locks = packed struct(u32) {
+    pitch: i5 = 0,
+    filter: u7 = 0,
+    a: u5 = 0,
+    b: u5 = 0,
+    c: u5 = 0,
+    d: u5 = 0,
+};
 const Pad = struct {
+    low: Pair = both(0),
+    alpha: f32 = 1,
+    sends: [4]f32 = @splat(0),
     chain: [slots]Insert = @splat(.{}),
     shaper: Shaper = .{},
     gain: [2]Module.Glide = @splat(.{}),
@@ -460,8 +472,15 @@ const Pad = struct {
     fade: f32 = 1,
     choked: bool = false,
 
+    fn strike(p: *Pad, word: u32, rate: f32) i8 {
+        const l: Locks = @bitCast(word);
+        p.alpha = if (l.filter == 0) 1 else 1 - @exp(-std.math.tau * 20000 * @exp2(-@as(f32, @floatFromInt(l.filter)) / 14) / rate);
+        for (&p.sends, [_]u5{ l.a, l.b, l.c, l.d }) |*amt, q| amt.* = @as(f32, @floatFromInt(q)) / 31;
+        return l.pitch;
+    }
+
     /// Adds a pad to `out` and returns its peak.
-    fn sound(p: *Pad, m: *const Module, d: *Drum, i: usize, out: []Pair, time: *const Timing, shaping: bool) f32 {
+    fn sound(p: *Pad, m: *const Module, d: *Drum, i: usize, out: []Pair, start: usize, fed: u8, port: usize, time: *const Timing, shaping: bool) f32 {
         if (!d.awake or out.len == 0) return 0;
         var peak: f32 = 0;
         const loud = m.heard(control(level, i)) * 0.01;
@@ -469,7 +488,7 @@ const Pad = struct {
         const pan = m.heard(control(side, i)) * 0.01;
         const left = loud * @min(1, 1 - pan);
         const right = loud * @min(1, 1 + pan);
-        for (out) |*x| {
+        for (out, start..) |*x, index| {
             if (!d.awake) break;
             if (p.choked) {
                 p.fade *= time.choke_fall;
@@ -486,7 +505,11 @@ const Pad = struct {
             const dry = if (d.synth == .wolf16) frame else both(0.5 * (frame[0] + frame[1]));
             var wet = if (shaping) p.shaper.next(dry, time) else dry;
             for (&p.chain) |*fx| wet = fx.process(wet, m.rate, time);
-            const y = wet * gain * both(p.fade);
+            if (p.alpha == 1) p.low = wet else p.low += (wet - p.low) * both(p.alpha);
+            const y = p.low * gain * both(p.fade);
+            for (p.sends, 1..) |amt, b| if (amt > 0 and port != b and fed & (@as(u8, 1) << @intCast(b)) != 0) {
+                m.out[b].audio.data[0][index] += y * both(amt);
+            };
             x.* += y;
             peak = @max(peak, @reduce(.Max, @abs(y)));
         }
@@ -536,6 +559,8 @@ pub const Kit = struct {
     /// Main thread only. A draft edit may already have moved a voice while
     /// the audio thread is still running the previous plan's pad map.
     assigned: u128 = 0,
+    /// Main-thread recall for the last bypassed effect on each pad.
+    fx_memory: [pads][slots]u8 = @splat(@splat(1)),
     route: [pads]usize = undefined,
     allowed: u128 = 0,
     aliases: u128 = 0,
@@ -610,6 +635,7 @@ pub const Kit = struct {
         // Mouse strikes precede notes on the first frame, in pad order.
         if (r.clicks & padBit(i) != 0) {
             p.fade = 1;
+            _ = p.strike(0, m.rate);
             d.hit(c, click, keyOf(i), .{ .once = true });
         }
         if (r.clicks != 0) p.choked = std.math.log2_int(u128, r.clicks) != i;
@@ -617,7 +643,7 @@ pub const Kit = struct {
         var frames = r.frames;
         while (frames != 0) : (frames &= frames - 1) {
             const frame = @ctz(frames);
-            peak = @max(peak, p.sound(m, d, i, out[at..frame], &k.time, shaping));
+            peak = @max(peak, p.sound(m, d, i, out[at..frame], at, k.fed, port, &k.time, shaping));
             at = frame;
             var ref = r.first[frame];
             while (ref.cable != Inputs.max_notes) : (ref = k.next[ref.cable][ref.item]) {
@@ -627,11 +653,13 @@ pub const Kit = struct {
                 } else if (n.on) {
                     p.choked = false;
                     p.fade = 1;
-                    d.hit(c, strength(n), n.pitch, cueOf(n));
+                    var cue = cueOf(n);
+                    cue.semitones = p.strike(n.locks, m.rate);
+                    d.hit(c, strength(n), n.pitch, cue);
                 } else d.synth.release();
             }
         }
-        peak = @max(peak, p.sound(m, d, i, out[at..to], &k.time, shaping));
+        peak = @max(peak, p.sound(m, d, i, out[at..to], at, k.fed, port, &k.time, shaping));
         // A callback can end before frame 64, especially at low latency.
         if (d.awake and (from == 0 or to == sig.block)) d.awake = d.synth.active();
         return peak;

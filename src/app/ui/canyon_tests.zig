@@ -422,6 +422,11 @@ test "Drum Station scrolls banks, loads Wolf on the final pad and saves its reor
     try t.click(.{ .choice = .{ .setting = .{ .id = rack.id, .index = index }, .by = 1 } });
     const drag = try t.spot(.{ .knob = .{ .id = rack.id, .index = index + 1 } });
     t.drag(drag, .{ drag[0], drag[1] - 30 });
+    const bypass = Ui.Action{ .canyon = .{ .fx_toggle = .{ .id = rack.id, .index = 2 } } };
+    try t.click(bypass);
+    try equal(0, rack.get(index));
+    try t.click(bypass);
+    try equal(1, rack.get(index));
     const amount = rack.get(index + 1);
     try expect(amount > 50);
     try t.click(.{ .canyon = .{ .fx_move = .{ .id = rack.id, .index = 2 } } });
@@ -607,4 +612,132 @@ test "Review probe dragging a melodic synth from the open browser leaves the kit
     try t.pull(.{ .pick = pick }, .{ .drum_rack = .{ .inspect = .{ .id = id, .index = 1 } } });
     try expect(s.patch.find(id) != null);
     try equal(child_id, s.patch.onPad(id, 1).?.id);
+}
+
+test "Drum Station pad grid follows the rack selection and steps reveal the same note" {
+    const t = try blank();
+    defer t.deinit();
+    const kit = t.s.patch.find(Ui.Canyon.kitOf(t.ui, t.s).?.id).?;
+    t.ui.screen.resize(1280, 800);
+    const clip = &t.s.slot().?.clip;
+    const count = clip.count;
+    try t.click(.{ .canyon = .pads });
+    // Another window selects a pad without scrolling this viewport.
+    kit.chosen = 127;
+    _ = try t.spot(.{ .pad = .{ .id = kit.id, .index = 127 } });
+    try t.click(.{ .canyon = .steps });
+    _ = try t.spot(cell(127, 0));
+    t.ui.canyon.first_row = 0;
+    try t.click(.{ .canyon = .{ .bank = .{ .id = kit.id, .index = 7 } } });
+    _ = try t.spot(cell(127, 0));
+    try equal(count, clip.count);
+    try equal(127, kit.chosen);
+    try t.click(.{ .tab = .clip });
+    try expect(&t.s.slot().?.clip == clip);
+}
+
+test "Drum Station SEQ and RACK share a fixed 128 pad map and one clip" {
+    const t = try blank();
+    defer t.deinit();
+    const ui = t.ui;
+    ui.screen.resize(1570, 1090);
+    const kit = Ui.Canyon.kitOf(ui, t.s).?;
+    const id = t.s.slot().?.clip.id;
+    try t.click(.{ .canyon = .modules });
+    const last = Ui.Action{ .canyon = .{ .locate = .{ .id = kit.id, .index = 127 } } };
+    const before = try t.spot(last);
+    try t.click(.{ .drum_rack = .{ .faces = true } });
+    try expect(ui.canyon.rack_faces);
+    try equal(before, try t.spot(last));
+    for (ui.hits[0..ui.count]) |hit| try expect(hit.action != .canyon or hit.action.canyon != .keys);
+    try t.click(last);
+    try equal(127, kit.chosen);
+    try t.click(.{ .drum_rack = .{ .faces = false } });
+    try expect(!ui.canyon.rack_faces);
+    try equal(127, kit.chosen);
+    try equal(id, t.s.slot().?.clip.id);
+}
+
+test "Drum Station XOX two columns, layers and short final page survive save" {
+    const t = try blank();
+    defer t.deinit();
+    const s = t.s;
+    t.ui.screen.resize(1570, 1090);
+    const kit = Ui.Canyon.kitOf(t.ui, s).?;
+    const clip = &s.slot().?.clip;
+    try t.click(.{ .canyon = .modules });
+    try t.click(.{ .drum_rack = .xox });
+    const one = Ui.Action{ .pad = .{ .id = kit.id, .index = 0 } };
+    const two = Ui.Action{ .pad = .{ .id = kit.id, .index = 1 } };
+    const a = try t.spot(one);
+    const b = try t.spot(two);
+    try expect(a[0] < b[0] and a[1] == b[1]);
+    try t.click(.{ .canyon = .{ .keys_page = .{ .clip = clip.id, .number = 1 } } });
+    const hit = Ui.Action{ .canyon = .{ .keys = .{ .id = s.patch.onPad(kit.id, 0).?.id, .clip = clip.id, .pitch = Drum.keyOf(0), .lane = Track.drum_lane, .step = 18 } } };
+    try t.click(hit);
+    for ([_]@import("drum_keys.zig").Layer{ .pitch, .vel, .filter, .position, .a, .b, .c, .d }) |layer| {
+        try t.click(.{ .canyon = .{ .layer = layer } });
+        const point = try t.spot(hit);
+        t.drag(point, .{ point[0], point[1] + @as(i32, if (layer == .filter or layer == .vel) 12 else -12) });
+    }
+    try equal(1, clip.count);
+    const n = clip.notes()[0];
+    const locks: Drum.Locks = @bitCast(n.locks);
+    try equal(3, locks.pitch);
+    try equal(12, locks.filter);
+    try equal(12, n.offset);
+    try equal(4, locks.a);
+    try equal(4, locks.d);
+    try equal(88, n.velocity);
+    const data = try Project.write(alloc, s);
+    defer alloc.free(data);
+    const restored = try Project.read(alloc, 48000, data);
+    defer restored.destroy();
+    try equal(n.locks, restored.slot().?.clip.notes()[0].locks);
+}
+
+test "Drum Station Shift drag moves an overlapping selection together and undoes once" {
+    const t = try blank();
+    defer t.deinit();
+    const s = t.s;
+    const m = Ui.notes.kitOf(s).?;
+    const id = m.id;
+    const a = s.patch.onPad(id, 0).?.id;
+    const b = s.patch.onPad(id, 1).?.id;
+    const pad0 = Ui.Action{ .pad = .{ .id = id, .index = 0 } };
+    const pad1 = Ui.Action{ .pad = .{ .id = id, .index = 1 } };
+    try t.click(.{ .canyon = .pads });
+    t.ui.fine = true;
+    try t.click(pad0);
+    try t.click(pad1);
+    t.ui.fine = false;
+    try equal(3, t.ui.canyon.selection);
+    try t.pull(pad0, pad1);
+    try equal(a, s.patch.onPad(id, 1).?.id);
+    try equal(b, s.patch.onPad(id, 2).?.id);
+    try equal(6, t.ui.canyon.selection);
+    t.ui.command(s, .undo);
+    try equal(a, s.patch.onPad(id, 0).?.id);
+    try equal(b, s.patch.onPad(id, 1).?.id);
+}
+
+test "Drum Station group moves keep gaps, mixer values and reject overhang" {
+    const t = try blank();
+    defer t.deinit();
+    const s = t.s;
+    const m = Ui.notes.kitOf(s).?;
+    const moveGroup = @import("../canyon.zig").moveGroup;
+    const a = s.patch.onPad(m.id, 0).?.id;
+    const b = s.patch.onPad(m.id, 2).?.id;
+    const keep = s.patch.onPad(m.id, 1).?.id;
+    s.patch.find(m.id).?.set(Drum.insert(2, 0), 3);
+    try std.testing.expectError(error.NotEnoughPads, moveGroup(s, m.id, 5, 0, 127));
+    try equal(a, s.patch.onPad(m.id, 0).?.id);
+    const mask = try moveGroup(s, m.id, 5, 0, 125);
+    try equal(a, s.patch.onPad(m.id, 125).?.id);
+    try equal(b, s.patch.onPad(m.id, 127).?.id);
+    try equal(keep, s.patch.onPad(m.id, 1).?.id);
+    try equal(3, m.get(Drum.insert(127, 0)));
+    try equal(5, try moveGroup(s, m.id, mask, 127, 2));
+    try equal(b, s.patch.onPad(m.id, 2).?.id);
 }

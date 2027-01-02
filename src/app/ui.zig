@@ -1377,7 +1377,7 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
     // The same while a macro waits for what it should lead.
     if (ui.timeline.pending != null and (h.action != .timeline or h.action.timeline != .edit)) {
         Timeline.cancel(ui, s);
-        return;
+        if (h.action != .add_track) return;
     }
     if (ui.preferences.current == null and Board.take(ui, s, h.action)) return;
     if (ui.preferences.current == null and Reins.take(ui, s, h.action)) return;
@@ -1682,8 +1682,7 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
             }
         },
         .pad => |p| if (s.patch.find(p.id)) |m| {
-            Canyon.select(ui, m, p.index);
-            Drum.audition(m, p.index);
+            Canyon.pressPad(ui, s, m, p.index);
         },
         .synth => |c| if (s.patch.find(c.id)) |m| {
             // One step below the first synth, the pad is empty.
@@ -2199,6 +2198,7 @@ pub fn up(ui: *Ui, s: *Session, x: i32, y: i32) void {
     const was = ui.drag;
     ui.drag = .none;
     switch (was) {
+        .canyon => |g| if (g.moving != 0) Canyon.dropPads(ui, s, g, x, y),
         .cable => |c| rack.drop(ui, s, c, x, y),
         .cable_pin => |p| Cables.press(ui, s, .{ .inspect = p.cable }, x, y, false),
         .carry => |c| if (c.moved) {
@@ -3241,6 +3241,11 @@ fn fill(ui: *Ui, s: *Session, spot: Session.Spot) void {
 fn addTrack(ui: *Ui, s: *Session, kind: Session.Kind) void {
     const i = s.addTrack(kind) catch |e| return ui.say(e);
     ui.select(s, i);
+    if (ui.workspace.mode == .clip and !ui.view_locked and (kind == .midi or kind == .audio)) {
+        ui.tab = .clip;
+        ui.focus = .clip;
+        return;
+    }
     ui.focus = .track;
     if (!ui.view_locked) ui.tab = .devices;
 }

@@ -64,6 +64,8 @@ macOS asks only when you first use the thing that needs it:
 
 Symbiosis opens with a small song. Press **Space** to hear it, and **Space** again to stop. For an empty one, choose **File > New**. It has two MIDI tracks and two audio tracks.
 
+In Clip mode, use **+ MIDI** or **+ AUDIO** at the right of the navigation bar to add a track. The new track opens in the current scene, even from an empty slot or Master.
+
 1. **Choose a sound.** In the browser at the left, open **Instruments**. Double-click **Vela 08** to put it on the open MIDI track.
 2. **Play it.** Play your MIDI keyboard, or press **M** and play on the keys **A** to **;**. **Z** and **X** change the octave.
 3. **Make a clip.** Double-click an empty place in the column of the track. Click **▶** on the clip to launch it.
@@ -265,6 +267,7 @@ Open **Instruments** in the browser. The number after a name is a model number, 
 | --- | --- |
 | [Keys](PolyPanels.md#keys) | Sixteen voices with grand, upright, tine, reed, electric grand, FM and analog piano models |
 | [Mallet](PolyPanels.md#mallet) | Two resonators with eight body types, played with a strike or brush |
+| [Helix F8](../Instruments/Poly/Helix/README.md) | 16 voices, eight FM operators and 32 morphable routings |
 | Vela 08 | Analog bass and lead synth with one to eight voices |
 | Coral Reef 12 | Divide-down oscillators and a separate voice for every key |
 | Grain 24 | Granular synth with drums, freeze, bar fitting and seeded ratchets |
@@ -272,6 +275,8 @@ Open **Instruments** in the browser. The number after a name is a model number, 
 | Wolf 16 | Sampler with selectable bit depth, playback clock and output filtering |
 | MegaParsec, Nimbus | Large hybrid and vector pad synths |
 | Hardware Synth | Send notes to an external synth and return its audio to the track |
+
+To try FM synthesis, open [Aurora](../Instruments/Poly/Helix/Sounds/F8%20Aurora.symbiosis) and press **Expand** on Helix F8. Hold a chord, choose **Cloud** for **ALGO B** and sweep **MORPH** to move between operator routings. Raise **INDEX** for stronger modulation. [FM-1 Studio](FM1.md) is a separate workspace for the board instruments.
 
 ### Ready-made patches
 
@@ -287,7 +292,9 @@ The number of notes is chosen in the header of the device (**MONO**, **2** to **
 
 [![The Drum Station pad grid](DrumStation.png)](DrumStation.md)
 
-**[Drum Station](DrumStation.md)** has eight banks of 16 pads with three insert effects per pad. Each takes a drum synth or a sound of yours. Press **SYNTHS** to browse [94 drum synths](../Instruments/Drums/README.md) or drag a file onto a pad to create a Wolf 16. Press **TOUCH** for large steps or [**CHRONO**](ChronoDrums.md) for rhythm generators. Open **PAD SOUND** for the full envelope and filter. Pads with the same **CHOKE** number silence each other. **[MODULES](KitRack.md)** shows a 4×4 bank with [step keys](DrumKeys.md), stereo routing and space for your own processors. **RETRO** and **CHRONO** switch styles. On macOS press **[POP OUT](RackWindow.md)** in **STEPS** or **MODULES** for a second display. **CLIP** remains the usual MIDI editor. In **DRUMS**, write hits and then edit their velocity, chance, repeats, lateness and length.
+**[Drum Station](DrumStation.md)** has eight banks of 16 pads with three insert effects per pad. Each takes a drum synth or a sound of yours. Press **SYNTHS** to browse [94 drum synths](../Instruments/Drums/README.md) or drag a file onto a pad to create a Wolf 16. Press **TOUCH** for large steps or [**CHRONO**](ChronoDrums.md) for rhythm generators. Open **PAD SOUND** for the full envelope and filter. Pads with the same **CHOKE** number silence each other. **[MODULES](KitRack.md)** shows a 4×4 bank with [step keys](DrumKeys.md), stereo routing and space for your own processors. Choose **SEQ** for square keyboards, **RACK** for instrument panels or **XOX** for two columns of eight rainbow sequencers. Use the small map on the left to change pads and banks. **RETRO** and **CHRONO** switch sequencer styles. On macOS press **[POP OUT](RackWindow.md)** in **STEPS** or **MODULES** for a second display. **CLIP** remains the usual MIDI editor. In **DRUMS**, write hits and then edit their velocity, chance, repeats, lateness and length.
+
+In the [exported Drum Station plug-in](KitRack.md#use-the-exported-plug-in), write the pattern in the host MIDI editor. The desktop project provides the detachable rack and patch buses.
 
 ### Your own samples
 
@@ -476,6 +483,12 @@ The **Plug-ins** folder lists your Audio Units, CLAP and VST3 plug-ins. The firs
 Symbiosis devices can also run as plug-ins in other programs. From the source folder, run `zig build install-plugins -Doptimize=ReleaseFast`.
 
 ## 15. Controllers, sync and hardware
+
+| What you want to do | Where to start |
+| --- | --- |
+| Play a hardware instrument | Load [Hardware Synth](../Instruments/Poly/Keyboards/Hardware%20Synth.symbiosis) on a MIDI track. Choose **PLAYS** and **CHANNEL**, then set **RETURN** if you want to mix its audio in Symbiosis. [Routing guide](GUIDE.md#instruments-outside-the-computer) |
+| Control the Mac from a tablet | Open **MIDI → NEARBY**, enable **NETWORK**, choose **CONNECT** and enter the code on the tablet. Use a trusted private network. [Pairing and keyboard destination](TABLETS.md) |
+| Use a WING as a controller | Open **Studio Consoles → WING RACK → USB DAW**. Start with **ENABLE INPUT** and leave feedback off while checking the strip assignments. [Console setup](CONSOLES.md#control-symbiosis-from-the-wing) |
 
 ### MIDI
 

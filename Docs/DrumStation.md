@@ -1,10 +1,12 @@
 # Drum Station
 
+[SEQ, RACK and XOX layouts](KitRack.md#switch-between-sequencing-and-sound-design) · [See every loaded voice](KitRack.md#see-every-loaded-voice) · [Use the same pattern on a second screen](KitRack.md#pop-out-the-current-view) · [Sequence in a plug-in host](KitRack.md#use-the-exported-plug-in)
+
 Select a MIDI track with Drum Station and open **DRUMS** in the clip editor. Choose **STEPS** for lanes, **PAD GRID** for a kit with a sound inspector or **MODULES** for the same drums as individual panels. These views share the selected pad and clip. **TOUCH** opens the performance controls.
 
 ![Drum Station rack strip with compact pads, a bank map, three inserts and Wolf 16 controls](DrumStationStrip.png)
 
-In the device strip, **4x4 PADS** pairs a bank of pads with one row of sixteen steps. Choose **32 STEPS** for a second editable row. The pads, mixer and inserts stay in place. The arrows now turn 32 steps at a time. The numbers above the keys show the clip range on this page.
+In the device strip, **4x4 PADS** pairs a bank of pads with one row of sixteen steps. Choose **32 STEPS** for a second editable row. The pads, mixer and inserts stay in place. The arrows move 16 steps at a time, so the lower row becomes the next upper row. The numbers above the keys show the clip range on this page.
 
 ![Thirty-two editable steps for one pad, grouped into fours across two rows](DrumStationPair.png)
 
@@ -13,6 +15,26 @@ The small map on the left shows all 128 pads. The outline marks the visible rang
 Tap a pad’s name to select and play it. Tap **▶** to hear a different pad while keeping the one you’re editing selected. **M** mutes the pad and **S** solos it. Empty pads show their assigned note.
 
 ![Drum Station in Symbiosis with Wolf 16 selected on pad 8, showing its envelope, filter and three insert effects](DrumStation.png)
+
+## Move several sounds together
+
+In **PAD GRID**, Shift-click the names of loaded samples or drum synths. Shift-click again to remove a sound from the selection. Release Shift and drag any selected name to its new pad. The others move by the same distance, keeping gaps. Drop onto the small pad map to reach another bank.
+
+Occupied destinations exchange places with the moved sounds. Mixer settings, inserts and connected pad chains travel with the voices. MIDI notes stay on their original keys. A move past pad 1 or 128 leaves the kit unchanged. Undo restores the whole move.
+
+## Edit individual hits
+
+Choose **DRUMS → MODULES → XOX** for two columns of eight horizontal sequencers. Paint a rhythm in **HITS**, then choose a layer and drag a lit key up or down. Double-click a lit key to reset that value. Return to **HITS** to add or remove notes. The device strip has the same layers with short labels.
+
+| Layer | What changes |
+| --- | --- |
+| VEL | Strike strength from 1 to 127 |
+| PITCH / TUNE | Up to an octave either way on tunable voices and Wolf 16. The note stays on its original pad. |
+| FILTER / LPF | Low-pass cutoff after the inserts. At 127 the filter is bypassed. |
+| POS | Wolf 16 sample start percentage. Zero follows the instrument setting. |
+| SEND A–D | Four independent amounts from 0 to 31. Connect the corresponding outputs to hear them. |
+
+Sends copy the signal after pad gain and pan, before any external rack chain. A send skips the current direct output to avoid doubling it. The next strike sets the new values for the pad, including any ringing tail.
 
 ## Open the kit as modules
 
@@ -63,7 +85,7 @@ The expanded grid shows as many controls as there is room for. Use **PAD SOUND**
 
 ## Shape one pad with effects
 
-Three stereo insert slots run from top to bottom after the transient shaper and before pad level and pan. Click an effect name to step forward or **<** to step back. Drag its percentage vertically. The arrow at the left moves that effect and its amount to the adjacent slot. **Off** bypasses a slot. Three small bars on a tile indicate enabled slots.
+Three stereo insert slots run from top to bottom after the transient shaper and before pad level and pan. The small stacked arrows change the effect. Press its name to switch it off or recall it during this session. Drag its percentage vertically. The arrow at the left moves that effect and its amount to the adjacent slot. **Off** bypasses a slot. Three small bars on a tile indicate enabled slots.
 
 | Effect | Amount controls |
 | --- | --- |

@@ -223,15 +223,22 @@ pub fn navigator(ui: *Ui, s: *const Session) void {
     g.rect(299, y, 200, 24, style.panel);
     g.center(.small, 399, y + 12, style.bright, style.fit(name, 29), 0);
     ui.small(502, y, 26, 24, "→", style.bright, false, .{ .clip_step = .next_clip });
+    // Track creation belongs to the workspace, including empty scenes and Master.
+    const right = a.x + a.w - 10;
+    const add = right - 144;
+    const compact = add < 990;
+    ui.small(add, y, 68, 24, "+ MIDI", style.teal, false, .{ .add_track = .midi });
+    ui.small(add + 72, y, 72, 24, "+ AUDIO", style.audio, false, .{ .add_track = .audio });
     if (!s.time.front and s.strip().sort().plays()) {
-        ui.small(548, y, 78, 24, if (s.opened() == null) "+ CLIP" else "▶ LAUNCH", tint, s.strip().launched == s.open.scene, if (s.opened() == null) .new_clip else .{ .launch = s.open });
-        ui.small(630, y, 64, 24, "■ STOP", style.dim, false, .{ .stop = i });
-        ui.small(708, y, 92, 24, "▶ SCENE", style.teal, false, .{ .scene = s.open.scene });
+        ui.small(if (compact) 534 else 548, y, 78, 24, if (s.opened() == null) "+ CLIP" else "▶ LAUNCH", tint, s.strip().launched == s.open.scene, if (s.opened() == null) .new_clip else .{ .launch = s.open });
+        ui.small(if (compact) 616 else 630, y, if (compact) 54 else 64, 24, "■ STOP", style.dim, false, .{ .stop = i });
+        ui.small(if (compact) 674 else 708, y, if (compact) 64 else 92, 24, "▶ SCENE", style.teal, false, .{ .scene = s.open.scene });
     }
     if (!s.time.front) {
         const row = s.scene_settings[s.open.scene];
         const key = if (row.key) |k| @import("clip").music.roots[k.tonic] else "–";
         const label = if (row.tempo) |b| style.print(&text, "ROW  {s}  /  {d:.2} BPM", .{ key, b }) else if (row.key) |k| style.print(&text, "ROW  {s} {s}", .{ key, @import("clip").music.scales[k.scale] }) else "ROW  /  CHRONO";
-        ui.small(810, y, 176, 24, style.fit(label, 26), style.teal, ui.tab == .chrono, .{ .row = .{ .open = s.open.scene } });
+        const row_x: i32 = if (compact) 742 else 810;
+        ui.small(row_x, y, @min(176, add - row_x - 5), 24, style.fit(label, 26), style.teal, ui.tab == .chrono, .{ .row = .{ .open = s.open.scene } });
     }
 }

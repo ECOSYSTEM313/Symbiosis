@@ -34,6 +34,8 @@ Symbiosis is not finished. It is built from source, the app is not yet signed or
 
 ## Build it
 
+[Developer release guide](Docs/RELEASE.md) · [User manual](Docs/USER_MANUAL.md) · [Beta checks](Docs/BETA_CHECKS.md)
+
 You need **Zig 0.17.1**, and on macOS also Apple's Command Line Tools. The app needs macOS 12 or later.
 
 ```sh

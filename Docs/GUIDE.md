@@ -2,7 +2,7 @@
 
 The long description of everything in Symbiosis, area by area, with pictures. For a short overview see the [README](../README.md); for how to work with the app, the [user manual](USER_MANUAL.md).
 
-A DAW music workstation for macOS, Windows, Linux and Custom Hardware.
+The full editor runs on macOS. Windows and Linux have project players. See the [developer release guide](RELEASE.md) for supported builds and verification.
 The [performance roadmap](DAW_FEATURE_COMPLETENESS.md) puts the musician in control of timing, dynamics and arrangement. Optional, local stem separation is the only built-in use of AI in scope. The sequencers and modulation devices run musician-set rules and signal processing.
 
 See [the feature proposals](FEATURE_PROPOSALS.md) for reviewed ideas for
@@ -17,12 +17,13 @@ Requires **Zig 0.17.1** (and Apple Command Line Tools on macOS). On the first ma
 | --- | --- | --- |
 | **macOS Full DAW** | `zig build -Doptimize=ReleaseSafe` | `zig-out/Symbiosis.app` — full editor, rack, GPU UI, plug-ins, CoreAudio/CoreMIDI, Watershed |
 | **Run Directly (macOS)** | `zig build run` | Opens the window with the starter song (`-- help` lists CLI commands). Builds are ReleaseSafe unless `-Doptimize` says otherwise; a Debug build is too slow to play sound |
-| **VST3, CLAP & AU Plug-ins** | `zig build plugins -Doptimize=ReleaseFast` | Builds 241 Symbiosis devices as plug-ins. Run `zig build install-plugins` to install them locally |
+| **VST3, CLAP & AU Plug-ins** | `zig build plugins -Doptimize=ReleaseFast` | Builds the supported Symbiosis plug-ins. Run `zig build install-plugins` to install them locally |
 | **Akai MPC Plug-ins** | `zig build mpc` | 73 effects and 24 instruments for standalone MPCs, and the effects for the MPC Sample ([guide](MPC.md)). Not tried on a real MPC yet |
 | **Windows Player** | `zig build player -Dtarget=x86_64-windows -Doptimize=ReleaseFast` | `zig-out/bin/symbiosis-player.exe` — WASAPI playback (also supports `aarch64-windows`) |
 | **Linux Desktop & Appliance** | `zig build player -Dtarget=x86_64-linux-gnu -Doptimize=ReleaseFast` | `zig-out/bin/symbiosis-player` — ALSA/JACK, live input, WAV recording, ALSA MIDI, touch/fb0 (use `aarch64-linux-gnu` for ARM64) |
 | **ARM64 Linux Handhelds** | `zig build player -Dtarget=aarch64-linux-gnu -Doptimize=ReleaseSafe` | SDL2 + ALSA + gamepad performance player ([handheld guide](../hardware/handheld/README.md)) |
-| **Tablets & Phones** | `zig build tablet -Dtarget=aarch64-ios` | Companion touch & remote control app (`aarch64-maccatalyst` and `aarch64-linux-android` also supported) |
+| **Tablets and phones** | `zig build tablet -Dtarget=aarch64-ios -Doptimize=ReleaseFast` | [iOS, Android and Mac Catalyst builds](TABLETS.md) |
+| **Windows tablets** | `zig build tablet -Dtarget=x86_64-windows -Doptimize=ReleaseFast` | [Touchscreen controller and local instrument](TABLETS.md#windows-tablets). Use `aarch64-windows` for Arm64. |
 | **Custom Hardware & Firmware** | `zig build pedal` · `zig build fm1-core` · `zig build control-kit -Dtarget=thumb-freestanding -Dcpu=cortex_m4` | Dragon X05 pedal object, FM-1 Pulsar 8 core/kit (`fm1-kit`), and wireless controller firmware |
 | **Tests & Benchmarks** | `zig build test` · `zig build test-graph` · `zig build bench-graph -Doptimize=ReleaseSafe` | Full suite, offline graph/worker checks, and `bench-scheduler` / `bench-realtime` |
 
@@ -48,7 +49,7 @@ Requires **Zig 0.17.1** (and Apple Command Line Tools on macOS). On the first ma
 - [**Recall and timing**](#recall-and-timing) to keep notes or sound after playing them, without having pressed record, or copy the feel of one performance to another
 - **MIDI devices** that play the tracks, turn any knob on the screen, follow the song or lead it
 - [**Bluetooth, Ethernet and Wi-Fi**](#nearby) for MIDI instruments, own controllers and songs that run together on several computers
-- [**Tablets and phones**](#tablets-and-phones) with an instrument of their own that take over the song on your computer, over Wi-Fi or USB *(first version)*
+- [**Tablets and phones**](#tablets-and-phones) with an instrument of their own that take over the song on your computer, over a private network, with USB options for iOS and Android
 - [**SynQ**](#synq) to keep the song and DJ decks in time with other players on the local network
 - [**Synths outside**](#instruments-outside-the-computer) as instruments of a track: notes to one device and channel, and the sound back in time with the song
 - **Grids and mixers** with built-in control surface profiles and a workshop to build your own
@@ -384,9 +385,9 @@ On the **ROW** page, **ROLL** and **NOTES** show every MIDI clip of the row at o
 
 - With **SONG** selected, choose **MELODY**, **BASS**, **CHORDS** or **DRUMS** to set the track’s part across the song. This changes what the sequencer plays. Your recorded notes stay in place.
 - For a change in one scene, choose **ROW** and a different part. **USE SONG** clears that override. For example, a track can play bass throughout the song and switch to melody in the bridge.
-- **AUTO** uses the clip’s own lanes and mutes. The overview picks one lane to show from the clip and the instrument wiring, including drum tracks. Other active lanes keep playing.
+- **AUTO** follows the connected instrument. A mixed rack keeps its original lanes and mutes.
 
-Choose [**EDIT CLIP**](../src/app/assets/chrono.png) for all four lanes in pages of 16 steps. **TRACKS** brings back the overview. Click a generator name to browse the library, or use its arrows. Choose a lane to set its rhythm and groove. The Chords lane also offers chord formulas.
+Choose [**EDIT CLIP**](../src/app/assets/chrono.png) to see the instrument’s part in pages of 16 steps. Click the part name to cycle through its [available roles](ChronoDrums.md#choose-the-part-for-one-clip). **TRACKS** brings back the overview. Click a generator name to browse the library, or use its arrows. Choose a lane to set its rhythm and groove. The Chords lane also offers chord formulas.
 
 - Click a step to put in a note or rest. Double-click to return to the generated step. **SELECT** lets you inspect and adjust pitch, velocity, gate, probability and hits without switching a step on or off.
 - **LOCK** protects an edited step when **LANE AUTO** returns the rest of the lane to its generator. **STEP AUTO** resets a single unlocked step. **M** mutes a lane. **SEQUENCER** switches the pattern off while your played notes keep sounding.
@@ -2805,9 +2806,9 @@ A controller or tablet on the network shows a code of twelve letters and figures
 
 ![A tablet showing the song of a computer called Studio Mac](../src/app/assets/tablet-control.png)
 
-Symbiosis for iPad, iPhone and Android is an instrument with a rack and a song of its own. Tap the name of your computer in its bar, and the same pages play the song there: transport, scenes, mixer, knobs, steps and keys. The tablet's own song goes on meanwhile, and its large keyboard plays either of the two.
+Symbiosis for iPad, iPhone, Android and Windows tablets is an instrument with a rack and a song of its own. Tap the name of your computer in its bar, and the same pages play the song there: transport, scenes, mixer, knobs, steps and keys. The tablet's own song goes on meanwhile, and its large keyboard plays either of the two.
 
-To connect, open **MIDI**, **NEARBY** on the computer, switch on **NETWORK**, click **CONNECT** beside the tablet and type the code that the tablet shows. It is found over Wi-Fi or on a USB cable. [Tablets](TABLETS.md) explains how to build and install the app.
+To connect, open **MIDI**, **NEARBY** on the computer, switch on **NETWORK**, click **CONNECT** beside the tablet and type the code that the tablet shows. Use a trusted private network. Windows supports Wi-Fi or Ethernet. iOS and Android also have [USB options](TABLETS.md#over-a-usb-cable). [Tablets](TABLETS.md) explains how to build and install the app.
 
 ### Hardware mappings
 

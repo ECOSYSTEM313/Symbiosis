@@ -111,7 +111,7 @@ pub const Palette = struct {
     mark: u32,
 };
 
-fn own(kit: Kit) Palette {
+pub fn own(kit: Kit) Palette {
     return switch (kit) {
         .sixties => .{ .glass = 0x15120e, .core = 0x15120e, .raised = 0x3a3228, .line = 0x524739, .trim = 0x8b673c, .text = 0xf6ebd6, .muted = 0xb9aa90, .accent = 0xe8b566, .fine = 0x87c67a, .warn = 0xf0ba54, .clip = 0xd9483b, .paper = 0xf2dfb4, .print = 0x3a2e22, .needle = 0xa8281c, .body = 0x161412, .cap = 0x26211c, .mark = 0xf6ebd6 },
         .seventies => .{ .glass = 0x14191d, .core = 0x14191d, .raised = 0x35404a, .line = 0x485662, .trim = 0x7c4e2c, .text = 0xf3ead8, .muted = 0xa8b5be, .accent = 0xeeb875, .fine = 0x73dfb0, .warn = 0xf7bc60, .clip = 0xff6356, .paper = 0xeddcb4, .print = 0x453a2f, .needle = 0x952c1c, .body = 0x1b2024, .cap = 0xc7ced4, .mark = 0x15191d },

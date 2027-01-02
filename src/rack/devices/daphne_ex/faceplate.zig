@@ -3,14 +3,6 @@
 //! scope tube for the optical score. The metal keeps its own colors under every skin.
 //! Each faceplate uses descriptor order for automation, labels and socket positions.
 //!
-//! PROTOTYPE: not yet compiled or looked at on screen. Before keeping it:
-//!   - build, and run the "Daphne EX" tests (hit targets must not overlap);
-//!   - check long words (SWING, SPLIT, SCATTER) in the narrow four-column cells;
-//!   - check the jack field at 75 % zoom, with cables over it;
-//!   - redraw Rack/Daphne EX/Preview/Daphne EX.png and reword "mint and peach
-//!     sockets" in the README: they are now sage and orange collars on brass;
-//!   - panel.zig still holds the old Daphne colors, footer and tape squares,
-//!     which nothing reaches now.
 const std = @import("std");
 const Ui = @import("../../../app/ui.zig");
 const Session = @import("../../../app/session.zig");

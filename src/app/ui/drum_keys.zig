@@ -134,20 +134,106 @@ fn change(ui: *Ui, s: *Session, c: *Clip, row: Row, step: u16, erase: bool) bool
     }
     return true;
 }
+pub const Layer = enum {
+    hits,
+    vel,
+    pitch,
+    filter,
+    position,
+    a,
+    b,
+    c,
+    d,
+    fn value(l: Layer, n: Clip.Played) i32 {
+        const w: Drum.Locks = @bitCast(n.locks);
+        return switch (l) {
+            .hits => 0,
+            .vel => n.velocity,
+            .pitch => w.pitch,
+            .filter => 127 - @as(i32, w.filter),
+            .position => n.offset,
+            inline .a, .b, .c, .d => |tag| @field(w, @tagName(tag)),
+        };
+    }
+    fn put(l: Layer, n: *Clip.Played, v: i32) void {
+        var w: Drum.Locks = @bitCast(n.locks);
+        switch (l) {
+            .hits => return,
+            .vel => n.velocity = @intCast(std.math.clamp(v, 1, 127)),
+            .pitch => w.pitch = @intCast(std.math.clamp(v, -12, 12)),
+            .filter => w.filter = @intCast(127 - std.math.clamp(v, 0, 127)),
+            .position => n.offset = @intCast(std.math.clamp(v, 0, 99)),
+            inline .a, .b, .c, .d => |tag| @field(w, @tagName(tag)) = @intCast(std.math.clamp(v, 0, 31)),
+        }
+        n.locks = @bitCast(w);
+    }
+};
+pub fn layers(ui: *Ui, x: i32, y: i32, w: i32) void {
+    const labels = if (w < 45) [_][]const u8{ "HIT", "VEL", "TUNE", "LPF", "POS", "A", "B", "C", "D" } else [_][]const u8{ "HITS", "VEL", "PITCH", "FILTER", "POS", "SEND A", "SEND B", "SEND C", "SEND D" };
+    for (labels, 0..) |label, i| {
+        const l: Layer = @fromBackingInt(@intCast(i));
+        ui.small(x + @as(i32, @intCast(i)) * w, y, w - 2, 21, label, style.teal, ui.canyon.layer == l, .{ .canyon = .{ .layer = l } });
+    }
+}
 pub fn down(ui: *Ui, s: *Session, hit: Hit) void {
+    return begin(ui, s, hit, 0, false);
+}
+pub fn begin(ui: *Ui, s: *Session, hit: Hit, y: i32, twice: bool) void {
     const r = check(ui, s, hit) orelse return;
     if (r.rack) |kit| if (kit.id != hit.id) {
         if (s.patch.find(kit.id)) |parent| Ui.Canyon.select(ui, parent, r.pad);
     };
     const c = &s.slot().?.clip;
+    const layer = ui.canyon.layer;
+    if (layer != .hits and r.rack != null) {
+        const index = played(c, r, hit.step) orelse {
+            ui.status = "Add a hit first in HITS.";
+            return;
+        };
+        const n = &c.played[index];
+        if (twice) {
+            layer.put(n, switch (layer) {
+                .vel => ui.canyon.box.velocity,
+                .filter => 127,
+                else => 0,
+            });
+            s.commit();
+            return;
+        }
+        ui.drag = .{ .canyon = .{ .layer = layer, .keys = hit, .id = c.id, .rack = hit.id, .first = .{ .pad = r.pad, .step = hit.step }, .last = hit.step, .field = .note, .y = y, .original = layer.value(n.*), .note = index, .expected = n.* } };
+        return;
+    }
     const erase = played(c, r, hit.step) != null;
-    ui.canyon.page = hit.step / steps;
+    const npage = hit.step / steps;
+    if (ui.canyon.strip_steps and hit.id == (if (r.rack) |kit| kit.id else 0) and npage == ui.canyon.page + 1) {
+        ui.canyon.second_row = npage;
+    } else {
+        ui.canyon.page = npage;
+        ui.canyon.second_row = null;
+    }
     if (!change(ui, s, c, r, hit.step, erase)) return;
     s.commit();
     ui.drag = .{ .canyon = .{ .keys = hit, .id = c.id, .rack = hit.id, .first = .{ .pad = r.pad, .step = hit.step }, .last = hit.step, .field = .note, .y = 0, .erase = erase, .visited = @as(u16, 1) << @intCast(hit.step % steps) } };
 }
 pub fn drag(ui: *Ui, s: *Session, g: *Ui.Canyon.Grip, x: i32, y: i32) void {
     const hit = g.keys.?;
+    if (g.layer != .hits) {
+        _ = check(ui, s, hit) orelse return;
+        const clip = &s.slot().?.clip;
+        if (g.note >= clip.count or !std.meta.eql(clip.played[g.note], g.expected.?)) return;
+        const n = &clip.played[g.note];
+        const scale: i32 = switch (g.layer) {
+            .pitch => 4,
+            .a, .b, .c, .d => 3,
+            else => 1,
+        };
+        g.layer.put(n, g.original + @divTrunc(g.y - y, scale));
+        if (!std.meta.eql(n.*, g.expected.?)) {
+            g.expected = n.*;
+            s.commit();
+        }
+        return;
+    }
     const a = (ui.over(x, y) orelse return).action;
     if (a != .canyon or a.canyon != .keys) return;
     const to = a.canyon.keys;
@@ -168,8 +254,14 @@ pub fn drag(ui: *Ui, s: *Session, g: *Ui.Canyon.Grip, x: i32, y: i32) void {
 pub fn page(ui: *Ui, s: *const Session, p: Page) void {
     const c = &(s.slot() orelse return).clip;
     if (p.clip != c.id or @as(u32, p.number) * steps >= c.steps) return;
+    ui.canyon.second_row = null;
     ui.canyon.page = p.number;
     ui.canyon.follow = false;
+}
+fn readout(g: *Screen, x: i32, y: i32, w: i32, value: i32, color: u32) void {
+    var buf: [8]u8 = undefined;
+    g.rect(x, y, w, 15, style.deep);
+    g.center(.small, x + @divTrunc(w, 2), y + 7, color, style.print(&buf, "{d}", .{value}), 0);
 }
 fn keycap(g: *Screen, x: i32, y: i32, i: usize, led: u32, active: bool, ghost: bool, cursor: bool, valid: bool, compact: bool) void {
     const trim: i32 = if (compact) 14 else 0;
@@ -251,7 +343,31 @@ pub fn drawSquare(ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32) 
     drawView(ui, s, m, x, y, .square);
 }
 const Layout = enum { line, pair, square };
+pub fn navigation(ui: *Ui, s: *const Session, x: i32, y: i32) void {
+    const c = &(s.slot() orelse return).clip;
+    if (c.steps == 0) return;
+    const v = &ui.canyon;
+    const last = (c.steps - 1) / steps;
+    var n = @min(v.page, last);
+    if (v.follow and ui.drag != .canyon) if (s.where()) |t| {
+        n = @as(u16, @intFromFloat(@mod(t, @as(f64, @floatFromInt(c.length()))) / ticks)) / steps;
+    };
+    var buf: [20]u8 = undefined;
+    ui.small(x, y, 24, 21, "<", style.teal, false, .{ .canyon = .{ .keys_page = .{ .clip = c.id, .number = n -| 1 } } });
+    ui.screen.center(.small, x + 62, y + 10, style.bright, style.print(&buf, "{d}-{d}", .{ n * 16 + 1, @min(c.steps, n * 16 + 16) }), 0);
+    ui.small(x + 100, y, 24, 21, ">", style.teal, false, .{ .canyon = .{ .keys_page = .{ .clip = c.id, .number = @min(last, n + 1) } } });
+    ui.small(x + 128, y, 55, 21, "FOLLOW", style.teal, v.follow, .{ .canyon = .{ .keys_follow = n } });
+}
+pub fn station(ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32, pair: bool) void {
+    render(ui, s, m, x, y, if (pair) .pair else .line, width + 32, 0);
+}
+pub fn strip(ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32, w: i32, h: i32) void {
+    render(ui, s, m, x, y, .line, w, h);
+}
 fn drawView(ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32, layout: Layout) void {
+    render(ui, s, m, x, y, layout, 0, 0);
+}
+fn render(ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32, layout: Layout, span: i32, key_h: i32) void {
     const g = &ui.screen;
     const v = &ui.canyon;
     const row = rowOf(s, m);
@@ -259,26 +375,26 @@ fn drawView(ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32, layout
     const when = s.where();
     const cursor: ?u16 = if (c != null and when != null) @intFromFloat(@mod(when.?, @as(f64, @floatFromInt(c.?.length()))) / ticks) else null;
     // Canyon, Touch, standalone drums and the squares share a page number in
-    // units of 16. Pairing rounds the visible start down, never the selection.
+    // units of 16, even with two adjacent rows visible.
     const pair = layout == .pair;
     const stride: u16 = if (pair) 2 else 1;
     const last = if (c) |clip| (clip.steps - 1) / steps else 0;
     const number = if (v.follow and cursor != null and ui.drag != .canyon) cursor.? / steps else @min(v.page, last);
-    const start = number - number % stride;
+    const start = number;
     const base = start * steps;
     const swatches = y + @as(i32, if (pair) 97 else 82);
-    if (layout != .square) {
+    if (layout != .square and key_h == 0) {
         const h: i32 = if (pair) 120 else 105;
-        g.rect(x, y, width - 3, h, 0x10121b);
-        g.frame(x, y, width - 3, h, 0x373c4d);
+        g.rect(x, y, @max(span, width) - 3, h, 0x10121b);
+        g.frame(x, y, @max(span, width) - 3, h, 0x373c4d);
         var buf: [44]u8 = undefined;
         const label = if (row) |r| if (c == null) "CHOOSE MIDI CLIP" else if (r.rack != null) style.print(&buf, "PAD {d:0>2}  /  MIDI {d}", .{ r.pad + 1, r.pitch }) else style.print(&buf, "MIDI {d}   LANE {d}", .{ r.pitch, @as(usize, r.lane) + 1 }) else "SELECT TRACK";
         g.text(.small, x + 9, y + 9, style.bright, label);
         ui.small(x + 126, y + 4, 53, 21, "FOLLOW", style.teal, v.follow, .{ .canyon = .{ .keys_follow = number } });
-        ui.small(x + 184, y + 4, 22, 21, "<", style.dim, false, .{ .canyon = .{ .keys_page = .{ .clip = if (c) |clip| clip.id else 0, .number = start -| stride } } });
+        ui.small(x + 184, y + 4, 22, 21, "<", style.dim, false, .{ .canyon = .{ .keys_page = .{ .clip = if (c) |clip| clip.id else 0, .number = start -| 1 } } });
         const page_name = if (pair and c != null) style.print(&buf, "{d}-{d}", .{ base + 1, @min(base + 32, c.?.steps) }) else style.print(&buf, "{d}/{d}", .{ start / stride + 1, last / stride + 1 });
         g.center(.small, x + 238, y + 14, style.bright, page_name, 0);
-        ui.small(x + 270, y + 4, 22, 21, ">", style.dim, false, .{ .canyon = .{ .keys_page = .{ .clip = if (c) |clip| clip.id else 0, .number = @min(start + stride, last - last % stride) } } });
+        ui.small(x + 270, y + 4, 22, 21, ">", style.dim, false, .{ .canyon = .{ .keys_page = .{ .clip = if (c) |clip| clip.id else 0, .number = @min(start + 1, last) } } });
         styleButtons(ui, x + 302, y + 4);
     }
     for (0..stride) |j| {
@@ -286,12 +402,14 @@ fn drawView(ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32, layout
         var mask: u16 = 0;
         var ghost: u16 = 0;
         var velocity: [steps]u8 = @splat(0);
+        var values: [steps]i32 = @splat(0);
         if (c) |clip| {
             if (first < clip.steps) ghost = generated(ui, s, clip, row.?, first, &velocity);
             for (clip.notes()) |n| {
                 const at = n.start / ticks;
                 if (at >= @as(u32, first) + steps) break;
                 if (at >= first and n.lane == row.?.lane and row.?.matches(n.pitch)) {
+                    if (mask & (@as(u16, 1) << @intCast(at - first)) == 0) values[at - first] = v.layer.value(n);
                     mask |= @as(u16, 1) << @intCast(at - first);
                     velocity[at - first] = n.velocity;
                 }
@@ -302,8 +420,8 @@ fn drawView(ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32, layout
             const step = first + @as(u16, @intCast(i));
             const bit = @as(u16, 1) << @intCast(i);
             const valid = c != null and step < c.?.steps;
-            const px = if (layout == .square) x + @mod(k, 4) * 24 else x + 6 + k * 25 + @divTrunc(k, 4) * 3;
-            const py = switch (layout) {
+            const px = if (span > 0) x + @divTrunc(k * span, 16) else if (layout == .square) x + @mod(k, 4) * 24 else x + 6 + k * 25 + @divTrunc(k, 4) * 3;
+            const py = if (key_h > 0) y else switch (layout) {
                 .square => y + @divTrunc(k, 4) * 21,
                 .line => y + 29,
                 .pair => y + 27 + 35 * @as(i32, @intCast(j)),
@@ -311,6 +429,29 @@ fn drawView(ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32, layout
             const on = mask & bit != 0;
             const generated_hit = ghost & bit != 0;
             const led = v.key_color.color(i);
+            if (span > 0) {
+                const kw = x + @divTrunc((k + 1) * span, 16) - px;
+                const kh = if (key_h > 0) key_h else if (pair) @as(i32, 32) else 46;
+                const light = if (key_h > 0) Palette.rainbow.color(i) else led;
+                if (v.key_style == .chrono and key_h == 0) flatKey(g, .{ .x = px, .y = py, .w = kw - 2, .h = kh }, i + j * steps, light, velocity[i], on, generated_hit, cursor == step, valid) else {
+                    const top = py + @as(i32, if (on) 3 else 0);
+                    const body: u32 = if (!valid) style.deep else if (on) light else Screen.mix(0x252832, light, if (generated_hit) 48 else 14, 100);
+                    g.rect(px, py, kw - 2, kh, 0x080911);
+                    g.rect(px + 1, top, kw - 4, py + kh - top - 3, Screen.mix(body, 0x000000, 45, 100));
+                    g.rect(px + 2, top, kw - 6, py + kh - top - 7, body);
+                    g.rect(px + 2, top, kw - 6, 1, Screen.mix(body, 0xffffff, 35, 100));
+                    if (valid) {
+                        g.glow(@floatFromInt((px + @divTrunc(kw, 2)) * Screen.scale), @floatFromInt((top + 5) * Screen.scale), 16, light, if (on or generated_hit) 0.76 else 0.29);
+                        g.rect(px + 5, top + 4, kw - 12, 3, if (on) 0xffffff else light);
+                    }
+                    var buf: [8]u8 = undefined;
+                    g.center(.small, px + @divTrunc(kw - 2, 2), top + @divTrunc(kh, 2), if (on) style.back else if (valid) style.bright else style.off, style.print(&buf, "{d}", .{i + j * steps + 1}), 0);
+                    if (cursor == step) g.rect(px, py + kh - 3, kw - 2, 3, 0xffffff);
+                }
+                if (on and v.layer != .hits) readout(g, px + 1, py + @divTrunc(kh, 2) - 6, kw - 4, values[i], light);
+                if (valid) ui.hit(px, py, kw, kh, .{ .canyon = .{ .keys = .{ .id = m.id, .clip = c.?.id, .step = step, .lane = row.?.lane, .pitch = row.?.pitch } } });
+                continue;
+            }
             if (v.key_style == .chrono) {
                 const height: i32 = switch (layout) {
                     .square => 19,
@@ -323,6 +464,7 @@ fn drawView(ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32, layout
             } else {
                 keycap(g, px, py, i + j * steps, led, on, generated_hit, cursor == step, valid, pair);
             }
+            if (on and v.layer != .hits and row.?.rack != null) readout(g, px, py + 2, 22, values[i], led);
             if (valid) {
                 const hit_y = if (layout == .square) py else py - 1;
                 const hit_h: i32 = switch (layout) {
@@ -334,7 +476,18 @@ fn drawView(ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32, layout
             }
         }
     }
-    if (layout != .square) swatchRow(ui, x, swatches);
+    if (layout != .square and key_h == 0) {
+        if (span > 0 or (row != null and row.?.rack != null and (pair or v.layer != .hits))) {
+            const spacing: i32 = if (span > 0) 34 else 30;
+            layers(ui, x, swatches, spacing);
+            for (std.enums.values(Palette), 0..) |p, i| {
+                const px = x + spacing * 9 + 1 + @as(i32, @intCast(i)) * 12;
+                for (0..4) |j| g.rect(px + 1, swatches + 2 + @as(i32, @intCast(j)) * 4, 9, 4, p.color(j * 4));
+                if (p == v.key_color) g.frame(px, swatches, 11, 20, style.bright);
+                ui.hit(px, swatches, 12, 21, .{ .canyon = .{ .key_color = p } });
+            }
+        } else swatchRow(ui, x, swatches);
+    }
 }
 
 pub fn swatchRow(ui: *Ui, x: i32, swatches: i32) void {
@@ -483,7 +636,7 @@ test "Drum keys preserve generated hits until converted to editable notes" {
     return error.NoGeneratedDrums;
 }
 
-test "Drum keys pair edits both rows, pages by 32 and preserves the selected half and clip" {
+test "Drum keys pair edits both rows, pages by 16 and preserves the selected half and clip" {
     const t = try Test.init();
     defer t.deinit();
     const ui = t.ui;

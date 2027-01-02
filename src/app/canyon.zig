@@ -133,6 +133,57 @@ pub fn swap(s: *Session, id: u32, src: u8, dst: u8) !void {
     mix(s, rack, src, dst, true);
 }
 
+/// Translate selected pads as one permutation. Visit the leading edge first
+/// so overlapping moves carry displaced sounds into the vacated slots.
+pub fn moveGroup(s: *Session, id: u32, mask: u128, anchor: u8, target: u8) !u128 {
+    const rack = try kit(s, id);
+    if (mask == 0 or anchor >= Drum.pads or target >= Drum.pads or mask & (@as(u128, 1) << @intCast(anchor)) == 0) return error.EmptyPad;
+    if (anchor == target) return mask;
+    const forward = target > anchor;
+    var dest: [Drum.pads]u8 = undefined;
+    for (&dest, 0..) |*slot, i| slot.* = @intCast(i);
+    var swaps: [Drum.pads][2]u8 = undefined;
+    var count: usize = 0;
+    var moved: u128 = 0;
+    var left = mask;
+    while (left != 0) {
+        const a: u7 = if (forward) @intCast(127 - @clz(left)) else @intCast(@ctz(left));
+        left ^= @as(u128, 1) << a;
+        const place_at = @as(i32, a) + target - anchor;
+        if (place_at < 0 or place_at >= Drum.pads) return error.NotEnoughPads;
+        if (s.patch.onPad(id, a) == null) return error.EmptyPad;
+        const b: u7 = @intCast(place_at);
+        moved |= @as(u128, 1) << b;
+        swaps[count] = .{ a, b };
+        count += 1;
+    }
+    // Map original positions to final positions in one pass.
+    for (0..count) |i| {
+        const a, const b = swaps[count - 1 - i];
+        std.mem.swap(u8, &dest[a], &dest[b]);
+    }
+    var next = try draft(&s.patch);
+    errdefer next.deinit();
+    var original: [Drum.pads]?*Module = @splat(null);
+    for (next.modules.items) |m| if (m.parent == id) {
+        original[m.pad] = m;
+        m.pad = dest[m.pad];
+    };
+    errdefer for (original, 0..) |entry, i| {
+        if (entry) |m| m.pad = @intCast(i);
+    };
+    for (next.cables.items) |*c| if (c.from == id and c.output >= Drum.tap(0) and c.output <= Drum.tap(Drum.pads - 1)) {
+        c.output = Drum.tap(dest[c.output - Drum.tap(0)]);
+    };
+    try publish(s, next);
+    for (swaps[0..count]) |pairing| {
+        const a, const b = pairing;
+        mix(s, rack, a, b, true);
+        std.mem.swap([Drum.slots]u8, &rack.state.drums.fx_memory[a], &rack.state.drums.fx_memory[b]);
+    }
+    return moved;
+}
+
 fn knob(comptime name: []const u8) usize {
     return comptime for (Wolf.controls, 0..) |c, i| {
         if (std.mem.eql(u8, c.field, name)) break i;

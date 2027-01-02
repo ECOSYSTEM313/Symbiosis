@@ -414,3 +414,49 @@ test "Chrono overview scrolls long track lists and edits different clip lengths 
     s.pick(8);
     _ = try t.spot(press(.{ .track = 8 }));
 }
+
+test "Chrono Clip follows replacements on one slot and switches native roles" {
+    const t = try open();
+    defer t.deinit();
+    const s = t.s;
+    const id = s.slot().?.clip.id;
+    _ = try s.load(0, .{ .kind = .drums }, null);
+    _ = try t.spot(cell(3, 0));
+    try t.gone(cell(0, 0));
+    _ = try s.load(0, .{ .kind = .sh101 }, null);
+    _ = try t.spot(cell(1, 0));
+    try t.gone(cell(2, 0));
+    try t.click(press(.{ .clip_role = 0 }));
+    _ = try t.spot(cell(0, 0));
+    try equal(0, t.ui.chrono.lane);
+    _ = try s.load(0, .{ .kind = .keys }, null);
+    try t.click(press(.{ .clip_role = 1 }));
+    try t.click(press(.{ .clip_role = 2 }));
+    _ = try t.spot(cell(2, 0));
+    try equal(.chords, s.assignedRole(0, 0));
+    try equal(.auto, s.assignedRole(0, 1));
+    try equal(id, s.slot().?.clip.id);
+    try t.click(.{ .tab = .clip });
+    try t.click(press(.{ .clip_role = 0 }));
+    try equal(.melody, s.assignedRole(0, 0));
+    const profile = @import("../session.zig").Instrument.plugin;
+    for (0..4) |i| try expect(profile.accepts(@intCast(i)));
+}
+
+test "Chrono instrument plug-in cycles all four clip roles including leaving drums" {
+    const fake = @import("../../rack/plugin/fake.zig");
+    try fake.reset();
+    const t = try open();
+    defer t.deinit();
+    const s = t.s;
+    _ = try s.load(0, .{ .plugin = &fake.entry(.clap, .instrument) }, null);
+    try equal(.plugin, s.instrumentType(0));
+    if (!s.slot().?.clip.sequencer) s.toggleSequencer();
+    for ([_]u2{ 1, 2, 3, 0 }) |l| {
+        try t.click(press(.{ .clip_role = l }));
+        _ = try t.spot(cell(l, 0));
+        const c = &s.slot().?.clip;
+        try equal(l, c.generator_route.?.lane);
+        try equal(~(@as(u4, 1) << l), c.silent);
+    }
+}

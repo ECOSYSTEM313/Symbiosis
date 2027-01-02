@@ -1,5 +1,6 @@
 //! Native 3U plates for the Pluto1 and the Vesta1 modular family.
 //! The DSP, port positions, CV targets and host parameter numbers are unchanged.
+const hardware = @import("../../app/ui/theme/hardware.zig");
 const Ui = @import("../../app/ui.zig");
 const Session = @import("../../app/session.zig");
 const Module = @import("../module.zig");
@@ -30,17 +31,24 @@ pub const Skin = enum {
             .atlas => "VESTA1",
         };
     }
+    fn enamel(self: Skin) ?hardware.Paint {
+        return switch (self) {
+            .atlas => hardware.olive_drab,
+            .system100 => .{ .base = 0x344953, .light = 0x708893, .dark = 0x172830, .fleck = .{ 0x415761, 0x293c46 } },
+            else => null,
+        };
+    }
     fn inks(self: Skin) Palette {
         return switch (self) {
             .system1 => .{ .face = 0x173648, .ink = 0xfff4de, .rule = 0x547588, .accent = 0x64e5d6 },
-            .system100 => .{ .face = 0x27404b, .ink = 0xfff4de, .rule = 0x547588, .accent = 0xb1dfe3 },
+            .system100 => .{ .face = 0x344953, .ink = hardware.cream, .rule = 0x78949d, .accent = 0xb1dfe3 },
             .sh1 => .{ .face = 0x263349, .ink = 0xfff4de, .rule = 0x547588, .accent = 0xffb78d },
             .sh2 => .{ .face = 0x193348, .ink = 0xfff4de, .rule = 0x547588, .accent = 0xe5c685 },
             .sh5 => .{ .face = 0x1c4145, .ink = 0xfff4de, .rule = 0x547588, .accent = 0x79e5c2 },
             .sh101 => .{ .face = 0x233c52, .ink = 0xfff4de, .rule = 0x547588, .accent = 0x92d4ff },
             .juno => .{ .face = 0x25324b, .ink = 0xfff4de, .rule = 0x547588, .accent = 0xd4adff },
             .acid => .{ .face = 0x334453, .ink = 0xfff4de, .rule = 0x547588, .accent = 0xf0c678 },
-            .atlas => .{ .face = 0x42312b, .ink = 0xfff4de, .rule = 0x946f55, .accent = 0xffc082 },
+            .atlas => .{ .face = hardware.olive_drab.base, .ink = hardware.cream, .rule = 0x858962, .accent = hardware.amber },
         };
     }
 };
@@ -178,7 +186,13 @@ fn dial(g: *Screen, face: Skin, cx: i32, cy: i32, r: f32, f: f32) void {
     }
     const a = (f - 0.5) * 5.026548;
     g.line(x, y, x + r * @sin(a), y - r * @cos(a), 4, 0xffffff);
-    if (face != .sh101 and !ring) {
+    if (face.enamel() != null) {
+        // Long ivory pointer and recessed brass pivot on the bakelite skirt.
+        g.disc(x, y, r * 0.69, 0x141511, 1);
+        g.line(x, y, x + r * @sin(a), y - r * @cos(a), 5, hardware.cream);
+        g.disc(x, y, r * 0.23, 0x080906, 1);
+        g.disc(x, y, r * 0.16, if (atlas) 0xb29460 else hardware.chrome, 1);
+    } else if (face != .sh101 and !ring) {
         const cap = r * 0.56;
         g.disc(x, y, cap + 1, 0x08090b, 1);
         g.disc(x, y, cap, 0xd3d2cc, 1);
@@ -289,15 +303,29 @@ pub fn draw(ui: *Ui, s: *const Session, m: *const Module, face: Skin, x: i32, y:
     const atlas = face == .atlas;
     const center = x + @divTrunc(w, 2);
     const model = m.kind == .pluto1_vco or m.kind == .pluto1_vcf;
-    g.rect(x + 1, y + 23, w - 2, 356, p.face);
-    g.rect(x + 3, y + 23, w - 6, 2, p.rule);
-    // Shallow brushed ridges, inlaid rails and a contrasting identity tab.
-    for (0..71) |j| g.rect(x + 4, y + 24 + @as(i32, @intCast(j)) * 5, w - 8, 1, p.face + 0x030303);
-    g.rect(x + 3, y + 23, 3, 331, p.accent);
-    g.rect(x + 6, y + 24, w - 10, 1, p.rule);
-    g.rect(x + 7, y + 261, w - 12, 2, p.accent);
+    const saved = g.ink;
+    defer g.ink = saved;
+    if (face.enamel()) |paint| {
+        _ = g.bare();
+        hardware.sheet(g, x + 1, y + 23, w - 2, 356, paint);
+        hardware.groove(g, x + 5, y + 261, w - 10, paint);
+        hardware.plate(g, x + 5, y + 355, w - 10, 22, hardware.black);
+        if (atlas) {
+            hardware.plate(g, x + 20, y + 26, w - 40, 22, hardware.black);
+            hardware.screw(g, x + 11, y + 37, paint.dark);
+            hardware.screw(g, x + w - 11, y + 37, paint.dark);
+        }
+    } else {
+        g.rect(x + 1, y + 23, w - 2, 356, p.face);
+        g.rect(x + 3, y + 23, w - 6, 2, p.rule);
+        // Shallow brushed ridges, inlaid rails and a contrasting identity tab.
+        for (0..71) |j| g.rect(x + 4, y + 24 + @as(i32, @intCast(j)) * 5, w - 8, 1, p.face + 0x030303);
+        g.rect(x + 3, y + 23, 3, 331, p.accent);
+        g.rect(x + 6, y + 24, w - 10, 1, p.rule);
+        g.rect(x + 7, y + 261, w - 12, 2, p.accent);
+    }
     if (!atlas) {
-        g.rect(x + 4, y + 26, w - 8, 22, p.face);
+        hardware.plate(g, x + 4, y + 26, w - 8, 22, if (face == .system100) hardware.black else p.face);
         g.text(.small, x + 10, y + 32, if (face == .sh101) 0xffffff else p.ink, style.fit(heading(m), style.small(w - 118)));
         if (model) {
             g.rect(x + w - 108, y + 28, 100, 18, p.ink);
@@ -307,7 +335,7 @@ pub fn draw(ui: *Ui, s: *const Session, m: *const Module, face: Skin, x: i32, y:
             choose(ui, .{ .id = m.id, .index = 0 }, .{ .x = x + w - 110, .y = y + 26, .w = 104, .h = 22 });
             panel.dot(ui, s, m, 0, x + w - 116, y + 37);
         } else g.center(.body, x + w - 54, y + 37, if (face == .sh101) 0xffffff else p.accent, face.title(), 0);
-    } else g.center(.small, center, y + 37, p.ink, style.fit(heading(m), style.small(w - 14)), 1);
+    } else g.center(.small, center, y + 37, p.ink, style.fit(heading(m), style.small(w - 46)), 1);
     const area = Box{ .x = x + 6, .y = y + 53, .w = w - 12, .h = 204 };
     g.frame(x + 4, y + 50, w - 8, 210, p.rule);
     for (m.about.params, 0..) |*param, i| {
@@ -357,11 +385,8 @@ pub fn draw(ui: *Ui, s: *const Session, m: *const Module, face: Skin, x: i32, y:
     g.rect(x + 5, y + 354, w - 10, 1, p.rule);
     if (atlas) {
         g.center(.body, center, y + 366, p.accent, "V E S T A 1", 1);
-        for ([_]i32{ x + 11, x + w - 11 }) |a| {
-            g.disc(px(a), px(y + 367), 9, 0x08090a, 1);
-            g.disc(px(a), px(y + 367), 6, 0x747579, 1);
-            g.rect(a - 3, y + 367, 6, 1, 0x131417);
-        }
+        hardware.screw(g, x + 13, y + 366, hardware.black);
+        hardware.screw(g, x + w - 13, y + 366, hardware.black);
     } else {
         g.rect(x + 5, y + 359, 4, 13, p.accent);
         g.rect(x + 11, y + 359, 2, 13, p.accent);

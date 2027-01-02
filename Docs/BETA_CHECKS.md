@@ -1,5 +1,7 @@
 # Beta checks
 
+Use the [release guide](RELEASE.md) to check the build, generated reference and platform coverage before recording a release decision.
+
 Run from the repository root on macOS with Zig 0.17.1. Record the commit, local changes, macOS version, audio device, sample rate and buffer size with the results. The [readiness list](READINESS.md#needs-hardware) tracks the equipment still to try.
 
 ## Build and regression tests

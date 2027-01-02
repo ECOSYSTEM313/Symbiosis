@@ -64,6 +64,7 @@ pub const Cue = struct {
     backwards: bool = false,
     /// Nobody will let go of it, so it does not go round in a loop.
     once: bool = false,
+    semitones: i8 = 0,
 };
 /// The rate of the memory of the drum machine.
 const beat_rate = 26040;
@@ -1356,7 +1357,7 @@ pub fn triggerAs(self: *Self, velocity: f64, cue: Cue) void {
     const v = &self.voices[0];
     v.cue = cue;
     v.zone = null;
-    v.shift = 0;
+    v.shift = @floatFromInt(cue.semitones);
     v.pressure = 0;
     if (self.several()) |p| {
         self.turns += 1;

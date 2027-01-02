@@ -722,6 +722,9 @@ pub fn act(action: Action) !void {
                 if (u.view_locked) return error.LockedLayout;
                 Ui.RackWindow.focus(u, song, id);
                 if (u.drum_rack.kit == id) {
+                    u.canyon.xox = owner.canyon.xox;
+                    u.canyon.layer = owner.canyon.layer;
+                    u.canyon.rack_faces = owner.canyon.rack_faces;
                     u.canyon.page = owner.canyon.page;
                     u.canyon.key_style = owner.canyon.key_style;
                     u.canyon.key_color = owner.canyon.key_color;

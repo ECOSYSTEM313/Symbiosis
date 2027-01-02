@@ -15,6 +15,8 @@ pub const colors = [_]u32{ style.teal, 0xff7954, 0xffc84a, 0x6cbdff, 0xca8aff };
 pub const Mode = enum { modules, steps, rows };
 pub const Press = union(enum) {
     mode: Mode,
+    faces: bool,
+    xox,
     patch,
     chain: Editor.Action,
     inspect: Ui.Setting,
@@ -70,6 +72,14 @@ fn active(v: *View, ui: *const Ui, s: *const Session) ?*Module {
 }
 
 pub fn press(v: *View, ui: *Ui, s: *Session, p: Press) void {
+    if (p == .faces or p == .xox) {
+        if (ui.navigationBlocked()) return;
+        ui.canyon.xox = p == .xox;
+        ui.canyon.rack_faces = p == .faces and p.faces;
+        v.editor.top = 0;
+        v.editor.left = 0;
+        return;
+    }
     if (p == .chain) return v.editor.press(ui, s, p.chain);
     if (p == .inspect) {
         const target = p.inspect;
@@ -82,11 +92,12 @@ pub fn press(v: *View, ui: *Ui, s: *Session, p: Press) void {
     }
     const kit = v.active(ui, s) orelse return;
     switch (p) {
-        .chain, .inspect => unreachable,
+        .chain, .inspect, .xox, .faces => unreachable,
         .mode => |mode| {
             if (ui.navigationBlocked()) return;
             v.mode = mode;
             ui.canyon.first_row = kit.chosen / Drum.bank * Drum.bank;
+            if (mode == .steps) ui.canyon.first_row = Ui.Canyon.revealPad(kit.chosen, Ui.rack.viewport(ui).h - header + 73);
             if (mode == .rows) v.jump(s, kit.chosen);
             ui.status = "";
         },
@@ -116,7 +127,7 @@ pub fn press(v: *View, ui: *Ui, s: *Session, p: Press) void {
             const first = @as(usize, b) * Drum.bank;
             if (v.mode != .rows) {
                 Ui.Canyon.select(ui, kit, first + kit.chosen % Drum.bank);
-                ui.canyon.first_row = @intCast(first);
+                ui.canyon.first_row = if (v.mode == .steps) Ui.Canyon.revealPad(kit.chosen, Ui.rack.viewport(ui).h - header + 73) else @intCast(first);
                 v.editor.top = 0;
                 return;
             }
@@ -263,8 +274,9 @@ pub fn draw(v: *View, ui: *Ui, s: *const Session) bool {
     g.rect(a.x, a.y, a.w, header, style.deep);
     g.text(.body, a.x + 10, a.y + 14, style.drums, style.print(&buf, "KIT RACK / {d}", .{count}));
     ui.small(a.x + 145, a.y + 9, 62, 24, "PATCH", style.teal, false, .{ .drum_rack = .patch });
+    const active_bank: usize = if (v.mode == .steps) @intCast(@divTrunc(ui.canyon.first_row, Drum.bank)) else kit.chosen / Drum.bank;
     for (banks, 0..) |on, i| {
-        ui.small(a.x + 218 + @as(i32, @intCast(i)) * 30, a.y + 9, 27, 24, &.{'A' + @as(u8, @intCast(i))}, if (on) style.drums else style.off, kit.chosen / Drum.bank == i, .{ .drum_rack = .{ .bank = @intCast(i) } });
+        ui.small(a.x + 218 + @as(i32, @intCast(i)) * 30, a.y + 9, 27, 24, &.{'A' + @as(u8, @intCast(i))}, if (on) style.drums else style.off, active_bank == i, .{ .drum_rack = .{ .bank = @intCast(i) } });
     }
     if (v.mode == .rows or (v.mode == .modules and v.editor.end_x > 0)) {
         ui.small(a.x + 468, a.y + 9, 30, 24, "<", style.teal, false, .{ .drum_rack = .{ .page = -1 } });

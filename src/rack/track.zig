@@ -62,6 +62,7 @@ pub const Clip = struct {
         offset: u7 = 0,
         /// A sampler runs the other way round.
         backwards: bool = false,
+        locks: u32 = 0,
         /// The column of the tracker that it was written into. It plays no different.
         voice: u3 = 0,
         /// How it is meant to be played, as the score writes it.
@@ -427,7 +428,7 @@ const Held = struct {
     }
 };
 /// What a sampler is asked to do for one hit.
-const Cue = struct { offset: u8 = 0, backwards: bool = false, member: Mpe.Member = .{} };
+const Cue = struct { locks: u32 = 0, offset: u8 = 0, backwards: bool = false, member: Mpe.Member = .{} };
 /// Where a wheel is. What nobody knows yet is no number.
 const Spot = struct {
     /// On the device, and as the instruments were told last.
@@ -863,7 +864,7 @@ fn recall(t: *Track, out: []sig.Signal, frame: u16, tick: f64) void {
 fn strikePlayed(t: *Track, out: []sig.Signal, frame: u16, n: Clip.Played, start: f64, end: i64, gone: u32, now: ?f64) void {
     const voicing = t.clip.voicing(n);
     const every = fl(voicing.long) / fl(@max(1, n.repeats));
-    const cue = if (voicing.pad != null) Cue{} else Cue{ .offset = n.offset, .backwards = n.backwards, .member = t.unique(n.expression.member) };
+    const cue = if (voicing.pad != null) Cue{} else Cue{ .offset = n.offset, .locks = n.locks, .backwards = n.backwards, .member = t.unique(n.expression.member) };
     for (0..voicing.count()) |i| {
         if (t.holding == t.held.len) break;
         const tone = voicing.tone(i);
@@ -1057,7 +1058,7 @@ fn lift(t: *Track, out: []sig.Signal, frame: u16, lane: u2, pitch: u7) void {
 }
 fn send(out: []sig.Signal, frame: u16, lane: u2, pitch: u7, velocity: u7, cue: Cue) void {
     for ([_]usize{ all, first_lane + @as(usize, lane) }) |jack| {
-        _ = out[jack].notes.push(.{ .frame = frame, .on = velocity > 0, .lane = lane, .pitch = pitch, .velocity = velocity, .drum = lane == drum_lane, .member = cue.member, .offset = cue.offset, .backwards = cue.backwards });
+        _ = out[jack].notes.push(.{ .frame = frame, .on = velocity > 0, .lane = lane, .pitch = pitch, .velocity = velocity, .drum = lane == drum_lane, .member = cue.member, .offset = cue.offset, .locks = cue.locks, .backwards = cue.backwards });
     }
 }
 /// An immutable clip can be present more than once, or overlap live play.

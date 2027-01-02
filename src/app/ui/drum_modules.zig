@@ -27,6 +27,7 @@ end_y: i32 = 0,
 end_x: i32 = 0,
 split: i32 = 0,
 cell_w: i32 = 0,
+row_h: i32 = 80,
 loose: u32 = 0,
 page: usize = 0,
 address: ?Ui.Setting = null,
@@ -43,6 +44,12 @@ pub fn under(e: *const Editor, ui: *const Ui, s: *const Session, x: i32, y: i32)
     if (!bounds.has(x, y)) return null;
     const kit = Ui.Canyon.kitOf(ui, s) orelse return null;
     if (kit.id != e.id) return null;
+    if (ui.canyon.xox) {
+        const row = @divTrunc(y + e.top - bounds.y, e.row_h);
+        const col = @divTrunc(x + e.left - bounds.x, e.cell_w);
+        if (row >= 8 or col >= 2) return null;
+        return .{ .id = kit.id, .index = kit.chosen / Drum.bank * Drum.bank + @as(usize, @intCast(row * 2 + col)) };
+    }
     const ux = x + e.left - bounds.x;
     const uy = y + e.top - bounds.y;
     if (ux >= e.split) return .{ .id = kit.id, .index = kit.chosen };
@@ -53,7 +60,20 @@ pub fn under(e: *const Editor, ui: *const Ui, s: *const Session, x: i32, y: i32)
     return .{ .id = kit.id, .index = (kit.chosen / Drum.bank) * Drum.bank + (3 - row) * cols + col };
 }
 
-pub fn draw(e: *Editor, ui: *Ui, s: *const Session, kit: *const Module, a: Area) void {
+pub fn draw(e: *Editor, ui: *Ui, s: *const Session, kit: *const Module, bounds: Area) void {
+    const rail: i32 = 68;
+    if (bounds.w <= rail or bounds.h < 32) return;
+    const faces = ui.canyon.rack_faces;
+    var a = bounds;
+    a.x += rail;
+    a.w -= rail;
+    ui.within(bounds);
+    ui.screen.rect(bounds.x, bounds.y, rail, bounds.h, style.deep);
+    ui.small(bounds.x + 4, bounds.y + 5, 60, 23, "SEQ", style.teal, !faces and !ui.canyon.xox, .{ .drum_rack = .{ .faces = false } });
+    ui.small(bounds.x + 4, bounds.y + 32, 60, 23, "RACK", style.drums, faces, .{ .drum_rack = .{ .faces = true } });
+    ui.small(bounds.x + 4, bounds.y + 59, 60, 23, "XOX", style.teal, ui.canyon.xox, .{ .drum_rack = .xox });
+    const first = kit.chosen / Drum.bank * Drum.bank;
+    panel.overview(ui, s, kit, .{ .x = bounds.x + 4, .y = bounds.y + 86, .w = 60, .h = bounds.h - 90 }, first, Drum.bank, kit.chosen);
     if (kit.kind != .drums or a.h <= 0 or a.w <= 0) return;
     const g = &ui.screen;
     if (e.id != kit.id) e.* = .{ .id = kit.id };
@@ -62,6 +82,7 @@ pub fn draw(e: *Editor, ui: *Ui, s: *const Session, kit: *const Module, a: Area)
         e.loose = 0;
         e.page = 0;
     }
+    if (ui.canyon.xox) return wall(e, ui, s, kit, a);
     e.origin = a;
     e.cell_w = std.math.clamp(@divTrunc(a.w - inspector - 8, cols), min_w, 285);
     e.split = e.cell_w * cols;
@@ -91,6 +112,50 @@ pub fn draw(e: *Editor, ui: *Ui, s: *const Session, kit: *const Module, a: Area)
         g.rect(a.x + a.w - 3, a.y + @divTrunc((a.h - bar) * e.top, e.end_y), 3, bar, style.edge);
     }
 }
+fn wall(e: *Editor, ui: *Ui, s: *const Session, kit: *const Module, bounds: Area) void {
+    const g = &ui.screen;
+    g.rect(bounds.x, bounds.y, bounds.w, bounds.h, style.back);
+    Keys.layers(ui, bounds.x + 3, bounds.y + 4, 50);
+    Keys.navigation(ui, s, bounds.x + 459, bounds.y + 4);
+    var a = bounds;
+    a.y += 31;
+    a.h -= 31;
+    if (a.h <= 0) return;
+    e.origin = a;
+    e.cell_w = @max(420, @divTrunc(a.w - 4, 2));
+    e.row_h = std.math.clamp(@divTrunc(a.h, 8), 76, 160);
+    e.split = e.cell_w * 2;
+    e.end_y = @max(0, 8 * e.row_h - a.h);
+    e.end_x = @max(0, e.split - a.w);
+    e.top = @min(e.top, e.end_y);
+    e.left = @min(e.left, e.end_x);
+    ui.within(a);
+    const start = kit.chosen / Drum.bank * Drum.bank;
+    const pads = forBank(s, kit, start);
+    for (pads, 0..) |child, j| {
+        const i: i32 = @intCast(j);
+        const pad: u8 = @intCast(start + j);
+        const x = a.x + @mod(i, 2) * e.cell_w - e.left;
+        const y = a.y + @divTrunc(i, 2) * e.row_h - e.top;
+        if (y >= a.y + a.h or y + e.row_h <= a.y) continue;
+        const w = e.cell_w - 3;
+        const selected = pad == kit.chosen or Ui.Canyon.marked(ui, kit.id, pad);
+        const color = Keys.Palette.rainbow.color(j);
+        g.rect(x, y, w, e.row_h - 3, style.panel);
+        g.frame(x, y, w, e.row_h - 3, if (selected) color else style.edge);
+        g.rect(x + 3, y + 3, 4, 19, color);
+        var buf: [80]u8 = undefined;
+        var name: [48]u8 = undefined;
+        g.text(.small, x + 12, y + 7, if (selected) color else style.bright, style.print(&buf, "{d:0>2}   {s}", .{ @as(usize, pad) + 1, if (child) |voice| Drum.padTitle(voice, &name) else "DROP VOICE" }));
+        ui.hit(x, y, w, e.row_h - 3, .{ .pad = .{ .id = kit.id, .index = pad } });
+        if (child) |voice| {
+            panel.padSwitch(ui, kit, Drum.control(Drum.mute, pad), x + w - 53, y + 3, 23, 19, "M");
+            panel.padSwitch(ui, kit, Drum.control(Drum.solo, pad), x + w - 28, y + 3, 23, 19, "S");
+            Keys.strip(ui, s, voice, x + 3, y + 25, w - 6, e.row_h - 31);
+        }
+    }
+    if (e.end_y > 0) g.rect(a.x + a.w - 3, a.y + @divTrunc(e.top * a.h, 8 * e.row_h), 3, @divTrunc(a.h * a.h, 8 * e.row_h), style.teal);
+}
 fn forBank(s: *const Session, kit: *const Module, start: usize) [Drum.bank]?*Module {
     var result: [Drum.bank]?*Module = @splat(null);
     for (s.patch.modules.items) |m| if (m.parent == kit.id and m.pad >= start and m.pad < start + Drum.bank) {
@@ -101,7 +166,7 @@ fn forBank(s: *const Session, kit: *const Module, start: usize) [Drum.bank]?*Mod
 
 fn face(ui: *Ui, s: *const Session, kit: *const Module, child: ?*const Module, i: u8, x: i32, y: i32, w: i32) void {
     const g = &ui.screen;
-    const selected = kit.chosen == i;
+    const selected = kit.chosen == i or Ui.Canyon.marked(ui, kit.id, i);
     const color: u32 = if (child) |m| pad_colors[@as(usize, @backingInt(m.kind)) % pad_colors.len] else style.off;
     const metal: u32 = if (child == null) style.deep else if (selected) Screen.mix(style.raised, color, 14, 100) else style.panel;
     var buf: [48]u8 = undefined;
@@ -117,16 +182,32 @@ fn face(ui: *Ui, s: *const Session, kit: *const Module, child: ?*const Module, i
     ui.hit(x, y, w, h, .{ .pad = .{ .id = kit.id, .index = i } });
     const cx = x + @divTrunc(w, 2);
     if (child) |m| {
-        const has_knob = w >= 157;
-        const kp = if (has_knob) x + 6 else cx - 48;
-        Keys.drawSquare(ui, s, m, kp, y + 29);
-        if (has_knob) {
-            const knob_x = if (w >= 209) x + w - 103 else x + w - 53;
-            panel.setting(ui, s, kit, Drum.control(Drum.level, i), knob_x, y + 31);
-            if (w >= 209) panel.setting(ui, s, kit, Drum.control(Drum.side, i), knob_x + 50, y + 31);
-            panel.padSwitch(ui, kit, Drum.control(Drum.mute, i), knob_x, y + 88, 22, 21, "M");
-            panel.padSwitch(ui, kit, Drum.control(Drum.solo, i), knob_x + 24, y + 88, 22, 21, "S");
-            if (w >= 209) g.text(.small, knob_x + 53, y + 94, style.dim, style.print(&buf, "K{d}", .{Drum.keyOf(i)}));
+        if (ui.canyon.rack_faces) {
+            // Same device and control IDs as the full inspector. Selectors take two slots.
+            var left = x + 5;
+            for (m.about.params, 0..) |param, j| {
+                const span: i32 = if (param.labels == null) 50 else 100;
+                if (left + span > x + w - 4) break;
+                panel.setting(ui, s, m, j, left, y + 29);
+                left += span;
+            }
+            g.rect(x + 5, y + 82, w - 10, 1, style.edge);
+            panel.padSwitch(ui, kit, Drum.control(Drum.mute, i), x + 6, y + 88, 24, 21, "M");
+            panel.padSwitch(ui, kit, Drum.control(Drum.solo, i), x + 33, y + 88, 24, 21, "S");
+            g.text(.small, x + 61, y + 94, style.dim, style.print(&buf, "K{d}", .{Drum.keyOf(i)}));
+            if (w >= 160) g.text(.small, x + w - 58, y + 94, color, style.fit(m.about.what, 8));
+        } else {
+            const has_knob = w >= 157;
+            const kp = if (has_knob) x + 6 else cx - 48;
+            Keys.drawSquare(ui, s, m, kp, y + 29);
+            if (has_knob) {
+                const knob_x = if (w >= 209) x + w - 103 else x + w - 53;
+                panel.setting(ui, s, kit, Drum.control(Drum.level, i), knob_x, y + 31);
+                if (w >= 209) panel.setting(ui, s, kit, Drum.control(Drum.side, i), knob_x + 50, y + 31);
+                panel.padSwitch(ui, kit, Drum.control(Drum.mute, i), knob_x, y + 88, 22, 21, "M");
+                panel.padSwitch(ui, kit, Drum.control(Drum.solo, i), knob_x + 24, y + 88, 22, 21, "S");
+                if (w >= 209) g.text(.small, knob_x + 53, y + 94, style.dim, style.print(&buf, "K{d}", .{Drum.keyOf(i)}));
+            }
         }
         const peak = std.math.clamp(@as(f32, @bitCast(m.level.load(.monotonic))), 0, 1);
         const route = Drum.outputs[@intCast(kit.nearest(Drum.bus(i)))];
@@ -163,7 +244,7 @@ fn side(e: *Editor, ui: *Ui, s: *const Session, kit: *const Module, child: ?*con
     var lay: [128]panel.Cell = undefined;
     var lines: i32 = 2;
     while (lines < 10 and panel.arrange(m, m.about.params[0..count], lines, &lay)[1] > 8) lines += 1;
-    const top = y + 173;
+    const top = y + @as(i32, if (ui.canyon.rack_faces) 44 else 173);
     const split = top + lines * panel.line + 3;
     const lower = split + 161;
     const footer = lower + 138;
@@ -172,7 +253,7 @@ fn side(e: *Editor, ui: *Ui, s: *const Session, kit: *const Module, child: ?*con
     g.rect(x + 1, y + 11, w - 2, 25, style.raised);
     g.text(.body, x + 9, y + 17, bright, style.fit(m.title(), 26));
     g.text(.small, x + 255, y + 19, ink, style.fit(m.about.what, 20));
-    Keys.drawPair(ui, s, m, x + 9, y + 43);
+    if (!ui.canyon.rack_faces) Keys.drawPair(ui, s, m, x + 9, y + 43);
     panel.settings(ui, s, m, m.about.params[0..count], x + 16, top, lines);
     g.rect(x + 4, split, w - 8, 1, style.edge);
     g.text(.small, x + 12, split + 12, ink, "OUTPUT");

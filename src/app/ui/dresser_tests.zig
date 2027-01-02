@@ -238,3 +238,33 @@ test "a drum module comes in a housing of its time, which can be changed and tak
     try Dresser.give(x.t.ui, s, plain, null);
     try std.testing.expectEqual(0, plain.skin.len);
 }
+
+test "desktop clip style keeps the empty slot prompt under New Clip" {
+    var x = try Shop.init();
+    defer x.deinit();
+    const t = x.t;
+    const ui = t.ui;
+    ui.screen.resize(1360, 900);
+    ui.view = .grid;
+    ui.low = true;
+    ui.tab = .clip;
+    t.s.show(.{ .strip = 0, .scene = 9 });
+    for ([_]Theme.faces.Face{ .solid, .outline }) |face| {
+        try t.click(.{ .look = .{ .clip_face = face } });
+        const p = try t.spot(.{ .look = .{ .clip_face = .outline } });
+        ui.down(t.s, p[0] + 32, p[1], 1);
+        ui.up(t.s, p[0] + 32, p[1]);
+        try equal(face, ui.look.skin().parts.face);
+        const b = try t.spot(.new_clip);
+        const left: usize = @intCast((b[0] - 80) * 2);
+        const top: usize = @intCast((b[1] + 23) * 2);
+        var ink: usize = 0;
+        for (top..top + 30) |row| {
+            const start = row * ui.screen.columns + left;
+            for (ui.screen.pixels[start..][0..200]) |pixel| {
+                if (pixel != ui.screen.pixels[start - 1]) ink += 1;
+            }
+        }
+        try expect(ink > 50);
+    }
+}

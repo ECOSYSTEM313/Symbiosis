@@ -563,6 +563,7 @@ pub const File = struct {
         /// backwards and column.
         cells: []const [6]u32 = &.{},
         /// Note number, loop condition and shared probability group.
+        locks: []const [2]u32 = &.{},
         conditions: []const [3]u32 = &.{},
         /// What a score says about some of them: which note, how it is touched, and
         /// whether it is written as a sharp or a flat.
@@ -2527,6 +2528,7 @@ fn clipOf(a: std.mem.Allocator, s: *const Session, slot: *const Session.Slot) !F
             const c = &own.clip;
             const notes = try a.alloc([5]u32, c.count);
             var cells: std.ArrayList([6]u32) = .empty;
+            var locks: std.ArrayList([2]u32) = .empty;
             var conditions: std.ArrayList([3]u32) = .empty;
             var touches: std.ArrayList([3]u32) = .empty;
             var sung: std.ArrayList(File.Sung) = .empty;
@@ -2535,12 +2537,14 @@ fn clipOf(a: std.mem.Allocator, s: *const Session, slot: *const Session.Slot) !F
                 y.* = .{ n.start, n.length, n.lane, n.pitch, n.velocity };
                 const g = &n.expression;
                 if (g.member.id != 0) try expression.append(a, .{ .note = @intCast(at), .member = g.member, .release = g.release, .points = try a.dupe(midi.Mpe.Point, g.points(&c.gestures)) });
+                if (n.locks != 0) try locks.append(a, .{ @intCast(at), n.locks });
                 if (n.condition != 0 or n.chance_group != 0) try conditions.append(a, .{ @intCast(at), n.condition, n.chance_group });
                 if (n.chance < 100 or n.repeats > 1 or n.offset > 0 or n.backwards or n.voice > 0) try cells.append(a, .{ @intCast(at), n.chance, n.repeats, n.offset, @intFromBool(n.backwards), n.voice });
                 if (n.touch != .plain or n.sign != .auto) try touches.append(a, .{ @intCast(at), @backingInt(n.touch), @backingInt(n.sign) });
                 if (n.sung.on()) try sung.append(a, .{ .note = @intCast(at), .text = try a.dupe(u8, n.sung.text()), .after = @backingInt(n.sung.after) });
             }
             e.cells = cells.items;
+            e.locks = locks.items;
             e.conditions = conditions.items;
             e.touches = touches.items;
             e.words = sung.items;
@@ -2922,6 +2926,10 @@ pub fn clipFrom(s: *Session, i: usize, c: *const File.Clip, ids: *const std.Auto
         n.offset = @intCast(cell[3]);
         n.backwards = cell[4] == 1;
         n.voice = @intCast(cell[5]);
+    }
+    for (c.locks) |item| {
+        if (item[0] >= slot.clip.count) return error.NotAProject;
+        slot.clip.played[item[0]].locks = item[1];
     }
     for (c.conditions) |item| {
         if (item[0] >= slot.clip.count or item[1] >= Track.Clip.Played.conditions.len or item[2] > 7) return error.NotAProject;

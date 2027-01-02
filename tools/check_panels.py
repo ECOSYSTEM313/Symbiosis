@@ -8,7 +8,8 @@ import argparse
 
 root = Path(__file__).resolve().parents[1]
 docs = root / "Docs"
-pages = ["EffectPanels.md", "PolyPanels.md", "RackPanels.md", "DEVICE_REFERENCE.md", "CircuitBench.md",
+pages = ["RELEASE.md", "BETA_CHECKS.md", "TABLETS.md", "CONSOLES.md", "NEARBY.md", "PLATFORMS.md",
+         "EffectPanels.md", "PolyPanels.md", "RackPanels.md", "DEVICE_REFERENCE.md", "CircuitBench.md",
          "DrumStation.md", "DrumKeys.md", "KitRack.md", "RackWindow.md", "DeviceCoverage.md",
          "Foundry.md", "Surround51.md", "FreezeR09.md", "ChronoDrums.md", "TrackBoxes.md", "LoopLoom.md", "LiveTools.md"]
 files_lab = list((root / "tools" / "circuit_lab").glob("*.md"))

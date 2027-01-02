@@ -40,8 +40,8 @@ pub const pads = struct {
     const h = 30;
     const controls = 44 + 4 * step + 8;
     const keys = controls + 4 * unit + 8;
-    const inserts = keys + DrumKeys.width + 4;
-    pub const synth = inserts + 200;
+    const inserts = keys + DrumKeys.width + 36;
+    pub const synth = inserts + 168;
     /// Wide enough for the synth with the most knobs.
     pub const w = synth + 18 * unit + 8;
     pub const tall = 2 * line + sample;
@@ -417,7 +417,7 @@ pub fn padSwitch(ui: *Ui, m: *const Module, index: usize, x: i32, y: i32, w: i32
 /// Shared insert strip for the compact rack and the expanded pad editor.
 pub fn padEffects(ui: *Ui, m: *const Module, x: i32, y: i32) void {
     const g = &ui.screen;
-    g.text(.small, x, y, style.dim, "PAD FX        DRAG AMOUNT");
+    g.text(.small, x, y, style.dim, "PAD FX          AMOUNT");
     for (0..Drum.slots) |slot| {
         const i = Drum.insert(m.chosen, slot);
         const at = y + 17 + @as(i32, @intCast(slot)) * 37;
@@ -426,12 +426,13 @@ pub fn padEffects(ui: *Ui, m: *const Module, x: i32, y: i32) void {
         const color: u32 = if (kind == 0) style.dim else style.teal;
         const amt = m.nearest(i + 1);
         ui.small(x, at, 21, 27, if (slot == 0) "v" else "^", style.dim, false, .{ .canyon = .{ .fx_move = .{ .id = m.id, .index = slot } } });
-        ui.small(x + 24, at, 23, 27, "<", color, false, .{ .choice = .{ .setting = .{ .id = m.id, .index = i }, .by = -1 } });
-        ui.small(x + 49, at, 78, 27, Drum.fx_names[kind], color, false, .{ .choice = .{ .setting = .{ .id = m.id, .index = i }, .by = 1 } });
-        g.rect(x + 130, at, 54, 27, style.deep);
-        g.center(.small, x + 157, at + 12, color, style.print(&buf, "{d}%", .{amt}), 0);
-        g.rect(x + 130, at + 24, @divTrunc(amt * 54, 100), 3, color);
-        ui.hit(x + 130, at, 54, 27, .{ .knob = .{ .id = m.id, .index = i + 1 } });
+        ui.small(x + 23, at, 21, 14, "^", color, false, .{ .choice = .{ .setting = .{ .id = m.id, .index = i }, .by = 1 } });
+        ui.small(x + 23, at + 14, 21, 14, "v", color, false, .{ .choice = .{ .setting = .{ .id = m.id, .index = i }, .by = -1 } });
+        ui.small(x + 46, at, 66, 27, Drum.fx_names[kind], color, kind != 0, .{ .canyon = .{ .fx_toggle = .{ .id = m.id, .index = slot } } });
+        g.rect(x + 115, at, 40, 27, style.deep);
+        g.center(.small, x + 135, at + 12, color, style.print(&buf, "{d}%", .{amt}), 0);
+        g.rect(x + 115, at + 24, @divTrunc(amt * 40, 100), 3, color);
+        ui.hit(x + 115, at, 40, 27, .{ .knob = .{ .id = m.id, .index = i + 1 } });
     }
 }
 /// One row per four notes, lowest at the bottom. A click on this map selects
@@ -490,7 +491,7 @@ pub fn padTile(ui: *Ui, s: *const Session, m: *const Module, i: usize, a: style.
     const voice = s.patch.onPad(m.id, @intCast(i));
     const is_solo = m.nearest(Drum.control(Drum.solo, i)) != 0;
     const muted = m.nearest(Drum.control(Drum.mute, i)) != 0 or (any_solo and !is_solo);
-    const chosen = selected == i;
+    const chosen = selected == i or Ui.Canyon.marked(ui, m.id, i);
     const accent: u32 = if (chosen) style.drums else if (is_solo) style.cv else if (muted or voice == null) style.edge else style.teal;
     const ink: u32 = if (muted or voice == null) style.dim else style.bright;
     const background: u32 = if (chosen) 0x412630 else if (voice == null) style.deep else style.raised;
@@ -572,7 +573,7 @@ fn drawPads(ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32) void {
     var buf: [24]u8 = undefined;
     const pair = ui.canyon.strip_steps;
     const keys = x + pads.keys;
-    if (pair) DrumKeys.drawPair(ui, s, m, keys, y) else DrumKeys.draw(ui, s, m, keys, y);
+    DrumKeys.station(ui, s, m, keys, y, pair);
     const bar = y + 122;
     ui.small(keys, bar, 80, 23, "4x4 PADS", style.drums, !pair, .{ .canyon = .{ .strip_steps = false } });
     ui.small(keys + 83, bar, 88, 23, "32 STEPS", style.drums, pair, .{ .canyon = .{ .strip_steps = true } });

@@ -158,6 +158,8 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ### Hardware Synth, Synth outside
 
+[View full panel](../src/app/assets/hardware-synth.png)
+
 **In:** Notes (notes)<br>
 **Out:** Out (audio)
 

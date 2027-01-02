@@ -1402,7 +1402,45 @@ pub fn externalPadName(receiver: *const Module, pad: usize, buf: *[48]u8) []cons
     if (widgetKit(receiver) and pad < widget_pads.len) return widget_pads[pad].name;
     return std.fmt.bufPrint(buf, "MIDI {d}", .{Drum.keyOf(@intCast(pad))}) catch "MIDI";
 }
-const Heard = struct { pads: bool = false, rest: bool = false };
+const Heard = struct { pads: bool = false, rest: bool = false, mono: bool = false, poly: bool = false, plugin: bool = false };
+pub const Instrument = enum {
+    mixed,
+    drums,
+    mono,
+    poly,
+    plugin,
+    pub fn accepts(self: Instrument, part_index: u2) bool {
+        return switch (self) {
+            .mixed, .plugin => true,
+            .drums => part_index == 3,
+            .mono => part_index < 2,
+            .poly => part_index < 3,
+        };
+    }
+    pub fn resolve(self: Instrument, role: LaneRole) LaneRole {
+        if (role.lane()) |l| if (self.accepts(l)) return role;
+        return switch (self) {
+            .mixed => .auto,
+            .drums => .drums,
+            .mono => .bass,
+            .poly, .plugin => .melody,
+        };
+    }
+};
+/// Follow live note cables through MIDI processors. Mixed racks retain all lanes.
+pub fn instrumentType(s: *const Session, i: usize) Instrument {
+    if (i >= s.strips.items.len or s.strips.items[i].sort() != .midi) return .mixed;
+    var h = Heard{};
+    s.listeners(s.strips.items[i].module.id, 0, &h);
+    if (h.pads) return if (h.rest) .mixed else .drums;
+    if (h.plugin) return .plugin;
+    if (h.poly) return .poly;
+    if (h.mono) return .mono;
+    return .mixed;
+}
+pub fn clipRole(s: *const Session, i: usize, scene: usize) LaneRole {
+    return s.instrumentType(i).resolve(s.assignedRole(i, scene));
+}
 /// A stack mirrors the existing performance. Its ALL cable must not make a
 /// drum kit melodic or hide an instrument's dedicated lane. A user-patched
 /// single lane to hardware still counts like any other explicit connection.
@@ -1425,6 +1463,17 @@ fn listeners(s: *const Session, from: u32, depth: usize, out: *Heard) void {
         } else {
             out.rest = true;
             if (kind == .grain) out.pads = true;
+            switch (kind) {
+                .plugin => out.plugin = true,
+                .sh101 => out.mono = true,
+                .voices => if (to.get(0) == 1) {
+                    out.mono = true;
+                } else {
+                    out.poly = true;
+                },
+                .keys, .mallet, .helix_f8, .artemis, .octavia, .traveler, .leto, .ceres, .ion_p8, .wave16, .mega_parsec, .nimbus, .sample_keys, .cl1_morph, .reef, .wolf16, .fm1_pocket, .fm1_analog, .fm1_lofi, .fm1_noise, .fm1_phase, .fm1_trio, .fm1_wheel => out.poly = true,
+                else => {},
+            }
         }
     };
 }
@@ -1768,7 +1817,8 @@ fn applyRow(s: *const Session, spot: Spot, slot_: *Slot) bool {
     const changed_ = s.scene_settings[spot.scene].apply(slot_, &s.chords);
     const c = &slot_.body.notes.clip;
     const was = c.generator_route;
-    if (s.assignedRole(spot.strip, spot.scene).lane()) |l| {
+    const role = if (c.sequencer) s.clipRole(spot.strip, spot.scene) else s.assignedRole(spot.strip, spot.scene);
+    if (role.lane()) |l| {
         const output = s.outputLane(spot.strip, l);
         if (was) |before| if (before.lane == l and before.output == output) return changed_;
         c.generator_route = .{ .lane = l, .output = output, .previous = if (was) |before| before.previous else c.silent };
