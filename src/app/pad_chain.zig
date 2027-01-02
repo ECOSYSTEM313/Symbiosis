@@ -35,17 +35,22 @@ fn station(s: *const Session, id: u32, pad: u8) !*Module {
     return kit;
 }
 
+// A managed insert must not open a second output around the strip fader.
+fn bypassesStrip(k: Module.Kind) bool {
+    return k == .outward or k == .cv_out or k == .send_return or k == .out;
+}
+
 pub fn supports(item: Session.Item) bool {
     return switch (item) {
         .plugin => |e| e.sort == .effect,
         .kind => |k| blk: {
-            if (k == .plugin or k == .board_split or k == .board_return or k == .send_return) break :blk false;
+            if (k == .plugin or k == .board_split or k == .board_return or bypassesStrip(k)) break :blk false;
             const d = Module.describe(k);
             if (d.in.len == 0 or d.out.len == 0 or d.in[0].type != .audio or d.out[0].type != .audio) break :blk false;
             if (Module.inserts(k)) break :blk true;
             // An ordinary rack processor such as a filter also works.
             // Exclude sources, channel strips and ambiguous multi-way parts.
-            if (item.role() != .part or k == .channel or k == .tape or k == .out) break :blk false;
+            if (item.role() != .part or k == .channel or k == .tape) break :blk false;
             for (d.in[1..]) |p| if (p.type == .audio and !std.mem.eql(u8, p.name, "Side")) break :blk false;
             for (d.out[1..]) |p| if (p.type == .audio) break :blk false;
             break :blk true;
@@ -93,7 +98,7 @@ fn unit(s: *const Session, kit: u32, id: u32, loose: bool) !Unit {
         const members = Bundle.members(s, p.bundle.number, &buf);
         for (members) |member| {
             const part = s.patch.find(member) orelse return error.Gone;
-            if (s.fixed(member) or (place(s, member) orelse return error.Gone).owner != home.owner or part.kind == .drums) return error.NoPadProcessor;
+            if (s.fixed(member) or (place(s, member) orelse return error.Gone).owner != home.owner or part.kind == .drums or bypassesStrip(part.kind)) return error.NoPadProcessor;
         }
         const a = try boundary(s, members, false);
         const b = try boundary(s, members, true);
@@ -248,25 +253,55 @@ pub fn remove(s: *Session, kit: u32, pad: u8, id: u32) !void {
     const at = for (path.units[0..path.n], 0..) |u, i| {
         if (u.in.id == id) break i;
     } else return error.Gone;
-    const u = path.units[at];
-    const prev = if (at == 0) End{ .id = kit, .jack = Drum.tap(pad) } else path.units[at - 1].out;
     const saved = try s.patch.alloc.dupe(Cable, s.patch.cables.items);
     defer s.patch.alloc.free(saved);
     errdefer Chain.restore(s, saved);
+    splice(s, kit, pad, &path, at);
+    try publish(s);
+}
+
+// The rack X also needs to join the two sides of a non-switchable part.
+// Only touch a recognized, individual insert. Custom boxes own their wiring.
+pub fn detachPart(s: *Session, m: *const Module) void {
+    if (m.parent != 0 or !supports(.{ .kind = m.kind })) return;
+    const loc = place(s, m.id) orelse return;
+    for (s.patch.cables.items) |c| {
+        if (c.output < Drum.outputs.len) continue;
+        const kit = s.patch.find(c.from) orelse continue;
+        if (kit.kind != .drums) continue;
+        const home = place(s, kit.id) orelse continue;
+        if (home.owner != loc.owner or (loc.bundle.on() and loc.bundle.number != home.bundle.number)) continue;
+        const pad: u8 = @intCast(c.output - Drum.outputs.len);
+        const path = trace(s, kit.id, pad) catch continue;
+        for (path.units[0..path.n], 0..) |u, i| {
+            if (u.in.id != m.id or u.out.id != m.id) continue;
+            splice(s, kit.id, pad, &path, i);
+            return;
+        }
+    }
+}
+
+// Compact in place. The caller publishes after the entire edit.
+fn splice(s: *Session, kit: u32, pad: u8, path: *const Path, at: usize) void {
+    const u = path.units[at];
+    const prev = if (at == 0) End{ .id = kit, .jack = Drum.tap(pad) } else path.units[at - 1].out;
+    const muted = for (s.patch.cables.items) |c| {
+        if (u.in.takes(c)) break c.muted;
+    } else false;
     var n: usize = 0;
-    for (saved) |orig| {
+    for (s.patch.cables.items) |orig| {
         if (u.in.takes(orig)) continue;
         var c = orig;
         if (u.out.feeds(c)) {
             if (path.n == 1) continue;
             c.from = prev.id;
             c.output = prev.jack;
+            c.muted = c.muted or muted;
         }
         s.patch.cables.items[n] = c;
         n += 1;
     }
     s.patch.cables.shrinkRetainingCapacity(n);
-    try publish(s);
 }
 
 pub fn route(s: *Session, kit: u32, pad: u8, port: u3) !void {
@@ -445,4 +480,140 @@ test "pad chain follows main and A, accepts a kept stereo box, rejects a shared 
     try expect(available(s, id, insert.id));
     try attach(s, id, 3, insert.id);
     try std.testing.expectEqualSlices(u32, &.{insert.id}, list(s, id, 3, &room));
+}
+
+test "Review probe Audio out cannot enter a pad chain directly or inside a stereo group" {
+    const s = try Session.create(alloc, 48000);
+    defer s.destroy();
+    const id = (try testKit(s)).id;
+    const output = try s.loose(0, .{ .kind = .outward }, 2);
+    const browser = supports(.{ .kind = .outward });
+    const direct = available(s, id, output.id);
+    const gain = try s.loose(0, .{ .kind = .utility }, 2);
+    try s.connect(.{ .from = gain.id, .output = 0, .to = output.id, .input = 0 });
+    _ = try Bundle.gather(s, &.{ gain.id, output.id }, "Hardware through");
+    Bundle.of(s, gain.id).?.ins = 1;
+    Bundle.of(s, output.id).?.outs = 1;
+    const boxed = available(s, id, gain.id);
+    errdefer std.debug.print("Audio out advertised={}, standalone={}, grouped={}\n", .{ browser, direct, boxed });
+    try expect(!browser and !direct and !boxed);
+}
+
+test "Review probe replacing the drum preset keeps the BUS display and insert return in agreement" {
+    const s = try Session.create(alloc, 48000);
+    defer s.destroy();
+    const id = (try testKit(s)).id;
+    const clean = try Project.writePreset(alloc, s, id);
+    defer alloc.free(clean);
+    const a = try s.loose(0, .{ .kind = .utility }, 2);
+    try s.connect(.{ .from = id, .output = 1, .to = a.id, .input = 0 });
+    try route(s, id, 0, 1);
+    const fx = try load(s, id, 0, .{ .kind = .utility });
+    const new_id = try Project.takePreset(alloc, s, id, clean);
+    const selected = s.patch.find(new_id).?.get(Drum.bus(0));
+    var inserts: [max]u32 = undefined;
+    try std.testing.expectEqualSlices(u32, &.{fx.id}, list(s, new_id, 0, &inserts));
+    // Either keep the wired bus or rebuild the returns for the new choice.
+    // Every return here must have an identical destination on the displayed bus.
+    var count: usize = 0;
+    for (s.patch.cables.items) |edge| {
+        if (edge.from != fx.id or edge.output != 0 or edge.muted) continue;
+        count += 1;
+        const matches = for (s.patch.cables.items) |bus| {
+            if (bus.from == new_id and bus.output == selected and !bus.muted and
+                bus.to == edge.to and bus.input == edge.input) break true;
+        } else false;
+        errdefer std.debug.print("displayed BUS={d}, processor still feeds bus A={}\n", .{ selected, edge.to == a.id });
+        try expect(matches);
+    }
+    try std.testing.expectEqual(@as(usize, 1), count);
+}
+
+test "Review probe removing a non-switchable filter from Rack leaves the earlier pad processor audible" {
+    const s = try Session.create(alloc, 48000);
+    defer s.destroy();
+    const kit = try testKit(s);
+    const id = kit.id;
+    try s.setPad(id, 127, .monster_hat);
+    const receiver = try s.loose(0, .{ .kind = .utility }, 2);
+    try s.connect(.{ .from = id, .output = 1, .to = receiver.id, .input = 0 });
+    try route(s, id, 127, 1);
+    const first = try load(s, id, 127, .{ .kind = .utility });
+    const filter = try load(s, id, 127, .{ .kind = .resin });
+    // This is the main rack's X command, not the chain editor's DETACH.
+    try s.removeModule(filter.id);
+    var inserts: [max]u32 = undefined;
+    try std.testing.expectEqualSlices(u32, &.{first.id}, list(s, id, 127, &inserts));
+    Drum.audition(kit, 127);
+    var frame: [sig.block]sig.Pair = undefined;
+    var source_peak: f32 = 0;
+    var bus_peak: f32 = 0;
+    for (0..24) |_| {
+        s.engine.render(&frame);
+        for (first.out[0].audio.data[0], receiver.out[0].audio.data[0]) |src, dest| {
+            source_peak = @max(source_peak, @reduce(.Max, @abs(src)));
+            bus_peak = @max(bus_peak, @reduce(.Max, @abs(dest)));
+        }
+    }
+    errdefer std.debug.print("insert peak={d}, receiver peak={d}\n", .{ source_peak, bus_peak });
+    try expect(source_peak > 0.0001);
+    try expect(bus_peak > 0.0001);
+}
+
+test "Review probe a muted drum channel cannot send a second signal via a pad processor" {
+    const s = try Session.create(alloc, 48000);
+    defer s.destroy();
+    const kit = try testKit(s);
+    const id = kit.id;
+    try s.setPad(id, 127, .monster_hat);
+    const sides = try alloc.create(sig.Sides);
+    defer alloc.destroy(sides);
+    sides.* = .{ .count = 1 };
+    s.engine.sides = sides;
+    defer s.engine.sides = null;
+    const fx = load(s, id, 127, .{ .kind = .outward }) catch |err| switch (err) {
+        error.NoPadProcessor => return,
+        else => return err,
+    };
+    try expect(fx.get(0) == 0);
+    s.strip().channel.set(0, 0);
+    var frame: [sig.block]sig.Pair = undefined;
+    for (0..48) |_| s.engine.render(&frame);
+    Drum.audition(kit, 127);
+    var main_peak: f32 = 0;
+    var side_peak: f32 = 0;
+    for (0..24) |_| {
+        s.engine.render(&frame);
+        for (frame, sides.of(0).?) |a, b| {
+            main_peak = @max(main_peak, @reduce(.Max, @abs(a)));
+            side_peak = @max(side_peak, @reduce(.Max, @abs(b)));
+        }
+    }
+    std.debug.print("fader down main peak={d}, interface pair 1/2 side peak={d}\n", .{ main_peak, side_peak });
+    try expect(main_peak < 0.00001);
+    try expect(side_peak < 0.00001);
+}
+
+test "Review probe removing a sole non-switchable insert restores the public bus" {
+    const s = try Session.create(alloc, 48000);
+    defer s.destroy();
+    const kit = try testKit(s);
+    const id = kit.id;
+    try s.setPad(id, 127, .monster_hat);
+    const receiver = try s.loose(0, .{ .kind = .utility }, 2);
+    try s.connect(.{ .from = id, .output = 1, .to = receiver.id, .input = 0 });
+    try route(s, id, 127, 1);
+    const last = try load(s, id, 127, .{ .kind = .resin });
+    var frame: [sig.block]sig.Pair = undefined;
+    s.engine.render(&frame);
+    try expect(kit.state.drums.taps >> 127 != 0);
+    try s.removeModule(last.id);
+    for (s.patch.cables.items) |c| try expect(c.from != id or c.output != Drum.tap(127));
+    Drum.audition(kit, 127);
+    var peak: f32 = 0;
+    for (0..24) |_| {
+        s.engine.render(&frame);
+        for (receiver.out[0].audio.data[0]) |y| peak = @max(peak, @reduce(.Max, @abs(y)));
+    }
+    try expect(kit.state.drums.taps >> 127 == 0 and peak > 0.0001);
 }

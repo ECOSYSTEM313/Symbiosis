@@ -11,6 +11,26 @@ pub const Press = enum { open, home, previous, next };
 detached: bool = false,
 pending: ?u32 = null,
 editing: bool = false,
+shown: Shown = .{},
+
+// Some hits only identify a step or an operation. Bind them to the clip
+// or pad the musician saw, even when the next frame has identical buttons.
+const Shown = struct {
+    spot: Session.Spot = .{ .strip = 0, .scene = 0 },
+    clip: ?u32 = null,
+    kit: u32 = 0,
+    pad: u8 = 0,
+
+    fn matches(old: Shown, now: Shown, action: Ui.Action) bool {
+        if (old.kit != now.kit) return false;
+        if (action == .new_clip or (action == .canyon and (action.canyon == .cell or action.canyon == .commit_drums))) {
+            return old.clip == now.clip and std.meta.eql(old.spot, now.spot);
+        }
+        if ((action == .drum_rack and (action.drum_rack == .chain or action.drum_rack == .bank)) or
+            (action == .canyon and action.canyon == .fx_move)) return old.pad == now.pad;
+        return true;
+    }
+};
 
 /// Route KIT RACK to the receiving Ui, including when it already has focus.
 pub fn show(ui: *Ui, s: *Session, id: u32) void {
@@ -94,15 +114,22 @@ pub fn reset(ui: *Ui, owner: *const Ui) void {
 
 pub fn draw(ui: *Ui, s: *const Session) void {
     const g = &ui.screen;
+    ui.count = 0;
     if (!g.ensure()) return;
     ui.whole();
-    ui.count = 0;
     ui.look.begin(g);
     ui.beats = (s.engine.where() orelse 0) / 960;
     if (ui.focus == .device and s.patch.find(ui.focus.device) == null) ui.focus = .clip;
     Ui.Bundles.settle(ui, s);
     g.rect(0, 0, g.w, g.h, style.back);
     Ui.rack.draw(ui, s);
+    const kit = if (ui.drum_rack.kit != 0) s.patch.find(ui.drum_rack.kit) else null;
+    ui.rack_window.shown = .{
+        .spot = s.open,
+        .clip = if (s.slot()) |slot| slot.clip.id else null,
+        .kit = if (kit) |m| m.id else 0,
+        .pad = if (kit) |m| m.chosen else 0,
+    };
     if (Ui.Cables.active(ui)) Ui.Cables.draw(ui, s);
     const ink: u32 = if (ui.view_locked) style.off else style.teal;
     g.text(.value, 12, 12, style.bright, if (ui.view_locked) "RACK LOCKED" else "RACK");
@@ -127,10 +154,11 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
     ui.knob_keys = .{};
     ui.status = "";
     const expected = (ui.over(x, y) orelse return).action;
+    const shown = ui.rack_window.shown;
     // The main editor may have removed a device or rebuilt its ports between frames.
     draw(ui, s);
     const action = (ui.over(x, y) orelse return).action;
-    if (!std.meta.eql(expected, action)) return;
+    if (!std.meta.eql(expected, action) or !shown.matches(ui.rack_window.shown, action)) return;
     switch (action) {
         .rack_window => |a| return press(ui, s, a),
         .rack_open => |id| {
@@ -400,4 +428,116 @@ test "detached rack edits the open clip through both sequencer looks while the m
     try std.testing.expect(try s.history.undo(s));
     try std.testing.expectEqual(1, s.slot().?.clip.count);
     try std.testing.expectEqual(37, s.slot().?.clip.notes()[0].pitch);
+}
+
+fn reviewProbePoint(ui: *Ui, target: Ui.Action) ![2]i32 {
+    for (ui.hits[0..ui.count]) |h| {
+        if (!std.meta.eql(h.action, target)) continue;
+        const x = h.at.x + @divTrunc(h.at.w, 2);
+        const y = h.at.y + @divTrunc(h.at.h, 2);
+        if (ui.over(x, y)) |front| if (std.meta.eql(front.action, target)) return .{ x, y };
+    }
+    return error.NoReviewProbeTarget;
+}
+
+test "Review probe detached steps reject a click after switching scenes on the same kit" {
+    const t = try @import("tests.zig").Test.init();
+    defer t.deinit();
+    const s = t.s;
+    s.slot().?.clip.sequencer = false;
+    const old = s.open;
+    const old_id = s.slot().?.clip.id;
+    const kit = s.patch.find(Ui.notes.kitOf(s).?.id).?;
+    Ui.Canyon.select(t.ui, kit, 1);
+    const u = try std.testing.allocator.create(Ui);
+    defer std.testing.allocator.destroy(u);
+    u.* = .{};
+    defer u.screen.deinit();
+    defer u.bundles.deinit();
+    reset(u, t.ui);
+    u.screen.resize(1450, 900);
+    focus(u, s, kit.id);
+    u.drum_rack.mode = .steps;
+    draw(u, s);
+    const target = Ui.Action{ .canyon = .{ .cell = .{ .pad = 1, .step = 2 } } };
+    const pt = try reviewProbePoint(u, target);
+    // The main window opens a second empty clip before the rack repaints.
+    try s.newClip(.{ .strip = old.strip, .scene = 3 });
+    s.slot().?.clip.sequencer = false;
+    try std.testing.expect(s.slot().?.clip.id != old_id);
+    try std.testing.expectEqual(0, s.slot().?.clip.count);
+    down(u, s, pt[0], pt[1], 1);
+    up(u, s, pt[0], pt[1]);
+    try std.testing.expectEqual(0, s.slot().?.clip.count);
+    draw(u, s);
+    const now = try reviewProbePoint(u, target);
+    down(u, s, now[0], now[1], 1);
+    up(u, s, now[0], now[1]);
+    try std.testing.expectEqual(1, s.slot().?.clip.count);
+    s.show(old);
+    try std.testing.expectEqual(0, s.slot().?.clip.count);
+}
+
+test "Review probe detached inspector rejects a route click after the selected pad changes" {
+    const Drum = @import("../../rack/drum.zig");
+    const t = try @import("tests.zig").Test.init();
+    defer t.deinit();
+    const s = t.s;
+    const kit = s.patch.find(Ui.notes.kitOf(s).?.id).?;
+    // Identical instruments guarantee that their inspector controls line up.
+    try s.setPad(kit.id, 70, .wolf16);
+    try s.setPad(kit.id, 71, .wolf16);
+    Ui.Canyon.select(t.ui, kit, 70);
+    const u = try std.testing.allocator.create(Ui);
+    defer std.testing.allocator.destroy(u);
+    u.* = .{};
+    defer u.screen.deinit();
+    defer u.bundles.deinit();
+    reset(u, t.ui);
+    u.screen.resize(1760, 1100);
+    focus(u, s, kit.id);
+    u.drum_rack.mode = .modules;
+    draw(u, s);
+    const target = Ui.Action{ .drum_rack = .{ .chain = .{ .route = 1 } } };
+    const pt = try reviewProbePoint(u, target);
+    try std.testing.expectEqual(0, kit.get(Drum.bus(70)));
+    try std.testing.expectEqual(0, kit.get(Drum.bus(71)));
+    Ui.Canyon.select(t.ui, kit, 71);
+    down(u, s, pt[0], pt[1], 1);
+    up(u, s, pt[0], pt[1]);
+    try std.testing.expectEqual(0, kit.get(Drum.bus(71)));
+    try std.testing.expectEqual(0, kit.get(Drum.bus(70)));
+    draw(u, s);
+    const now = try reviewProbePoint(u, target);
+    down(u, s, now[0], now[1], 1);
+    up(u, s, now[0], now[1]);
+    try std.testing.expectEqual(1, kit.get(Drum.bus(71)));
+    try std.testing.expectEqual(0, kit.get(Drum.bus(70)));
+}
+
+test "Review probe detached modules can route the pinned kit when the main selection changes" {
+    const Drum = @import("../../rack/drum.zig");
+    const t = try @import("tests.zig").Test.init();
+    defer t.deinit();
+    const s = t.s;
+    const kit = s.patch.find(Ui.notes.kitOf(s).?.id).?;
+    Ui.Canyon.select(t.ui, kit, 1);
+    const u = try std.testing.allocator.create(Ui);
+    defer std.testing.allocator.destroy(u);
+    u.* = .{};
+    defer u.screen.deinit();
+    defer u.bundles.deinit();
+    reset(u, t.ui);
+    u.screen.resize(1760, 1100);
+    focus(u, s, kit.id);
+    const other = try s.addTrack(.midi);
+    t.ui.select(s, other);
+    try std.testing.expect(s.stripOf(kit.id) != s.open.strip);
+    draw(u, s);
+    const pt = try reviewProbePoint(u, .{ .drum_rack = .{ .chain = .{ .route = 1 } } });
+    try std.testing.expectEqual(0, kit.get(Drum.bus(1)));
+    down(u, s, pt[0], pt[1], 1);
+    up(u, s, pt[0], pt[1]);
+    try std.testing.expectEqual(1, kit.get(Drum.bus(1)));
+    try std.testing.expectEqual(other, s.open.strip);
 }

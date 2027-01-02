@@ -17,18 +17,18 @@ const Session = @import("../../../app/session.zig");
 const Module = @import("../../module.zig");
 const panel = @import("../../../app/ui/panel.zig");
 const Screen = @import("../../../app/screen.zig");
+const hardware = @import("../../../app/ui/theme/hardware.zig");
 
-const paint = 0x566055;
-const paint_light = 0x7d877a;
-const paint_dark = 0x343b34;
-const cream = 0xeee5c6;
+const paint_light = hardware.hammer_grey.light;
+const paint_dark = hardware.hammer_grey.dark;
+const cream = hardware.cream;
 const paper = 0xd9cda8;
-const black = 0x121411;
+const black = hardware.black;
 const bakelite = 0x1b1a18;
-const chrome = 0xc3c5bc;
+const chrome = hardware.chrome;
 const brass = 0xb7974f;
 const brass_dark = 0x6f5a2c;
-const amber = 0xffbe55;
+const amber = hardware.amber;
 const jewel = 0xe0402c;
 const signal = 0xf08a35;
 const sage = 0x8fd6ac;
@@ -39,41 +39,6 @@ fn f(n: i32) f32 {
 }
 fn upper(buf: []u8, s: []const u8) []const u8 {
     return std.ascii.upperString(buf[0..@min(buf.len, s.len)], s[0..@min(buf.len, s.len)]);
-}
-
-/// A slotted screw. `x` and `y` are its middle, in points.
-fn screw(g: *Screen, x: i32, y: i32) void {
-    const a = f(2 * x);
-    const b = f(2 * y);
-    g.disc(a, b, 10, paint_dark, 1);
-    g.disc(a, b, 8, chrome, 1);
-    g.disc(a, b, 6, 0x989b92, 1);
-    g.line(a - 5, b + 3, a + 5, b - 3, 2.6, paint_dark);
-}
-
-/// A raised plate: lit from above, shaded below.
-fn plate(g: *Screen, x: i32, y: i32, w: i32, h: i32, face: u32) void {
-    g.rect(x, y, w, h, face);
-    g.rect(x, y, w, 1, Screen.mix(0xffffff, face, 1, 4));
-    g.rect(x, y + h - 1, w, 1, Screen.mix(0x000000, face, 1, 2));
-}
-
-/// A line engraved into the paint.
-fn groove(g: *Screen, x: i32, y: i32, w: i32) void {
-    g.rect(x, y, w, 1, paint_dark);
-    g.rect(x, y + 1, w, 1, paint_light);
-}
-
-/// The speckle of hammer paint. The same places every time, so nothing shimmers.
-fn hammer(g: *Screen, x: i32, y: i32, w: i32, h: i32) void {
-    var seed: u32 = 1937;
-    for (0..420) |i| {
-        seed = 1664525 *% seed +% 1013904223;
-        const dx: i32 = @intCast((seed >> 8) % @as(u32, @intCast(2 * w - 3)));
-        seed = 1664525 *% seed +% 1013904223;
-        const dy: i32 = @intCast((seed >> 8) % @as(u32, @intCast(2 * h - 3)));
-        g.fine(2 * x + dx, 2 * y + dy, 3, 2, if (i % 2 == 0) 0x616b5f else 0x4b544a);
-    }
 }
 
 /// A pointer knob over an engraved scale. Middle and radius are in device pixels.
@@ -104,27 +69,17 @@ fn knob(g: *Screen, a: f32, b: f32, r: f32, value: f32) void {
     g.disc(a - 1, b - 1, r * 0.09, 0xeef0e8, 1);
 }
 
-/// A window with lit figures, as on a drum counter.
-fn counter(g: *Screen, mid: i32, y: i32, text: []const u8) void {
-    g.rect(mid - 20, y - 7, 40, 14, black);
-    g.rect(mid - 20, y + 7, 40, 1, paint_light);
-    g.center(.small, mid, y, amber, text, 0);
-}
-
 pub fn draw(ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32, w: i32, legend: []const u8) void {
     const g = &ui.screen;
     const kind = Module.workshopOf(m.kind).?;
     const ink = g.bare();
     defer g.ink = ink;
 
-    g.rect(x + 1, y + 23, w - 2, 356, paint);
-    hammer(g, x + 1, y + 23, w - 2, 356);
-    g.rect(x + 1, y + 23, w - 2, 1, paint_light);
-    g.rect(x + 1, y + 378, w - 2, 1, paint_dark);
+    hardware.sheet(g, x + 1, y + 23, w - 2, 356, hardware.hammer_grey);
 
     // The engraved name plate and its pilot lamp.
     var up: [40]u8 = undefined;
-    plate(g, x + 25, y + 28, w - 50, 26, black);
+    hardware.plate(g, x + 25, y + 28, w - 50, 26, black);
     g.rect(x + 28, y + 31, w - 56, 1, paper);
     g.rect(x + 28, y + 50, w - 56, 1, paper);
     const prefix = "Daphne EX ";
@@ -133,18 +88,14 @@ pub fn draw(ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32, w: i32
     var what: [40]u8 = undefined;
     const label = upper(&what, m.about.what);
     g.text(.small, x + w - 51 - Screen.measure(.small, label, 0), y + 35, paper, label);
-    const lamp = f(2 * (x + w - 39));
-    g.disc(lamp, f(2 * (y + 41)), 12, chrome, 1);
-    g.disc(lamp, f(2 * (y + 41)), 8, jewel, 1);
-    g.glow(lamp, f(2 * (y + 41)), 18, jewel, 0.5);
-    g.disc(lamp - 3, f(2 * (y + 41)) - 3, 2.5, 0xffd8c8, 1);
-    screw(g, x + 13, y + 41);
-    screw(g, x + w - 13, y + 41);
+    hardware.pilot(g, x + w - 39, y + 41, jewel);
+    hardware.screw(g, x + 13, y + 41, paint_dark);
+    hardware.screw(g, x + w - 13, y + 41, paint_dark);
 
     if (kind == .de_film) score(ui, s, m, x, y, w) else controls(ui, s, m, x, y, w);
 
     // The function chart, printed on card and held by two rivets.
-    plate(g, x + 8, y + 230, w - 16, 24, paper);
+    hardware.plate(g, x + 8, y + 230, w - 16, 24, paper);
     g.center(.small, x + @divTrunc(w, 2), y + 242, black, legend, 0);
     for ([_]i32{ x + 15, x + w - 15 }) |at| g.disc(f(2 * at), f(2 * (y + 242)), 5, brass_dark, 1);
 
@@ -162,9 +113,9 @@ pub fn draw(ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32, w: i32
     const stamp = std.fmt.bufPrint(&ref, "DAPHNE EX  REF {d:0>2}", .{number}) catch unreachable;
     const half = @divTrunc(Screen.measure(.small, stamp, 1), 2) + 9;
     const mid = x + @divTrunc(w, 2);
-    plate(g, mid - half, y + 359, 2 * half, 16, brass);
+    hardware.plate(g, mid - half, y + 359, 2 * half, 16, brass);
     g.center(.small, mid, y + 367, black, stamp, 1);
-    for ([_]i32{ x + 14, x + w - 14 }) |at| screw(g, at, y + 367);
+    for ([_]i32{ x + 14, x + w - 14 }) |at| hardware.screw(g, at, y + 367, paint_dark);
 }
 
 /// Ink densities are real automatable settings. The tube shows the linear
@@ -172,7 +123,7 @@ pub fn draw(ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32, w: i32
 fn score(ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32, w: i32) void {
     const g = &ui.screen;
     const stride = @divTrunc(w - 16, 8);
-    plate(g, x + 8, y + 61, w - 16, 163, black);
+    hardware.plate(g, x + 8, y + 61, w - 16, 163, black);
     g.rect(x + 11, y + 82, w - 22, 118, 0x0c2216);
     for (0..5) |i| g.rect(x + 11, y + 88 + 26 * @as(i32, @intCast(i)), w - 22, 1, 0x1f4a30);
     var prior: [2]i32 = undefined;
@@ -190,7 +141,7 @@ fn score(ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32, w: i32) v
         }
         prior = .{ mid, py };
         var buf: [16]u8 = undefined;
-        counter(g, mid, y + 212, panel.shown(&spec, m.nearest(j), &buf));
+        hardware.counter(g, mid, y + 212, panel.shown(&spec, m.nearest(j), &buf), paint_light);
         ui.hit(left, y + 61, stride, 163, .{ .knob = .{ .id = m.id, .index = j } });
     }
     // The spots lie over the trace, so they go on last.
@@ -220,13 +171,13 @@ fn controls(ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32, w: i32
             g.rect(left - 1, top + 5, 1, h - 10, paint_dark);
             g.rect(left, top + 5, 1, h - 10, paint_light);
         }
-        if (idx >= cols) groove(g, left + 5, top - 1, cw - 10);
+        if (idx >= cols) hardware.groove(g, left + 5, top - 1, cw - 10, hardware.hammer_grey);
         var up: [24]u8 = undefined;
         g.center(.small, mid, top + 11, cream, upper(&up, p.name), 1);
         panel.dot(ui, s, m, j, left + 6, top + 8);
         if (p.labels) |labels| {
             const now: usize = @intCast(m.nearest(j));
-            plate(g, left + 8, cy - 14, cw - 16, 28, black);
+            hardware.plate(g, left + 8, cy - 14, cw - 16, 28, black);
             g.rect(left + 11, cy - 11, cw - 22, 1, brass);
             g.rect(left + 11, cy + 10, cw - 22, 1, brass);
             g.center(.body, mid, cy, cream, upper(&up, labels[now]), 1);
@@ -245,7 +196,7 @@ fn controls(ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32, w: i32
         } else {
             knob(g, f(2 * mid), f(2 * cy), if (rows == 1) 46 else 28, m.shareAt(j, m.heard(j)));
             var buf: [16]u8 = undefined;
-            counter(g, mid, top + h - 10, panel.shown(p, m.nearest(j), &buf));
+            hardware.counter(g, mid, top + h - 10, panel.shown(p, m.nearest(j), &buf), paint_light);
             ui.hit(left, top, cw - 1, h - 1, .{ .knob = key });
         }
     }
@@ -260,7 +211,7 @@ pub fn jack(ui: *Ui, m: *const Module, j: Ui.Jack, at: [2]i32, name: []const u8,
     const collar: u32 = if (fits) 0x41e589 else if (cv) signal else sage;
     const a = f(2 * at[0]);
     const b = f(2 * at[1]);
-    if (j.output) plate(g, at[0] - 13, at[1] - 13, 26, 26, paper);
+    if (j.output) hardware.plate(g, at[0] - 13, at[1] - 13, 26, 26, paper);
     g.disc(a, b, 22, brass_dark, 1);
     g.disc(a, b, 20, brass, 1);
     g.disc(a, b, 16, collar, 1);

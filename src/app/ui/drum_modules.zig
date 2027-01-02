@@ -205,7 +205,12 @@ pub const Action = union(enum) {
 pub fn press(e: *Editor, ui: *Ui, s: *Session, action: Action) void {
     const target = e.address orelse return;
     const kit = s.patch.find(target.id) orelse return;
-    if (kit.kind != .drums or kit.chosen != target.index or Ui.Canyon.kitOf(ui, s) != kit) return;
+    if (kit.kind != .drums or kit.chosen != target.index) return;
+    // Routing follows the pinned rack even while the project is editing a
+    // different track. The lower DRUMS tab still follows the open track.
+    const pinned = ui.view == .rack and ui.rack_mode == .panels and
+        ui.drum_rack.mode == .modules and ui.drum_rack.kit == kit.id;
+    if (!pinned and Ui.Canyon.kitOf(ui, s) != kit) return;
     const pad = kit.chosen;
     switch (action) {
         .page => |by| e.page = if (by < 0) e.page -| 1 else e.page + 1,

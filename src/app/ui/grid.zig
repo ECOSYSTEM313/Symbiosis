@@ -539,7 +539,17 @@ fn drawFader(ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32, color
     g.rect(x + 2, none, 18, 1, style.dim);
     const at = y + 10 + long - @as(i32, @intFromFloat(Module.fadeOf(spec, m.heard(0)) * @as(f32, @floatFromInt(long))));
     const kind = ui.look.face();
-    if (kind != .tinted) {
+    if (ui.look.fader() == .ribbed) {
+        // A lit way up to a tall matte cap with ribs.
+        g.tint(x + 7, at, 8, y + 14 + long - at, color, 45);
+        g.rect(x + 9, at, 4, y + 14 + long - at, color);
+        g.tint(x + 2, at - 6, 20, 16, style.back, 90);
+        g.rect(x + 2, at - 8, 18, 16, Screen.mix(style.raised, style.bright, 1, 7));
+        g.frame(x + 2, at - 8, 18, 16, Screen.mix(style.raised, style.bright, 2, 7));
+        for ([_]i32{ -5, 4 }) |dy| g.rect(x + 4, at + dy, 14, 1, style.back);
+        g.tint(x + 1, at - 3, 20, 6, color, 70);
+        g.rect(x + 3, at - 1, 16, 2, color);
+    } else if (kind != .tinted) {
         // The way is filled up to a flat cap in the color of the track.
         g.rect(x + 9, at, 4, y + 14 + long - at, color);
         const fill = g.dyed(color);
@@ -594,7 +604,7 @@ fn drawLevels(ui: *Ui, s: *const Session, strip: *const Session.Strip, i: usize,
         var buf: [16]u8 = undefined;
         const turning = ui.turns(what);
         g.center(.small, cx, cy + 6, if (turning) style.bright else style.dim, if (turning) panel.shown(spec, m.nearest(index), &buf) else name, 0);
-        g.knob(cx, cy + 25, true, if (spec.min < 0) style.share(spec, 0) else 0, m.shareAt(index, m.heard(index)), style.edge, if (k == 0) style.bright else style.audio);
+        ui.look.drawKnob(g, cx, cy + 25, true, if (spec.min < 0) style.share(spec, 0) else 0, m.shareAt(index, m.heard(index)), if (k == 0) style.bright else style.audio);
         panel.dot(ui, s, m, index, cx, cy + 34);
         ui.hit(cx - 18, cy, 36, line, .{ .knob = what });
         n += 1;

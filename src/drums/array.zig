@@ -105,7 +105,9 @@ fn Voice(comptime engine: Engine, comptime hz: i32, comptime decay_ms: i32, comp
         coefficients: x.Poles.Set = .{ .g = 0, .k = 1, .d = 1 },
         halve: x.Halve = .{},
         tail: x.Tail = .{},
-        string: [if (engine == .hybrid) 8192 else 0]f32 = @splat(0),
+        // Two oscillator ticks per sample. 24 Hz at the maximum host
+        // rate of 384 kHz needs 32,000 ticks plus a neighbor for damping.
+        string: [if (engine == .hybrid) 32768 else 0]f32 = @splat(0),
         write: usize = 0,
         filled: usize = 0,
 
@@ -353,4 +355,54 @@ test "array cells handle repeated strikes, pitch CV and extreme settings across 
             try std.testing.expect(!v.isActive());
         }
     }
+}
+
+test "Review probe Hybrid Drum String keeps its requested low pitch at 192 kHz" {
+    // Compare adjacent periods of rendered audio, independently of delay-line
+    // internals. With the pitch sweep and loop averaging off, the noise burst
+    // should reappear at the dialed period, quieter on each pass.
+    var audio: [3 * 16000 + 3]f64 = undefined;
+    var failed = false;
+    for ([_]usize{ 96000, 192000, 384000 }) |rate| {
+        for ([_]usize{ 24, 32 }) |hz| {
+            var voice = Hybrid{};
+            voice.prepare(@floatFromInt(rate));
+            voice.setParameters(.{
+                .algorithm = .string,
+                .clock = .fixed,
+                .pitch = @floatFromInt(hz),
+                .sweep = 0,
+                .decay = 3.6,
+                .color = 0,
+                .shape_amount = 0,
+                .edge = 0,
+                .attack = 0.5,
+                .drive = 0,
+            });
+            voice.trigger(1);
+            const period = rate / hz;
+            for (audio[0 .. 3 * period + 3]) |*sample| sample.* = voice.next();
+            // Allow for rounding and a couple of samples of filter delay.
+            var best: f64 = -1;
+            for (period - 2..period + 3) |lag| {
+                var xx: f64 = 0;
+                var yy: f64 = 0;
+                var xy: f64 = 0;
+                for (period..2 * period) |i| {
+                    const left = audio[i] - audio[i - 1];
+                    const right = audio[i + lag] - audio[i + lag - 1];
+                    xx += left * left;
+                    yy += right * right;
+                    xy += left * right;
+                }
+                try std.testing.expect(xx > 1e-8 and yy > 1e-8);
+                best = @max(best, xy / @sqrt(xx * yy));
+            }
+            if (best < 0.90) {
+                std.debug.print("String at {d} Hz sample rate, {d} Hz pitch: expected period {d} frames, best correlation {d:.4}\n", .{ rate, hz, period, best });
+                failed = true;
+            }
+        }
+    }
+    try std.testing.expect(!failed);
 }

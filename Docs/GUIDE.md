@@ -207,10 +207,10 @@ A skin sets the colors of everything, and which knobs, faders and meters go with
 | Places | Tropical, Lagoon Beach, Deep Sea, Desert, Aurora, Volcano, Glacier, Jungle |
 | High contrast | Clear Dark, Clear Light |
 | Neon | Ultraviolet, Cyan Grid, Hot Pink, Toxic, Laser, Night Drive, Holo |
-| Machines | Valve Radio, Silver Face, Broadcast, Foundry, Bench, Arcade |
+| Machines | Valve Radio, Silver Face, Broadcast, Foundry, Bench, Arcade, Field Radio, Hammer Grey, Night Watch |
 
 - **Click a skin to wear it.** Symbiosis remembers it for the next start. Stage Display, Touch Grid and Quick Mix keep their dark backgrounds. Drawings of real hardware keep their own colors.
-- **Change the parts.** **60s** to **CYBER** put a whole set of parts together. The arrows under **KNOBS**, **FADERS**, **METERS**, **CLIPS** and **EDGES** mix sets. There are 22 knobs, 19 faders, 14 meters, 9 faces for session clips and 6 outlines. The mixer window has the first six sets in its header.
+- **Change the parts.** **60s** to **SIGNALS** put a whole set of parts together. The arrows under **KNOBS**, **FADERS**, **METERS**, **CLIPS** and **EDGES** mix sets. There are 24 knobs, 21 faders, 14 meters, 9 faces for session clips and 6 outlines. The mixer window has the first six sets in its header.
 - **Make your own.** Click one of the 19 colors and drag **HUE**, **COLOR** and **LIGHT**, or type six digits. A built-in skin stays as it is: you get a copy that is yours and can rename it. The line at the bottom says how well the weakest color can be read.
 - **Give a skin to a track or a device.** Click **SKIN** in its presets, or choose it behind **FOR** on the page. The rest of the window keeps its look. Undo and the versions know about it, and the song takes your own skins along to other computers.
 - **Dress a device from the lab.** **SKIN** in the [lab](#the-lab) and in the Pure Data editor does the same. **SAVE** writes a line such as `# skin Tropical` into the text of a Protein, so the skin travels with the device.

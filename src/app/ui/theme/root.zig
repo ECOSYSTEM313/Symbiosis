@@ -126,6 +126,9 @@ pub const Look = struct {
         defer g.ink = ink;
         knobs.draw(g, w.skin.parts.knob, &w.palette, x, y, small, from, value, color);
     }
+    pub fn fader(l: *Look) faders.Fader {
+        return l.now().skin.parts.fader;
+    }
     pub fn drawFader(l: *Look, g: *Screen, x: i32, y: i32, color: u32, main: bool) void {
         const w = l.now();
         const dyed = g.dyed(color);

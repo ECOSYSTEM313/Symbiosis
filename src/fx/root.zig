@@ -264,6 +264,8 @@ pub fn Effect(comptime kind: Kind) type {
             }
             break :blk a[0..n].*;
         };
+        /// The rack and external hosts must agree even when new controls follow MIX.
+        pub const mix_slot: ?usize = if (embedded_mix) T.mix_index else if (T.info.mix != null) list.len - 1 else null;
         pub fn create(alloc: std.mem.Allocator, rate: f32) !*Self {
             const s = try alloc.create(Self);
             errdefer alloc.destroy(s);
@@ -282,7 +284,7 @@ pub fn Effect(comptime kind: Kind) type {
         }
         pub fn run(s: *Self, values: []const f32, in: *const In, out: []Pair, env: ?[]f32) void {
             const amount = if (T.info.whole) 1 else if (T.info.cv != null) values[own] * 0.01 else 0;
-            const target = if (T.info.mix != null) values[if (embedded_mix) T.mix_index else list.len - 1] * 0.01 else 1;
+            const target = if (mix_slot) |i| values[i] * 0.01 else 1;
             const from = if (s.mix < 0) target else s.mix;
             const step = (target - from) / @as(f32, @floatFromInt(in.clock.frames));
             const mixes = @hasDecl(T, "mix");

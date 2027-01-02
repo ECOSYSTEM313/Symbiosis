@@ -2381,6 +2381,39 @@ fn cargoOf(s: *const Session, what: Carried) Cargo {
         .instrument => if (what == .pick and item == .kind and Module.synthOf(item.kind) != null) .synth else .instrument,
     };
 }
+/// Rack faces already register a clipped, zoomed pad hit behind their
+/// knobs, keys and + FX button. Use the rendered address even at a non-unit
+/// zoom. A second editor in the detail pane can have a different origin.
+fn padDropTarget(ui: *const Ui, s: *const Session, action: Action, x: i32, y: i32) ?Setting {
+    const view = &ui.drum_rack;
+    if (ui.view == .rack and ui.rack_mode == .panels and view.kit != 0 and
+        ui.areas().main.has(x, y) and !Cables.active(ui))
+    {
+        if (view.mode == .modules) {
+            var i = ui.count;
+            while (i > 0) {
+                i -= 1;
+                const pad_hit = ui.hits[i];
+                if (pad_hit.action == .pad and pad_hit.action.pad.id == view.kit and pad_hit.at.has(x, y))
+                    return pad_hit.action.pad;
+            }
+            if (view.editor.id == view.kit) {
+                const local = rack.local(ui, x, y);
+                if (view.editor.origin) |bounds| {
+                    if (bounds.has(local[0], local[1]) and local[0] + view.editor.left - bounds.x >= view.editor.split)
+                        return view.editor.address;
+                }
+            }
+        }
+        if (view.mode == .steps and action == .canyon and action.canyon == .cell)
+            return .{ .id = view.kit, .index = action.canyon.cell.pad };
+    }
+    if (view.editor.under(ui, s, x, y)) |card| return card;
+    if (action == .canyon and action.canyon == .cell)
+        return .{ .id = (Canyon.kitOf(ui, s) orelse return null).id, .index = action.canyon.cell.pad };
+    return Canyon.targetOf(s, action);
+}
+
 /// Where something would go if it were let go of here.
 pub fn aim(ui: *Ui, s: *const Session, what: Carried, x: i32, y: i32) ?Goal {
     if (ui.view == .controls or Board.covers(ui, s, x, y)) return null;
@@ -2394,13 +2427,12 @@ pub fn aim(ui: *Ui, s: *const Session, what: Carried, x: i32, y: i32) ?Goal {
         .timeline => .{ .to = .fresh, .at = Timeline.free(ui, s) },
         .rack, .lab, .dj, .controls => null,
     } else null;
-    if (cargo == .file or cargo == .synth or cargo == .effect or cargo == .part) {
-        const card = ui.drum_rack.editor.under(ui, s, x, y);
-        const target: ?Setting = if (card) |pad| pad else if (h.action == .canyon and h.action.canyon == .cell)
-            .{ .id = (Canyon.kitOf(ui, s) orelse return null).id, .index = h.action.canyon.cell.pad }
-        else
-            Canyon.targetOf(s, h.action);
+    if (cargo == .file or cargo == .synth or cargo == .effect or cargo == .part or cargo == .instrument or cargo == .device) {
+        const target = padDropTarget(ui, s, h.action, x, y);
         if (target) |pad| {
+            // A melodic instrument dropped over a drum is never a request
+            // to replace the entire kit. MIDI processors are track-only too.
+            if (cargo == .instrument or cargo == .device) return null;
             if (cargo == .file or cargo == .synth) return .{ .to = .{ .pad = pad }, .at = h.at };
             // A drop over a pad must never silently insert on the whole track.
             const fits = switch (what) {
@@ -4371,7 +4403,7 @@ fn drawTop(ui: *Ui, s: *const Session) void {
     if (!linked and ui.ports.clock.left > 0) Ports.dot(g, 264, 14, true, if (follows) style.back else style.cv);
     const measured: f32 = @bitCast(s.engine.measured.load(.monotonic));
     const tempo: f32 = @floatCast(s.engine.speed());
-    g.knob(286, 22, true, 0, std.math.clamp((tempo - slowest) / (fastest - slowest), 0, 1), style.edge, if (follows) style.dim else style.bright);
+    ui.look.drawKnob(g, 286, 22, true, 0, std.math.clamp((tempo - slowest) / (fastest - slowest), 0, 1), if (follows) style.dim else style.bright);
     var digits: [16]u8 = undefined;
     const here = Session.Timeline.tempoHere(s);
     // Two digits behind the point leave no room for more.

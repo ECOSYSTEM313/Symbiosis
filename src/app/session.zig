@@ -627,7 +627,15 @@ pub fn replace(s: *Session, old: *Module, m: *Module) !void {
     }
     m.chosen = old.chosen;
     for (s.patch.cables.items) |*c| {
-        if (c.from == id) c.from = m.id;
+        if (c.from == id) {
+            // Preset swaps keep insert return cables. Preserve BUS only on
+            // those pads, so the selector still describes the wired return.
+            if (old.kind == .drums and c.output >= Drum.outputs.len) {
+                const index = Drum.bus(c.output - Drum.outputs.len);
+                m.set(index, old.get(index));
+            }
+            c.from = m.id;
+        }
         if (c.to == id) c.to = m.id;
     }
     for (s.patch.reins.items) |*r| {

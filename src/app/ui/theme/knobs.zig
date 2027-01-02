@@ -1,4 +1,4 @@
-//! Twenty-three kinds of knobs, drawn with what the screen can do on both of its ways. Places are
+//! Twenty-four kinds of knobs, drawn with what the screen can do on both of its ways. Places are
 //! in points, and round shapes in device pixels, two of which are a point.
 const std = @import("std");
 const Screen = @import("../../screen.zig");
@@ -28,8 +28,9 @@ pub const Knob = enum {
     tophat,
     segment,
     neon,
+    signal,
 
-    pub const names = [_][]const u8{ "Bakelite", "Fluted", "Skirt", "Soft Cap", "Pointer", "Arc", "Lamp Ring", "Ivory", "Notch", "Bubble", "Chicken Head", "Knurled", "Dome", "Cup", "Disc", "Halo", "Hex Nut", "Dial", "Screw", "Jewel", "Top Hat", "Segments", "Neon Ring" };
+    pub const names = [_][]const u8{ "Bakelite", "Fluted", "Skirt", "Soft Cap", "Pointer", "Arc", "Lamp Ring", "Ivory", "Notch", "Bubble", "Chicken Head", "Knurled", "Dome", "Cup", "Disc", "Halo", "Hex Nut", "Dial", "Screw", "Jewel", "Top Hat", "Segments", "Neon Ring", "Signal" };
 };
 
 /// From lower left over the top to lower right, in radians.
@@ -268,7 +269,7 @@ pub fn draw(g: *Screen, what: Knob, p: *const Palette, x: i32, y: i32, small: bo
             // A matte cap standing in a dark well, and a tube of light around it as far as
             // it is turned.
             const ring = r * 1.18;
-            const thick: f32 = if (small) 3.2 else 4.2;
+            const thick: f32 = if (small) 3.6 else 4.6;
             g.disc(cx, cy + 1, ring + 4, 0x000000, 0.22);
             g.disc(cx, cy, ring + 3, Screen.mix(p.core, 0x000000, 1, 3), 1);
             arc(g, cx, cy, ring, 0, 1, thick, p.line, 1);
@@ -276,8 +277,8 @@ pub fn draw(g: *Screen, what: Knob, p: *const Palette, x: i32, y: i32, small: bo
             const hi = @max(from, value);
             if (hi - lo > 0.005) {
                 // Wide and faint first, so the light bleeds into the well.
-                arc(g, cx, cy, ring, lo, hi, thick * 2.6, accent, 0.13);
-                arc(g, cx, cy, ring, lo, hi, thick * 1.7, accent, 0.28);
+                arc(g, cx, cy, ring, lo, hi, thick * 3.4, accent, 0.10);
+                arc(g, cx, cy, ring, lo, hi, thick * 2.1, accent, 0.26);
                 arc(g, cx, cy, ring, lo, hi, thick, accent, 1);
                 arc(g, cx, cy, ring, lo, hi, thick * 0.34, Screen.mix(accent, 0xffffff, 3, 5), 1);
                 for ([_]f32{ lo, hi }) |end| {
@@ -292,6 +293,29 @@ pub fn draw(g: *Screen, what: Knob, p: *const Palette, x: i32, y: i32, small: bo
             g.disc(cx, cy, r * 0.74, p.cap, 1);
             g.disc(cx, cy - r * 0.18, r * 0.48, 0xffffff, 0.05);
             ray.draw(r * 0.36, r * 0.68, if (small) 2.6 else 3.4, p.mark);
+        },
+        .signal => {
+            // The pointer knob of a field set: a fluted bakelite skirt over an engraved
+            // scale, with a beak that reaches the marks.
+            for (0..11) |i| {
+                const a = turned(@as(f32, @floatFromInt(i)) / 10);
+                const long: f32 = if (i % 5 == 0) r * 0.30 else r * 0.18;
+                g.line(cx + @sin(a) * (r + 2), cy - @cos(a) * (r + 2), cx + @sin(a) * (r + 2 + long), cy - @cos(a) * (r + 2 + long), 1.8, p.muted);
+            }
+            g.disc(cx + 1, cy + 3, r * 0.94, 0x000000, 0.5);
+            g.disc(cx, cy, r * 0.90, p.body, 1);
+            for (0..16) |i| {
+                const a = @as(f32, @floatFromInt(i)) * (std.math.tau / 16.0);
+                g.disc(cx + @sin(a) * r * 0.88, cy - @cos(a) * r * 0.88, r * 0.09, p.body, 1);
+            }
+            g.disc(cx, cy, r * 0.68, Screen.mix(p.body, 0xffffff, 1, 7), 1);
+            g.disc(cx, cy - 1, r * 0.60, p.body, 1);
+            const beak = Screen.mix(p.body, 0xffffff, 1, 12);
+            ray.draw(r * -0.40, r * 0.50, r * 0.42, beak);
+            ray.draw(r * 0.35, r * 0.94, r * 0.22, beak);
+            ray.draw(r * 0.18, r * 0.90, if (small) 2.4 else 3.2, p.mark);
+            g.disc(cx, cy, r * 0.17, 0xc3c5bc, 1);
+            g.disc(cx - 1, cy - 1, r * 0.08, 0xeef0e8, 1);
         },
     }
 }

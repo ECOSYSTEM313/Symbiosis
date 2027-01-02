@@ -546,3 +546,65 @@ test "Drum Station inline pads accept processors on the keys and keep the same c
     try equal(0, Session.PadChain.list(s, kit.id, 1, &items).len);
     try std.testing.expectEqualSlices(u32, &.{fx}, Session.PadChain.list(s, kit.id, 2, &items));
 }
+
+test "Review probe melodic drop on a pad does not replace Drum Station" {
+    const t = try blank();
+    defer t.deinit();
+    const ui = t.ui;
+    const s = t.s;
+    ui.screen.resize(1570, 1090);
+    const kit_id = Ui.Canyon.kitOf(ui, s).?.id;
+    const child_id = s.patch.onPad(kit_id, 1).?.id;
+    const clip_id = s.slot().?.clip.id;
+    try t.click(.{ .canyon = .modules });
+    const step = Ui.Action{ .canyon = .{ .keys = .{ .id = child_id, .clip = clip_id, .step = 3, .lane = Track.drum_lane, .pitch = Drum.keyOf(1) } } };
+    const pt = try t.spot(step);
+    const what = Ui.Carried{ .pick = .{ .item = .{ .kind = .keys } } };
+    ui.drag = .{ .carry = .{ .what = what, .x = 3, .y = 3, .moved = true } };
+    ui.up(s, pt[0], pt[1]);
+    try expect(s.patch.find(kit_id) != null);
+    try equal(child_id, s.patch.onPad(kit_id, 1).?.id);
+}
+
+test "Review probe utility dropped on the main rack pad FX button targets that pad" {
+    const t = try Test.init();
+    defer t.deinit();
+    const s = t.s;
+    const ui = t.ui;
+    const kit_id = Ui.notes.kitOf(s).?.id;
+    ui.screen.resize(1750, 1080);
+    ui.rack_window.detached = true;
+    @import("drum_rack.zig").open(ui, s, kit_id);
+    for ([_]i32{ 100, 75 }) |zoom| {
+        ui.rack_zoom = zoom;
+        const pt = try t.spot(.{ .drum_rack = .{ .inspect = .{ .id = kit_id, .index = 1 } } });
+        const what = Ui.Carried{ .pick = .{ .item = .{ .kind = .utility } } };
+        const goal = ui.aim(s, what, pt[0], pt[1]) orelse return error.MissingTarget;
+        try expect(goal.to == .pad);
+        try equal(kit_id, goal.to.pad.id);
+        try equal(1, goal.to.pad.index);
+    }
+}
+
+test "Review probe dragging a melodic synth from the open browser leaves the kit intact" {
+    const t = try blank();
+    defer t.deinit();
+    const ui = t.ui;
+    const s = t.s;
+    ui.screen.resize(1570, 1360);
+    const id = Ui.Canyon.kitOf(ui, s).?.id;
+    const child_id = s.patch.onPad(id, 1).?.id;
+    try t.click(.{ .canyon = .modules });
+    ui.side = true;
+    ui.workspace.pane = .restore;
+    ui.tall.set(.canyon, 820);
+    const pick = Ui.Browser.Pick{ .item = .{ .kind = .helix_f8 } };
+    var buf: [64]u8 = undefined;
+    const title = Ui.Browser.title(pick, &buf);
+    ui.browser.search_len = title.len;
+    @memcpy(ui.browser.search[0..title.len], title);
+    ui.browser.top = 0;
+    try t.pull(.{ .pick = pick }, .{ .drum_rack = .{ .inspect = .{ .id = id, .index = 1 } } });
+    try expect(s.patch.find(id) != null);
+    try equal(child_id, s.patch.onPad(id, 1).?.id);
+}

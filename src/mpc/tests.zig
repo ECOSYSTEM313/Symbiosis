@@ -124,7 +124,7 @@ const kinds = blk: {
     break :blk all;
 };
 /// Those with an instrument are slow to compile, and one stands for its sort.
-const synths = [_][]const u8{ "sh101", "acid_vco", "vampyre" };
+const synths = [_][]const u8{ "sh101", "acid_vco", "vampyre", "juno_dco" };
 
 test "what is on the list is there, but nothing that needs a second sound or only shows something" {
     // The list knows the first words by itself, and they are those of the rack.
@@ -338,6 +338,12 @@ test "what an MPC reads is JSON, and agrees with what the plug-in says" {
             }
         }
     }
+}
+
+test "Spectral Freeze keeps MIX first and appends the four resonator controls once" {
+    const order = effects.settings(.spectral_freeze);
+    try t.expectEqualSlices(usize, &.{ 11, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 13, 14, 15 }, order);
+    try t.expectEqualStrings("MIX", fx.params(.spectral_freeze)[order[0]].name);
 }
 
 test "settings read as they do in the rack" {

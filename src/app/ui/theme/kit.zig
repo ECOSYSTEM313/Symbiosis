@@ -23,8 +23,9 @@ pub const Kit = enum {
     laboratory,
     arcade,
     cyber,
+    signals,
 
-    pub const names = [_][]const u8{ "60s", "70s", "80s", "90s", "MODERN", "TOY", "50s", "HI-FI", "CONSOLE", "SYNTHWAVE", "IRON", "MINIMAL", "LAB", "ARCADE", "CYBER" };
+    pub const names = [_][]const u8{ "60s", "70s", "80s", "90s", "MODERN", "TOY", "50s", "HI-FI", "CONSOLE", "SYNTHWAVE", "IRON", "MINIMAL", "LAB", "ARCADE", "CYBER", "SIGNALS" };
     pub const about = [_][]const u8{
         "Bakelite and brass, needles on warm paper",
         "Fluted aluminium, chrome faders, plasma bars",
@@ -41,6 +42,7 @@ pub const Kit = enum {
         "Test gear with scales and glass windows",
         "Loud sweets and big blocks",
         "Segments, brackets and light through wire",
+        "Field sets: pointers over engraved scales and screws",
     };
     pub fn parts(k: Kit) Parts {
         return switch (k) {
@@ -59,6 +61,7 @@ pub const Kit = enum {
             .laboratory => .{ .knob = .dial, .fader = .lens, .meter = .needle, .face = .stripe, .edge = .hairline },
             .arcade => .{ .knob = .jewel, .fader = .candy, .meter = .pearls, .face = .candy, .edge = .neon },
             .cyber => .{ .knob = .segment, .fader = .ribbon, .meter = .spectrum, .face = .wire, .edge = .brackets },
+            .signals => .{ .knob = .signal, .fader = .field, .meter = .needle, .face = .stripe, .edge = .hairline },
         };
     }
 };
@@ -125,6 +128,7 @@ fn own(kit: Kit) Palette {
         .laboratory => .{ .glass = 0x0e1512, .core = 0x0e1512, .raised = 0x314039, .line = 0x485c52, .trim = 0x8fb0a0, .text = 0xe9f4ee, .muted = 0x9fb6aa, .accent = 0x78f0a8, .fine = 0x78f0a8, .warn = 0xf2d266, .clip = 0xf4634e, .paper = 0xd6e2c8, .print = 0x1f3326, .needle = 0x1f3326, .body = 0x222c27, .cap = 0x5d7268, .mark = 0xf2f8f4 },
         .arcade => .{ .glass = 0x14102a, .core = 0x14102a, .raised = 0x342a66, .line = 0x50429a, .trim = 0xffd23f, .text = 0xfffbf0, .muted = 0xbdb4e6, .accent = 0x52e8ff, .fine = 0x5cf58a, .warn = 0xffd23f, .clip = 0xff4766, .paper = 0x1d1740, .print = 0xfff1b8, .needle = 0xffd23f, .body = 0x2b2258, .cap = 0xffe9a8, .mark = 0x241c4a },
         .cyber => .{ .glass = 0x050b10, .core = 0x050b10, .raised = 0x14303a, .line = 0x1f4a58, .trim = 0x00e5ff, .text = 0xe4fbff, .muted = 0x80b4c0, .accent = 0x00e5ff, .fine = 0x39ffb0, .warn = 0xfff04d, .clip = 0xff2e63, .paper = 0x071218, .print = 0x00e5ff, .needle = 0x00e5ff, .body = 0x0a161d, .cap = 0x14303a, .mark = 0xe4fbff },
+        .signals => .{ .glass = 0x10140e, .core = 0x161a12, .raised = 0x3c4334, .line = 0x59624c, .trim = 0xb7974f, .text = 0xeee5c6, .muted = 0xb4ae92, .accent = 0xffbe55, .fine = 0x7dffa0, .warn = 0xffbe55, .clip = 0xe0402c, .paper = 0xd9cda8, .print = 0x22261c, .needle = 0x8c2416, .body = 0x1b1a18, .cap = 0x35332f, .mark = 0xeee5c6 },
     };
 }
 /// The colors that a part gets in a skin.
@@ -138,7 +142,7 @@ pub fn palette(skin: *const Skin) Palette {
         p.muted = skin.get(.soft);
         p.accent = skin.get(.teal);
         p.trim = switch (skin.kit) {
-            .fifties, .sixties, .seventies => p.trim,
+            .fifties, .sixties, .seventies, .signals => p.trim,
             else => skin.get(.teal),
         };
         // Lamps light up on dark glass, so they are never as dark as text on paper.

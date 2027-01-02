@@ -18,11 +18,12 @@ pub fn settings(comptime kind: fx.Kind) []const usize {
         const T = fx.Effect(kind);
         var order: [T.list.len]usize = undefined;
         var n: usize = 0;
-        if (T.info.mix != null) {
-            order[0] = T.list.len - 1;
+        if (T.mix_slot) |i| {
+            order[0] = i;
             n = 1;
         }
         for (0..T.info.params.len) |i| {
+            if (T.mix_slot == i) continue;
             order[n] = i;
             n += 1;
         }

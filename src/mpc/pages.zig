@@ -47,7 +47,9 @@ pub fn deviceOf(a: Alloc, e: *const List.Entry) !Device {
     const d = Shelf.byWord(e.word) orelse return error.NoSuchDevice;
     const core = try Core.create(a, d, 44100);
     defer core.destroy();
-    for (core.params, 1..) |*p, n| {
+    const order = @import("synth.zig").Order.init(core);
+    for (1..core.params.len + 1) |n| {
+        const p = &core.params[order.index(n - 1)];
         var k = knobOf(n, p.about);
         k.part = p.part;
         try knobs.append(a, k);

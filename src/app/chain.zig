@@ -743,7 +743,13 @@ fn bridge(s: *Session, m: *const Module) void {
 /// Removes a module.
 pub fn takeOut(s: *Session, id: u32) void {
     const m = s.patch.find(id) orelse return;
-    if (m.switches()) bridge(s, m) else if (m.kind == .zones or m.kind == .blend) pass(s, m);
+    if (m.switches()) {
+        bridge(s, m);
+    } else if (m.kind == .zones or m.kind == .blend) {
+        pass(s, m);
+    } else {
+        Session.PadChain.detachPart(s, m);
+    }
     s.drop(id);
 }
 /// Which track's chain an effect or a MIDI device stands in.

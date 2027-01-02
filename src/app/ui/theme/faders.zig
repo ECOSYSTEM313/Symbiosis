@@ -1,7 +1,8 @@
-//! Twenty caps for the long faders of the desk.
+//! Twenty-one caps for the long faders of the desk.
 const std = @import("std");
 const Screen = @import("../../screen.zig");
 const Palette = @import("kit.zig").Palette;
+const hardware = @import("hardware.zig");
 
 pub const Fader = enum {
     wedge,
@@ -24,8 +25,9 @@ pub const Fader = enum {
     stripe,
     hairline,
     ribbed,
+    field,
 
-    pub const names = [_][]const u8{ "Wedge", "Chrome", "Saddle", "Flat", "Wood", "Pebble", "Broadcast", "Lever", "British", "Neon", "Tee", "Knife", "Block", "Dome", "Ribbon", "Lens", "Candy", "Stripe", "Hairline", "Ribbed Neon" };
+    pub const names = [_][]const u8{ "Wedge", "Chrome", "Saddle", "Flat", "Wood", "Pebble", "Broadcast", "Lever", "British", "Neon", "Tee", "Knife", "Block", "Dome", "Ribbon", "Lens", "Candy", "Stripe", "Hairline", "Ribbed Neon", "Field" };
 };
 pub const cap_height: i32 = 32;
 pub const cap_width: i32 = 42;
@@ -250,6 +252,16 @@ pub fn draw(g: *Screen, what: Fader, p: *const Palette, x: i32, y: i32, ink: u32
             g.tint(left + 3, y - 4, cap_width - 6, 8, lit, 36);
             g.tint(left + 4, y - 2, cap_width - 8, 4, lit, 80);
             g.rect(left + 5, y - 1, wide, 2, lit);
+        },
+        .field => {
+            // A square block of bakelite held by two screws, with an engraved index.
+            const wide = cap_width - 8;
+            g.rect(left + 4, at, wide, cap_height, p.body);
+            g.rect(left + 4, at, wide, 2, Screen.mix(p.body, 0xffffff, 1, 5));
+            g.rect(left + 4, at + cap_height - 2, wide, 2, Screen.mix(p.body, 0x000000, 1, 2));
+            g.rect(left + 4, y - 3, wide, 6, if (main) p.trim else p.mark);
+            g.rect(left + 4, y - 1, wide, 2, ink);
+            for ([_]i32{ at + 7, at + cap_height - 7 }) |dy| hardware.screw(g, x, dy, Screen.mix(p.body, 0x000000, 1, 2));
         },
     }
 }
