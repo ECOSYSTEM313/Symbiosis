@@ -1390,7 +1390,7 @@ To try them side by side, open [Celestial](Celestial.symbiosis). Each track has 
 
 ### Vulcan1
 
-Choose **Instruments → Mono → [Dark Lord](../Rack/Dark%20Lord/README.md)** for bass and acid. Play overlapping notes for slide, raise velocity for accent or hold a note in Hive to hear cellular patterns.
+Choose **Instruments → Mono → [Witch King](../Rack/Witch%20King/README.md)** for bass and acid. Play overlapping notes for slide, raise velocity for accent or hold a note in Hive to hear cellular patterns.
 
 Choose **Instruments → Modular → [BODE 21 Choir](../Rack/BODE%2021/README.md)** for a playable 16-band vocoder. Hold a note in **Rack → 3U** and move the wheel to shift the formants. Try BODE 21 for switched capacitors or BODE 21 Drift for a clocked voltage sequence.
 
@@ -1640,7 +1640,11 @@ In the rack, each zone is a jack with notes, so it can also lead to a MIDI effec
 
 ## Audio effects
 
-Open **Audio effects → 80s FX** for the [ten stereo processors](EffectPanels.md#80s-fx). The [rack guide](../src/fx/80s/README.md) explains the routing, the 22 built-in presets and the fourteen programs in ECOFX 4. The same settings work in both Wide and 3U layouts.
+Open **Audio effects → Pedals → 70s** for [Wah701 and Fuzz701](EffectPanels.md#70s-pedals). Drag Wah701 to the left of Fuzz701 for a sweep that follows the original attack. Reverse them to filter the harmonics after clipping. Click the silver footswitch to switch a pedal out. Both pedals report 23 frames each for delay compensation. See the [circuit and control guide](../src/fx/Pedals/70s/README.md).
+
+Open **Audio effects → 80s FX** for the [eleven stereo processors](EffectPanels.md#80s-fx). The [rack guide](../src/fx/80s/README.md) explains the routing, the 30 built-in presets and the fourteen programs in ECOFX 4. The same settings work in both Wide and 3U layouts.
+
+For an echo that leaves space for the attack, start with [Tide Relay 80](EffectPanels.md#tide_relay80). Set **MODE** to Dynamic, **ROUTE** to Output and **MIX** to 30%. Raise **DUCK** and listen to the level of the repeats as the input decays. The display follows **TIME MS** or the selected division when **SYNC** is on. **HLD** lights while the buffer is held.
 
 Full-size panels appear in the [effects gallery](EffectPanels.md). Select a linked device name in the table to see its controls.
 

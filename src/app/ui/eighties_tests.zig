@@ -9,8 +9,9 @@ const expect = std.testing.expect;
 const equal = std.testing.expectEqual;
 const row = Session.rows - 2;
 const effects = [_]Module.Kind{
-    .ecofx4,      .harmonize80, .cut_bloom80, .copper_air80, .dusk_choir80,
-    .reel_mist80, .horizon80,   .vesper80,    .glass_nave80, .canal_loop80,
+    .ecofx4,       .harmonize80, .cut_bloom80, .copper_air80, .dusk_choir80,
+    .reel_mist80,  .horizon80,   .vesper80,    .glass_nave80, .canal_loop80,
+    .tide_relay80, .fuzz701,     .wah701,
 };
 
 fn setup() !Test {
@@ -133,4 +134,24 @@ test "80s FX audio cable connects by mouse and survives a panel style change" {
     try equal(to.id, cable.to);
     try equal(0, cable.output);
     try equal(0, cable.input);
+}
+
+test "70s Pedals footswitch operates the same bypass in both rack layouts" {
+    const t = try setup();
+    defer t.deinit();
+    const ui = t.ui;
+    for ([_]Module.Kind{ .fuzz701, .wah701 }) |kind| {
+        const m = try t.s.put(kind, row, t.s.strip().module.id);
+        defer t.s.drop(m.id);
+        for ([_]bool{ true, false }) |plate| {
+            rack.mode(ui, t.s, .panels, plate);
+            rack.reveal(ui, t.s, m.id);
+            ui.draw(t.s);
+            const b = rack.box(ui, m.id) orelse return error.MissingPanel;
+            const xy = try center(ui, b, .{ .power = m.id });
+            ui.down(t.s, xy[0], xy[1], 1);
+            ui.up(t.s, xy[0], xy[1]);
+            try equal(plate, m.off.load(.monotonic));
+        }
+    }
 }

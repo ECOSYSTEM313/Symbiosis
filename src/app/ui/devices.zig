@@ -6,6 +6,7 @@ const Session = @import("../session.zig");
 const Module = @import("../../rack/module.zig");
 const style = @import("style.zig");
 const Eighties = @import("eighties.zig");
+const Pedals = @import("pedals.zig");
 const panel = @import("panel.zig");
 const rack = @import("rack.zig");
 const Reins = @import("reins.zig");
@@ -152,6 +153,7 @@ pub fn draw(ui: *Ui, s: *const Session) void {
         const track = ui.look.dress(g, s, Ui.Theme.nameOf(m));
         defer ui.look.back(g, track);
         g.rect(x.x, y, x.w, h, style.panel);
+        if (Pedals.forKind(m.kind)) |f| f.shell(g, x.x, y, x.w, h);
         if (Eighties.forKind(m.kind)) |fx| fx.panel(g, x.x, y, x.w, h);
         g.frame(x.x, y, x.w, h, if (ui.focus == .device and ui.focus.device == x.id) style.bright else style.edge);
         ui.hit(x.x, y, x.w, h, .{ .title = x.id });

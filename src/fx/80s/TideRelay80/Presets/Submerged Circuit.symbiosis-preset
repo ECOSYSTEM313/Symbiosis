@@ -1,0 +1,29 @@
+{
+  "symbiosis_preset": 1,
+  "device": {
+    "id": 0,
+    "kind": "tide_relay80",
+    "row": 0,
+    "settings": [
+      {"name": "MODE", "value": 2},
+      {"name": "SYNC", "value": 0},
+      {"name": "TIME MS", "value": 2400},
+      {"name": "FEEDBACK", "value": 75},
+      {"name": "CROSS", "value": 90},
+      {"name": "HP HZ", "value": 90},
+      {"name": "LP HZ", "value": 3500},
+      {"name": "DRIVE", "value": 32},
+      {"name": "ROUTE", "value": 0},
+      {"name": "DUCK", "value": 32},
+      {"name": "THRESH DB", "value": -28},
+      {"name": "RELEASE MS", "value": 455},
+      {"name": "WAVE", "value": 0},
+      {"name": "RATE HZ", "value": 15},
+      {"name": "CENTS", "value": 9},
+      {"name": "INVERT", "value": 0},
+      {"name": "HOLD", "value": 0},
+      {"name": "CV AMT", "value": 50},
+      {"name": "MIX", "value": 45}
+    ]
+  }
+}

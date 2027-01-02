@@ -10,10 +10,11 @@ test "80s FX panel pictures" {
     const alloc = std.testing.allocator;
     const Shot = struct { kind: Module.Kind, circuit: ?i32 = null, path: ?[]const u8 = null };
     for ([_]Shot{
-        .{ .kind = .ecofx4 },                                              .{ .kind = .harmonize80 },                                     .{ .kind = .copper_air80 },                                      .{ .kind = .dusk_choir80 },
-        .{ .kind = .cut_bloom80 },                                         .{ .kind = .reel_mist80 },                                     .{ .kind = .canal_loop80 },                                      .{ .kind = .glass_nave80 },
-        .{ .kind = .horizon80 },                                           .{ .kind = .vesper80 },                                        .{ .kind = .chamber },                                           .{ .kind = .d1_pressure },
-        .{ .kind = .preamp, .circuit = 10, .path = "preamp-three-stage" }, .{ .kind = .preamp, .circuit = 11, .path = "preamp-bipolar" }, .{ .kind = .preamp, .circuit = 12, .path = "preamp-tube-bias" },
+        .{ .kind = .ecofx4 },                                          .{ .kind = .harmonize80 },                                       .{ .kind = .copper_air80 }, .{ .kind = .dusk_choir80 },
+        .{ .kind = .cut_bloom80 },                                     .{ .kind = .reel_mist80 },                                       .{ .kind = .canal_loop80 }, .{ .kind = .glass_nave80 },
+        .{ .kind = .horizon80 },                                       .{ .kind = .vesper80 },                                          .{ .kind = .chamber },      .{ .kind = .d1_pressure },
+        .{ .kind = .tide_relay80 },                                    .{ .kind = .fuzz701 },                                           .{ .kind = .wah701 },       .{ .kind = .preamp, .circuit = 10, .path = "preamp-three-stage" },
+        .{ .kind = .preamp, .circuit = 11, .path = "preamp-bipolar" }, .{ .kind = .preamp, .circuit = 12, .path = "preamp-tube-bias" },
     }) |shot| {
         const kind = shot.kind;
         const t = try Test.init();
@@ -35,7 +36,7 @@ test "80s FX panel pictures" {
         }
         try t.s.engine.publish(&t.s.patch);
         for ([_]bool{ false, true }) |plate| {
-            if (plate and @import("eighties.zig").forKind(kind) == null) continue;
+            if (plate and @import("eighties.zig").forKind(kind) == null and @import("pedals.zig").forKind(kind) == null) continue;
             Ui.rack.mode(ui, t.s, .panels, plate);
             Ui.rack.reveal(ui, t.s, m.id);
             ui.draw(t.s);

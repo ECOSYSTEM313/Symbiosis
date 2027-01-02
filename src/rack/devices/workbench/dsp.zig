@@ -5,7 +5,7 @@ const sig = @import("../../signal.zig");
 const lib = @import("primitives.zig");
 const Faraday = @import("../faraday1x/dsp.zig");
 const Vidar = @import("../vidar_e1/dsp.zig");
-const Dark = @import("../dark_lord/dsp.zig");
+const WitchKing = @import("../witch_king/dsp.zig");
 const Daphne = @import("../daphne_ex/dsp.zig");
 pub const Kind = lib.Kind;
 const Self = @This();
@@ -18,7 +18,7 @@ pub fn describe(k: Kind) *const Module.Descriptor {
             .digitalis_x => @import("../digitalis_x/modules.zig"),
             .substation01 => @import("../substation01/modules.zig"),
             .daphne_ex => @import("../daphne_ex/modules.zig"),
-            .dark_lord => @import("../dark_lord/modules.zig"),
+            .witch_king => @import("../witch_king/modules.zig"),
             .bode21 => @import("../bode21/modules.zig"),
             .scorpio900 => @import("../scorpio900/modules.zig"),
         }, @tagName(key)),
@@ -28,15 +28,15 @@ pub const Lane = union(enum) {
     east: Faraday,
     west: Vidar,
     pioneer: Daphne,
-    dark: Dark,
+    witch: WitchKing,
     bode: @import("../bode21/dsp.zig"),
     diy: @import("diy.zig"),
-    pub fn init(k: Kind, seed: u32, filters: ?*Dark.Bank) Lane {
+    pub fn init(k: Kind, seed: u32, filters: ?*WitchKing.Bank) Lane {
         return switch (family(k)) {
             .faraday1x => .{ .east = .{ .random = .{ .seed = seed } } },
             .vidar_e1 => .{ .west = .{ .random = .{ .seed = seed + 101 } } },
             .daphne_ex => .{ .pioneer = .{ .random = .{ .seed = seed + 997 } } },
-            .dark_lord => .{ .dark = .{ .filters = filters } },
+            .witch_king => .{ .witch = .{ .filters = filters } },
             .bode21 => .{ .bode = .{} },
             else => .{ .diy = .{ .random = .{ .seed = seed + 211 } } },
         };
@@ -50,7 +50,7 @@ pub const Lane = union(enum) {
 kind: Kind,
 memory: []f32 = &.{},
 // Keep the two oversampled filter banks out of every other workshop lane.
-banks: ?*[sig.voices]Dark.Bank = null,
+banks: ?*[sig.voices]WitchKing.Bank = null,
 lanes: [sig.voices]Lane = undefined,
 fn reset(s: *Self) void {
     for (&s.lanes, 0..) |*l, i| {
@@ -72,7 +72,7 @@ pub fn create(a: std.mem.Allocator, k: Kind, rate: f32) !*Self {
     s.* = .{ .kind = k };
     const size = Daphne.storage(k, rate);
     if (size != 0) s.memory = try a.alloc(f32, size * sig.voices);
-    if (k == .dl_filter) s.banks = try a.create([sig.voices]Dark.Bank);
+    if (k == .dl_filter) s.banks = try a.create([sig.voices]WitchKing.Bank);
     s.reset();
     return s;
 }

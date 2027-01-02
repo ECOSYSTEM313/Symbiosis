@@ -11,6 +11,7 @@ const drums = @import("drums");
 const Label = @import("../../rack/label.zig");
 const style = @import("style.zig");
 const Eighties = @import("eighties.zig");
+const Pedals = @import("pedals.zig");
 const stick = @import("stick.zig");
 const gauge = @import("gauge.zig");
 const motion = @import("motion.zig");
@@ -102,6 +103,7 @@ pub fn widthOf(kind: Module.Kind, lines: i32) i32 {
     return wide(kind, null, lines) + Ui.PolyVintage.rail(kind);
 }
 fn wide(kind: Module.Kind, m: ?*const Module, lines: i32) i32 {
+    if (Pedals.forKind(kind) != null) return Pedals.span;
     if (std.mem.findScalar(Module.Kind, &Module.Pocket.kinds, kind) != null) return Ui.Fm1.width;
     if (kind == .slice_x4) return Ui.SliceX4.width;
     if (kind == .cl1_morph) return Ui.Spectral.width;
@@ -193,6 +195,7 @@ pub fn ears(ui: *Ui, s: *const Session, i: usize, x: i32, y: i32) void {
 }
 /// Everything that can be turned on a module, from the top left corner.
 pub fn draw(ui: *Ui, s: *const Session, m: *const Module, origin: i32, y: i32, lines: i32) void {
+    if (Pedals.forKind(m.kind)) |f| return f.wide(ui, s, m, origin, y);
     const x = origin + Ui.PolyVintage.mini(ui, m, origin, y, lines);
     if (m.state == .pocket) return Ui.Fm1.draw(ui, s, m, x, y, lines);
     if (m.kind == .slice_x4) return Ui.SliceX4.compact(ui, s, m, x, y);
@@ -252,7 +255,8 @@ fn knobLabel(kind: Module.Kind, name: []const u8) []const u8 {
         if (std.mem.eql(u8, name, "Loop seed")) return "Seed";
         if (std.mem.eql(u8, name, "Fine cents")) return "Fine ct";
     }
-    if (kind == .flecks and std.mem.eql(u8, name, "THRESH DB")) return "THR dB";
+    if (kind == .tide_relay80 and std.mem.eql(u8, name, "RELEASE MS")) return "REL MS";
+    if ((kind == .tide_relay80 or kind == .flecks) and std.mem.eql(u8, name, "THRESH DB")) return "THR dB";
     if (kind == .canal_loop80 and std.mem.eql(u8, name, "OFFSET MS")) return "OFFS MS";
     if (kind == .canal_loop80 and std.mem.eql(u8, name, "TRIGGER DB")) return "TRIG DB";
     if (kind == .cut_bloom80 and std.mem.eql(u8, name, "ATTACK MS")) return "ATK MS";
@@ -275,7 +279,7 @@ pub fn setting(ui: *Ui, s: *const Session, m: *const Module, index: usize, x: i3
         ui.screen.frame(x + 1, y, w - 2, 49, if (has) style.teal else style.edge);
     }
     if (p.labels) |labels| {
-        if (Eighties.forKind(m.kind)) |fx| fx.select(&ui.screen, x, y, ui.alias orelse p.name, labels[@intCast(v)]) else choice(ui, x, y, ui.alias orelse if (m.kind == .drums) "CHOKE" else p.name, labels[@intCast(v)]);
+        if (Pedals.forKind(m.kind)) |f| f.select(&ui.screen, x, y, ui.alias orelse p.name, labels[@intCast(v)]) else if (Eighties.forKind(m.kind)) |fx| fx.select(&ui.screen, x, y, ui.alias orelse p.name, labels[@intCast(v)]) else choice(ui, x, y, ui.alias orelse if (m.kind == .drums) "CHOKE" else p.name, labels[@intCast(v)]);
         dot(ui, s, m, index, x + 2 * unit - 9, y + 8);
         for ([_]i32{ -1, 1 }, [_]i32{ x, x + unit }) |by, left| ui.hit(left, y, unit, 48, .{ .choice = .{ .setting = what, .by = by } });
         return;
@@ -291,7 +295,9 @@ pub fn setting(ui: *Ui, s: *const Session, m: *const Module, index: usize, x: i3
     var led: [48]u8 = undefined;
     const name = ui.alias orelse if (m.kind == .courier) nameOf(m, index).? else if (m.kind == .macros) (if (index < Module.Macros.count) Reins.nameOf(s, m.id, index, &led) else null) orelse p.name else if (own) |k| m.state.plugin.knobName(k) orelse if (m.state.plugin.core == null) p.name else "-" else if (built) |z| (z.knobName(index) orelse return) else if (amount(m, index)) |of| style.print(&push, "±{s}", .{style.brief(&brief, of, 7)}) else if (m.kind == .drums) p.name[0..std.mem.findScalar(u8, p.name, ' ').?] else p.name;
     const says = if (learning) "MOVE IT" else if (!turning) knobLabel(m.kind, name) else if (own) |k| actual(m.state.plugin, k, v, &buf) else if (built) |z| z.shown(index, v, &buf) else if (m.kind == .courier) Courier.shown(m, index, v, &buf) else shown(p, v, &buf);
-    if (Eighties.forKind(m.kind)) |fx| {
+    if (Pedals.forKind(m.kind)) |f| {
+        f.control(&ui.screen, x, y, says, m.shareAt(index, m.heard(index)), turning, index == 1);
+    } else if (Eighties.forKind(m.kind)) |fx| {
         fx.control(&ui.screen, x, y, says, m.shareAt(index, m.heard(index)), turning, std.mem.eql(u8, p.name, "MIX"));
     } else {
         ui.screen.center(.small, x + unit / 2, y + 7, if (learning) style.cv else if (turning) style.bright else style.dim, if (own != null) style.brief(&brief, says, 8) else fit(says, 8), 0);

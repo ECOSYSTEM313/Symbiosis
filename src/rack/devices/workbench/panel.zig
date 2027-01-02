@@ -92,7 +92,7 @@ fn finish(k: kit.Kind) Finish {
     return switch (kit.family(k)) {
         .faraday1x => .{ .body = night, .ink = 0xf5f0de, .accent = sea, .rule = 0x476778, .cell = 0x203747, .mark = 0xffbf65, .footer = "F A R A D A Y    /    1X" },
         .vidar_e1 => .{ .body = paper, .ink = 0x1c2531, .accent = brick, .rule = 0x9d9a90, .cell = paper, .mark = 0x205894, .footer = "V I D A R    /    E1" },
-        .dark_lord => .{ .body = 0x1b161f, .ink = 0xffebd9, .accent = 0xff6750, .rule = 0x80515c, .cell = 0x332334, .mark = 0xffc066, .footer = "D A R K    /    L O R D" },
+        .witch_king => .{ .body = 0x1b161f, .ink = 0xffebd9, .accent = 0xff6750, .rule = 0x80515c, .cell = 0x332334, .mark = 0xffc066, .footer = "W I T C H    /    K I N G" },
         .bode21 => .{ .body = 0x192531, .ink = 0xffedce, .accent = 0xffc34a, .rule = 0x5e7283, .cell = 0x253748, .mark = 0x73ecf2, .footer = "B O D E    /    21" },
         .daphne_ex => .{ .body = 0x352837, .ink = 0xffedc7, .accent = 0xffae80, .rule = 0x896377, .cell = 0x493548, .mark = 0x99e4cb, .footer = "D A P H N E    /    E X" },
         .digitalis_x => .{ .body = 0x202039, .ink = 0xf6f3ff, .accent = 0x93d7ff, .rule = 0x625e89, .cell = 0x303052, .mark = 0xff99bd, .footer = "D I G I T A L I S    /    X" },

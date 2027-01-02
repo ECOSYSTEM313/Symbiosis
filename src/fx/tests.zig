@@ -1697,7 +1697,7 @@ test "80s FX returns stay finite, sound and agree across split blocks" {
     const z = try alloc.alloc(Pair, x.len);
     defer alloc.free(z);
     hiss(x, 42, 0.2);
-    for ([_]fx.Kind{ .ecofx4, .harmonize80, .copper_air80, .dusk_choir80, .cut_bloom80, .reel_mist80, .horizon80, .vesper80, .glass_nave80, .canal_loop80 }) |kind| {
+    for ([_]fx.Kind{ .ecofx4, .harmonize80, .copper_air80, .dusk_choir80, .cut_bloom80, .reel_mist80, .horizon80, .vesper80, .glass_nave80, .canal_loop80, .tide_relay80, .fuzz701, .wah701 }) |kind| {
         errdefer std.debug.print("80s FX {t}\n", .{kind});
         var full = try Rig.init(kind);
         defer full.deinit();
@@ -1778,4 +1778,23 @@ test "80s FX held sampler excludes live input and the ensemble opens a mono sour
     var rms: f64 = 0;
     for (z) |v| rms += @reduce(.Add, v * v);
     try expect(rms > 0.1);
+}
+
+test "70s Pedals dry level is sample exact at reported latency through both inserts" {
+    var input: [512]Pair = undefined;
+    hiss(&input, 421, 0.7);
+    var first: [input.len]Pair = undefined;
+    var second: [input.len]Pair = undefined;
+    var delay: usize = 0;
+    for ([_]fx.Kind{ .wah701, .fuzz701 }, 0..) |kind, i| {
+        var unit = try Rig.init(kind);
+        defer unit.deinit();
+        unit.set("MIX", 0);
+        const latency = fx.behind(kind, unit.values[0..fx.params(kind).len], rate);
+        try equal(23, latency);
+        delay += latency;
+        const out = if (i == 0) &first else &second;
+        unit.run(if (i == 0) &input else &first, out, .{ .block = 7, .cv = 0.4 });
+        for (out, 0..) |sample, index| try equal(if (index < delay) both(0) else input[index - delay], sample);
+    }
 }

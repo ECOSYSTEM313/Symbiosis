@@ -9,6 +9,7 @@ const Screen = @import("../screen.zig");
 const Cables = @import("cables.zig");
 const style = @import("style.zig");
 const Eighties = @import("eighties.zig");
+const Pedals = @import("pedals.zig");
 const Minerva1 = @import("../../rack/devices/minerva1/panel.zig");
 const Romulus1 = @import("../../rack/devices/romulus1/panel.zig");
 const Bench = @import("../../rack/devices/workbench/panel.zig");
@@ -184,7 +185,7 @@ pub fn place(ui: *Ui, s: *const Session) void {
         const out = many(m, true, d.out.len);
         // On a faceplate the outputs have a line of their own.
         const jacks = if (ui.faceplates) @max(in, out) else in + out;
-        const body = if (ui.faceplates and Module.minerva1Of(m.kind) != null) @as(i32, 360) else if (ui.faceplates and Module.romulus1Of(m.kind) != null) @as(i32, 360) else if (ui.faceplates and (Module.workshopOf(m.kind) != null or Module.flyOf(m.kind) != null or Module.primo1Of(m.kind) != null)) @as(i32, 360) else if (ui.faceplates and Module.apollo1Of(m.kind) != null) @as(i32, 360) else if (ui.faceplates and Module.vulcanOf(m.kind) != null) @as(i32, 360) else if (ui.faceplates and Module.fusionOf(m.kind) != null) Fusion.width(m) else if (ui.faceplates and (m.kind == .cardea6 or m.kind == .fons4)) @as(i32, 1440) else if (ui.faceplates and !Coast.active(s, m) and Classic.skin(s, m) != null) Classic.width(m) else panel.width(m, lines) + 8;
+        const body = if (ui.faceplates and Pedals.forKind(m.kind) != null) bay_w else if (ui.faceplates and Module.minerva1Of(m.kind) != null) @as(i32, 360) else if (ui.faceplates and Module.romulus1Of(m.kind) != null) @as(i32, 360) else if (ui.faceplates and (Module.workshopOf(m.kind) != null or Module.flyOf(m.kind) != null or Module.primo1Of(m.kind) != null)) @as(i32, 360) else if (ui.faceplates and Module.apollo1Of(m.kind) != null) @as(i32, 360) else if (ui.faceplates and Module.vulcanOf(m.kind) != null) @as(i32, 360) else if (ui.faceplates and Module.fusionOf(m.kind) != null) Fusion.width(m) else if (ui.faceplates and (m.kind == .cardea6 or m.kind == .fons4)) @as(i32, 1440) else if (ui.faceplates and !Coast.active(s, m) and Classic.skin(s, m) != null) Classic.width(m) else panel.width(m, lines) + 8;
         const w = widthFor(ui, @max(body, jacks * unit + 8, head, if (ui.faceplates) Coast.minimum(m.kind) else 0));
         stand(ui, .{ .id = p.id, .kind = kind, .x = ends[p.row], .y = top + @as(i32, p.row) * pitch(ui), .w = w, .row = p.row, .plate = ui.faceplates, .lines = @intCast(lines) });
         ends[p.row] += w + apart;
@@ -570,6 +571,7 @@ pub fn drawHead(ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32, w:
         right -= 40;
     }
     const focused = ui.focus == .device and ui.focus.device == m.id;
+    if (Pedals.forKind(m.kind)) |f| return f.heading(g, x, y, right - x, m.off.load(.monotonic));
     if (Eighties.forKind(m.kind)) |fx| return fx.title(g, m, x, y, right - x, focused);
     const name = if (m.kind == .track or m.kind == .tape or m.kind == .channel) blk: {
         const i = s.stripOf(m.id) orelse break :blk m.title();
@@ -653,6 +655,11 @@ fn drawModule(ui: *Ui, s: *const Session, b: *Box) void {
     _ = ui.look.dress(g, s, Ui.Theme.nameOf(m));
     const h = height(ui);
     g.rect(b.x, b.y, b.w, h, style.panel);
+    const stomp = Pedals.forKind(m.kind);
+    if (stomp) |f| {
+        f.shell(g, b.x, b.y, b.w, h);
+        if (!b.plate) f.foot(g, b.x, b.y, b.w);
+    }
     const retro = Eighties.forKind(m.kind);
     if (retro) |fx| {
         fx.panel(g, b.x, b.y, b.w, h);
@@ -677,12 +684,12 @@ fn drawModule(ui: *Ui, s: *const Session, b: *Box) void {
     const apollo1 = b.plate and Module.apollo1Of(m.kind) != null;
     const vulcan = b.plate and Module.vulcanOf(m.kind) != null;
     const fusion = b.plate and Module.fusionOf(m.kind) != null;
-    if (minerva1) Minerva1.draw(ui, s, m, b.x, b.y, b.w) else if (romulus1) Romulus1.draw(ui, s, m, b.x, b.y, b.w) else if (bench) Bench.draw(ui, s, m, b.x, b.y, b.w) else if (fly) Fly.draw(ui, s, m, b.x, b.y, b.w) else if (primo1) Primo1.draw(ui, s, m, b.x, b.y, b.w) else if (apollo1) Apollo1.draw(ui, s, m, b.x, b.y, b.w) else if (vulcan) Vulcan.draw(ui, s, m, b.x, b.y, b.w) else if (fusion) Fusion.draw(ui, s, m, b.x, b.y, b.w) else if (fons4) Putney.draw(ui, s, m, b.x, b.y, b.w) else if (twin) Meridian.draw(ui, s, m, b.x, b.y, b.w) else if (classic) |face| Classic.draw(ui, s, m, face, b.x, b.y, b.w) else if (coast) Coast.draw(ui, s, m, b.x, b.y, b.w) else panel.draw(ui, s, m, b.x + 4 + spare, b.y + 24, b.lines);
+    if (b.plate and stomp != null) stomp.?.plate(ui, s, m, b.x, b.y, b.w) else if (minerva1) Minerva1.draw(ui, s, m, b.x, b.y, b.w) else if (romulus1) Romulus1.draw(ui, s, m, b.x, b.y, b.w) else if (bench) Bench.draw(ui, s, m, b.x, b.y, b.w) else if (fly) Fly.draw(ui, s, m, b.x, b.y, b.w) else if (primo1) Primo1.draw(ui, s, m, b.x, b.y, b.w) else if (apollo1) Apollo1.draw(ui, s, m, b.x, b.y, b.w) else if (vulcan) Vulcan.draw(ui, s, m, b.x, b.y, b.w) else if (fusion) Fusion.draw(ui, s, m, b.x, b.y, b.w) else if (fons4) Putney.draw(ui, s, m, b.x, b.y, b.w) else if (twin) Meridian.draw(ui, s, m, b.x, b.y, b.w) else if (classic) |face| Classic.draw(ui, s, m, face, b.x, b.y, b.w) else if (coast) Coast.draw(ui, s, m, b.x, b.y, b.w) else panel.draw(ui, s, m, b.x + 4 + spare, b.y + 24, b.lines);
     b.end = ui.count;
     if (fly) Fly.keys(ui, m, b.x, b.y, b.w);
     targets(ui, s, b);
     if (b.kind == .wolf16) panel.drawSample(ui, m, b.x + 4 + spare + 3 * unit + 8, b.y + 134);
-    if (retro == null and b.plate and !coast and !twin and !fons4 and !fusion and !minerva1 and !romulus1 and !bench and !fly and !primo1 and !apollo1 and !vulcan and classic == null) drawFoot(g, m, b, if (s.stripOf(b.id)) |i| style.tracks[s.strips.items[i].number] else style.teal);
+    if (stomp == null and retro == null and b.plate and !coast and !twin and !fons4 and !fusion and !minerva1 and !romulus1 and !bench and !fly and !primo1 and !apollo1 and !vulcan and classic == null) drawFoot(g, m, b, if (s.stripOf(b.id)) |i| style.tracks[s.strips.items[i].number] else style.teal);
     for ([_]bool{ false, true }) |output| for (if (output) d.out else d.in, 0..) |port, i| {
         if (!m.shows(output, i)) continue;
         var buf: [64]u8 = undefined;
@@ -702,6 +709,11 @@ pub fn drawJack(ui: *Ui, s: *const Session, m: *const Module, j: Jack, at: [2]i3
     };
     // While a cable is in hand, the jacks where it fits light up.
     const fits = ui.drag == .cable and between(s, ui.drag.cable.end, j) != null;
+    if (Pedals.forKind(m.kind)) |f| {
+        f.jack(g, at, name, j.output, fits);
+        ui.hit(at[0] - unit / 2, at[1] - 14, unit, 42, .{ .jack = j });
+        return;
+    }
     if (Eighties.forKind(m.kind)) |fx| {
         fx.jack(g, at, name, j.output, fits);
         ui.hit(at[0] - unit / 2, at[1] - 14, unit, 42, .{ .jack = j });

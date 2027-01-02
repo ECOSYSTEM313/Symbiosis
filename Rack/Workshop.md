@@ -15,7 +15,7 @@ To try the hybrid, choose Folded Ramp and click **Open**. A curved saw oscillato
 
 ## Mono bass and circuit modeling
 
-[Dark Lord](Dark%20Lord/README.md) includes five playable Mono chains. Combine Source, Strike and Forge with BODE 21 patches. Hive shows how Colony and Crossbar control pitch, accent and waveform routing. Set `WRITE_DARK=1` in the cabinet tests to generate the projects and chains. [Circuit Bench](../Docs/CircuitBench.md) in Studio turns connected resistors and capacitors into a Protein effect.
+[Witch King](Witch%20King/README.md) includes five playable Mono chains. Combine Source, Strike and Forge with BODE 21 patches. Hive shows how Colony and Crossbar control pitch, accent and waveform routing. Set `WRITE_WITCH_KING=1` in the cabinet tests to generate the projects and chains. [Circuit Bench](../Docs/CircuitBench.md) in Studio turns connected resistors and capacitors into a Protein effect.
 
 ## Spectral processing and clocked voltages
 

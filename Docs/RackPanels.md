@@ -4,7 +4,7 @@
 
 Select an image to open the original at full resolution.
 
-[Dark Lord](#dark-lord) · [BODE 21](#bode-21) · [Dark Lord Hive](#dark-lord-hive) · [BODE 21 Choir](#bode-21-choir) · [BODE 21 Drift](#bode-21-drift)
+[Witch King](#witch-king) · [BODE 21](#bode-21) · [Witch King Hive](#witch-king-hive) · [BODE 21 Choir](#bode-21-choir) · [BODE 21 Drift](#bode-21-drift)
 
 [Daphne EX](#daphne-ex) · [Digitalis X](#digitalis-x) · [Substation 01](#substation-01) · [Scorpio 900](#scorpio-900) · [Faraday 1X](#faraday-1x)
 
@@ -18,11 +18,11 @@ Select an image to open the original at full resolution.
 
 [Plug-ins in and out](#plug-ins-in-and-out)
 
-## Dark Lord
+## Witch King
 
-[Guide](../Rack/Dark%20Lord/README.md) · [All panels](#rack-panels)
+[Guide](../Rack/Witch%20King/README.md) · [All panels](#rack-panels)
 
-[![Dark Lord — Dark Lord](../Rack/Dark%20Lord/Preview/Dark%20Lord.png)](../Rack/Dark%20Lord/Preview/Dark%20Lord.png)
+[![Witch King — Witch King](../Rack/Witch%20King/Preview/Witch%20King.png)](../Rack/Witch%20King/Preview/Witch%20King.png)
 
 ## BODE 21
 
@@ -30,11 +30,11 @@ Select an image to open the original at full resolution.
 
 [![BODE 21 — BODE 21](../Rack/BODE%2021/Preview/BODE%2021.png)](../Rack/BODE%2021/Preview/BODE%2021.png)
 
-## Dark Lord Hive
+## Witch King Hive
 
-[Guide](../Rack/Dark%20Lord/README.md#hive) · [All panels](#rack-panels)
+[Guide](../Rack/Witch%20King/README.md#hive) · [All panels](#rack-panels)
 
-[![Dark Lord Hive — Dark Lord Hive](../Rack/Dark%20Lord/Preview/Dark%20Lord%20Hive.png)](../Rack/Dark%20Lord/Preview/Dark%20Lord%20Hive.png)
+[![Witch King Hive — Witch King Hive](../Rack/Witch%20King/Preview/Witch%20King%20Hive.png)](../Rack/Witch%20King/Preview/Witch%20King%20Hive.png)
 
 ## BODE 21 Choir
 

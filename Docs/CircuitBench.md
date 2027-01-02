@@ -2,11 +2,11 @@
 
 Choose **Studio → Lab → Circuit Bench**. In a Protein editor choose **Bench**. From Pure Data, return to the Lab start page with **New**. **Back** returns to the previous Lab view. The circuit drawing is a separate local workspace. Save the drawing before closing Symbiosis.
 
-[![Circuit Bench](../Rack/Dark%20Lord/Preview/Bench.png)](../Rack/Dark%20Lord/Preview/Bench.png)
+[![Circuit Bench](../Rack/Witch%20King/Preview/Bench.png)](../Rack/Witch%20King/Preview/Bench.png)
 
 ## Try the pulse coupling circuit
 
-The starting circuit uses the same nominal 100 nF capacitor and 68 kΩ resistor as [Dark Lord](../Rack/Dark%20Lord/README.md). The capacitor goes from **IN** to **OUT** and the resistor from **OUT** to **GND**. Its analog high-pass corner is about 23.4 Hz.
+The starting circuit uses the same nominal 100 nF capacitor and 68 kΩ resistor as [Witch King](../Rack/Witch%20King/README.md). The capacitor goes from **IN** to **OUT** and the resistor from **OUT** to **GND**. Its analog high-pass corner is about 23.4 Hz.
 
 1. Select the capacitor. Change its value with **/10**, **−1**, **+1** or **×10**. **Reset** restores the catalog value. R means ohms and nF means nanofarads.
 2. Drag a resistor from the left into empty space. Click its left pin, then **OUT** below the drawing. Choose **GND** for the right pin. With a 10 kΩ load the corner rises to about 183 Hz because both resistors draw current.
@@ -83,12 +83,12 @@ Four fixes came out of trying to use the same building blocks across the rack.
 - **Control units.** Automation smooths curved controls in log₂ space. A stored 880 Hz can read as 9.78 inside a processor if conversion is skipped. Minerva1, Romulus1, Primo1, Apollo1 and the Workshop adapter now use [panelValues](../src/rack/vintage.zig) before interpreting hertz and milliseconds.
 - **Voice lifetime.** The shared allocator has room for sixteen cards. Drift V8 still uses eight. Its test checks the eight keys and every unused card. Morph exposes a host-controllable one-to-six voice limit in poly mode. Stack behavior remains separate.
 - **Pressure and idle paths.** Fons4, Consus7 and Romulus1 now give pressure an audible destination. The graph follows known same-lane oscillator paths through closed amplifiers. [Sleep tests](../src/rack/devices/cabinet_sleep_tests.zig) cover parallel audio taps, separate amplifier inputs, bias, tails and ongoing modulation. This change does not put arbitrary effects to sleep.
-- **Pitch checks.** A period test needs to include the lowest divider. On MIDI 57 the lowest Dark Lord sub is 55 Hz. For a pattern such as Hive, the [voice tests](../src/rack/vintage_tests.zig) measure the actual steps across two different keys and compare against neighboring semitones.
+- **Pitch checks.** A period test needs to include the lowest divider. On MIDI 57 the lowest Witch King sub is 55 Hz. For a pattern such as Hive, the [voice tests](../src/rack/vintage_tests.zig) measure the actual steps across two different keys and compare against neighboring semitones.
 
 | Finding | Implemented | Next check |
 | --- | --- | --- |
 | Rack cables carry directed signals. Electrical connections share voltage and load their neighbors. | [Board](../src/analog/board.zig) records nets independently of layout. [Network](../src/analog/network.zig) solves the complete small passive circuit. | Compare the bridge’s modeled source and load with measurements from a physical build. |
-| Useful analog cells existed in several places. Their nominal part values were hard to discover. | [Parts](../src/analog/parts.zig) supplies the bench and Dark Lord. [Forge](../src/rack/devices/dark_lord/filters.zig) uses the existing diode, ladder, OTA and 3320 code. | Migrate other instruments incrementally with before/after transfer and timing tests. |
+| Useful analog cells existed in several places. Their nominal part values were hard to discover. | [Parts](../src/analog/parts.zig) supplies the bench and Witch King. [Forge](../src/rack/devices/witch_king/filters.zig) uses the existing diode, ladder, OTA and 3320 code. | Migrate other instruments incrementally with before/after transfer and timing tests. |
 | A feedback cable can add a sample. Inserting one between every simulated part changes a network. | [Transfer](../src/analog/transfer.zig) reduces the loaded network to stable first-order recurrences in one Protein. | Add automatic sample-rate recompilation and include the editable netlist in project exports. |
 | The original DAW review identified missing load visibility. | [LOAD](Load.md) shows sampled track and device costs. | Measure idle transitions on each family before extending effect sleep or parallel scheduling. |
 

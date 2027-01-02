@@ -31,11 +31,11 @@ pub const Entry = struct {
     }
 };
 pub const catalog = [_]Entry{
-    .{ .ref = "C18", .kind = .capacitor, .amount = diode_caps_nf[0], .tolerance = 5, .source = "Dark Lord / diode input" },
-    .{ .ref = "Ladder", .kind = .capacitor, .amount = diode_caps_nf[1], .tolerance = 5, .source = "Dark Lord / upper stages" },
-    .{ .ref = "C36", .kind = .capacitor, .amount = accent_nf, .tolerance = 10, .source = "Dark Lord / accent model" },
-    .{ .ref = "Pulse C", .kind = .capacitor, .amount = pulse_nf, .tolerance = 5, .source = "Dark Lord / AC coupling" },
-    .{ .ref = "Pulse R", .kind = .resistor, .amount = pulse_ohm, .tolerance = 1, .source = "Dark Lord / AC coupling" },
+    .{ .ref = "C18", .kind = .capacitor, .amount = diode_caps_nf[0], .tolerance = 5, .source = "Witch King / diode input" },
+    .{ .ref = "Ladder", .kind = .capacitor, .amount = diode_caps_nf[1], .tolerance = 5, .source = "Witch King / upper stages" },
+    .{ .ref = "C36", .kind = .capacitor, .amount = accent_nf, .tolerance = 10, .source = "Witch King / accent model" },
+    .{ .ref = "Pulse C", .kind = .capacitor, .amount = pulse_nf, .tolerance = 5, .source = "Witch King / AC coupling" },
+    .{ .ref = "Pulse R", .kind = .resistor, .amount = pulse_ohm, .tolerance = 1, .source = "Witch King / AC coupling" },
     .{ .ref = "R", .kind = .resistor, .amount = 10000, .tolerance = 1, .source = "General / metal film" },
     .{ .ref = "C", .kind = .capacitor, .amount = 10, .tolerance = 5, .source = "General / film" },
 };

@@ -72,7 +72,7 @@ def main():
     fields = 0
     # Match .name only where names do not double as compatibility keys.
     extra = re.compile(r'\.name\s*=\s*"([^"]*)"')
-    native_dirs = ("src/rack/devices/", "src/fx/80s/", "src/chrono/engines/polyphony/",
+    native_dirs = ("src/rack/devices/", "src/fx/80s/", "src/fx/Pedals/", "src/chrono/engines/polyphony/",
                    "src/app/premade.zig", "src/app/voice_keys.zig")
     for path in sorted((ROOT / "src").rglob("*.zig")):
         match_names = path.relative_to(ROOT).as_posix().startswith(native_dirs)
@@ -101,6 +101,7 @@ def main():
     pages.extend((ROOT / "Docs/EQS").glob("*.md"))
     pages.extend((ROOT / "CL1/Guides").glob("*.md"))
     pages.extend(p for p in (ROOT / "src/fx/80s").rglob("*.md") if "clap-1.2.6" not in p.parts)
+    pages.extend((ROOT / "src/fx/Pedals").rglob("*.md"))
     pages.extend((ROOT / "Instruments").rglob("README.md"))
     pages.extend((ROOT / "Rack").glob("*/README.md"))
     for path in sorted(pages):

@@ -44,18 +44,24 @@ fn factory(comptime kind: Module.Kind, comptime folder: []const u8, comptime nam
     inline for (names, 0..) |name, i| bank[i] = .{
         .sort = .brought,
         .name = name,
-        .embedded = .{ .kind = kind, .data = @embedFile("../fx/80s/" ++ folder ++ "/Presets/" ++ name ++ ending) },
+        .embedded = .{ .kind = kind, .data = @embedFile("../fx/" ++ folder ++ "/Presets/" ++ name ++ ending) },
     };
     return bank;
 }
-const glass_nave = factory(.glass_nave80, "Space80", &.{
+const tide_relay = factory(.tide_relay80, "80s/TideRelay80", &.{
+    "Detroit Dynamic", "Motor City Dub", "Tokyo Clock",           "Submerged Circuit",
+    "Chrome Repeater", "Warehouse Echo", "Electric Transmission", "Broken Clock",
+});
+const fuzz701 = factory(.fuzz701, "Pedals/70s", &.{ "Velvet Pair", "Starved Stack", "Twin Clippers" });
+const wah701 = factory(.wah701, "Pedals/70s", &.{ "Amber Bloom", "Brass Sweep", "Downstroke" });
+const glass_nave = factory(.glass_nave80, "80s/Space80", &.{
     "Detroit Cathedral", "Ghost Room",        "Dub Chamber",  "Submerged Hall",    "Electric Temple",
     "Industrial Steel",  "Minor Ninth Space", "Neon Chamber", "Frozen Atmosphere", "Blue Glass",
 });
-const nonlinear = factory(.cut_bloom80, "CutBloom80", &.{
+const nonlinear = factory(.cut_bloom80, "80s/CutBloom80", &.{
     "Detroit Nonlinear", "Motor City Snare", "Reverse Factory", "Chrome Clap", "Subway Impact", "Small Hours", "Spatial Impact",
 });
-const canal_loop = factory(.canal_loop80, "CutBloom80", &.{
+const canal_loop = factory(.canal_loop80, "80s/CutBloom80", &.{
     "Digital Dub", "Split Echo", "Endless Memory", "Time Collapse", "Locked Transmission",
 });
 
@@ -136,6 +142,9 @@ pub fn read(x: *Presets, alloc: Alloc, io: ?std.Io, m: *const Module) !void {
         .glass_nave80 => try list.appendSlice(a, &glass_nave),
         .cut_bloom80 => try list.appendSlice(a, &nonlinear),
         .canal_loop80 => try list.appendSlice(a, &canal_loop),
+        .tide_relay80 => try list.appendSlice(a, &tide_relay),
+        .fuzz701 => try list.appendSlice(a, &fuzz701),
+        .wah701 => try list.appendSlice(a, &wah701),
         else => {},
     };
     if (!x.chain and m.state == .plugin) {
@@ -390,7 +399,7 @@ test "DRUM CANYON keeps a 48-control legacy kit alongside a new preset with the 
 }
 
 test "80s FX loads every factory sound offline on the intended rack device" {
-    for ([_]Module.Kind{ .glass_nave80, .cut_bloom80, .canal_loop80 }, [_]usize{ 10, 7, 5 }) |kind, count| {
+    for ([_]Module.Kind{ .glass_nave80, .cut_bloom80, .canal_loop80, .tide_relay80, .fuzz701, .wah701 }, [_]usize{ 10, 7, 5, 8, 3, 3 }) |kind, count| {
         try testFactory(kind, count);
     }
 }

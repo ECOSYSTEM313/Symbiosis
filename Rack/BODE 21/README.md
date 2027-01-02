@@ -12,7 +12,7 @@ Choose **Instruments → Modular** and search for `BODE`. Open one of the three 
 
 ## Companion modules
 
-[Dark Lord Hive](../Dark%20Lord/README.md) demonstrates two additions to the original 21. **Colony** clocks a 16-cell pattern, with two gate taps, a pitch voltage, active-cell density and a change trigger. **Crossbar** routes four audio sources to four independent outputs. Set each row to the inputs you want to average, then adjust its gain. Both are in **Modules → Vintage circuits**.
+[Witch King Hive](../Witch%20King/README.md) demonstrates two additions to the original 21. **Colony** clocks a 16-cell pattern, with two gate taps, a pitch voltage, active-cell density and a change trigger. **Crossbar** routes four audio sources to four independent outputs. Set each row to the inputs you want to average, then adjust its gain. Both are in **Modules → Vintage circuits**.
 
 ## BODE 21
 

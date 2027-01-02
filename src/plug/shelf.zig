@@ -107,6 +107,7 @@ fn sortOf(kind: Module.Kind) Sort {
         .space => .space,
         .pitch, .voice => .pitch,
         .strips => .strip,
+        .seventies => if (kind == .wah701) .tone else .drive,
         .eighties => switch (kind) {
             .harmonize80 => .pitch,
             .copper_air80, .dusk_choir80 => .motion,

@@ -12,7 +12,7 @@ Symbiosis is not finished. It is built from source, the app is not yet signed or
 
 ## Contents
 
-[Effects gallery](Docs/EffectPanels.md) · [80s FX](Docs/EffectPanels.md#80s-fx) · [Poly gallery](Docs/PolyPanels.md) · [Rack gallery](Docs/RackPanels.md) · [Circuit Bench](Docs/CircuitBench.md)
+[Effects gallery](Docs/EffectPanels.md) · [70s pedals](Docs/EffectPanels.md#70s-pedals) · [80s FX](Docs/EffectPanels.md#80s-fx) · [Poly gallery](Docs/PolyPanels.md) · [Rack gallery](Docs/RackPanels.md) · [Circuit Bench](Docs/CircuitBench.md)
 
 - [Build it](#build-it)
 - [First steps](#first-steps)
@@ -213,7 +213,8 @@ Drag an effect onto a track, a return, a group or the master. The sound passes f
 
 | Kind | Devices |
 | --- | --- |
-| [80s FX](src/fx/80s/README.md) | Glass Nave 80, Cut Bloom 80, Canal Loop 80 and seven more stereo rack effects |
+| [Pedals → 70s](src/fx/Pedals/70s/README.md) | Fuzz701 and Wah701 with six presets and 4× oversampling. [Play the Witch King Tide project](src/fx/Pedals/README.md#play-both-pedals). |
+| [80s FX](src/fx/80s/README.md) | Tide Relay 80, Glass Nave 80, Cut Bloom 80, Canal Loop 80 and seven more stereo rack effects |
 | Dynamics | Boa D01, Vintage D02, Airlock D08 (gate), Firmament D09 (limiter), Tidemark D14 (loudness meter), and fourteen compressors named after stars |
 | EQ and filters | Peaks E08 (8 bands, with old equalizer models), Rivers E03, Passive E12, Moon Tide E14, Cube E16 |
 | Drive and amps | Glowworm X02 (preamp), Lodestone X03 (tape), Kiln X22 (clean saturator), Pedals X06, Tube Amp X07, Cabinet X08, Buttes X18 and Whales X19 (two amps at once) |
@@ -424,7 +425,8 @@ Effects, drums and samplers. [Browse the full-size effects panels](Docs/EffectPa
 
 | Picture | Device | What it is |
 | --- | --- | --- |
-| <a href="Docs/EffectPanels.md#80s-fx"><img src="Docs/EffectPanels/glass_nave80.png" alt="80s FX" width="220"></a> | [80s FX](Docs/EffectPanels.md#80s-fx) | Ten stereo effects with [wide and 3U panels](Docs/EffectPanels.md#80s-fx) and [listening studies](src/fx/80s/Research.md). |
+| <a href="Docs/EffectPanels.md#70s-pedals"><img src="Docs/EffectPanels/fuzz701.png" alt="Fuzz701" width="220"></a> | [70s pedals](Docs/EffectPanels.md#70s-pedals) | [Fuzz701](Docs/EffectPanels.md#fuzz701) models supply sag. [Wah701](Docs/EffectPanels.md#wah701) follows the attack or a control signal. |
+| <a href="Docs/EffectPanels.md#80s-fx"><img src="Docs/EffectPanels/tide_relay80.png" alt="80s FX" width="220"></a> | [80s FX](Docs/EffectPanels.md#80s-fx) | Eleven stereo effects with [wide and 3U panels](Docs/EffectPanels.md#80s-fx) and [listening studies](src/fx/80s/Research.md). |
 | <a href="Docs/EffectPanels.md#compressors"><img src="Docs/EffectPanels/vintage_comp.png" alt="Vintage compressors" width="220"></a> | [Vintage compressors](Docs/EffectPanels.md#compressors) · [Reference](Docs/compressors.md) | Vintage D02, paired gain stages and dynamics tools. |
 | <a href="Docs/EffectPanels.md#dual_compressor"><img src="Docs/EffectPanels/dual_compressor.png" alt="Dual Comp D03" width="220"></a> | [Dual Comp D03](Docs/EffectPanels.md#dual_compressor) · [Reference](Docs/DEVICE_REFERENCE.md#dynamics) | Two compressors with independent controls. |
 | <a href="Docs/EffectPanels.md#sirius"><img src="Docs/EffectPanels/sirius.png" alt="Star compressors" width="220"></a> | [Star compressors](Docs/EffectPanels.md#sirius) · [Reference](Docs/compressors.md) | Twelve compressor designs and two multi-model devices. |
@@ -450,13 +452,22 @@ Effects, drums and samplers. [Browse the full-size effects panels](Docs/EffectPa
 <!-- effect-previews -->
 
 <details>
-<summary>80s FX · 10 panels</summary>
+<summary>70s pedals · 2 panels</summary>
 
 | | | | |
 | :---: | :---: | :---: | :---: |
-| <a href="Docs/EffectPanels.md#glass_nave80"><img width="185" src="Docs/EffectPanels/glass_nave80.png" alt="Glass Nave 80"><br>Glass Nave 80</a> | <a href="Docs/EffectPanels.md#cut_bloom80"><img width="185" src="Docs/EffectPanels/cut_bloom80.png" alt="Cut Bloom 80"><br>Cut Bloom 80</a> | <a href="Docs/EffectPanels.md#canal_loop80"><img width="185" src="Docs/EffectPanels/canal_loop80.png" alt="Canal Loop 80"><br>Canal Loop 80</a> | <a href="Docs/EffectPanels.md#dusk_choir80"><img width="185" src="Docs/EffectPanels/dusk_choir80.png" alt="Dusk Choir 80"><br>Dusk Choir 80</a> |
-| <a href="Docs/EffectPanels.md#copper_air80"><img width="185" src="Docs/EffectPanels/copper_air80.png" alt="Copper Air 80"><br>Copper Air 80</a> | <a href="Docs/EffectPanels.md#harmonize80"><img width="185" src="Docs/EffectPanels/harmonize80.png" alt="Harmonize 80"><br>Harmonize 80</a> | <a href="Docs/EffectPanels.md#reel_mist80"><img width="185" src="Docs/EffectPanels/reel_mist80.png" alt="Reel Mist 80"><br>Reel Mist 80</a> | <a href="Docs/EffectPanels.md#ecofx4"><img width="185" src="Docs/EffectPanels/ecofx4.png" alt="ECOFX 4"><br>ECOFX 4</a> |
-| <a href="Docs/EffectPanels.md#horizon80"><img width="185" src="Docs/EffectPanels/horizon80.png" alt="Horizon T14"><br>Horizon T14</a> | <a href="Docs/EffectPanels.md#vesper80"><img width="185" src="Docs/EffectPanels/vesper80.png" alt="Vesper R12"><br>Vesper R12</a> |  |  |
+| <a href="Docs/EffectPanels.md#fuzz701"><img width="185" src="Docs/EffectPanels/fuzz701.png" alt="Fuzz701"><br>Fuzz701</a> | <a href="Docs/EffectPanels.md#wah701"><img width="185" src="Docs/EffectPanels/wah701.png" alt="Wah701"><br>Wah701</a> |  |  |
+
+</details>
+
+<details>
+<summary>80s FX · 11 panels</summary>
+
+| | | | |
+| :---: | :---: | :---: | :---: |
+| <a href="Docs/EffectPanels.md#tide_relay80"><img width="185" src="Docs/EffectPanels/tide_relay80.png" alt="Tide Relay 80"><br>Tide Relay 80</a> | <a href="Docs/EffectPanels.md#glass_nave80"><img width="185" src="Docs/EffectPanels/glass_nave80.png" alt="Glass Nave 80"><br>Glass Nave 80</a> | <a href="Docs/EffectPanels.md#cut_bloom80"><img width="185" src="Docs/EffectPanels/cut_bloom80.png" alt="Cut Bloom 80"><br>Cut Bloom 80</a> | <a href="Docs/EffectPanels.md#canal_loop80"><img width="185" src="Docs/EffectPanels/canal_loop80.png" alt="Canal Loop 80"><br>Canal Loop 80</a> |
+| <a href="Docs/EffectPanels.md#dusk_choir80"><img width="185" src="Docs/EffectPanels/dusk_choir80.png" alt="Dusk Choir 80"><br>Dusk Choir 80</a> | <a href="Docs/EffectPanels.md#copper_air80"><img width="185" src="Docs/EffectPanels/copper_air80.png" alt="Copper Air 80"><br>Copper Air 80</a> | <a href="Docs/EffectPanels.md#harmonize80"><img width="185" src="Docs/EffectPanels/harmonize80.png" alt="Harmonize 80"><br>Harmonize 80</a> | <a href="Docs/EffectPanels.md#reel_mist80"><img width="185" src="Docs/EffectPanels/reel_mist80.png" alt="Reel Mist 80"><br>Reel Mist 80</a> |
+| <a href="Docs/EffectPanels.md#ecofx4"><img width="185" src="Docs/EffectPanels/ecofx4.png" alt="ECOFX 4"><br>ECOFX 4</a> | <a href="Docs/EffectPanels.md#horizon80"><img width="185" src="Docs/EffectPanels/horizon80.png" alt="Horizon T14"><br>Horizon T14</a> | <a href="Docs/EffectPanels.md#vesper80"><img width="185" src="Docs/EffectPanels/vesper80.png" alt="Vesper R12"><br>Vesper R12</a> |  |
 
 </details>
 
@@ -601,9 +612,9 @@ Modular instruments and everything else in the rack. [Modular library](Rack/READ
 
 | Picture | Device | What it is |
 | --- | --- | --- |
-| <a href="Docs/RackPanels.md#dark-lord"><img src="Docs/PanelPreviews/rack-dark-lord.png" alt="Dark Lord" width="220"></a> | [Dark Lord](Rack/Dark%20Lord/README.md) | Mono acid bass with four filter families. |
+| <a href="Docs/RackPanels.md#witch-king"><img src="Docs/PanelPreviews/rack-witch-king.png" alt="Witch King" width="220"></a> | [Witch King (Bass Synth)](Rack/Witch%20King/README.md) | Mono acid bass with four filter families. |
 | <a href="Docs/RackPanels.md#bode-21"><img src="Docs/PanelPreviews/rack-bode-21.png" alt="BODE 21" width="220"></a> | [BODE 21](Rack/BODE%2021/README.md) | Vocoder, clocked filters and a signal routing matrix. |
-| <a href="Docs/RackPanels.md#dark-lord-hive"><img src="Docs/PanelPreviews/rack-dark-lord-hive.png" alt="Dark Lord Hive" width="220"></a> | [Dark Lord Hive](Rack/Dark%20Lord/README.md#hive) | A bass patch driven by the BODE 21 cellular sequencer. |
+| <a href="Docs/RackPanels.md#witch-king-hive"><img src="Docs/PanelPreviews/rack-witch-king-hive.png" alt="Witch King Hive" width="220"></a> | [Witch King Hive](Rack/Witch%20King/README.md#hive) | A bass patch driven by the BODE 21 cellular sequencer. |
 | <a href="Docs/RackPanels.md#bode-21-choir"><img src="Docs/PanelPreviews/rack-bode-21-choir.png" alt="BODE 21 Choir" width="220"></a> | [BODE 21 Choir](Rack/BODE%2021/README.md#bode-21-choir) | Matched analysis and synthesis banks. |
 | <a href="Docs/RackPanels.md#bode-21-drift"><img src="Docs/PanelPreviews/rack-bode-21-drift.png" alt="BODE 21 Drift" width="220"></a> | [BODE 21 Drift](Rack/BODE%2021/README.md#bode-21-drift) | Clocked register with quantized pitch. |
 | <a href="Docs/RackPanels.md#daphne-ex"><img src="Docs/PanelPreviews/rack-daphne-ex.png" alt="Daphne EX" width="220"></a> | [Daphne EX](Rack/Daphne%20EX/README.md) | Optical score and tape. |
@@ -640,7 +651,7 @@ Mixing, recording and playing live.
 
 | Picture | Device | What it is |
 | --- | --- | --- |
-| <a href="Docs/CircuitBench.md"><img src="Rack/Dark%20Lord/Preview/Bench.png" alt="Circuit Bench" width="220"></a> | [Circuit Bench](Docs/CircuitBench.md) | Build and measure a circuit in the Studio IDE. |
+| <a href="Docs/CircuitBench.md"><img src="Rack/Witch%20King/Preview/Bench.png" alt="Circuit Bench" width="220"></a> | [Circuit Bench](Docs/CircuitBench.md) | Build and measure a circuit in the Studio IDE. |
 | <a href="Docs/CircuitBench.md#offline-tests"><img src="Docs/CircuitTest.png" alt="Offline circuit test" width="220"></a> | [Offline circuit tests](Docs/CircuitBench.md#offline-tests) | Inspect a waveform, check the solver and compare a scope capture. |
 | <a href="Docs/GUIDE.md#mixing"><img src="src/app/assets/mix.png" alt="Mix and Mixer Window" width="220"></a> | [Mix and Mixer Window](Docs/GUIDE.md#mixing) | Channels, sends, VCAs, scenes. |
 | <a href="Docs/MIXING.md"><img src="src/app/assets/studio.png" alt="Mastering chain" width="220"></a> | [Mastering chain](Docs/MIXING.md) | Console, tape, limiter, loudness. |

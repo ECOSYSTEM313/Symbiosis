@@ -4,7 +4,7 @@
 
 Follow the [macOS setup](../README.md) for Zig 0.17.1. Build from the Symbiosis repository root with `zig build install`. Open a family below and double-click its **Open** launcher, or open a `.symbiosis` file directly. Select **Rack → 3U** to use the panels.
 
-[Dark Lord](Dark%20Lord/README.md) · [Open mono bass](Dark%20Lord/Open%20Dark%20Lord.command) · [Circuit Bench](../Docs/CircuitBench.md)
+[Witch King (Bass Synth)](Witch%20King/README.md) · [Open mono bass](Witch%20King/Open%20Witch%20King.command) · [Circuit Bench](../Docs/CircuitBench.md)
 
 [BODE 21](BODE%2021/README.md) · [Choir vocoder](BODE%2021/Preview/BODE%2021%20Choir.png) · [Open BODE 21](BODE%2021/Open%20BODE%2021.command)
 

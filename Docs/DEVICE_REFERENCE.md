@@ -19,6 +19,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 - [Delay and reverb](#delay-and-reverb)
 - [Pitch and resonance](#pitch-and-resonance)
 - [80s FX](#80s-fx)
+- [Pedals · 70s](#pedals--70s)
 - [Voice](#voice)
 - [Whole chains](#whole-chains)
 - [Oscillators](#oscillators)
@@ -6515,6 +6516,73 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | CV AMT | -100 to 100, 50 |
 | MIX | 0 to 100, 40 |
 
+### Tide Relay 80, Dynamic delay
+
+[View full panel](EffectPanels.md#tide_relay80)
+
+**In:** In (audio), Key (audio), Time (cv)<br>
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| MODE | Dynamic*, Drive Line, Clock |
+| SYNC | Off*, 1/32, 1/16T, 1/16, 1/8T, 1/16., 1/8, 1/4T, 1/8., 1/4, 1/4., 1/2, 1/2., 1 bar, 2 bars, 4 bars, 8 bars |
+| TIME MS | 5 to 4500, 375 |
+| FEEDBACK | -97 to 97, 48 |
+| CROSS | 0 to 100, 70 |
+| HP HZ | 15 to 1800, 95 |
+| LP HZ | 450 to 20000, 9800 |
+| DRIVE | 0 to 100, 24 |
+| ROUTE | Output*, Loop, Input, Orbit |
+| DUCK | 0 to 100, 65 |
+| THRESH DB | -60 to 0, -24 |
+| RELEASE MS | 15 to 2400, 215 |
+| WAVE | Sine*, Triangle, Drift, Envelope |
+| RATE HZ | 0.05 to 8, 0.38 |
+| CENTS | 0 to 60, 4 |
+| INVERT | Off*, On |
+| HOLD | Off*, On |
+| CV AMT | -100 to 100, 50 |
+| MIX | 0 to 100, 36 |
+
+## Pedals · 70s
+
+### Fuzz701, Battery fuzz
+
+[View full panel](EffectPanels.md#fuzz701)
+
+**In:** In (audio), Fuzz (cv)<br>
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| CORE | Pair*, Triple, Diodes |
+| FUZZ | 0 to 100, 38 |
+| BIAS | -100 to 100, 35 |
+| TONE | 0 to 100, 50 |
+| SAG | 0 to 100, 38 |
+| LEVEL DB | -30 to 6, -6 |
+| CV AMT | -100 to 100, 50 |
+| MIX | 0 to 100, 100 |
+
+### Wah701, Envelope wah
+
+[View full panel](EffectPanels.md#wah701)
+
+**In:** In (audio), Sweep (cv)<br>
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| CORE | Opto BP*, Opto LP, Opto HP, Coil, OTA BP, OTA LP, OTA HP |
+| BASE HZ | 70 to 2400, 240 |
+| SENS | 0 to 100, 45 |
+| SWEEP | -5 to 5, 3.8 |
+| PEAK | 0 to 100, 82 |
+| LFO | 0 to 10, 0 |
+| CV AMT | -100 to 100, 50 |
+| MIX | 0 to 100, 100 |
+
 ## Voice
 
 ### Larynx P05, Vocoder
@@ -10435,9 +10503,9 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | Row 4 | Off, A, B, AB, C, AC, BC, ABC, D*, AD, BD, ABD, CD, ACD, BCD, ABCD |
 | Gain 1 to 4 | 0 to 100, 100 |
 
-### Dark Lord Source, Dual core
+### Witch King Source, Dual core
 
-[View full panel](RackPanels.md#dark-lord)
+[View full panel](RackPanels.md#witch-king)
 
 **In:** Pitch (cv), PWM (cv)<br>
 **Out:** Mix (audio), Saw (audio), Pulse (audio), Sub (audio), Tri (audio)
@@ -10453,9 +10521,9 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | Tri | 0 to 100, 0 |
 | Sub | 0 to 100, 22 |
 
-### Dark Lord Strike, Accent + ADSR
+### Witch King Strike, Accent + ADSR
 
-[View full panel](RackPanels.md#dark-lord)
+[View full panel](RackPanels.md#witch-king)
 
 **In:** Gate (cv), Velo (cv), Touch (cv), Hit (cv)<br>
 **Out:** Sweep (cv), Amp (cv), Accent (cv), ADSR (cv)
@@ -10471,9 +10539,9 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | Sustain | 0 to 100, 86 |
 | Release | 4 to 3000, 76 |
 
-### Dark Lord Forge, VCF + VCA
+### Witch King Forge, VCF + VCA
 
-[View full panel](RackPanels.md#dark-lord)
+[View full panel](RackPanels.md#witch-king)
 
 **In:** In (audio), Env (cv), Amp (cv), Accent (cv), Mod (cv)<br>
 **Out:** Out (audio), VCF (audio), Charge (cv)

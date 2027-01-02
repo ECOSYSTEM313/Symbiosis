@@ -376,7 +376,7 @@ test "our devices have names of their own, and are found by what they are" {
     const all = std.enums.values(Module.Kind);
     for (all, 0..) |kind, i| {
         const shelf = Browser.shelfOf(kind) orelse continue;
-        const effect = shelf == .midi or shelf.above() == .effects;
+        const effect = shelf == .midi or shelf.above() == .effects or shelf.above() == .pedals;
         if (shelf != .instruments and shelf != .poly and shelf != .mono and shelf != .drums and !effect) continue;
         const name = Module.describe(kind).name;
         errdefer std.debug.print("{s}\n", .{name});
@@ -2322,13 +2322,13 @@ test "native poly browser searches by model and role and opens an editable prese
     }
 }
 
-const numbered = [_][]const Module.Kind{ &.{ .traveler, .ceres }, &.{ .octavia, .reef }, &.{ .wolf16, .wave16, .artemis }, &.{ .harmonize80, .copper_air80, .dusk_choir80, .cut_bloom80, .reel_mist80, .glass_nave80, .canal_loop80 } };
+const numbered = [_][]const Module.Kind{ &.{ .traveler, .ceres }, &.{ .octavia, .reef }, &.{ .wolf16, .wave16, .artemis }, &.{ .harmonize80, .copper_air80, .dusk_choir80, .cut_bloom80, .reel_mist80, .glass_nave80, .canal_loop80, .tide_relay80 } };
 test "native poly model names and search distinguish devices sharing a number" {
     const t = try Test.init();
     defer t.deinit();
     t.ui.low = false;
     t.ui.screen.resize(1200, 900);
-    const names = [_][]const []const u8{ &.{ "Traveler 01", "CERES 01" }, &.{ "Octavia 12", "Coral Reef 12" }, &.{ "Wolf 16", "Wave 16", "Artemis 16" }, &.{ "Harmonize 80", "Copper Air 80", "Dusk Choir 80", "Cut Bloom 80", "Reel Mist 80", "Glass Nave 80", "Canal Loop 80" } };
+    const names = [_][]const []const u8{ &.{ "Traveler 01", "CERES 01" }, &.{ "Octavia 12", "Coral Reef 12" }, &.{ "Wolf 16", "Wave 16", "Artemis 16" }, &.{ "Harmonize 80", "Copper Air 80", "Dusk Choir 80", "Cut Bloom 80", "Reel Mist 80", "Glass Nave 80", "Canal Loop 80", "Tide Relay 80" } };
     for (numbered, names) |pair, titles| for (pair, titles, 0..) |kind, name, j| {
         try std.testing.expectEqualStrings(name, Module.describe(kind).name);
         try equal(kind, Module.kindNamed(Module.word(kind)).?);
@@ -2364,7 +2364,7 @@ test "80s FX shelf, macro controls and project recall at a new rate" {
     t.ui.screen.resize(1500, 1200);
     const shelf = Action{ .fold = .{ .shelf = .eighties } };
     try t.click(shelf);
-    const kinds = [_]Module.Kind{ .harmonize80, .ecofx4, .vesper80, .horizon80, .copper_air80, .dusk_choir80, .cut_bloom80, .reel_mist80, .glass_nave80, .canal_loop80 };
+    const kinds = [_]Module.Kind{ .harmonize80, .ecofx4, .vesper80, .horizon80, .copper_air80, .dusk_choir80, .cut_bloom80, .reel_mist80, .glass_nave80, .canal_loop80, .tide_relay80 };
     for (kinds) |kind| {
         try equal(.eighties, Browser.shelfOf(kind).?);
         _ = try t.spot(.{ .pick = .{ .item = .{ .kind = kind } } });
@@ -2394,4 +2394,38 @@ test "80s FX shelf, macro controls and project recall at a new rate" {
 
 test {
     _ = @import("eighties_tests.zig");
+}
+
+test "70s Pedals nested folder opens and recall preserves the controls and bypass" {
+    const t = try Test.init();
+    defer t.deinit();
+    t.ui.low = false;
+    t.ui.screen.resize(1500, 1200);
+    const family = Action{ .fold = .{ .shelf = .pedals } };
+    const decade = Action{ .fold = .{ .shelf = .seventies } };
+    try t.click(family);
+    try t.click(decade);
+    for ([_]Module.Kind{ .fuzz701, .wah701 }) |kind| {
+        try equal(.seventies, Browser.shelfOf(kind).?);
+        _ = try t.spot(.{ .pick = .{ .item = .{ .kind = kind } } });
+    }
+    try t.click(family);
+    try t.gone(decade);
+    const fuzz = try t.s.put(.fuzz701, 4, t.s.strip().module.id);
+    const wah = try t.s.put(.wah701, 5, t.s.strip().module.id);
+    try expect(fuzz.setNamed("SAG", 82));
+    try expect(wah.setNamed("SWEEP", -26));
+    wah.off.store(true, .monotonic);
+    const alloc = std.testing.allocator;
+    const saved = try Project.write(alloc, t.s);
+    defer alloc.free(saved);
+    const copy = try Project.read(alloc, 44100, saved);
+    defer copy.destroy();
+    const a = copy.patch.find(fuzz.id) orelse return error.MissingModule;
+    const b = copy.patch.find(wah.id) orelse return error.MissingModule;
+    try equal(.fuzz701, a.kind);
+    try equal(.wah701, b.kind);
+    try equal(82, a.get(a.settingIndex("SAG").?));
+    try equal(-26, b.get(b.settingIndex("SWEEP").?));
+    try expect(b.off.load(.monotonic));
 }

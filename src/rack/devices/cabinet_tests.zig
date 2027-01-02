@@ -927,7 +927,7 @@ fn checkStarter(comptime key: voice.Ready, comptime title: []const u8, comptime 
         else => return e,
     };
     defer alloc.free(write);
-    if (std.mem.eql(u8, write, "1")) try Project.save(std.testing.io, alloc, "Rack/" ++ (if (comptime std.mem.eql(u8, variable, "WRITE_DARK")) "Dark Lord" else if (comptime std.mem.eql(u8, variable, "WRITE_FLY")) "King Fly" else if (comptime std.mem.eql(u8, variable, "WRITE_BODE")) "BODE 21" else title) ++ "/" ++ title ++ ".symbiosis", text);
+    if (std.mem.eql(u8, write, "1")) try Project.save(std.testing.io, alloc, "Rack/" ++ (if (comptime std.mem.eql(u8, variable, "WRITE_WITCH_KING")) "Witch King" else if (comptime std.mem.eql(u8, variable, "WRITE_FLY")) "King Fly" else if (comptime std.mem.eql(u8, variable, "WRITE_BODE")) "BODE 21" else title) ++ "/" ++ title ++ ".symbiosis", text);
 }
 
 fn checkPanelControls(comptime recipe: voice.Ready, comptime plate: type, comptime of: anytype) !void {
@@ -1080,9 +1080,12 @@ test "Daphne EX cabinet plays, modulates, releases and exposes each setting" {
     try checkStarter(.daphne_ex, "Daphne EX", "WRITE_DAPHNE");
     try checkPanelControls(.daphne_ex, @import("workbench/panel.zig"), @import("../module.zig").workshopOf);
 }
-test "Dark Lord five mono bass voices play, respond to wheel and release" {
-    inline for ([_]voice.Ready{ .dark_lord, .dark_velvet, .dark_relay, .dark_claw, .dark_hive }) |key| {
-        try checkStarter(key, voice.about(key).name, "WRITE_DARK");
+test "Witch King five mono bass voices play, respond to wheel and release" {
+    try std.testing.expectEqualStrings("Bass Synth", voice.about(.dark_lord).what);
+    const names = [_][]const u8{ "Witch King", "Witch King Velvet", "Witch King Relay", "Witch King Claw", "Witch King Hive" };
+    inline for ([_]voice.Ready{ .dark_lord, .dark_velvet, .dark_relay, .dark_claw, .dark_hive }, names) |key, name| {
+        try std.testing.expectEqualStrings(name, voice.about(key).name);
+        try checkStarter(key, name, "WRITE_WITCH_KING");
         try checkPanelControls(key, @import("workbench/panel.zig"), @import("../module.zig").workshopOf);
     }
 }
@@ -1095,7 +1098,7 @@ test "BODE 21 cabinets play, respond to the wheel and release" {
     try checkPanelControls(.bode_drift, @import("workbench/panel.zig"), @import("../module.zig").workshopOf);
 }
 fn writeVariable(name: []const u8) []const u8 {
-    if (std.mem.startsWith(u8, name, "Dark Lord")) return "WRITE_DARK";
+    if (std.mem.startsWith(u8, name, "Witch King")) return "WRITE_WITCH_KING";
     if (std.mem.startsWith(u8, name, "BODE 21")) return "WRITE_BODE";
     if (std.mem.eql(u8, name, "Daphne EX")) return "WRITE_DAPHNE";
     return if (std.mem.eql(u8, name, "Faraday 1X") or std.mem.eql(u8, name, "VIDAR E1")) "WRITE_BENCH" else "WRITE_DIY";
@@ -1116,7 +1119,7 @@ test "Faraday 1X and VIDAR E1 cabinets recall, modulate and release" {
     try checkPanelControls(.vidar_e1, @import("workbench/panel.zig"), @import("../module.zig").workshopOf);
 }
 
-test "BODE, Daphne, DIY, Faraday and VIDAR user chains restore wiring and play on fresh tracks" {
+test "BODE, Daphne, DIY, Faraday, VIDAR and Witch King user chains restore wiring and play on fresh tracks" {
     for ([_]voice.Ready{ .faraday1x, .vidar_e1, .digitalis_x, .substation01, .scorpio900, .daphne_ex, .bode21, .bode_choir, .bode_drift, .dark_lord, .dark_velvet, .dark_relay, .dark_claw, .dark_hive }) |key| {
         const s = try blank();
         defer s.destroy();
@@ -1139,7 +1142,7 @@ test "BODE, Daphne, DIY, Faraday and VIDAR user chains restore wiring and play o
         defer alloc.free(write);
         if (std.mem.eql(u8, write, "1")) {
             var buf: [160]u8 = undefined;
-            try Project.save(std.testing.io, alloc, try std.fmt.bufPrint(&buf, "Rack/{s}/{s}.symbiosis-chain", .{ if (std.mem.startsWith(u8, name, "BODE 21")) "BODE 21" else if (std.mem.startsWith(u8, name, "Dark Lord")) "Dark Lord" else name, name }), bytes);
+            try Project.save(std.testing.io, alloc, try std.fmt.bufPrint(&buf, "Rack/{s}/{s}.symbiosis-chain", .{ if (std.mem.startsWith(u8, name, "BODE 21")) "BODE 21" else if (std.mem.startsWith(u8, name, "Witch King")) "Witch King" else name, name }), bytes);
         }
     }
 }
@@ -1167,7 +1170,7 @@ test "BODE, Daphne, DIY, Faraday and VIDAR extremes remain finite across sample 
     for (std.enums.values(kit.Kind)) |k| {
         const spec = kit.describe(k);
         for ([_]f32{ 32000, 44100, 96000 }) |fs| {
-            var bank: @import("dark_lord/dsp.zig").Bank = .{ .{}, .{} };
+            var bank: @import("witch_king/dsp.zig").Bank = .{ .{}, .{} };
             var lane = kit.Lane.init(k, 123, &bank);
             var params: [8]f32 = @splat(0);
             for (spec.params[0..@min(spec.params.len, params.len)], 0..) |p, j| params[j] = @floatFromInt(p.max);

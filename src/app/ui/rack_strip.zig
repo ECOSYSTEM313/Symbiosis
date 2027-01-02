@@ -9,6 +9,7 @@ const Drum = @import("../../rack/drum.zig");
 const Label = @import("../../rack/label.zig");
 const style = @import("style.zig");
 const Eighties = @import("eighties.zig");
+const Pedals = @import("pedals.zig");
 const panel = @import("panel.zig");
 
 pub const strip_w: i32 = 232;
@@ -138,6 +139,9 @@ const Row = struct {
             .copper_air80 => &.{ "MODE", "SPEED", "DEPTH", "WIDTH", "CROSS" },
             .cut_bloom80 => &.{ "SHAPE", "LENGTH MS", "PRE MS", "DENSITY", "CONTOUR" },
             .dusk_choir80 => &.{ "MODE", "RATE HZ", "DEPTH", "DELAY MS", "ROOM" },
+            .tide_relay80 => &.{ "MODE", "TIME MS", "FEEDBACK", "DUCK", "CENTS" },
+            .fuzz701 => &.{ "CORE", "FUZZ", "TONE", "SAG", "LEVEL DB" },
+            .wah701 => &.{ "CORE", "BASE HZ", "SENS", "SWEEP", "PEAK" },
             .canal_loop80 => &.{ "MODE", "TIME MS", "PITCH", "GRAB", "RETRIG" },
             .glass_nave80 => &.{ "MODE", "DECAY MS", "SIZE", "MOTION", "HOLD" },
             .reel_mist80 => &.{ "STATE", "PLAY", "LENGTH MS", "PITCH", "FEEDBACK" },
@@ -188,6 +192,7 @@ pub fn drawCore(ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32, w:
     const ink = if (off) style.dim else style.colorFor(m);
     g.rect(x, y, w, core_h, style.panel);
     g.rect(x, y, w, 24, style.raised);
+    if (Pedals.forKind(m.kind)) |f| f.shell(g, x, y, w, core_h);
     if (Eighties.forKind(m.kind)) |fx| fx.panel(g, x, y, w, core_h);
     g.frame(x, y, w, core_h, if (focused) ink else style.edge);
     g.rect(x, y, 4, 24, ink);

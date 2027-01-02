@@ -21,6 +21,7 @@ pub fn forKind(k: Module.Kind) ?Self {
         .cut_bloom80 => face(0x383137, 0xff7759, 0xffaf61, "GATED AMBIENCE", "CUT BLOOM 80"),
         .reel_mist80 => face(0x362935, 0xfc6095, 0xff935c, "MEMORY SAMPLER", "REEL MIST 80"),
         .vesper80 => face(0x292c33, 0xf1c56f, 0xffad65, "DIGITAL REVERBERATOR", "VESPER R12"),
+        .tide_relay80 => face(0x242933, 0xf69156, 0xa7e94b, "DYNAMIC ECHO SYSTEM", "TIDE RELAY 80"),
         .horizon80 => face(0x203c40, 0x62e0d7, 0x99ffb6, "DYNAMIC DELAY", "HORIZON T14"),
         .canal_loop80 => face(0x253843, 0xf2d368, 0x92fff0, "SAMPLING DELAY", "CANAL LOOP 80"),
         .glass_nave80 => face(0x263145, 0xff946b, 0x76e8fe, "SPATIAL REVERBERATOR", "GLASS NAVE 80"),
@@ -110,7 +111,27 @@ fn readout(f: Self, g: *Screen, m: *const Module, x: i32, y: i32, w: i32) void {
     const value = style.print(&buf, "{d}%", .{amount});
     g.center(.small, start + display_w - 20, y + 12, led, value, 0);
     if (display_w >= 112) g.text(.small, start + display_w - 59, y + 7, led, "MIX");
-    if (display_w >= 135) {
+    if (m.kind == .tide_relay80 and display_w >= 205) {
+        // Show the stored base time even when CV or the LFO is moving a tap.
+        // With clock sync engaged the division takes precedence over TIME MS.
+        const sync = m.settingIndex("SYNC").?;
+        const beat: usize = @intCast(m.nearest(sync));
+        g.rect(start + 46, y + 4, 1, 17, 0x3f4b3c);
+        if (beat == 0) {
+            var ms: u32 = @intCast(m.nearest(m.settingIndex("TIME MS").?));
+            for (0..4) |i| {
+                number(g, start + 85 - 9 * @as(i32, @intCast(i)), y + 6, @intCast(ms % 10), led);
+                ms /= 10;
+            }
+            g.text(.small, start + 97, y + 7, led, "MS");
+        } else {
+            g.text(.small, start + 56, y + 7, led, "SYNC");
+            g.text(.body, start + 88, y + 6, led, m.about.params[sync].labels.?[beat]);
+        }
+        const hold = m.nearest(m.settingIndex("HOLD").?) != 0;
+        g.rect(start + 122, y + 6, 22, 13, if (hold and active) f.paint else 0x293126);
+        g.center(.small, start + 133, y + 12, if (hold and active) black else 0x919781, "HLD", 0);
+    } else if (display_w >= 135) {
         const n = @divTrunc(display_w - 112, 3);
         const lit = @divTrunc(n * @as(i32, amount) + 50, 100);
         for (0..@intCast(n)) |i| {

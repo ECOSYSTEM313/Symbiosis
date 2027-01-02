@@ -1,0 +1,18 @@
+{
+  "symbiosis_preset": 1,
+  "device": {
+    "id": 0,
+    "kind": "wah701",
+    "row": 0,
+    "settings": [
+      {"name": "CORE", "value": 3},
+      {"name": "BASE HZ", "value": 510},
+      {"name": "SENS", "value": 24},
+      {"name": "SWEEP", "value": 14},
+      {"name": "PEAK", "value": 87},
+      {"name": "LFO", "value": 175},
+      {"name": "CV AMT", "value": 50},
+      {"name": "MIX", "value": 100}
+    ]
+  }
+}

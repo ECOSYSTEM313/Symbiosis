@@ -8,13 +8,49 @@ Choose a family, then select a panel to open its full-resolution image. To see t
 | :---: | :---: | :---: | :---: |
 | <a href="#compressors"><img src="EffectPanels/sirius.png" width="192" alt="Compressors"></a> | <a href="#preamps"><img src="EffectPanels/preamp-three-stage.png" width="192" alt="Preamps"></a> | <a href="#delays"><img src="EffectPanels/cricket.png" width="192" alt="Delays"></a> | <a href="#reverbs"><img src="EffectPanels/frozen_lake.png" width="192" alt="Reverbs"></a> |
 
-These screenshots show 75 native devices in the running interface. Settings and meter readings are examples. [Open the 80s FX collection](#80s-fx) to compare wide and 3U panels. For exact ranges, defaults and jack types, see the [device reference](DEVICE_REFERENCE.md).
+These screenshots show 78 native devices in the running interface. Settings and meter readings are examples. [Open the 80s FX collection](#80s-fx) to compare wide and 3U panels. For exact ranges, defaults and jack types, see the [device reference](DEVICE_REFERENCE.md).
+
+[Pedals · 70s](#70s-pedals) · [80s FX](#80s-fx)
+
+## 70s pedals
+
+Open **Audio effects → Pedals → 70s**. Click the silver footswitch to bypass a pedal. Its orange lamp and the power dot always show the same state. The triangle opens the three presets for that pedal. [Play both pedals on Witch King](../src/fx/Pedals/README.md#play-both-pedals).
+
+<a id="fuzz701"></a>
+
+#### Fuzz701
+
+Start with **Velvet Pair**. Bring **SAG** down to zero for a stiff supply, then raise it while playing hard and soft notes in alternation. Compare the first loud attack with the quieter note that follows it.
+
+[3U panel](EffectPanels/fuzz701-3u.png) · [Fuzz controls and circuit](../src/fx/Pedals/70s/README.md#fuzz701)
+
+[![Fuzz701 wide pedal](EffectPanels/fuzz701.png)](EffectPanels/fuzz701.png)
+
+<a id="wah701"></a>
+
+#### Wah701
+
+Load **Amber Bloom** and adjust **SENS** until hard strokes open the filter. Use a negative **SWEEP** to make the peak fall on each accent. **Brass Sweep** gives a steady rocking motion.
+
+[3U panel](EffectPanels/wah701-3u.png) · [Wah controls and circuit](../src/fx/Pedals/70s/README.md#wah701)
+
+[![Wah701 wide pedal](EffectPanels/wah701.png)](EffectPanels/wah701.png)
 
 ## 80s FX
 
 [Collection guide](../src/fx/80s/README.md) · [25 listening studies](../src/fx/80s/Research.md)
 
 Find these under **Audio effects → 80s FX**. Select the picture for the wide view or **3U panel** for the tall rack layout. Click the little triangle beside the power switch for device presets. The illuminated digits follow the first selector.
+
+<a id="tide_relay80"></a>
+
+#### Tide Relay 80
+
+Choose **Detroit Dynamic**. Patch a second track into **Key**, play a sustained sound through **In** and listen to the echoes rise between hits. Change **ROUTE** to Loop to let the first echo through while the key reduces later repeats.
+
+[3U panel](EffectPanels/tide_relay80-3u.png) · [Device guide](../src/fx/80s/TideRelay80/README.md)
+
+[![Tide Relay 80 wide rack panel](EffectPanels/tide_relay80.png)](EffectPanels/tide_relay80.png)
 
 <a id="glass_nave80"></a>
 
