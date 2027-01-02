@@ -93,7 +93,7 @@ Effort is an estimate for this code: small, medium or large.
 | --- | --- | --- | --- |
 | 1 | DC blocker and hard sample ceiling after monitoring | Implemented | Reduces steady offsets and bounds physical audio samples |
 | 2 | [MIDI Control](GUIDE.md#midi-control) | Implemented | Clip automation for hardware parameters. Verify timing and templates with a physical instrument |
-| 3 | [Homing Pigeon](GUIDE.md#instruments-outside-the-computer) | Implemented | A chosen MIDI device, channel and audio return |
+| 3 | [Hardware Synth](GUIDE.md#instruments-outside-the-computer) | Implemented | A chosen MIDI device, channel and audio return |
 | 4 | Multichannel outputs on a chosen audio device | Implemented | Individual track outputs and dedicated CV channels |
 | 5 | [CV Out](CV.md) with pitch, gate, modulation and manual calibration | Implemented | Verify the measured range on hardware |
 | 6 | Clock, run and reset as voltages, 1 to 48 a quarter | Implemented | The same DC line checks apply to all modes |

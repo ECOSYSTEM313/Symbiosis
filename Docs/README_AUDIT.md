@@ -92,7 +92,7 @@ Two findings matter most:
 - **Reference measurements**: the reference stores measurements; three bands are a broad comparison. Docs/MIXING.md, "Current mixer and remaining work".
 - **Track limit**: Docs/MIXING.md says projects support 256 tracks including groups and returns. The draft (and the manual) say 48. See section 2 under conflicts.
 - **Rack limit**: the rack holds 2,048 modules, so complex patches can run out before the track limit. Docs/MIXING.md, last bullet.
-- **MIDI hardware stacks**: a local instrument shares notes with up to three external outputs and optional returns; MIDI Control and Homing Pigeon work on the same track. Docs/DAW_FEATURE_COMPLETENESS.md item 14; Docs/MIXING.md.
+- **MIDI hardware stacks**: a local instrument shares notes with up to three external outputs and optional returns; MIDI Control and Hardware Synth work on the same track. Docs/DAW_FEATURE_COMPLETENESS.md item 14; Docs/MIXING.md.
 - **Load monitoring**: audio deadlines and system CPU are watched; new tracks pause at sustained 95% pressure. Docs/DAW_FEATURE_COMPLETENESS.md item 3, linking Docs/Optimization.md "Performance and track limits".
 - **Audio interfaces, starter projects**: Docs/Consoles/*.symbiosis (Model 24, WING, Scarlett 16i16, 18i16, 18i20, multi-input and stereo mix layouts) and Docs/Studio/*.symbiosis (Studio 8, 128, 256). Docs/INTERFACES.md, "Starter projects"; Docs/CONSOLES.md.
 - **Measured timing correction**: measure and correct a timing difference between devices; Alignment in Studio Consoles. Docs/INTERFACES.md, "Measure and correct a timing difference". Draft mentions Alignment only.

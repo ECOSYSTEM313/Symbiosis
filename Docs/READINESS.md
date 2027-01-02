@@ -84,12 +84,12 @@ Added on 30 December: [**THEN** on clips](GUIDE.md#what-comes-after-a-clip), [ei
 | MPE | Ten fingers with bends on a real controller, and the bend range of a commercial instrument |
 | [SynQ](GUIDE.md#synq) | Join a second machine already playing. Check a four-beat launch against its click, change tempo from each side and try deck cues with the song stopped. Turn on shared Start/Stop on both sides, then stop from the other machine |
 | [Nearby](NEARBY.md) | Connect a Bluetooth LE keyboard and play it. Connect a board with both the MIDI and the control service, and check that notes and knobs both arrive. Pull its power and bring it back. Follow a second Mac over a switch and over Wi-Fi, and record both clicks to measure the distance |
-| [Tablets](TABLETS.md) | Build with the real SDKs and start the app on an iPad and an Android tablet. Listen for dropouts with ten voices, and measure the delay from finger to sound. Take over a Mac by cable and over Wi-Fi, then pull the cable while a note is held. Turn the tablet, lock it, and take a call |
+| [Tablets](TABLETS.md) | Run the [touch and disconnect checks](TABLETS.md#check-a-real-device) on iPad, Android, and Windows x64 and Arm64. Measure finger-to-sound delay, battery use and dropouts with ten voices. Check USB on iPad and Android and the local network on every platform. |
 | [Stage controls](STAGE.md) | Rehearse pedal presses, count-ins, loops and switching to a continuous backup through the stage interface. Tests use simulated MIDI ports and rendered audio |
 | [Multiple displays](STAGE.md#save-and-verify) | Rehearse display disconnection, recovery, layout recall and plug-in placement across different display scales |
 | Grids, mixers and DJ controllers | [Eight Push 1 controls](PUSH_1_MAPPING.md) were measured on hardware. Rehearse Session paging, the drum and melodic sequencers and Repeat on the controller. On [Launch Control XL](LAUNCH_CONTROL_XL.md), the two template reports and first knob were measured on USB. Check the remaining controls, LED colors and on-screen switching. For [APC64](APC64.md), check DAW release, view switching, OLED, paging and all eight touch strips. For [monome](MONOME.md), check serialosc discovery and light feedback over USB. The [controller profiles](CONTROLLER_PROFILES.md) still need hands-on checks per model. |
 | [Roland SH-4d](SH-4D.md) | Main MIDI port verified for cutoff and resonance on parts 1 and 2 and drum notes on channel 5. The Mac reported 12 inputs and two outputs at 44.1 kHz. Check physical USB pairs and MIDI output on the synth. |
-| Homing Pigeon | A real synth, played by a clip and by hand, with its sound coming back. So far only a simulated one |
+| Hardware Synth | Check the audio return while playing an external synth from a clip and a keyboard. Tests so far use a simulated device. |
 | [CV In and Out](CV.md) | Verify channel identity, voltages, gate thresholds, stopped behavior, disconnect and re-arming with a real DC-coupled interface and meter |
 | [Oscillator tuning](CV.md#tune-an-oscillator) | Verify the return level, latency, correction and pitch over several octaves with a real 1 V/octave oscillator |
 | [Windows and Linux](PLATFORMS.md) | The player on a real computer of each kind: **devices**, the song that greets you, the smallest steady **--frames**, **--alone** on Windows, and an interface that is unplugged |
@@ -117,7 +117,7 @@ The first twelve items have working implementations. The status column distingui
 
 | | Feature | Value | Status or effort |
 | --- | --- | --- | --- |
-| 1 | **MIDI output for each track, and an external instrument**. Done since: [Homing Pigeon](GUIDE.md#instruments-outside-the-computer). It still needs a trial with a real synth | High | Done |
+| 1 | [Hardware Synth](GUIDE.md#instruments-outside-the-computer) provides per-track MIDI output and an optional audio return. A hardware test is still pending. | High | Done |
 | 2 | **Freeze and commit** a track. Done since: [Freezing a track](GUIDE.md#freezing-a-track) | High | Done |
 | 3 | **Sample source of Grain**. Done since: drop a sound on it | Medium | Done |
 | 4 | [MIDI Control](GUIDE.md#midi-control) sends CC, NRPN and SysEx from eight automatable knobs. Tested with virtual ports. A physical synth trial remains | High | Done |

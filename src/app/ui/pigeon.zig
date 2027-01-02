@@ -1,5 +1,4 @@
-//! Beside the knobs of a Homing Pigeon: the device that it plays, and how long the way
-//! there and back is.
+//! Hardware Synth MIDI output selection and audio return status.
 const Ui = @import("../ui.zig");
 const Session = @import("../session.zig");
 const Module = @import("../../rack/module.zig");
@@ -30,7 +29,7 @@ pub fn draw(ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32, lines:
     const g = &ui.screen;
     const at = y + panel.line;
     if (p.layer == 0) ui.small(x + 4, at + 23, w - 8, 23, "WIDGET", style.teal, false, .{ .board = .{ .widget = .{ .open = m.id } } });
-    if (p.name.len > 0 and !there) return g.text(.small, x + 5, at + 6, style.red, "This device is not there.");
-    const says = if (Module.Pigeon.way(m) == null) "Its sound stays outside." else if (Pigeons.trip(m)) |ms| style.print(&buf, "Home after {d:.1} ms", .{ms}) else "Nothing comes in.";
+    if (p.name.len > 0 and !there) return g.text(.small, x + 5, at + 6, style.red, "MIDI output offline.");
+    const says = if (Module.Pigeon.way(m) == null) "No audio return." else if (Pigeons.trip(m)) |ms| style.print(&buf, "Round trip {d:.1} ms", .{ms}) else "Waiting for input.";
     g.text(.small, x + 5, at + 6, style.dim, says);
 }

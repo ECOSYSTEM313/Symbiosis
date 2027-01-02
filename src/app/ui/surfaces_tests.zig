@@ -832,3 +832,65 @@ test "WING feedback stays on the expected DAW endpoints, respects touch and neve
     try expect(ui.surfaces.live[1] == null);
     try equal(0, b.count.*);
 }
+
+test "WING and a paired tablet share the transport and strip without motor feedback" {
+    const control = @import("control");
+    const Network = control.Network;
+    const Tablet = @import("../../tablet/tablet.zig");
+    const Nearby = @import("../nearby.zig");
+    const b = try Bench.init(&.{ "WING-Rack Port 1", "WING-Rack Port 2" });
+    defer b.deinit();
+    const s = b.t.s;
+    try Wing.enable(b.t.ui, s, 1, false);
+    s.engine.perform(false);
+
+    // Use real Nearby packets over loopback. No discovery or physical MIDI.
+    const id = 0x77105;
+    const code: control.Seal.Code = "TAB1ETC0DE12".*;
+    const tablet = try Tablet.create(alloc, 48000, .{ .name = "Pad", .id = id, .code = code, .port = 0, .broadcast = false, .bonjour = false });
+    defer tablet.destroy();
+    var link = Nearby{ .alloc = alloc, .options = .{ .port = 0, .broadcast = false } };
+    defer link.close(s);
+    try link.setNetwork(true);
+    const port = (tablet.station orelse return error.NoStation).port;
+    link.network.?.sight(.{ .id = id, .data = .{ .ip = .{ 127, 0, 0, 1 }, .port = 0 }, .control = port });
+    try link.connect(&.{ .network = id }, &.from("Pad"));
+    try link.pair(id, &control.Seal.show(code));
+    const pixels = try alloc.alloc(u32, 1024 * 768);
+    defer alloc.free(pixels);
+    const Stage = enum { pairing, from_desk, from_pad, without_usb };
+    var stage: Stage = .pairing;
+    for (0..3000) |_| {
+        const now = Network.now();
+        _ = tablet.tick(now);
+        _ = link.hear(s, false);
+        const v = tablet.view(.{ .there = 0 });
+        switch (stage) {
+            .pairing => if (tablet.device(0) != null and v.channel == s.strip().channel.id) {
+                tablet.show(.{ .there = 0 });
+                // Fader, mute and play.
+                b.say(1, &.{ 0xe0, 0, 32, 0x90, 16, 127, 0x80, 16, 0, 0x90, 94, 127, 0x80, 94, 0 });
+                stage = .from_desk;
+            },
+            .from_desk => if (v.playing and v.muted and v.level == s.strip().channel.nearest(0)) {
+                tablet.paint(1024, 768, pixels);
+                tablet.pointer(1, 660, 100, .down, now);
+                tablet.pointer(1, 660, 100, .up, now);
+                stage = .from_pad;
+            },
+            .from_pad => if (!s.engine.playing.load(.acquire) and !v.playing) {
+                b.plug(&.{});
+                b.tick();
+                try equal(0, Wing.status(b.t.ui).count);
+                tablet.paint(1024, 768, pixels);
+                tablet.pointer(2, 440, 100, .down, now);
+                tablet.pointer(2, 440, 100, .up, now);
+                stage = .without_usb;
+            },
+            .without_usb => if (v.playing and s.engine.playing.load(.acquire)) break,
+        }
+        try expect(b.count.* == 0 and b.long.items.len == 0);
+        _ = std.c.nanosleep(&.{ .sec = 0, .nsec = std.time.ns_per_ms }, null);
+    } else return error.SurfaceDidNotFollow;
+    try expect(!tablet.session.engine.playing.load(.acquire));
+}

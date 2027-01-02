@@ -39,8 +39,10 @@ pub fn member(state: *const State, slot: *const Midi.Slot) ?u8 {
 fn busy(m: *const Midi, pair: Usb.Pair) bool {
     const input = &m.slots.getPtrConst(.in).items[pair.input];
     const out = &m.slots.getPtrConst(.out).items[pair.output];
+    // LIGHTS lets learned controls echo values independently of MCU motor
+    // permission. Don't share that route, even during input-only operation.
     return (input.surface.len != 0 and !std.mem.eql(u8, input.surface.text(), "-")) or
-        out.use.notes or out.use.sync or out.use.code or m.takes(pair.output);
+        out.use.notes or out.use.sync or out.use.code or out.use.remote or m.takes(pair.output);
 }
 
 pub fn valid(state: *const State, m: *const Midi) bool {
@@ -122,4 +124,11 @@ pub fn enable(ui: *Ui, s: *Session, count: u8, feedback: bool) !void {
         disable(ui, s);
         return error.NoSuchPort;
     }
+}
+
+// Keep the console replay discoverable even when a test filter excludes
+// the detached window that normally reaches these panels.
+test {
+    _ = @import("ui/wing_daw.zig");
+    _ = @import("wing_midi.zig");
 }

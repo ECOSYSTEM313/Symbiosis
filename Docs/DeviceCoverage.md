@@ -28,7 +28,7 @@ Search the browser for the **bold names**. Open **Rack** with ⌘6 to make the c
 - [x] **Witch King** provides a [mono bass voice](../Instruments/Mono/README.md). For a branching generative patch, route **Forest** X through **Stepping Stones** to oscillator pitch and **New** to an envelope gate.
 - [x] **Patch** for vector FM or granular synthesis. Feed two or more FM or grain voices to **Vector mixer** and drive its X and Y inputs with **Vector path**.
 - [x] **Zones** splits or layers instruments. **Blend** controls the levels and pan positions. Link several parameters to a **Macros** knob for live changes.
-- [x] **Homing Pigeon** sends notes to an external instrument. Select the hardware destination and audio return. Use **Out & Back** for an external audio processor. [Hardware insert](LiveTools.md#out--back)
+- [x] **Hardware Synth** sends notes to an external instrument. Select the hardware destination and audio return. Use **Out & Back** for an external audio processor. [Hardware insert](LiveTools.md#out--back)
 
 ## Drums
 

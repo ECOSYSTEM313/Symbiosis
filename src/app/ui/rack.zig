@@ -482,7 +482,7 @@ fn voiceButtonsLimit(kind: Module.Kind, index: usize) i32 {
     return @min(bank, Module.describe(kind).params[index].max);
 }
 
-fn voiceButtons(ui: *Ui, m: *const Module, index: usize, start: i32, y: i32) void {
+pub fn voiceButtons(ui: *Ui, m: *const Module, index: usize, start: i32, y: i32) void {
     const cards = m.nearest(index);
     const count = if (m.kind == .voices) @divTrunc(cards, @min(cards, m.nearest(4))) else cards;
     var x = start;

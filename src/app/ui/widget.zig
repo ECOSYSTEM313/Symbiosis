@@ -146,7 +146,7 @@ fn toggleReturn(ui: *Ui, s: *Session, p: *Module) void {
     if (pair == 0) {
         if (@import("../analog_synth.zig").identify(p.state.pigeon.widget_name.text())) |model|
             return @import("analog_synth.zig").open(ui, s, model, @intCast(p.get(0)));
-        ui.status = "Use ROUTE to select a mono or stereo RETURN on Homing Pigeon.";
+        ui.status = "Use ROUTE to select a mono or stereo RETURN on Hardware Synth.";
         return;
     }
     const end = @as(usize, pair) * 2;

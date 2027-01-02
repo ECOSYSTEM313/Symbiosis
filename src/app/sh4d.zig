@@ -33,7 +33,7 @@ pub fn main(name: []const u8) bool {
 }
 
 /// The synth and CTRL endpoints are entirely separate. An ambiguous
-/// output cannot safely be saved in a name-addressed Homing Pigeon.
+/// output cannot safely be saved in a name-addressed Hardware Synth.
 pub fn port(m: *const Midi, side: Midi.Side) ?u8 {
     const slots = m.slots.getPtrConst(side);
     var result: ?u8 = null;

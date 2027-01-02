@@ -3,12 +3,10 @@
 //! picture and `flush` after every touch.
 const std = @import("std");
 const builtin = @import("builtin");
-const c = std.c;
+const io = @import("station_io.zig");
 const wire = @import("wire.zig");
 const lan = @import("lan.zig");
 const Device = @import("device.zig");
-const Network = @import("network.zig");
-const synq = @import("synq");
 const Bonjour = @import("bonjour.zig");
 const Seal = @import("seal.zig");
 const Station = @This();
@@ -32,7 +30,7 @@ pub const Options = struct {
     wants: wire.Wants = .{},
 };
 pub const Link = struct {
-    fd: c.fd_t,
+    fd: io.Socket,
     since: u64,
     device: Device,
     seal: Seal,
@@ -44,10 +42,10 @@ pub const Link = struct {
 
 how: Options,
 name: wire.Text = .{},
-door: c.fd_t = -1,
+door: io.Socket = -1,
 port: u16 = 0,
 /// Only for shouting.
-air: c.fd_t = -1,
+air: io.Socket = -1,
 air_port: u16 = 0,
 sign: Bonjour.Sign = .{},
 links: [most]?Link = @splat(null),
@@ -59,8 +57,8 @@ pub fn open(how: Options) !Station {
     errdefer s.close();
     try s.unlock();
     if (how.broadcast) {
-        s.air = try Network.datagrams(0, false);
-        s.air_port = try Network.portOf(s.air);
+        s.air = try io.datagrams();
+        s.air_port = try io.portOf(s.air);
     }
     return s;
 }
@@ -68,36 +66,25 @@ pub fn close(s: *Station) void {
     for (&s.links) |*l| if (l.* != null) hangUp(l);
     if (s.air >= 0) {
         var buf: [lan.most]u8 = undefined;
-        synq.net.shout(s.air, lan.port, lan.write(&buf, .{ .bye = s.how.id }));
-        _ = c.close(s.air);
+        io.shout(s.air, lan.port, lan.write(&buf, .{ .bye = s.how.id }));
+        io.close(s.air);
         s.air = -1;
     }
     s.lock();
 }
 fn lock(s: *Station) void {
     s.sign.close();
-    if (s.door >= 0) _ = c.close(s.door);
+    if (s.door >= 0) io.close(s.door);
     s.door = -1;
 }
 fn unlock(s: *Station) !void {
     s.lock();
-    s.door = listen(s.how.port) catch try listen(0);
-    s.port = try Network.portOf(s.door);
+    s.door = io.listen(s.how.port, most) catch try io.listen(0, most);
+    s.port = try io.portOf(s.door);
     if (s.how.bonjour) s.sign.open(s.name.text(), s.how.id, s.port, s.how.local);
 }
-fn listen(port: u16) !c.fd_t {
-    const fd = c.socket(c.AF.INET, c.SOCK.STREAM, 0);
-    if (fd < 0) return error.Network;
-    errdefer _ = c.close(fd);
-    if (!Network.calm(fd)) return error.Network;
-    const yes: c_int = 1;
-    _ = c.setsockopt(fd, c.SOL.SOCKET, c.SO.REUSEADDR, &yes, @sizeOf(c_int));
-    const a = c.sockaddr.in{ .port = std.mem.nativeToBig(u16, port), .addr = 0 };
-    if (c.bind(fd, @ptrCast(&a), @sizeOf(c.sockaddr.in)) != 0 or c.listen(fd, most) != 0) return error.PortTaken;
-    return fd;
-}
 fn hangUp(l: *?Link) void {
-    _ = c.close(l.*.?.fd);
+    io.close(l.*.?.fd);
     l.* = null;
 }
 
@@ -109,35 +96,30 @@ pub fn poll(s: *Station, now: u64) void {
     if (s.air >= 0 and now -| s.announced >= second) {
         s.announced = now;
         var buf: [lan.most]u8 = undefined;
-        synq.net.shout(s.air, lan.port, lan.write(&buf, .{ .announce = .{ .id = s.how.id, .leads = false, .data = s.air_port, .control = s.port, .name = s.name.text() } }));
+        io.shout(s.air, lan.port, lan.write(&buf, .{ .announce = .{ .id = s.how.id, .leads = false, .data = s.air_port, .control = s.port, .name = s.name.text() } }));
     }
 }
 fn accept(s: *Station, now: u64) void {
-    while (true) {
-        const fd = c.accept(s.door, null, null);
-        if (fd < 0) {
-            if (Network.waits() or c.errno(@as(c_int, -1)) == .CONNABORTED) return;
-            // The system closes the door of an app that has slept for long.
+    // Bound connection churn per UI frame.
+    for (0..most * 2) |_| {
+        const fd = (io.accept(s.door) catch {
             if (now -| s.announced >= second) {
                 s.announced = now;
                 s.unlock() catch {};
             }
             return;
-        }
+        }) orelse return;
         const place = for (&s.links) |*l| {
             if (l.* == null) break l;
         } else s.spare() orelse {
-            _ = c.close(fd);
+            io.close(fd);
             continue;
         };
-        if (!Network.calm(fd)) {
-            _ = c.close(fd);
-            continue;
-        }
-        Network.prompt(fd);
-        watch(fd);
         var nonce: [16]u8 = undefined;
-        Network.random(&nonce);
+        io.nonce(&nonce) catch {
+            io.close(fd);
+            return;
+        };
         place.* = .{ .fd = fd, .since = now, .device = .{ .name = s.name }, .seal = .init(.controller, s.how.code, nonce) };
         const x = &place.*.?;
         x.device.begin(s.how.wants);
@@ -155,13 +137,6 @@ fn spare(s: *Station) ?*?Link {
     if (oldest) |l| hangUp(l);
     return oldest;
 }
-/// A computer that vanished without a word is noticed after about ten seconds.
-fn watch(fd: c.fd_t) void {
-    const yes: c_int = 1;
-    _ = c.setsockopt(fd, c.SOL.SOCKET, c.SO.KEEPALIVE, &yes, @sizeOf(c_int));
-    const tcp = 6;
-    for (if (darwin) [_][2]c_int{ .{ 0x10, 4 }, .{ 0x101, 2 }, .{ 0x102, 3 } } else [_][2]c_int{ .{ 4, 4 }, .{ 5, 2 }, .{ 6, 3 } }) |x| _ = c.setsockopt(fd, tcp, @intCast(x[0]), &x[1], @sizeOf(c_int));
-}
 fn hear(_: *Station, l: *?Link, now: u64) void {
     const x = &l.*.?;
     // Somebody who does not know our language has no business here.
@@ -170,10 +145,9 @@ fn hear(_: *Station, l: *?Link, now: u64) void {
     for (0..256) |_| {
         const need = if (x.in_len == 0) 1 else 1 + @as(usize, x.in[0]);
         if (x.in_len < need) {
-            const k = c.recv(x.fd, x.in[x.in_len..].ptr, need - x.in_len, 0);
-            if (k == 0 or k < 0 and !Network.waits()) return hangUp(l);
-            if (k < 0) return;
-            x.in_len += @intCast(k);
+            const k = io.read(x.fd, x.in[x.in_len..need]) catch return hangUp(l);
+            if (k == 0) return;
+            x.in_len += k;
             if (x.in[0] == 0 or x.in[0] > Seal.most_body) return hangUp(l);
             continue;
         }
@@ -205,10 +179,11 @@ pub fn flush(s: *Station) void {
             var buf: [wire.most_frame]u8 = undefined;
             say(x, x.seal.put(x.device.next(&buf) orelse break, x.out[1..]));
         }
-        const k = c.send(x.fd, &x.out, x.out_len, if (darwin) 0 else c.MSG.NOSIGNAL);
-        // `hear` finds out if it is gone.
-        if (k <= 0) break;
-        const done: usize = @intCast(k);
+        const done = io.write(x.fd, x.out[0..x.out_len]) catch {
+            hangUp(l);
+            break;
+        };
+        if (done == 0) break;
         std.mem.copyForwards(u8, x.out[0 .. x.out_len - done], x.out[done..x.out_len]);
         x.out_len -= done;
         if (x.out_len > 0) break;

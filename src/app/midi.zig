@@ -202,7 +202,7 @@ destination: u32 = 0,
 slots: std.enums.EnumArray(Side, Slots) = .initFill(.{}),
 /// Something has changed about which device plays what.
 news: bool = true,
-/// The outputs that a Homing Pigeon plays, one bit each. They get no other notes.
+/// The outputs that a Hardware Synth plays, one bit each. They get no other notes.
 claimed: u32 = 0,
 /// Counts these changes.
 turns: u32 = 1,
@@ -488,7 +488,7 @@ fn useNow(m: *const Midi, side: Side, i: usize) Use {
     if (side == .out and m.takes(i)) use.notes = false;
     return use;
 }
-/// Whether a Homing Pigeon plays this output.
+/// Whether a Hardware Synth plays this output.
 pub fn takes(m: *const Midi, i: usize) bool {
     return m.claimed >> @intCast(i) & 1 != 0;
 }
@@ -1154,7 +1154,7 @@ pub const Mouth = struct {
     plays: bool = false,
     busy: u64 = 0,
     due: [16]u64 = @splat(0),
-    /// Last broadcast or control on this output. Pigeons keep their own
+    /// Last broadcast or control on this output. Hardware Synth routes keep their own
     /// deadlines by channel so one instrument cannot slow another down.
     queued: u64 = 0,
     // Keep control messages spaced even if the worker wakes late.

@@ -39,13 +39,17 @@ const Desk = struct {
     }
     /// The computer chooses the tablet in its list.
     fn connect(d: *Desk) !void {
+        return d.connectAt(0);
+    }
+    fn connectAt(d: *Desk, comptime index: usize) !void {
         try d.n.setNetwork(true);
         d.n.network.?.sight(.{ .id = id, .data = .{ .ip = .{ 127, 0, 0, 1 }, .port = 0 }, .control = d.t.station.?.port });
         try d.n.connect(&.{ .network = id }, &.from("Pad"));
         try d.n.pair(id, &control.Seal.show(code));
         try d.until(struct {
             fn f(x: *Desk) bool {
-                return x.t.device(0) != null and x.t.device(0).?.state.song.channel != 0 and x.t.device(0).?.host.len > 0;
+                const device = x.t.device(index) orelse return false;
+                return device.state.song.channel != 0 and device.host.len > 0;
             }
         }.f);
     }
@@ -125,6 +129,79 @@ test "chords on the large keyboard, sliding fingers, and two of them on one key"
     try equal(3, all.len);
     for (all) |x| try expect(x & 128 != 0);
     for (t.fingers) |f| try equal(0, f.id);
+}
+
+test "tablet pointer cancellation survives a collapsed window and reused touch IDs" {
+    const t = try Tablet.create(alloc, 48000, null);
+    defer t.destroy();
+    const pixels = try alloc.alloc(u32, w * h);
+    defer alloc.free(pixels);
+    t.paint(w, h, pixels);
+    // A system gesture just above the surface cannot toggle the keyboard.
+    t.pointer(1, w - 20, -0.1, .down, 1);
+    t.pointer(2, w, bar, .down, 1);
+    t.pointer(3, std.math.nan(f64), bar, .down, 1);
+    try expect(!t.keys);
+    for (t.fingers) |f| try equal(0, f.id);
+    t.keys = true;
+    t.paint(w, h, pixels);
+    var buf: [16]u8 = undefined;
+    const x: f64 = @floatFromInt(whiteKey(0)[0]);
+    t.pointer(1, x + 0.25, h - 40, .down, 2);
+    t.pointer(2, x, h - 40, .down, 2);
+    t.pointer(1, std.math.nan(f64), 0, .cancel, 3);
+    try std.testing.expectEqualSlices(u8, &.{48}, notes(t.session, &buf));
+    t.paint(0, 0, &.{});
+    t.pointer(2, -300, -300, .up, 4);
+    try std.testing.expectEqualSlices(u8, &.{48 | 128}, notes(t.session, &buf));
+    t.paint(w, h, pixels);
+    t.pointer(1, x, h - 40, .down, 5);
+    t.pointer(1, @floatFromInt(whiteKey(2)[0]), h - 40, .down, 6);
+    t.paint(w, h, pixels);
+    try expect(!t.dirty);
+    t.release(7);
+    t.release(8);
+    try expect(t.dirty);
+    try std.testing.expectEqualSlices(u8, &.{ 48, 48 | 128, 52, 52 | 128 }, notes(t.session, &buf));
+    for (t.fingers) |f| try equal(0, f.id);
+}
+
+test "tablet holds the same key independently on two paired computers" {
+    var first: Desk = undefined;
+    try first.init();
+    defer first.deinit();
+    try first.connect();
+    const t = first.t;
+    t.keys = true;
+    t.keys_here = false;
+    t.show(.{ .there = 0 });
+    first.down(1, whiteKey(0));
+    first.settle();
+    var buf: [16]u8 = undefined;
+    try std.testing.expectEqualSlices(u8, &.{48}, notes(first.s, &buf));
+
+    // Connecting another computer must leave the first one's held note intact.
+    var second = Desk{
+        .t = t,
+        .pixels = first.pixels,
+        .s = try Session.create(alloc, 48000),
+        .n = .{ .alloc = alloc, .name = "Studio B", .options = .{ .port = 0, .broadcast = false } },
+    };
+    defer second.s.destroy();
+    defer second.n.close(second.s);
+    try second.connectAt(1);
+    t.show(.{ .there = 1 });
+    second.down(2, whiteKey(0));
+    second.settle();
+    try std.testing.expectEqualSlices(u8, &.{48}, notes(second.s, &buf));
+    first.up(1);
+    first.settle();
+    try std.testing.expectEqualSlices(u8, &.{48 | 128}, notes(first.s, &buf));
+    second.settle();
+    try equal(0, notes(second.s, &buf).len);
+    t.release(Network.now());
+    second.settle();
+    try std.testing.expectEqualSlices(u8, &.{48 | 128}, notes(second.s, &buf));
 }
 
 test "what is played on the tablet is heard there" {
@@ -240,5 +317,23 @@ test "every size of glass has room for the bar, the panel and the keyboard" {
             for (0..12) |y| for (0..12) |x| d.tap(.{ @intCast(size[0] * x / 12), @intCast(size[1] * y / 12) });
             d.round();
         };
+    }
+}
+
+test "the last character of the pairing code stays visible on a narrow screen" {
+    var d: Desk = undefined;
+    try d.init();
+    defer d.deinit();
+    for ([_][2]u32{ .{ 240, 280 }, .{ 360, 420 }, .{ 600, 900 }, .{ w, h } }) |size| {
+        const area = size[0] * size[1];
+        const before = d.pixels[0..area];
+        const after = try alloc.alloc(u32, area);
+        defer alloc.free(after);
+        const last = &d.t.station.?.how.code[code.len - 1];
+        last.* = 'A';
+        d.t.paint(size[0], size[1], before);
+        last.* = 'B';
+        d.t.paint(size[0], size[1], after);
+        try expect(!std.mem.eql(u32, before, after));
     }
 }

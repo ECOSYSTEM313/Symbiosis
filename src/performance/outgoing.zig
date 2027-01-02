@@ -1,7 +1,7 @@
 //! MIDI messages on their way out of the Linux player. The engine queues them in the
 //! order of its calls, each with the time at which it is to go. Those times are not
 //! in one order: an instrument outside can be told earlier or later than the rest
-//! (WAIT on HOMING PIGEON). Waiting for the first one in the queue would hold back
+//! (DELAY MS on Hardware Synth). Waiting for the first one in the queue would hold back
 //! all that follow it, and so take that shift away again. Everything is taken over at
 //! once instead, and each message goes when its own time has come.
 const std = @import("std");

@@ -11,7 +11,7 @@ Symbiosis has evolved well beyond an experimental modular DAW. Its current codeb
 
 - **Unified, lock-free real-time engine** (`src/rack/engine.zig`, `src/rack/patch.zig`) with zero-allocation `render()`, compile-to-plan graph publication, 1-sample feedback loops, automatic latency compensation (`Line` delay rings), and real-time deadline/denormal telemetry (`src/app/audio.zig`, `src/app/headroom.zig`).
 - **Dual-workflow composition & performance**: 256-track Grid + Linear Timeline, Track Groups, VCA/Mix Scenes, DJ Decks, Set Lists & Secondary Stage/Mixer Windows (`src/app/ui/stage_window.zig`, `src/app/ui/mixer_window.zig`), Tempo Ramps, Time Signatures (`Meter`), SynQ network sync, MPE, Retrospective Capture (`Retro`), and Track Freezing (`src/app/freeze.zig`).
-- **Deep native sound design & local intelligence**: 139 instruments/effects (also exported as AU/CLAP/VST3 via `src/plug/`), circuit-modeled analog chips (`src/analog/`), sandboxed Protein DSP scripting (`src/protein/`), Homing Pigeon external instruments (`src/rack/pigeon.zig`), CV I/O with calibration (`src/app/cv_output.zig`, `src/rack/cv_input.zig`), Watershed local Core ML stem separation (`src/watershed/`), Starling audio-to-MIDI (`src/starling/`), and DAWproject exchange (`src/app/dawproject.zig`).
+- **Deep native sound design & local intelligence**: 139 instruments/effects (also exported as AU/CLAP/VST3 via `src/plug/`), circuit-modeled analog chips (`src/analog/`), sandboxed Protein DSP scripting (`src/protein/`), the Hardware Synth device (`src/rack/pigeon.zig`), CV I/O with calibration (`src/app/cv_output.zig`, `src/rack/cv_input.zig`), Watershed local Core ML stem separation (`src/watershed/`), Starling audio-to-MIDI (`src/starling/`), and DAWproject exchange (`src/app/dawproject.zig`).
 - **Cleanly decoupled UI**: Immediate-mode shape/pixel renderer (`src/app/screen.zig`, `src/app/ui.zig`) with Metal GPU acceleration (`src/app/layers.zig`) and CPU fallback, plus a cross-platform `symbiosis-player` (`src/drivers/`) for Windows and Linux.
 
 **Core Verdict:** Symbiosis no longer suffers from a lack of features. The highest-leverage improvements now fall into six areas:
@@ -88,7 +88,7 @@ Symbiosis has evolved well beyond an experimental modular DAW. Its current codeb
   - Propagate timeline `Meter` changes into `Score` rendering and MusicXML import/export, and add paginated PDF/print export for lead sheets.
 
 ### 4.3 Per-Track MIDI Output Routing & Tracker Polish
-- **Observation:** While `Homing Pigeon` (`src/rack/pigeon.zig`) routes notes to a chosen device/channel with latency compensation, ordinary MIDI tracks still broadcast to all `NOTES`-enabled MIDI outputs (`README.md`). In the Tracker, there are no pattern effect commands, copy/paste is single-cell only, and MIDI effects strip sampler per-note `offset`/`backwards` metadata.
+- **Observation:** While `Hardware Synth` (`src/rack/pigeon.zig`) routes notes to a chosen device/channel with latency compensation, ordinary MIDI tracks still broadcast to all `NOTES`-enabled MIDI outputs (`README.md`). In the Tracker, there are no pattern effect commands, copy/paste is single-cell only, and MIDI effects strip sampler per-note `offset`/`backwards` metadata.
 - **Improvement:**
   - Add per-track MIDI output port and channel selection (mirroring input `Ears.Source`).
   - Preserve per-note sampler metadata (`offset`, `backwards`, `expression`) through `src/midi/` effects.
@@ -98,7 +98,7 @@ Symbiosis has evolved well beyond an experimental modular DAW. Its current codeb
 - **Observation:** `README.md` and `Docs/PLATFORMS.md` candidly note that control surfaces, large multi-channel interfaces, CV calibration, and Windows/Linux drivers have been validated primarily via software mocks/VMs rather than physical hardware. MIDI Time Code (MTC) and MIDI Machine Control (MMC) are also missing.
 - **Improvement:**
   - Add MTC/MMC transport sync for film/video scoring and tape/hardware-recorder integration.
-  - Build a built-in **Hardware Verification & Loopback Calibration** utility (measuring physical audio round-trip latency for `Homing Pigeon`, verifying CV DAC voltage linearity, and logging real control-surface SysEx/CC handshakes).
+  - Build a built-in **Hardware Verification & Loopback Calibration** utility (measuring physical audio round-trip latency for `Hardware Synth`, verifying CV DAC voltage linearity, and logging real control-surface SysEx/CC handshakes).
 
 ### 4.5 Real-World Evaluation & Batch Workflows for Watershed & Starling
 - **Observation:** Watershed (Core ML stem separation) and Starling (audio-to-MIDI) were tuned/measured on synthetic Symbiosis audio; Watershed processes one clip at a time and exhibits kick/bass bleed; Starling struggles with ringing instruments and vocal pitch glides.

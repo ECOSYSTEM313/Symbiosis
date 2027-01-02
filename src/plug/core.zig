@@ -11,6 +11,7 @@ const Engine = @import("../rack/engine.zig");
 const Mts = @import("../rack/mts.zig");
 const Module = @import("../rack/module.zig");
 const Track = @import("../rack/track.zig");
+const Drum = @import("../rack/drum.zig");
 const Session = @import("../app/session.zig");
 const Project = @import("../app/project.zig");
 const panel = @import("../app/ui/panel.zig");
@@ -162,6 +163,8 @@ pub fn create(alloc: std.mem.Allocator, d: *const Device, rate: f64) !*Core {
     while (d.part(part)) |kind| : (part += 1) for (Module.describe(kind).params, 0..) |*p, i| {
         // These engines switch their voice limits at a block boundary.
         // Keep the selectors fixed in the rack but let hosts recall them.
+        // This export only exposes Main. A-D belong to the project patch.
+        if (kind == .drums and i >= Drum.bus(0) and i <= Drum.bus(Drum.pads - 1)) continue;
         const voice_limit = if (Module.voiceIndex(kind)) |v| i == v else false;
         if (p.hidden or (p.fixed and !voice_limit)) continue;
         try list.append(alloc, .{ .id = numberOf(d, part, p.name), .name = nameOf(d, part, p.name), .part = @intCast(part), .index = @intCast(i), .about = p });

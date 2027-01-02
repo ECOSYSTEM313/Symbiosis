@@ -1,6 +1,6 @@
-//! An instrument that stands outside of the computer. Its notes fly to one MIDI device,
-//! on one channel, and its sound comes home by an input of the audio interface. That
-//! takes a while, so the module says how long, and the rest of the song waits for it.
+//! Hardware Synth sends track notes to an external MIDI instrument and can
+//! return its audio through the interface. It reports the round-trip delay
+//! to the engine for compensation.
 //!
 //! The audio thread only writes down what has to be said. The engine hands that on, with
 //! the time at which the device should get it.
@@ -44,7 +44,7 @@ const homes = blk: {
     break :blk all;
 };
 pub const about: Module.Descriptor = .{
-    .name = "Homing Pigeon",
+    .name = "Hardware Synth",
     .what = "Synth outside",
     .words = "external instrument hardware midi out output send device channel program outboard analog",
     .in = &.{.{ .name = "Notes", .type = .notes }},

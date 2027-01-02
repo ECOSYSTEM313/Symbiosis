@@ -1,4 +1,4 @@
-//! Tests of the Homing Pigeon with a synth that is only made up. Everything else is as it
+//! Tests of the Hardware Synth with a synth that is only made up. Everything else is as it
 //! would be: the messages leave with their times, and the sound comes back by an input.
 const std = @import("std");
 const sig = @import("../rack/signal.zig");
@@ -157,7 +157,7 @@ test "a song keeps the device by its name, and undo knows it" {
     try equal(1 << 4, Pigeons.tend(s));
     try s.history.mark(s);
     try expect(try s.history.undo(s));
-    try same("Homing Pigeon", s.patch.find(id).?.title());
+    try same("Hardware Synth", s.patch.find(id).?.title());
     try expect(try s.history.redo(s));
     try same("Synth", p.name.text());
     try expect(!s.listens());
@@ -175,7 +175,7 @@ test "a song keeps the device by its name, and undo knows it" {
     _ = twin.setNamed("RETURN", 1);
     try expect(again.listens());
 }
-test "a device that a Pigeon plays gets nothing from the other tracks" {
+test "Hardware Synth reserves its MIDI device for the routed tracks" {
     const s = try Session.create(alloc, 48000);
     defer s.destroy();
     const m = try alloc.create(Midi);

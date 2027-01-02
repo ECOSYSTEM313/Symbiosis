@@ -88,11 +88,13 @@ var columns: u32 = 0;
 var rows: u32 = 0;
 var beating = false;
 var awake = false;
+var focused = true;
 
 export fn ANativeActivity_onCreate(a: *Activity, _: ?*anyopaque, _: usize) void {
     a.callbacks.onResume = resumed;
     a.callbacks.onPause = paused;
     a.callbacks.onDestroy = destroyed;
+    a.callbacks.onWindowFocusChanged = focus;
     a.callbacks.onNativeWindowCreated = opened;
     a.callbacks.onNativeWindowResized = resized;
     a.callbacks.onNativeWindowDestroyed = closed;
@@ -155,8 +157,16 @@ fn paused(_: *Activity) callconv(.c) void {
     if (tablet) |t| t.release(Network.now());
     hush();
 }
+fn focus(_: *Activity, has_focus: c_int) callconv(.c) void {
+    focused = has_focus != 0;
+    if (!focused) cancelPointers();
+}
+fn cancelPointers() void {
+    if (tablet) |t| t.release(Network.now());
+}
 fn destroyed(_: *Activity) callconv(.c) void {
     awake = false;
+    cancelPointers();
     hush();
     if (tablet) |t| t.destroy();
     tablet = null;
@@ -176,6 +186,7 @@ fn resized(_: *Activity, _: *Window) callconv(.c) void {
     if (tablet) |t| t.dirty = true;
 }
 fn closed(_: *Activity, _: *Window) callconv(.c) void {
+    cancelPointers();
     window = null;
 }
 fn heard(_: *Activity, q: *Queue) callconv(.c) void {
@@ -183,6 +194,7 @@ fn heard(_: *Activity, q: *Queue) callconv(.c) void {
     AInputQueue_attachLooper(q, ALooper_forThread() orelse return, 1, touched, null);
 }
 fn unheard(_: *Activity, q: *Queue) callconv(.c) void {
+    cancelPointers();
     AInputQueue_detachLooper(q);
     queue = null;
 }
@@ -246,22 +258,23 @@ fn touched(_: c_int, _: c_int, _: ?*anyopaque) callconv(.c) c_int {
 }
 fn motion(e: *const Event) void {
     const t = tablet orelse return;
+    if (!awake or !focused or window == null) return;
     const action = AMotionEvent_getAction(e);
     const which: usize = @intCast(action >> 8 & 0xff);
+    const count = AMotionEvent_getPointerCount(e);
+    const now = Network.now();
     switch (action & 0xff) {
-        0, 5 => one(t, e, which, .down),
-        1, 6 => one(t, e, which, .up),
-        2 => for (0..AMotionEvent_getPointerCount(e)) |i| one(t, e, i, .move),
+        0, 5 => if (which < count) one(t, e, which, .down, now),
+        1, 6 => if (which < count) one(t, e, which, .up, now),
+        2 => for (0..count) |i| one(t, e, i, .move, now),
         // The system needs the fingers for itself.
-        3 => t.release(Network.now()),
+        3 => t.release(now),
         else => {},
     }
 }
-fn one(t: *Tablet, e: *const Event, i: usize, phase: Tablet.Phase) void {
-    t.touch(@intCast(AMotionEvent_getPointerId(e, i) + 1), place(AMotionEvent_getX(e, i), columns), place(AMotionEvent_getY(e, i), rows), phase, Network.now());
-}
-fn place(x: f32, most: u32) u32 {
-    return if (x > 0) @intFromFloat(@min(x, @as(f32, @floatFromInt(most -| 1)))) else 0;
+fn one(t: *Tablet, e: *const Event, i: usize, phase: Tablet.Phase, now: u64) void {
+    const id = std.math.cast(usize, AMotionEvent_getPointerId(e, i)) orelse return;
+    t.pointer(id + 1, AMotionEvent_getX(e, i), AMotionEvent_getY(e, i), phase, now);
 }
 
 // ---- Sound.

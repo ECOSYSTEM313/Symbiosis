@@ -100,7 +100,7 @@ fn map(ui: *Ui, s: *Session) !void {
     Ui.Map.tick(ui, s, m);
     ui.select(s, first);
     ui.mark(s);
-    ui.status = if (src.use.notes) "Five tracks mapped. OPEN a part to edit. MIDI Control starts disarmed and Homing Pigeon starts muted." else "Knobs mapped. Enable NOTES for the SH-4d input in MIDI settings to record the keys.";
+    ui.status = if (src.use.notes) "Five tracks mapped. OPEN a part to edit. MIDI Control starts disarmed and Hardware Synth starts muted." else "Knobs mapped. Enable NOTES for the SH-4d input in MIDI settings to record the keys.";
 }
 
 fn issue(ui: *Ui, err: anyerror) void {
@@ -239,6 +239,6 @@ pub fn draw(ui: *Ui, s: *const Session) void {
     g.text(.small, l + 15, after + 83, style.dim, "MIX IN stays local to the synth.");
     g.text(.small, r + 15, after + 9, violet, "FILTER     AMP     LFO     OSCILLATOR");
     g.text(.small, r + 15, after + 43, style.bright, "Check the values before arming each MIDI Control device.");
-    g.text(.small, r + 15, after + 63, style.dim, "Unmute Homing Pigeon to send notes to that part.");
+    g.text(.small, r + 15, after + 63, style.dim, "Unmute Hardware Synth to send notes to that part.");
     g.text(.small, r + 15, after + 83, style.dim, "The separate SH-4d CTRL port stays free.");
 }

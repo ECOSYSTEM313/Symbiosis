@@ -7,6 +7,7 @@ const Session = @import("../app/session.zig");
 const Sound = @import("../app/sound.zig");
 const Module = @import("../rack/module.zig");
 const panel = @import("../app/ui/panel.zig");
+const Drum = @import("../rack/drum.zig");
 const rack = @import("../app/ui/rack.zig");
 const style = @import("../app/ui/style.zig");
 const Shelf = @import("shelf.zig");
@@ -50,7 +51,7 @@ fn linesOf(kind: Module.Kind) i32 {
 }
 /// Panels with a picture have the height that it was drawn for.
 fn tallOf(kind: Module.Kind, lines: i32) i32 {
-    return 25 + (if (kind == .drums) panel.pads.tall else if (kind == .wolf16) lines * panel.line + 6 + panel.sample else lines * panel.line) + 4;
+    return 25 + (if (kind == .drums) panel.hostPads.h else if (kind == .wolf16) lines * panel.line + 6 + panel.sample else lines * panel.line) + 4;
 }
 /// Puts the panels side by side, as many as there is room for. All of a row are equally
 /// tall.
@@ -76,7 +77,12 @@ fn within(d: *const Shelf.Device, wide: i32, out: *[Shelf.most_parts]Panel) stru
     while (d.part(n)) |kind| : (n += 1) {
         const lines = linesOf(kind);
         const about = Module.describe(kind);
-        const w = @max(panel.widthOf(kind, lines) + 8, headOf(kind, about));
+        const w = if (kind == .drums) panel.hostPads.w + 8 else if (Module.synthOf(kind) != null) blk: {
+            var cells: [128]panel.Cell = undefined;
+            const knobs = panel.arrange(null, about.params, lines, &cells)[1] * panel.unit;
+            const least: i32 = if (kind == .wolf16) 700 else narrow - 2 * gap;
+            break :blk @max(least, knobs + 8, headOf(kind, about) + 80);
+        } else @max(panel.widthOf(kind, lines) + 8, headOf(kind, about));
         if (x > gap and x + w + gap > wide) {
             x = gap;
             y += tall + gap;
@@ -144,14 +150,44 @@ pub fn draw(f: *Face) void {
         const m = f.core.module(p.part) orelse continue;
         g.rect(p.x, p.y, p.w, p.h, style.panel);
         g.frame(p.x, p.y, p.w, p.h, style.edge);
-        rack.drawHead(ui, s, m, p.x, p.y, p.w, style.colorFor(m), false);
-        panel.draw(ui, s, m, p.x + 4, p.y + 25, p.lines);
+        if (m.kind == .drums or m.state == .drum) {
+            drumFace(ui, s, m, p);
+        } else {
+            rack.drawHead(ui, s, m, p.x, p.y, p.w, style.colorFor(m), false);
+            panel.draw(ui, s, m, p.x + 4, p.y + 25, p.lines);
+        }
         if (m.kind == .wolf16) panel.drawSample(ui, m, p.x + 4, p.y + 25 + 2 * panel.line + 6);
     }
     const d = f.core.device;
-    const says = if (ui.status.len > 0) ui.status else d.what;
+    const says = if (ui.status.len > 0) ui.status else if (d.sort == .drum or d.sort == .sampler)
+        "Use your host's MIDI track to record and edit patterns."
+    else
+        d.what;
     g.text(.small, gap + 2, g.h - low + 5, if (ui.status.len > 0) style.bright else style.dim, style.fit(says, style.small(g.w - 2 * gap)));
 }
+// Clip keys, rack browsers and patch outputs belong to a project. A
+// host owns the arrangement, but can always audition the same DSP here.
+fn drumFace(ui: *Ui, s: *const Session, m: *const Module, p: *const Panel) void {
+    const g = &ui.screen;
+    const x = p.x + 4;
+    const y = p.y + 25;
+    g.rect(p.x, p.y, p.w, 2, style.drums);
+    if (m.kind == .drums) {
+        g.text(.small, x + 4, p.y + 7, style.drums, "DRUM STATION    /    128 PADS");
+        g.text(.small, x + 288, p.y + 7, style.dim, "VOICE   /   MIX");
+        return panel.hostPads.draw(ui, s, m, x, y);
+    }
+    ui.small(x, p.y + 4, 72, 19, "PREVIEW", style.drums, false, .{ .hear = m.id });
+    const right = x + 82;
+    if (Module.voiceIndex(m.kind)) |index| rack.voiceButtons(ui, m, index, right, p.y);
+    const meter = right + rack.voiceHeaderWidth(m.kind);
+    const level: f32 = @bitCast(m.level.load(.monotonic));
+    const w = p.x + p.w - meter - 8;
+    g.rect(meter, p.y + 10, w, 4, style.deep);
+    g.rect(meter, p.y + 10, @intFromFloat(std.math.clamp(level, 0, 1) * @as(f32, @floatFromInt(w))), 4, style.teal);
+    panel.settings(ui, s, m, m.about.params, x, y, p.lines);
+}
+
 fn head(f: *Face) void {
     const g = &f.ui.screen;
     const d = f.core.device;
@@ -386,5 +422,77 @@ test "plug-in FM-1 hardware keyboard reaches the audio graph and releases on clo
         try std.testing.expect(!f.busy());
         c.run(512, .{}, &.{}, &.{ &out[0], &out[1] });
         try std.testing.expectEqual(0, m.state.pocket.lights[0].load(.monotonic));
+    }
+}
+
+test "plug-in drums preview without a clip and export only stereo controls" {
+    for ([_]Module.Kind{ .drumskin, .wolf16, .drums }) |kind| {
+        const c = try Core.create(std.testing.allocator, Shelf.byWord(Module.word(kind)).?, 48000);
+        defer c.destroy();
+        const f = try Face.create(c, null);
+        defer f.destroy();
+        const m = c.module(0).?;
+        if (kind == .drums) {
+            // Exercise the second word of the kit's audition mask.
+            try c.session.setPad(m.id, 127, .monster_hat);
+            m.chosen = 127;
+            var last_insert = false;
+            for (c.params) |p| {
+                try std.testing.expect(p.index < Drum.bus(0));
+                if (p.index == Drum.insert(127, Drum.slots - 1) + 1) last_insert = true;
+            }
+            try std.testing.expect(last_insert);
+        }
+        f.draw();
+        var play: ?style.Area = null;
+        var pads: usize = 0;
+        for (f.ui.hits[0..f.ui.count]) |hit| {
+            const a = hit.at;
+            try std.testing.expect(a.x >= 0 and a.y >= 0 and a.x + a.w <= f.ui.screen.w and a.y + a.h <= f.ui.screen.h);
+            switch (hit.action) {
+                .preset => return error.MissingProjectBrowser,
+                .canyon => |act| switch (act) {
+                    .preview_pad, .locate, .bank, .fx_move => {},
+                    else => return error.ProjectOnlyAction,
+                },
+                .choice => |v| if (kind == .drums and v.setting.id == m.id) {
+                    try std.testing.expect(v.setting.index < Drum.bus(0));
+                },
+                .pad => |v| {
+                    pads += 1;
+                    if (v.index == 127) play = a;
+                },
+                .hear => if (kind != .drums and play == null) {
+                    play = a;
+                },
+                else => {},
+            }
+        }
+        try std.testing.expectEqual(if (kind == .drums) @as(usize, 16) else 0, pads);
+        const button = play orelse return error.NoDrumPreview;
+        const x = button.x + @divTrunc(button.w, 2);
+        const y = button.y + @divTrunc(button.h, 2);
+        if (kind == .drums) m.chosen = 126;
+        f.down(x, y, 1, .{});
+        f.up(x, y, .{});
+        if (kind == .drums) try std.testing.expect(m.chosen == 127);
+        var out: [2][512]f32 = undefined;
+        var peak: f32 = 0;
+        for (0..8) |_| {
+            c.run(512, .{}, &.{}, &.{ &out[0], &out[1] });
+            for (out[0]) |v| peak = @max(peak, @abs(v));
+        }
+        try std.testing.expect(peak > 0.0001);
+    }
+}
+
+test "every exported drum voice fits on the selected pad panel" {
+    for (Shelf.all) |*d| {
+        const kind = d.part(0) orelse continue;
+        const synth = Module.synthOf(kind) orelse continue;
+        const params = Module.describe(kind).params;
+        var cells: [128]panel.Cell = undefined;
+        const cols = panel.arrange(null, params[0..Drum.onPad(synth, params.len)], 2, &cells)[1];
+        try std.testing.expect(cols * panel.unit <= panel.hostPads.w);
     }
 }

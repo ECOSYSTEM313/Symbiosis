@@ -2113,7 +2113,7 @@ fn gestures(seed: u64) !void {
     try equal(s.strips.items.len, again.strips.items.len);
     try equal(s.patch.cables.items.len, again.patch.cables.items.len);
 }
-test "arrows choose the device that a Homing Pigeon plays, and one that is gone stays red" {
+test "arrows choose the device that a Hardware Synth plays, and one that is gone stays red" {
     const t = try Test.init();
     defer t.deinit();
     const s = t.s;

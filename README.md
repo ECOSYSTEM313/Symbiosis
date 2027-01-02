@@ -51,7 +51,8 @@ The first build on macOS needs a network connection. It fetches Pure Data and MT
 | Windows player | `zig build player -Dtarget=x86_64-windows -Doptimize=ReleaseFast` | Plays songs through WASAPI. `aarch64-windows` works too |
 | Linux player | `zig build player -Dtarget=x86_64-linux-gnu -Doptimize=ReleaseFast` | ALSA or JACK, live input, recording, MIDI, touch screen. `aarch64-linux-gnu` for ARM64 |
 | ARM64 handhelds | `zig build player -Dtarget=aarch64-linux-gnu -Doptimize=ReleaseSafe` | SDL2 and gamepad player ([guide](hardware/handheld/README.md)) |
-| Tablets and phones | `zig build tablet -Dtarget=aarch64-ios` | An instrument that can also control the computer. `aarch64-maccatalyst` and `aarch64-linux-android` work too ([guide](Docs/TABLETS.md)) |
+| Tablets and phones | `zig build tablet -Dtarget=aarch64-ios -Doptimize=ReleaseFast` | Shared touchscreen instrument and controller for iOS, Android and Mac Catalyst. [Build and pair](Docs/TABLETS.md) |
+| Windows tablets | `zig build tablet -Dtarget=x86_64-windows -Doptimize=ReleaseFast` | `zig-out/bin/SymbiosisTablet.exe` for touch, pen and mouse. Use `aarch64-windows` for Arm64. [Guide](Docs/TABLETS.md#windows-tablets) |
 | Custom hardware | `zig build pedal`, `zig build fm1-core`, `zig build control-kit -Dtarget=thumb-freestanding -Dcpu=cortex_m4` | A pedal object, the FM-1 Pulsar 8 core (`fm1-kit` for projects), controller firmware |
 | [Modular devices](Docs/MODULAR.md) | `zig build modular -- list`, `zig build test-modular` | Turn a Lab Protein into a Zig project, browser instrument, firmware project or rack plug-in. [Try 27 devices offline](Docs/Modular-Lab.html). |
 
@@ -200,7 +201,7 @@ Many instruments are patches of rack modules, so every cable can be changed. The
 | [**Helix F8**](Instruments/Poly/Helix/README.md) | 16 voices, eight FM operators, 32 morphable routings and eight programs |
 | **MegaParsec, Nimbus** | A large eight-slot hybrid synth and a vector pad |
 | **Pulsar 8, Felucca** | Small synths shared with the FM-1 hardware |
-| **Homing Pigeon** | A hardware synth outside the computer, as the instrument of a track |
+| **Hardware Synth** | Play an external synthesizer from a MIDI track and bring its audio back into the mix |
 
 **[Drum Station](Docs/DrumStation.md)** puts 128 pads on a map beside the compact four-column grid. Drag a recording onto a pad for Wolf 16 or choose from **[94 drum synths](Instruments/Drums/README.md)**. Each pad has three reorderable effects, level, pan and a choke group. Choose **DRUMS → MODULES** to edit a 4×4 bank, or **STEPS** for lanes. Choose Retro or Chrono and press **POP OUT** on macOS to put the sequencer or the rack on another display. Both edit the same MIDI clip. [Attach your own rack processors](Docs/KitRack.md#add-a-rack-processor-to-one-pad) to individual pads. [Chrono](Docs/ChronoDrums.md) shows rhythm and groove tools for drum clips.
 
@@ -316,7 +317,7 @@ Choose **View → Mappings** to open the manufacturer folders in the left browse
 - **[Push 1](Docs/PUSH_1.md)** launches clips, pages through eight scenes with Octave −/+, and sequences melodic MIDI or Drum Station. **Shift + Note** splits the melodic grid into 32 steps and 32 playing pads. [Eight-track session](Docs/Push%201%20Session.symbiosis) · [Printable control map](Docs/Push%201%20Quick%20Reference.pdf).
 - **Sync.** MIDI clock in and out, and SynQ, our own network sync: a shared tempo and beat with no leader, with optional start and stop.
 - **Nearby.** Bluetooth instruments and controllers, and other computers over Ethernet or Wi-Fi. A tablet, a controller or a computer that you follow asks once for the code on its screen. **Nothing on the network is encrypted, so use it on a network of your own.** [Guide](Docs/NEARBY.md).
-- **Tablets and phones.** An instrument of their own that can take over the song on your computer, over Wi-Fi or USB. A first version that you build yourself. [Guide](Docs/TABLETS.md).
+- **Tablets and phones.** Play the local instrument or use an iPad, Android or Windows tablet to control Symbiosis over a local network. iOS and Android have USB options too. [Build, pair and test](Docs/TABLETS.md).
 - **Modular hardware.** CV in, eight CV output buses and automatic oscillator tuning, through a DC-coupled interface. **Read the [CV guide](Docs/CV.md) before you connect anything.**
 - **MIDI time code** in and out.
 - **Larger text**, and with VoiceOver spoken messages and values. VoiceOver cannot yet walk through the controls.
@@ -586,7 +587,7 @@ Notes, sequencing and control messages.
 | <a href="Docs/GUIDE.md#notes-from-a-sound"><img src="src/app/assets/starling.png" alt="Starling" width="220"></a> | [Starling](Docs/GUIDE.md#notes-from-a-sound) | Audio to MIDI. |
 | <a href="Docs/CONTROL.md"><img src="src/app/assets/midi-control.png" alt="MIDI Control" width="220"></a> | [MIDI Control](Docs/CONTROL.md) | Send CC, NRPN and SysEx. |
 | <a href="Docs/MIDI_PROFILES.md"><img src="src/app/assets/midi-studio.png" alt="MIDI Learn profiles" width="220"></a> | [MIDI Learn profiles](Docs/MIDI_PROFILES.md) | Maps for known controllers. |
-| <a href="Docs/GUIDE.md#instruments-outside-the-computer"><img src="src/app/assets/pigeon.png" alt="Homing Pigeon" width="220"></a> | [Homing Pigeon](Docs/GUIDE.md#instruments-outside-the-computer) | Play an outside synth. |
+| <a href="Docs/GUIDE.md#instruments-outside-the-computer"><img src="src/app/assets/hardware-synth.png" alt="Hardware Synth" width="220"></a> | [Hardware Synth](Docs/GUIDE.md#instruments-outside-the-computer) | Send MIDI to an external synth and monitor its audio. |
 | <a href="Docs/NEARBY.md"><img src="src/app/assets/nearby.png" alt="Nearby" width="220"></a> | [Nearby](Docs/NEARBY.md) | Bluetooth and network devices. |
 
 ### Hardware

@@ -1,6 +1,6 @@
 # Build a track hardware widget
 
-A widget combines a live hardware instrument, up to eight control pages, a step sequencer and an audio return. Each page is a MIDI Control device. Homing Pigeon handles the note output and audio input. All of them are regular devices that you can move, automate and save in the project. This version uses declarative JSON with native controls. It does not execute code or require a separate runtime.
+A widget combines a live hardware instrument, up to eight control pages, a step sequencer and an audio return. Each page is a MIDI Control device. Hardware Synth handles the note output and audio input. All of them are regular devices that you can move, automate and save in the project. This version uses declarative JSON with native controls. It does not execute code or require a separate runtime.
 
 ![SH-4d Tone panel with melodic pads, a 16-step page and filter controls](Tone.png)
 

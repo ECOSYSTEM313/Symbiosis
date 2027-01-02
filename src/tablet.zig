@@ -1,8 +1,8 @@
-//! Symbiosis for tablets and phones. `zig build ios`, `zig build android`, and
-//! `zig build tablet` for the same thing in a window of a Mac. See Docs/TABLETS.md.
+//! Shared touchscreen instrument and controller. See Docs/TABLETS.md for targets.
 const builtin = @import("builtin");
 pub const Tablet = @import("tablet/tablet.zig");
 const shell = switch (builtin.os.tag) {
+    .windows => @import("tablet/windows.zig"),
     .ios, .maccatalyst => @import("tablet/ios.zig"),
     .linux => if (builtin.abi.isAndroid()) @import("tablet/android.zig") else struct {},
     else => struct {},

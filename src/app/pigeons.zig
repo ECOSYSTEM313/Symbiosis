@@ -1,6 +1,5 @@
-//! The Homing Pigeons of a song: which MIDI device each of them flies to, and how long
-//! the way is. The device goes by its name, so that it is found again after it was
-//! unplugged, or on another computer that has the same one.
+//! Hardware Synth MIDI destinations and round-trip timing. Match devices by
+//! name so a route can reconnect after unplugging or moving a project.
 const std = @import("std");
 const Session = @import("session.zig");
 const Module = @import("../rack/module.zig");

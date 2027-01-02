@@ -26,9 +26,10 @@ pub fn build(b: *std.Build) !void {
     drivers.link_libc = true;
     const player = module(b, "src/player.zig", target, optimize);
     const graph_bench = module(b, "src/bench_graph.zig", target, optimize);
-    // iOS and Android: a song of its own, and a surface for those of other computers.
+    // Touchscreen tablets: a song of its own, and a surface for those of other computers.
     const tablet = module(b, "src/tablet.zig", target, optimize);
     player.addImport("drivers", drivers);
+    if (target.result.os.tag == .windows) tablet.addImport("drivers", drivers);
     for ([_]*std.Build.Module{ app, plug, plug_tests, plist, player, graph_bench, tablet }) |m| {
         // Plug-ins always take their clock from the host.
         const options = b.addOptions();
@@ -593,9 +594,27 @@ fn mpc(b: *std.Build, native: Parts, target: std.Build.ResolvedTarget, optimize:
 
 /// The app for tablets and phones, in the form that its system wants.
 fn glass(b: *std.Build, m: *std.Build.Module) !void {
-    const step = b.step("tablet", "Build the tablet app. Add -Dtarget=aarch64-ios, aarch64-maccatalyst or aarch64-linux-android");
+    const step = b.step("tablet", "Build the touchscreen app for iOS, Mac Catalyst, Android or Windows (x86_64 or aarch64)");
     const sdk = b.option([]const u8, "sdk", "The iOS SDK, or the NDK of Android, for zig build tablet");
     const target = m.resolved_target.?.result;
+    // Type-check the native shell and shared engine without emitting a binary.
+    // The full tablet target also compiles the native adapters and links the SDK.
+    const check = b.step("check-tablet", "Check the tablet Zig sources for a selected mobile or Windows target");
+    if (target.os.tag == .windows or target.os.tag == .ios or target.os.tag == .maccatalyst or target.abi.isAndroid()) {
+        const verify = b.addExecutable(.{ .name = "tablet-check", .root_module = m });
+        check.dependOn(&verify.step);
+    } else check.dependOn(&b.addFail("Choose a tablet target. See Docs/TABLETS.md.").step);
+    if (target.os.tag == .windows) {
+        m.addCSourceFile(.{ .file = b.path("src/tablet/windows.c"), .flags = &.{"-std=c11"} });
+        m.addCSourceFile(.{ .file = b.path("src/control/station_windows.c"), .flags = &.{"-std=c11"} });
+        for ([_][]const u8{ "user32", "gdi32", "ws2_32", "bcrypt", "advapi32" }) |name|
+            m.linkSystemLibrary(name, .{ .use_pkg_config = .no });
+        const exe = b.addExecutable(.{ .name = "SymbiosisTablet", .root_module = m });
+        exe.subsystem = .windows;
+        step.dependOn(&b.addInstallArtifact(exe, .{}).step);
+        step.dependOn(&b.addInstallFile(b.dependency("zig_mp3", .{}).path("LICENSES/MIT.txt"), "share/doc/symbiosis/ZIG-MP3-LICENSE.txt").step);
+        return;
+    }
     // What goes onto a tablet leaves the names of its functions at home.
     if ((target.abi.isAndroid() or target.os.tag == .ios) and m.optimize != .debug) m.strip = true;
     if (target.abi.isAndroid()) {
@@ -621,7 +640,7 @@ fn glass(b: *std.Build, m: *std.Build.Module) !void {
     }
     const desk = target.os.tag == .maccatalyst;
     if (!desk and target.os.tag != .ios) {
-        step.dependOn(&b.addFail("Add -Dtarget=aarch64-ios, aarch64-ios-simulator, aarch64-maccatalyst or aarch64-linux-android.").step);
+        step.dependOn(&b.addFail("Add -Dtarget=aarch64-ios, aarch64-ios-simulator, aarch64-maccatalyst, aarch64-linux-android, x86_64-windows or aarch64-windows.").step);
         return;
     }
     const kind = if (desk) "macosx" else if (target.abi == .simulator) "iphonesimulator" else "iphoneos";

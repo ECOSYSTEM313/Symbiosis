@@ -271,7 +271,7 @@ Open **Instruments** in the browser. The number after a name is a model number, 
 | Sample Keys E1 | Sampling keyboard for your own sounds and for `.sfz` and `.multisample` instruments |
 | Wolf 16 | Sampler with selectable bit depth, playback clock and output filtering |
 | MegaParsec, Nimbus | Large hybrid and vector pad synths |
-| Homing Pigeon | A hardware synth outside the computer, as a track instrument |
+| Hardware Synth | Send notes to an external synth and return its audio to the track |
 
 ### Ready-made patches
 

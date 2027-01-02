@@ -42,6 +42,18 @@ pub fn role(name: []const u8) ?Role {
     return (parse(name) orelse return null).which;
 }
 
+// Midi.settle disambiguates equal endpoint labels by appending " 2", " 3",
+// etc. Input and output enumeration order can differ. Matching the first
+// unsuffixed pair in that situation could drive a different desk's motors.
+fn numberedCopy(label: []const u8) bool {
+    const at = std.mem.findScalarLast(u8, label, ' ') orelse return false;
+    const suffix = label[at + 1 ..];
+    if (suffix.len == 0 or suffix.len > 2) return false;
+    for (suffix) |c| if (!std.ascii.isDigit(c)) return false;
+    const n = std.fmt.parseInt(u8, suffix, 10) catch return false;
+    return n >= 2 and parse(label[0..at]) != null;
+}
+
 pub const Pair = struct {
     input: u8,
     output: u8,
@@ -59,7 +71,10 @@ pub const Pair = struct {
             var match: ?u8 = null;
             for (slots.items[0..slots.count], 0..) |*slot, i| {
                 if (i == Midi.own or slot.endpoint == 0) continue;
-                const id = parse(slot.name.text()) orelse continue;
+                const id = parse(slot.name.text()) orelse {
+                    if (numberedCopy(slot.name.text())) return null;
+                    continue;
+                };
                 if (model) |prev| {
                     if (prev.model != id.model or !eq(prev.instance, id.instance)) return null;
                 } else model = id;

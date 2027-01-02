@@ -156,7 +156,7 @@ Requires **Zig 0.17.1** (and Apple Command Line Tools on macOS). On the first ma
 | --- | --- | --- |
 | ![Controls Page](../src/app/assets/controls.png)<br>**Controls View** — Four banks of eight custom performance controls | ![Controls Bubble](../src/app/assets/controls-bubble.png)<br>**Floating Controls** — Always-on-top compact macro bubble | ![Controls Mixer](../src/app/assets/controls-mixer.png)<br>**Touch Mixer** — Banked 8-track touch & controller mixer |
 | ![Controls Steps](../src/app/assets/controls-steps.png)<br>**Touch Steps** — 16-step live clip editor | ![Surface Workshop](../src/app/assets/surfaces.png)<br>**Surface Workshop** — Visual Launchpad & MIDI surface editor | ![MIDI Control](../src/app/assets/midi-control.png)<br>**MIDI Control** — Outgoing CC, 14-bit, NRPN & SysEx templates |
-| ![MIDI Learn](../src/app/assets/midi-learn.png)<br>**MIDI Discovery** — Automatic hardware controller mapping | ![MIDI Studio](../src/app/assets/midi-studio.png)<br>**MIDI Studio** — Multi-port MIDI routing & clock offsets | ![Homing Pigeon](../src/app/assets/pigeon.png)<br>**Homing Pigeon** — External hardware synth track with latency comp |
+| ![MIDI Learn](../src/app/assets/midi-learn.png)<br>**MIDI Discovery** — Automatic hardware controller mapping | ![MIDI Studio](../src/app/assets/midi-studio.png)<br>**MIDI Studio** — Multi-port MIDI routing & clock offsets | ![Hardware Synth](../src/app/assets/hardware-synth.png)<br>**Hardware Synth** — External MIDI instrument with latency compensation |
 | ![Nearby Wireless](../src/app/assets/nearby.png)<br>**Nearby** — Bluetooth, Ethernet & Wi-Fi MIDI/sync discovery | ![CV Out](../src/app/assets/cv-out.png)<br>**CV Out** — Safe 8-bus DC-coupled Eurorack voltage output | |
 | ![CV In](../src/app/assets/cv-in.png)<br>**CV In** — Gate, pitch & envelope input from modular rigs | ![CV Tuning](../src/app/assets/cv-tune.png)<br>**Oscillator Tuning** — Automated 1 V/oct hardware calibration | ![Tablet Control](../src/app/assets/tablet-control.png)<br>**Tablet Control** — Remote session control over Wi-Fi/USB |
 | ![Tablet Keys](../src/app/assets/tablet-keys.png)<br>**Tablet Keys** — Expressive touch keyboard instrument | ![Linux Perform](../src/app/assets/linux-panel.png)<br>**Linux Player (Perform)** — Framebuffer/touch appliance screen | ![Linux Controls](../src/app/assets/linux-controls.png)<br>**Linux Player (Controls)** — Hardware & touch control banks |
@@ -1331,7 +1331,7 @@ Browse [Poly, Mono and Modular](../Instruments/README.md) under Instruments. Pol
 | Banyan | Two oscillators feed a filter with [fifteen shapes](#vintage-circuits). A slow envelope changes pulse width as the voice cards take turns |
 | Condor | Each layer has a high-pass filter before its low-pass filter and a dipping envelope. Key pressure opens the filter. The wheel adds ring modulation |
 | Coral Reef 12 | [Divide-down oscillators with a voice for every key](#coral-reef) |
-| Homing Pigeon | [A synth outside of the computer](#instruments-outside-the-computer), as if it were one of these |
+| Hardware Synth | [Play an external synthesizer from a MIDI track](#instruments-outside-the-computer) |
 | Kelp Forest | A [West Coast](#west-coast-and-undertones) synth that does not quite repeat itself: a complex oscillator through a low-pass gate, with random voltages that move its folding |
 | Bluebell | An electric piano: a [struck tine](#driftwood) in front of a magnet. The harder the key, the more it barks |
 | Ivory Gull | A piano: [three strings](#strings-pipes-and-things-that-are-hit) under one hammer of felt, on a bridge and a soundboard |
@@ -2767,7 +2767,7 @@ Plug in a keyboard and play: it plays the open track, with its wheels and pedals
 - At first, every device may do all three. Nothing is sent to it until you switch it on here. Most recognized surfaces get their lamps automatically. On [APC64](APC64.md), switch on **LIGHTS** explicitly to enter DAW mode.
 - **Other programs** is Symbiosis itself. They see it as a device called "Symbiosis", which they can play and listen to.
 - **LATER BY** makes up for devices that sound too early or too late. It delays what a device gets by up to 300 ms, or the song behind the clock of a device. Negative values make it earlier, by up to 50 ms.
-- The first MIDI track sends melody, bass and chords on channels 1 to 3, the next one on 4 to 6, and so on. After five tracks the channels start over. All drums go out on channel 10. To play one device from one track, on a channel you choose, use a [Homing Pigeon](#instruments-outside-the-computer).
+- The first MIDI track sends melody, bass and chords on channels 1 to 3, the next one on 4 to 6, and so on. After five tracks the channels start over. All drums go out on channel 10. To choose a MIDI output and channel for an individual track, add [Hardware Synth](#instruments-outside-the-computer).
 
 ### MIDI time code
 
@@ -2830,11 +2830,11 @@ To revisit a mapped instrument, select its track and choose **CONTROLS → Widge
 
 ### Instruments outside the computer
 
-![Homing Pigeon on a MIDI track](../src/app/assets/pigeon.png)
+![Hardware Synth on a MIDI track](../src/app/assets/hardware-synth.png)
 
-**Homing Pigeon**, among the instruments in the browser, makes a hardware synth the instrument of a track. The notes fly out to it, and its sound comes home by the audio interface.
+Choose **Hardware Synth** from the browser’s instruments to play an external synthesizer. It sends MIDI notes to the synth and can return its audio to the same track through your interface.
 
-1. Put it on a MIDI track. **PLAYS** chooses the device, and **CHANNEL** the MIDI channel that the synth listens to.
+1. Add **Hardware Synth** to a MIDI track. Set **PLAYS** to the MIDI output and **CHANNEL** to the channel the synth listens to.
 2. Connect the audio outputs of the synth to the interface. **RETURN** is the input or the pair where its sound arrives. That opens the audio input chosen in **AUDIO**.
 3. Put effects behind it, mix it and automate it like any other track.
 
@@ -2843,8 +2843,8 @@ To revisit a mapped instrument, select its track and choose **CONTROLS → Widge
 - **PROGRAM** and **BANK** ask the synth for one of its sounds. They count from 1, and 0 leaves the synth as it is. A clip can move them.
 - Pitch bend, the mod wheel, pedals and both kinds of aftertouch go along, also those that a clip moves.
 - **MPE**, behind channel 16, gives each note of an expressive keyboard its own channel. The synth must be in MPE mode with the same bend range. On a single channel, only the pressure of each key is kept.
-- A device with a Pigeon gets no notes from other tracks, and its **NOTES** switch in the MIDI tab says **PIGEON**. Several Pigeons can play different channels of one device.
-- **Other programs** as the device plays another program that listens to "Symbiosis".
+- In **MIDI Devices**, the output’s **NOTES** switch reads **SYNTH** when Hardware Synth reserves that port. Only tracks explicitly routed to that output send notes there. To play several parts on one synth, add **Hardware Synth** to each track and choose a different channel for each part.
+- Choose **Other programs** to send notes to an application that listens to the Symbiosis MIDI port.
 - The song keeps the name of the device. If it is unplugged, its name is red until it is back.
 - An export renders faster than a synth can play, so the synth is missing there. **WHAT: Live** records it, or record the track into an audio track first.
 
@@ -2854,7 +2854,7 @@ For an internal MIDI cable use **CC Line**. Put **Note Glass** after it, choose 
 
 ![MIDI Control with eight assigned knobs and a preview of NRPN 17 on channel 2](../src/app/assets/midi-control.png)
 
-Add **MIDI Control** from **MIDI effects** to a MIDI track. For a hardware synth, put it before **Homing Pigeon** and choose the same output and channel on both. MIDI Control can also send to a separate device, such as an effects processor. It leaves the port’s **NOTES** switch alone.
+Add **MIDI Control** from **MIDI effects** to a MIDI track. To control an external synth, place **MIDI Control** before **Hardware Synth** and choose the same output and channel on both devices. MIDI Control can also send to a separate device, such as an effects processor. It leaves the port’s **NOTES** switch alone.
 
 1. Choose **MIDI OUTPUT** and **CHANNEL**. Click one of the eight knobs and give it a name.
 2. Choose **MESSAGE** and type its number. For a synth that uses CC 74 for cutoff, choose **CC 7-bit** and enter `74`. Return accepts an edit and Escape cancels it.
@@ -3316,7 +3316,7 @@ All sequencers share CLOCK (Off to 8/1), RATE HZ, SEED, SCALE, ROOT, LOW KEY, SP
 | Voices | Plays notes through up to eight voices, with glide and legato, and sends per-voice control signals out. | VOICES, GLIDE MS, LEGATO |
 | Blend, Levels of four layers | Mixes four audio layers, A to D, with a level and pan for each. | A to D levels, A PAN, and the matching pan settings |
 | MIDI Control, Hardware knobs | Maps eight hardware knobs to values you can send and automate. | KNOB 1 to 8 |
-| Homing Pigeon, Synth outside | Sends the track's notes to an external hardware synth on a chosen MIDI channel and returns its audio. | CHANNEL (1 to 16, MPE), RETURN, BANK, PROGRAM |
+| Hardware Synth, Synth outside | Sends the track’s notes to an external synth on a chosen MIDI channel and returns its audio. | CHANNEL (1 to 16, MPE), RETURN, BANK, PROGRAM |
 | Plugin | Hosts an outside plug-in as a device, with its own knobs, mix, level and control signal jacks. | MIX, LEVEL, KNOB 1 to 32, CV 1 to 8 AMT |
 
 ### Catalog: Oscillators and sound sources
@@ -4018,7 +4018,7 @@ Every instrument that takes notes from the keyboard, a MIDI controller or a clip
 | --- | --- | --- |
 | Grain 24 | A granular synth that plays a sample cloud, from classic grains to glass, choir, tape strings, sub drone, bowed metal or your own sample. | The Grain module: a granular engine with Notes and Position inputs, and up to eight voices. |
 | Sample Keys E1 | A sampling keyboard: your own sounds, folders, `.sfz` and `.multisample` instruments, tuned and looped by listening, with up to 16 voices. | One module with Notes, Pitch, Cutoff and Sample in |
-| Homing Pigeon | Makes no sound of its own: it sends each track's notes to an outside synth over MIDI, on channel 1 to 16 or MPE. | The Homing Pigeon module: one MIDI output per track with a channel selector. |
+| Hardware Synth | Sends a track’s notes to an external instrument on MIDI channels 1–16 or via MPE. | One MIDI output per track with a channel selector and an optional audio return. |
 | Vostok 87 | A howling duo lead: two raw oscillators beat against each other, and the wheel pushes the filter towards its howl. | Two Rhea 48 gritty oscillators, two Pluto1 ADSRs, a Zorya F51 howling filter, a Pluto1 Amp and an LFO. |
 | Mimas 88 | A dirty logic bass: clocked oscillators into a filter of logic chips, driven into its ends; the wheel moves the pulse. | Two Pluto1 DCOs, two Pluto1 ADSRs, a Mimosa F52 logic filter and a Pluto1 Amp. |
 | Umbriel 89 | An undertone choir: the played tone with a fourth and fifth below, through two fixed filters like formants. | A Kraz 54 gas-tube oscillator, a Pluto1 ADSR, two Nunki F53 vocal diode-bridge filters and a Pluto1 Amp. |

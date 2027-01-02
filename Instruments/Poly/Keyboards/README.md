@@ -4,7 +4,7 @@
 
 Open a project, choose **Devices** and press **Expand**. The header shows the voice limit for the instrument. A program can select fewer voices. For large instruments use the numbered pages above the knobs. Each control retains its original automation address.
 
-Sample Keys needs your own samples. Homing Pigeon needs a MIDI destination and a return input. The projects contain blank clips.
+Sample Keys needs your own samples. Hardware Synth needs a MIDI destination and a return input. The projects contain blank clips.
 
 [CL1 Morph panel](CL1%20Morph.png) · [MegaParsec panel](MegaParsec.png) · [Nimbus panel](Nimbus.png) · [Felucca Phase panel](Felucca%20Phase.png)
 
@@ -19,7 +19,7 @@ Sample Keys needs your own samples. Homing Pigeon needs a MIDI destination and a
 | [Felucca Trio](Felucca%20Trio.symbiosis) | 8 | Three oscillators | Two intervals build a chord above the root with detune and width. |
 | [Felucca Wheel](Felucca%20Wheel.symbiosis) | 8 | Tonewheel registers | Registers, key click and percussion feed drive and rotor motion. |
 | [Grain 24](Grain%2024.symbiosis) | All keys | Granular sample cloud | Grain windows overlap while position, spray and pitch move. |
-| [Homing Pigeon](Homing%20Pigeon.symbiosis) | Hardware | Connected instrument | MIDI goes out and the return path compensates for hardware delay. |
+| [Hardware Synth](Hardware%20Synth.symbiosis) | Hardware | Connected instrument | MIDI goes out and the return path compensates for hardware delay. |
 | [Ion P8](Ion%20P8.symbiosis) | 8 | Four dual oscillator cards | Independent phases and component offsets give each slot its color. |
 | [MegaParsec](MegaParsec.symbiosis) | 8 | Eight hybrid slots | Oscillators excite delay strings and banks of modal resonators. |
 | [Nimbus](Nimbus.symbiosis) | 8 | Four-corner vector | Moving vector coordinates blend four sources during a held note. |

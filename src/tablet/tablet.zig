@@ -1,7 +1,7 @@
 //! Symbiosis on a tablet or a phone: a whole rack with its song, one surface to play it,
 //! and the same surface for the songs of other computers. The bar on top chooses whose
-//! song the fingers are on. Everything plays on meanwhile. The shells for iOS and
-//! Android only bring touches, a picture and a thread for the sound.
+//! song the fingers are on. Everything plays on meanwhile. The platform shells
+//! bring touches, a picture and a thread for the sound.
 const std = @import("std");
 const control = @import("control");
 const Session = @import("../app/session.zig");
@@ -24,6 +24,12 @@ pub const Where = union(enum) {
     there: u8,
     fn is(a: Where, b: Where) bool {
         return std.meta.eql(a, b);
+    }
+    fn keyboard(a: Where) usize {
+        return switch (a) {
+            .here => 0,
+            .there => |i| 1 + @as(usize, i),
+        };
     }
 };
 const Finger = struct {
@@ -49,8 +55,9 @@ keys: bool = false,
 /// The keyboard plays this tablet, whatever is shown.
 keys_here: bool = true,
 octave: u4 = 3,
-/// How many fingers are on a key, here and there.
-held: [2][128]u8 = @splat(@splat(0)),
+/// One reference count per note per destination. Two computers can play
+/// the same pitch at once, even if a finger holds it across a tab change.
+held: [1 + Station.most][128]u8 = @splat(@splat(0)),
 /// Which connection a place in the list stands for. It counts up with every new one.
 seen: [Station.most]u32 = @splat(0),
 connections: u32 = 0,
@@ -99,6 +106,7 @@ pub fn render(t: *Tablet, out: []f32, now: u64, late: u32) void {
 // ---- Computers.
 
 pub fn device(t: *Tablet, i: usize) ?*control.Device {
+    if (i >= Station.most) return null;
     return if (t.station) |*s| s.device(i) else null;
 }
 pub fn title(t: *Tablet, i: usize) []const u8 {
@@ -121,13 +129,12 @@ pub fn tick(t: *Tablet, now: u64) bool {
         s.poll(now);
         for (&t.seen, 0..) |*x, i| {
             if (s.device(i) == null) {
+                if (x.* != 0) t.held[1 + i] = @splat(0);
                 x.* = 0;
                 if (t.where == .there and t.where.there == i) t.show(.here);
             } else if (x.* == 0) {
                 t.connections += 1;
                 x.* = t.connections;
-                // Notes of whoever was in this place before are not held there.
-                t.held[1] = @splat(0);
             }
         }
     }
@@ -145,6 +152,7 @@ pub fn tick(t: *Tablet, now: u64) bool {
     return t.dirty;
 }
 pub fn show(t: *Tablet, where: Where) void {
+    if (where == .there and t.device(where.there) == null) return;
     t.where = where;
     t.dirty = true;
 }
@@ -155,9 +163,21 @@ fn sounds(t: *const Tablet) Where {
 
 // ---- Fingers.
 
+/// Native coordinates in pixels relative to the painted surface. A press
+/// outside the surface must never trigger a button along its edge. Captured
+/// faders can still reach their limits, and release needs no valid position.
+pub fn pointer(t: *Tablet, id: usize, x: f64, y: f64, phase: Phase, now: u64) void {
+    if (phase == .up or phase == .cancel) return t.touch(id, 0, 0, phase, now);
+    if (t.w == 0 or t.h == 0 or !std.math.isFinite(x) or !std.math.isFinite(y)) return;
+    const width: f64 = @floatFromInt(t.w);
+    const height: f64 = @floatFromInt(t.h);
+    if (phase == .down and (x < 0 or x >= width or y < 0 or y >= height)) return;
+    t.touch(id, @intFromFloat(std.math.clamp(x, 0, width - 1)), @intFromFloat(std.math.clamp(y, 0, height - 1)), phase, now);
+}
+
 /// `id` is anything but 0 and stays the same while a finger is down.
 pub fn touch(t: *Tablet, id: usize, x: u32, y: u32, phase: Phase, now: u64) void {
-    if (id == 0 or t.w == 0) return;
+    if (id == 0 or (t.w == 0 and (phase == .down or phase == .move))) return;
     t.dirty = true;
     var f = for (&t.fingers) |*f| {
         if (f.id == id) break f;
@@ -176,7 +196,10 @@ pub fn touch(t: *Tablet, id: usize, x: u32, y: u32, phase: Phase, now: u64) void
 }
 /// The system has taken all fingers away, or the app goes to sleep.
 pub fn release(t: *Tablet, now: u64) void {
-    for (&t.fingers) |*f| if (f.id != 0) t.lift(f, now);
+    for (&t.fingers) |*f| if (f.id != 0) {
+        t.lift(f, now);
+        t.dirty = true;
+    };
     if (t.station) |*s| s.flush();
 }
 fn press(t: *Tablet, f: *Finger, x: u32, y: u32, now: u64) void {
@@ -257,7 +280,7 @@ fn stop(t: *Tablet, f: *Finger, now: u64) void {
 fn sound(t: *Tablet, f: *const Finger, key: u7, force: u7, now: u64) void {
     const there = f.where == .there;
     const d = if (there) t.target(f) orelse return else null;
-    const n = &t.held[@intFromBool(there)][key];
+    const n = &t.held[f.where.keyboard()][key];
     if (force > 0) {
         n.* += 1;
         if (n.* > 1) return;
@@ -287,7 +310,8 @@ const Bar = struct {
     /// This tablet first, then up to four computers.
     fn tab(b: Bar, i: usize, count: usize) Box {
         const rest = b.all.across(0, b.all.w - b.keys().w);
-        const w = @min(rest.w / @as(u32, @intCast(count)), 7 * b.height);
+        // With no host, reserve half the space for the pairing code.
+        const w = @min(rest.w / @as(u32, @intCast(@max(2, count))), 7 * b.height);
         return rest.across(@as(u32, @intCast(i)) * w, @as(u32, @intCast(i + 1)) * w);
     }
 };
@@ -416,11 +440,17 @@ pub fn paint(t: *Tablet, w: u32, h: u32, pixels: []u32) void {
         button(c, box, if (where == .here) "THIS TABLET" else t.title(where.there), color, active);
     }
     if (all.len == 1) {
-        const end = b.tab(0, 1);
-        const rest = b.all.across(end.w, b.all.w - b.keys().w).inset(layout.gap * 2, 0);
-        var says: [96]u8 = undefined;
-        const hint = if (t.station) |*s| std.fmt.bufPrint(&says, "On a computer: MIDI, NEARBY, CONNECT. Code {s}", .{control.Seal.show(s.how.code)}) catch "" else "No network. The tablet plays by itself.";
-        c.text(rest, @max(6, fits(rest, hint, layout.unit)), Panel.dim, hint);
+        const rest = b.all.across(b.tab(0, 1).w, b.all.w - b.keys().w).inset(layout.gap * 2, 0);
+        if (t.station) |*s| {
+            const code = control.Seal.show(s.how.code);
+            var says: [96]u8 = undefined;
+            const hint = std.fmt.bufPrint(&says, "On a computer, open MIDI > NEARBY > CONNECT. Code {s}", .{code}) catch unreachable;
+            const text = if (rest.w >= 6 * hint.len) hint else &code;
+            c.text(rest, @max(6, fits(rest, text, layout.unit)), Panel.dim, text);
+        } else {
+            const text = "Local only";
+            c.text(rest, @max(6, fits(rest, text, layout.unit)), Panel.dim, text);
+        }
     }
     button(c, b.keys(), "KEYS", Panel.violet, t.keys);
 }
@@ -448,7 +478,7 @@ fn drawKeys(t: *Tablet, c: Panel.Canvas, k: Keyboard) void {
     const there = t.where == .there;
     const label = if (there and !t.keys_here) std.fmt.bufPrint(&buf, "PLAYS {s}", .{t.title(t.where.there)}) catch "PLAYS THERE" else "PLAYS TABLET";
     button(c, k.button(.target), label, if (there and !t.keys_here) Panel.gold else Panel.teal, there);
-    const held = &t.held[@intFromBool(t.sounds() == .there)];
+    const held = &t.held[t.sounds().keyboard()];
     for (0..k.whites) |i| {
         const n: u32 = @intCast(i);
         const b = k.white(n).inset(@max(1, c.layout.gap / 3), 0);

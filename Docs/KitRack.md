@@ -17,6 +17,10 @@ On macOS press **POP OUT** in the drum toolbar or device strip. From **STEPS** i
 
 The [Rack window](RackWindow.md) can open on a single display. Use **Window → Move to Next Display** to move it. Both windows edit the same patch, notes and undo history. Selecting another scene on the track changes the clip. Select the owning track again before editing its notes if you switch tracks. Closing the window leaves playback running.
 
+## Use the exported plug-in
+
+In a host, put Drum Station on a MIDI track and write the pattern in the host’s editor. The stereo plug-in keeps the pads, mixer, built-in effects and selected voice in its window. Individual drum instruments have **PREVIEW** for auditioning without a clip. The sequencer, second Rack window and patch buses A–D live in the Symbiosis project.
+
 ## Add a rack processor to one pad
 
 1. Load a voice or drop a sample onto a pad in the project. In **DRUMS → MODULES** drag an audio effect, a compatible rack processor, an effect plug-in, an effect Protein or a saved group onto that pad. A drum synth or sample replaces the sound. An effect extends the chain.

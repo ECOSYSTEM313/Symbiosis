@@ -63,7 +63,7 @@ The desk’s [USB AUDIO setting](https://cdn-media.empowertribe.com/25951c6f808c
 ![USB DAW panel showing a simulated WING Rack on port 1 and general MIDI on port 2](Widgets/WING-daw.png)
 
 1. On the desk open **SETUP → DAW**, turn on **DAW ENABLE**, choose **USB** and select **MCU** emulation. On Rack and Compact, assign the DAW function to a custom control. Enter DAW mode before trying a gesture. See [WING setup, p. 51](https://cdn-media.empowertribe.com/25951c6f808c0a79abc407c07d5639d1/User-Manual_WING-series_2025-10-20.pdf#page=51).
-2. Open **USB DAW** in Symbiosis. Check that each required pair is **READY**. Free any conflicting surface, note, clock or timecode assignments first. Match the MCU configuration using the table below.
+2. Open **USB DAW** in Symbiosis. **READY** means a matching input and output were found. In **View → MIDI Devices**, clear any existing surface on those DAW inputs and leave **NOTES**, **LIGHTS**, **CLOCK** and **MTC** off for the corresponding outputs. **LIGHTS** can send feedback from independent MIDI mappings. The USB DAW panel handles its own feedback. Match the MCU configuration using the table below.
 3. Choose **ENABLE INPUT**. Start with track selection, then try level, pan, mute, solo or transport with the available controls. **BANK** moves the linked group eight visible tracks at a time and **CHANNEL** moves it one track. Click an active **DAW 1**, **DAW 2** or **DAW 3** button to inspect its eight tracks. The Rack’s physical controls differ from the fader models.
 4. To have the desk follow Symbiosis, choose **ENABLE FEEDBACK**. Clear the faders before pressing **CONFIRM MOTORS**. Faders can move immediately on equipped models. **CANCEL** keeps input-only operation. **FEEDBACK OFF** stops updates to motors, lamps and displays.
 5. Press **STOP DAW CONTROL** before changing the number of strips or handing the ports to another application. This leaves audio routing in place. Losing any active USB pair ends the group. Enable it again after reconnecting.
@@ -74,6 +74,10 @@ The desk’s [USB AUDIO setting](https://cdn-media.empowertribe.com/25951c6f808c
 | Full-size | **8 MCU**, **16 MCU + 1** or **24 MCU + 2** on consecutive ports starting at 1 | Port 4 |
 
 **MIDI CONTROL** is shown as **SEPARATE**. Symbiosis excludes it from the fader banks. The port table follows [WING Remote Protocols 3.1, p. 137](https://cdn-media.empowertribe.com/2106004e217b8eb2639d93672823eef5/WING_Remote-Protocols-3.1-03.pdf#page=137) and [WING DAW Control, pp. 3–7](https://mediadl.musictribe.com/download/software/behringer/WING/WING_DAW_Documentation.pdf#page=3).
+
+**Quick check before a session.** Open a stopped test project, keep feedback off and select a track from the console. Check that its fader, pan, mute and solo affect the same track on screen. Try Play, then Stop. If two ports have the same name, even when Symbiosis adds a number to distinguish them, DAW control pauses. Disconnect the extra desk, check the port list and choose **ENABLE INPUT** again.
+
+**Offline verification.** On a development Mac, run `CL1/Tools/zig build test-app -- WING`. The USB DAW tests simulate MIDI endpoints and replay packets through the console panel, MIDI parser and built-in MCU mapping. They inspect the queued feedback without sending it to a USB device. A combined test pairs a tablet over loopback, changes the strip and starts playback through the WING mapping, stops from the tablet, disconnects the simulated USB desk and restarts from the tablet. The separate general-port protocol tests check packet encoding and decoding. Physical fader travel, display layout and actual USB endpoint names still need a check on the desk.
 
 ### Mix from the Mac
 

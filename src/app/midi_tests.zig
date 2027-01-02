@@ -399,7 +399,7 @@ test "MIDI Control keeps each CC, pair, NRPN and SysEx whole and leaves notes al
     x.moved = 1 << 3;
     x.due[5] = 60;
     x.busy = 50;
-    // Neither output has NOTES or MAP on. One has a Pigeon.
+    // Neither output has NOTES or MAP on. One has a Hardware Synth route.
     const y = &mouths[Desk.knobs];
     y.endpoint = m.endpoint(Desk.knobs);
     y.busy = 30;
@@ -520,7 +520,7 @@ test "two programs play and lead each other through their ports" {
     // All of them come when they were meant to come, twenty milliseconds later.
     const later: f64 = 0.02 * Midi.second();
     for ([_]u64{ heard.items[0].time, pulses.items[0].time, pulses.items[1].time, heard.items[1].time, pulses.items[2].time }, 0..) |t, i| try std.testing.expectApproxEqAbs(@as(f64, @floatFromInt(at + 1000 * i)) + later, @as(f64, @floatFromInt(t)), 2);
-    // A Homing Pigeon has the device to itself, and gets there at its own time.
+    // A Hardware Synth has the device to itself, and gets there at its own time.
     try expect(a.claim(1 << Midi.own));
     const soon = Midi.now() + @as(u64, @intFromFloat(0.05 * Midi.second()));
     try expect(engines[0].outbox.push(.{ .time = soon + 5000, .message = .{ 0x90, 61, 50 } }));
@@ -552,7 +552,7 @@ test "two programs play and lead each other through their ports" {
     for (heard.items, [_]u4{ 7, 6, 7 }, [_]bool{ true, false, false }) |p, channel, on| {
         try each(.{ channel, on }, .{ p.channel, p.on });
     }
-    // A control can share the Pigeon's output. All four parts of an
+    // A control can share the Hardware Synth output. All four parts of an
     // NRPN reach the other program in order with one timestamp.
     const nrpn = [_]u8{ 0xb3, 99, 7, 0xb3, 98, 127, 0xb3, 6, 1, 0xb3, 38, 0 };
     b.watched.store(@intCast(port), .monotonic);

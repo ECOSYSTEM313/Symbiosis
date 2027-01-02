@@ -24,7 +24,7 @@ Still open:
 - Symbiosis hands the MIDI of a device over to macOS and keeps its own connection open for control. Apple's header describes closing that connection at the end of the hand-over. A device with both services is the first thing to try.
 - No tablet hung on a USB cable. The services of Apple and Android were played by stand-ins.
 - The network side of the C kit was run from Zig tests, not from a C program on a board.
-- The Linux and Windows players do not use any of this yet.
+- The [Windows tablet app](TABLETS.md#windows-tablets) uses the same controller protocol as iOS and Android. The Windows and Linux command-line players have no Nearby controls.
 
 ## Trust
 
@@ -32,7 +32,7 @@ Still open:
 
 A computer that leads shows a code too, and a follower types it once. It takes the clock and the pulses only with the leader's mark, and the leader sends them only to who has marked the question with the same code. Somebody who records packets and sends them again can still take up places among the followers, but moves no clock.
 
-The network is off until someone switches it on, and it opens no way in for orders: Symbiosis calls the controllers that somebody chose in the list, and accepts no connections itself. The one exception is [SynQ](#synq), which has no code. Controllers do listen, and so does the [tablet app](TABLETS.md#trust).
+On the desktop, **NETWORK** starts off. Once enabled, Symbiosis calls the controllers you select in the list. The separate [SynQ](#synq) clock uses no code. Controllers listen for incoming connections. The [tablet app](TABLETS.md#trust) announces itself on the local network and listens while running, even when you are playing its own instrument.
 
 Bluetooth uses whatever pairing the device asks for. The control service itself does not require any, and no code.
 

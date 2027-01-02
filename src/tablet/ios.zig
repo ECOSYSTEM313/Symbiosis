@@ -64,7 +64,7 @@ pub fn main() void {
         .{ "touchesBegan:withEvent:", &began, "v@:@@" },
         .{ "touchesMoved:withEvent:", &moved, "v@:@@" },
         .{ "touchesEnded:withEvent:", &ended, "v@:@@" },
-        .{ "touchesCancelled:withEvent:", &ended, "v@:@@" },
+        .{ "touchesCancelled:withEvent:", &cancelled, "v@:@@" },
         .{ "tick:", &tick, "v@:@" },
         .{ "beat:", &beat, "v@:@" },
     });
@@ -222,18 +222,19 @@ fn moved(self: Obj, _: Obj, touches: Obj, _: ?Obj) callconv(.c) void {
 fn ended(self: Obj, _: Obj, touches: Obj, _: ?Obj) callconv(.c) void {
     each(self, touches, .up);
 }
+fn cancelled(self: Obj, _: Obj, touches: Obj, _: ?Obj) callconv(.c) void {
+    each(self, touches, .cancel);
+}
 fn each(self: Obj, touches: Obj, phase: Tablet.Phase) void {
     const t = tablet orelse return;
+    const now = Network.now();
     const all = call(Obj, touches, "allObjects", .{});
     for (0..call(usize, all, "count", .{})) |i| {
         const x = call(Obj, all, "objectAtIndex:", .{i});
         const at = call(Point, x, "locationInView:", .{self});
         // The same object for as long as the finger is down.
-        t.touch(@intFromPtr(x), place(at.x - area.origin.x, columns), place(at.y - area.origin.y, rows), phase, Network.now());
+        t.pointer(@intFromPtr(x), (at.x - area.origin.x) * scale, (at.y - area.origin.y) * scale, phase, now);
     }
-}
-fn place(points: f64, most: u32) u32 {
-    return @intFromFloat(std.math.clamp(points * scale, 0, @as(f64, @floatFromInt(most -| 1))));
 }
 
 /// The output of the system. Its functions are looked up in their own library, because

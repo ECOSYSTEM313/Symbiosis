@@ -156,7 +156,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | VOICES | 1 to 8, 8 |
 | KEY | 0 to 127, 0 |
 
-### Homing Pigeon, Synth outside
+### Hardware Synth, Synth outside
 
 **In:** Notes (notes)<br>
 **Out:** Out (audio)

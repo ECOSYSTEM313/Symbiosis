@@ -49,7 +49,7 @@ fn ready(m: ?*const Midi) u8 {
 fn enable(c: *Console, ui: *Ui, s: *Session, n: u8, feedback: bool) void {
     Daw.enable(ui, s, n, feedback) catch |err| {
         c.say("{s}", .{switch (err) {
-            error.PortBusy => @as([]const u8, "A DAW port has a surface, note or sync assignment. Free its MIDI route first."),
+            error.PortBusy => @as([]const u8, "Free the DAW port in MIDI Devices. Check its surface and output NOTES, LIGHTS, CLOCK and MTC."),
             error.NoSuchPort => "Check the WING USB connection and select only the available MCU units.",
             else => "Could not open the DAW surface.",
         }});
@@ -204,4 +204,92 @@ test "WING panel requires motor confirmation and preserves the chosen bank" {
     try std.testing.expectEqual(0, b.count.*);
     p.press(&c, ui, s, .stop);
     try std.testing.expectEqual(0, Daw.status(ui).count);
+}
+
+test "WING USB DAW replays MCU input and feedback through the console with reversed port order" {
+    const b = try @import("surfaces_tests.zig").Bench.init(&.{});
+    defer b.deinit();
+    const ui = b.t.ui;
+    const s = b.t.s;
+    const expect = std.testing.expect;
+    const equal = std.testing.expectEqual;
+    var c = Console{};
+    defer c.close(ui);
+    // The input slot number must never be used as the feedback destination.
+    const general = "WING-Compact Port 2";
+    const daw = "WING-Compact Port 1";
+    b.m.settle(.in, &.{
+        .{ .endpoint = 11, .unique = 11, .name = .from(general) },
+        .{ .endpoint = 12, .unique = 12, .name = .from(daw) },
+    });
+    b.m.settle(.out, &.{
+        .{ .endpoint = 51, .unique = 51, .name = .from(daw) },
+        .{ .endpoint = 52, .unique = 52, .name = .from(general) },
+    });
+    b.m.tell();
+    b.tick();
+    try c.clickTest(b.t, .{ .page = .usb });
+    // A pre-existing LIGHTS route could independently echo a mapped bend.
+    // Neither input-only assignment nor disconnect may change that setting.
+    b.m.flip(.out, 1, .remote);
+    try c.clickTest(b.t, .{ .usb = .start });
+    try equal(0, Daw.status(ui).count);
+    try expect(b.m.slots.getPtr(.out).items[1].use.remote);
+    b.m.flip(.out, 1, .remote);
+    try c.clickTest(b.t, .{ .usb = .start });
+    try equal(1, Daw.status(ui).count);
+    const channel = s.strips.items[0].channel;
+    channel.set(1, 0);
+    // Play, explicit Note Off, then a complete strip gesture in one packet.
+    s.engine.perform(false);
+    b.say(2, &.{ 0x90, 94, 127, 0x80, 94, 64 });
+    try expect(s.engine.playing.load(.acquire));
+    b.say(2, &.{
+        0x90, 24, 127, 0x80, 24, 0,  0xb0, 16, 5,   0xe0, 77, 32,
+        0x90, 16, 127, 0x90, 16, 0,  0x90, 8,  127, 0x80, 8,  0,
+        0x90, 93, 127, 0x80, 93, 64,
+    });
+    try expect(!s.engine.playing.load(.acquire));
+    try expect(channel.nearest(1) > 0);
+    try std.testing.expectApproxEqAbs(@as(f32, 32 * 128 + 77) / 16383, channel.shareAt(0, channel.heard(0)), 0.01);
+    try equal(1, channel.nearest(2));
+    try equal(1, channel.nearest(3));
+    try expect(b.count.* == 0 and b.long.items.len == 0);
+    try c.clickTest(b.t, .{ .usb = .feedback });
+    try c.clickTest(b.t, .{ .usb = .feedback });
+    b.settle();
+    try equal(127, b.lamps[1][0x90][16]);
+    try equal(127, b.lamps[1][0x90][8]);
+    try equal(null, b.lamps[2][0x90][16]);
+    try expect(b.long.items.len != 0);
+    try c.clickTest(b.t, .{ .usb = .stop });
+    try equal(0, Daw.status(ui).count);
+    try expect(b.m.lights.empty());
+}
+
+test "WING refuses ambiguous numbered duplicates and drops active feedback when a second desk appears" {
+    const b = try @import("surfaces_tests.zig").Bench.init(&.{"WING 1"});
+    defer b.deinit();
+    const ui = b.t.ui;
+    const s = b.t.s;
+    try Daw.enable(ui, s, 1, true);
+    b.settle();
+    // Let Midi.settle assign the actual duplicate suffixes. A single
+    // ambiguous direction is enough to make the entire pair unsafe.
+    const duplicate = [_]Midi.Found{
+        .{ .endpoint = 50, .unique = 50, .name = .from("WING 1") },
+        .{ .endpoint = 59, .unique = 59, .name = .from("WING 1") },
+    };
+    b.m.settle(.out, &duplicate);
+    b.m.tell();
+    b.hit(1, 0x90, 16);
+    try std.testing.expectEqual(0, s.strips.items[0].channel.nearest(2));
+    try std.testing.expectEqual(0, Daw.status(ui).count);
+    try std.testing.expect(ui.surfaces.live[1] == null and b.m.lights.empty());
+    try std.testing.expectError(error.NoSuchPort, Daw.enable(ui, s, 1, true));
+    b.plug(&.{"WING 1"});
+    b.tick();
+    try std.testing.expectEqual(0, Daw.status(ui).count);
+    try Daw.enable(ui, s, 1, false);
+    try std.testing.expect(!Daw.status(ui).feedback);
 }

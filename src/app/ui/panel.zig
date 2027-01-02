@@ -531,8 +531,7 @@ pub fn padTile(ui: *Ui, s: *const Session, m: *const Module, i: usize, a: style.
     padSwitch(ui, m, Drum.control(Drum.solo, i), a.x + a.w - part, y, part, footer, "S");
 }
 
-fn drawPads(ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32) void {
-    const g = &ui.screen;
+fn padControls(ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32, host: bool) void {
     const bank = m.chosen / Drum.bank;
     const first: usize = bank * Drum.bank;
     const solo = anySolo(s, m);
@@ -553,10 +552,24 @@ fn drawPads(ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32) void {
     setting(ui, s, m, Drum.control(Drum.attack, m.chosen), left + 3 * unit, y);
     setting(ui, s, m, Drum.control(Drum.sustain, m.chosen), left + 3 * unit, y + line);
     for (0..Drum.banks) |b| ui.small(x + 44 + @as(i32, @intCast(b)) * 23, y + 122, 21, 23, &.{'A' + @as(u8, @intCast(b))}, style.drums, bank == b, .{ .canyon = .{ .bank = .{ .id = m.id, .index = b } } });
+    if (host) {
+        var pitch: [8]u8 = undefined;
+        ui.screen.center(.small, x + 252, y + 133, style.teal, pitchName(&pitch, m.chosen), 0);
+        padSwitch(ui, m, Drum.control(Drum.mute, m.chosen), left, bottom, 98, 26, "MUTE");
+        padSwitch(ui, m, Drum.control(Drum.solo, m.chosen), left + 102, bottom, 98, 26, "SOLO");
+        return;
+    }
     ui.small(x + 229, y + 122, 48, 23, "TOUCH", style.teal, false, .{ .canyon = .{ .touch = m.id } });
     ui.button(left + 150, bottom, 50, "STEPS", style.drums, false, .{ .canyon = .{ .open = m.id } });
     padSwitch(ui, m, Drum.control(Drum.mute, m.chosen), left, bottom, 71, 26, "MUTE");
     padSwitch(ui, m, Drum.control(Drum.solo, m.chosen), left + 76, bottom, 70, 26, "SOLO");
+}
+
+fn drawPads(ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32) void {
+    padControls(ui, s, m, x, y, false);
+    const g = &ui.screen;
+    const chosen = s.patch.onPad(m.id, m.chosen);
+    var buf: [24]u8 = undefined;
     const pair = ui.canyon.strip_steps;
     const keys = x + pads.keys;
     if (pair) DrumKeys.drawPair(ui, s, m, keys, y) else DrumKeys.draw(ui, s, m, keys, y);
@@ -576,6 +589,38 @@ fn drawPads(ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32) void {
     settings(ui, s, c, params[0..Drum.onPad(Module.synthOf(c.kind).?, params.len)], x + pads.synth - 4, y, 2);
     if (c.kind == .wolf16) drawSample(ui, c, x + pads.synth - 4, y + 2 * line + 2);
 }
+/// An exported kit has one stereo pair. Keep the selected voice below
+/// the pad grid so changing drums never resizes the host window.
+pub const hostPads = struct {
+    pub const w = pads.w - pads.synth;
+    pub const h = pads.tall * 2 + 26;
+
+    pub fn draw(ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32) void {
+        padControls(ui, s, m, x, y, true);
+        padEffects(ui, m, x + pads.keys, y + 6);
+        const g = &ui.screen;
+        const guide = x + pads.keys + 200;
+        g.rect(guide, y + 4, w - pads.keys - 204, 140, style.deep);
+        g.text(.small, guide + 12, y + 17, style.teal, "MIDI IN   /   STEREO OUT");
+        g.text(.small, guide + 12, y + 42, style.bright, "Play pads or send MIDI.");
+        g.text(.small, guide + 12, y + 62, style.dim, "Sequence in your host.");
+        g.text(.small, guide + 12, y + 94, style.bright, "Drop audio onto a pad");
+        g.text(.small, guide + 12, y + 114, style.dim, "or choose a voice with < >.");
+        const top = y + pads.tall;
+        g.rect(x, top, w, 22, style.raised);
+        var buf: [48]u8 = undefined;
+        g.text(.small, x + 8, top + 5, style.drums, style.print(&buf, "PAD {d}   /   MIDI {d}", .{ m.chosen + 1, Drum.keyOf(m.chosen) }));
+        const voice = s.patch.onPad(m.id, m.chosen) orelse {
+            g.text(.small, x + 172, top + 5, style.dim, "EMPTY");
+            g.center(.body, x + w / 2, top + 96, style.dim, "Choose a drum with the pad selector or drop a sample here.", 0);
+            return;
+        };
+        g.text(.small, x + 172, top + 5, style.bright, voice.title());
+        settings(ui, s, voice, drumParams(voice.kind, voice), x, top + 26, 2);
+        if (voice.kind == .wolf16) drawSample(ui, voice, x, top + 26 + 2 * line);
+    }
+};
+
 /// Seven characters fit a rack square and a drum key. Show pitch or
 /// duration so neighbouring instances can be told apart at a glance.
 pub fn compactPad(m: *const Module, buf: []u8) []const u8 {

@@ -238,10 +238,10 @@ fn row(ui: *Ui, m: *const Midi, p: Port, x: i32, y: i32, w: i32) void {
         };
         // The one who leads says so.
         const leads = what == .sync and p.side == .in and leader(ui) == p.index;
-        // A Homing Pigeon has it to itself.
+        // A Hardware Synth has it to itself.
         const taken = what == .notes and p.side == .out and m.takes(p.index);
         at -= 52;
-        ui.small(at, y + 2, 48, line - 7, if (leads) "LEADS" else if (taken) "PIGEON" else word(p.side, what), if (taken) style.audio else if (on) color else style.dim, on or taken, .{ .use = .{ .port = p, .what = what } });
+        ui.small(at, y + 2, 48, line - 7, if (leads) "LEADS" else if (taken) "SYNTH" else word(p.side, what), if (taken) style.audio else if (on) color else style.dim, on or taken, .{ .use = .{ .port = p, .what = what } });
     }
     if (p.side == .in and p.index != Midi.own) {
         // Which control surface it is, if it is one.

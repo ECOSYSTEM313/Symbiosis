@@ -266,7 +266,7 @@ cannot establish a safe hardware latency.
       and patch librarian in one track type.
     - [MIDI hardware stacks](GUIDE.md#instruments-outside-the-computer) let a local
       instrument share notes with three external outputs and optional returns.
-      MIDI Control and Homing Pigeon work on the same track. Hardware patch
+      MIDI Control and Hardware Synth work on the same track. Hardware patch
       management and physical timing checks remain.
 
 15. **Clock and synchronization**
