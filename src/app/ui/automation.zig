@@ -201,6 +201,10 @@ fn inside(s: *const Session, x: Fold, out: *[most_knobs]Which) []const Which {
                 out[n] = .{ .knob = .{ .id = p.id, .index = @intCast(Drum.insert(p.index, 0) + j) } };
                 n += 1;
             };
+            if (m.kind == .drums) {
+                out[n] = .{ .knob = .{ .id = p.id, .index = @intCast(Drum.bus(p.index)) } };
+                n += 1;
+            }
         },
     }
     return out[0..n];

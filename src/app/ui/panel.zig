@@ -6,6 +6,7 @@ const Session = @import("../session.zig");
 const Recorder = @import("../recorder.zig");
 const Module = @import("../../rack/module.zig");
 const Drum = @import("../../rack/drum.zig");
+const DrumKeys = @import("drum_keys.zig");
 const chrono = @import("clip");
 const drums = @import("drums");
 const Label = @import("../../rack/label.zig");
@@ -38,7 +39,8 @@ pub const pads = struct {
     const step = 59;
     const h = 30;
     const controls = 44 + 4 * step + 8;
-    const inserts = controls + 4 * unit + 8;
+    const keys = controls + 4 * unit + 8;
+    const inserts = keys + DrumKeys.width + 4;
     pub const synth = inserts + 200;
     /// Wide enough for the synth with the most knobs.
     pub const w = synth + 18 * unit + 8;
@@ -84,6 +86,11 @@ fn hides(m: ?*const Module, p: *const Module.Param, i: usize) bool {
 fn units(p: *const Module.Param) i32 {
     return if (p.labels == null) 1 else 2;
 }
+fn drumParams(kind: Module.Kind, m: ?*const Module) []const Module.Param {
+    const params = Module.describe(kind).params;
+    if (m != null and m.?.parent != 0) return params[0..Drum.onPad(Module.synthOf(kind).?, params.len)];
+    return params;
+}
 /// Whether its controls may stand in more lines than two, as on a faceplate. Those
 /// with a picture or a layout of their own may not.
 pub fn stacks(kind: Module.Kind) bool {
@@ -121,8 +128,9 @@ fn wide(kind: Module.Kind, m: ?*const Module, lines: i32) i32 {
     if (kind == .courier) return Courier.width;
     var cells: [128]Cell = undefined;
     const params = Module.describe(kind).params;
+    if (Module.synthOf(kind) != null) return DrumKeys.width + arrange(m, drumParams(kind, m), lines, &cells)[1] * unit;
     const w = arrange(m, if (m == null and kind == .mod_matrix) params[0..11] else params, lines, &cells)[1] * unit;
-    return if (kind == .wolf16) @max(w, 360) else stick.width(kind, lines) + bars.width(kind) + grid.width(kind) + motion.width(kind) + gauge.width(kind) + (if (kind == .pigeon) Pigeon.width else 0) + w;
+    return stick.width(kind, lines) + bars.width(kind) + grid.width(kind) + motion.width(kind) + gauge.width(kind) + (if (kind == .pigeon) Pigeon.width else 0) + w;
 }
 /// What an audio track records, whether it is heard, and how loud it is.
 pub fn input(ui: *Ui, s: *const Session, i: usize, x: i32, y: i32) void {
@@ -211,6 +219,10 @@ pub fn draw(ui: *Ui, s: *const Session, m: *const Module, origin: i32, y: i32, l
     if (m.kind == .sample_keys) return Ui.SampleKeys.compact(ui, s, m, x, y);
     if (m.kind == .mega_parsec) return Ui.Parsec.draw(ui, s, m, x, y);
     if (m.kind == .drums) return drawPads(ui, s, m, x, y);
+    if (Module.synthOf(m.kind) != null) {
+        DrumKeys.draw(ui, s, m, x, y);
+        return settings(ui, s, m, drumParams(m.kind, m), x + DrumKeys.width, y, lines);
+    }
     if (m.kind == .courier) return Courier.draw(ui, s, m, x, y, lines);
     if (m.kind == .zones) return Zones.draw(ui, s, m, x, y, lines);
     if (Stacks.has(m.kind)) return Stacks.draw(ui, s, m, x, y);
@@ -223,7 +235,7 @@ pub fn draw(ui: *Ui, s: *const Session, m: *const Module, origin: i32, y: i32, l
     if (m.kind == .pigeon) Pigeon.draw(ui, s, m, x + 2, y, lines);
     settings(ui, s, m, Module.describe(m.kind).params, x + front, y, lines);
 }
-fn settings(ui: *Ui, s: *const Session, m: *const Module, params: []const Module.Param, x: i32, y: i32, lines: i32) void {
+pub fn settings(ui: *Ui, s: *const Session, m: *const Module, params: []const Module.Param, x: i32, y: i32, lines: i32) void {
     var cells: [128]Cell = undefined;
     const all = arrange(m, params, lines, &cells)[0];
     if (m.state == .protein) {
@@ -545,6 +557,18 @@ fn drawPads(ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32) void {
     ui.button(left + 150, bottom, 50, "STEPS", style.drums, false, .{ .canyon = .{ .open = m.id } });
     padSwitch(ui, m, Drum.control(Drum.mute, m.chosen), left, bottom, 71, 26, "MUTE");
     padSwitch(ui, m, Drum.control(Drum.solo, m.chosen), left + 76, bottom, 70, 26, "SOLO");
+    const pair = ui.canyon.strip_steps;
+    const keys = x + pads.keys;
+    if (pair) DrumKeys.drawPair(ui, s, m, keys, y) else DrumKeys.draw(ui, s, m, keys, y);
+    const bar = y + 122;
+    ui.small(keys, bar, 80, 23, "4x4 PADS", style.drums, !pair, .{ .canyon = .{ .strip_steps = false } });
+    ui.small(keys + 83, bar, 88, 23, "32 STEPS", style.drums, pair, .{ .canyon = .{ .strip_steps = true } });
+    const bus = Ui.Setting{ .id = m.id, .index = Drum.bus(m.chosen) };
+    const port: usize = @intCast(m.nearest(bus.index));
+    const ink: u32 = if (port == 0) style.dim else style.teal;
+    ui.small(keys + 178, bar, 24, 23, "<", ink, false, .{ .choice = .{ .setting = bus, .by = -1 } });
+    ui.small(keys + 205, bar, 106, 23, style.print(&buf, "BUS {s}  >", .{Drum.outputs[port]}), ink, false, .{ .choice = .{ .setting = bus, .by = 1 } });
+    ui.small(keys + 317, bar, 100, 23, "POP OUT", style.teal, false, .{ .canyon = .{ .kit_rack = m.id } });
     padEffects(ui, m, x + pads.inserts, y + 6);
     g.rect(x + pads.synth - 9, y, 1, 140, style.edge);
     const c = chosen orelse return;

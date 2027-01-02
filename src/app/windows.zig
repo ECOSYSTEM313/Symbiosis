@@ -24,7 +24,7 @@ extern fn class_addMethod(cls: Obj, sel: Obj, imp: *const anyopaque, encoding: T
 
 const Console = @import("ui/console.zig");
 var console: Console = .{};
-const Role = enum { mixer, stage, fm1, consoles, emerald, touch_grid, quick_mix };
+const Role = enum { mixer, stage, fm1, consoles, emerald, touch_grid, quick_mix, rack };
 /// The sound analyser. It lives as long as its window is open.
 var emerald: Ui.EmeraldWindow = .{};
 const Pane = struct {
@@ -45,6 +45,7 @@ const Pane = struct {
             .emerald => if (locked) "Emerald — Locked" else "Emerald",
             .consoles => if (locked) "Studio Consoles — Locked" else "Studio Consoles",
             .fm1 => if (locked) "FM-1 Studio — Locked" else "FM-1 Studio",
+            .rack => if (locked) "Rack — Locked" else "Rack",
             .mixer => if (locked) "Mixer — Locked" else "Mixer",
             .stage => if (locked) "Stage Display — Locked" else "Stage Display",
             .touch_grid => if (locked) "Touch Grid — Locked" else "Touch Grid",
@@ -54,7 +55,7 @@ const Pane = struct {
     fn create(p: *Pane) void {
         // On first use, put the second touch panel on the next display.
         // A saved frame takes precedence on subsequent opens.
-        const external = if (p.role == .stage) Displays.next(project) else if (p.isTouch()) blk: {
+        const external = if (p.role == .stage or p.role == .rack) Displays.next(project) else if (p.isTouch()) blk: {
             const other = pane(if (p.role == .touch_grid) .quick_mix else .touch_grid);
             break :blk if (other.ui != null) Displays.next(other.native.?) else null;
         } else null;
@@ -67,7 +68,7 @@ const Pane = struct {
         } else if (p.role == .fm1) blk: {
             const scale = @min(1.0, (area.size.w - 48) / Ui.FmPanel.width, (area.size.h - 65) / Ui.FmPanel.height);
             break :blk Size{ .w = Ui.FmPanel.width * scale, .h = Ui.FmPanel.height * scale };
-        } else if (p.role == .mixer)
+        } else if (p.role == .mixer or p.role == .rack)
             Size{ .w = @min(1600, area.size.w - 50), .h = @min(960, area.size.h - 70) }
         else
             Size{ .w = @min(1240, area.size.w - 50), .h = @min(760, area.size.h - 70) };
@@ -86,6 +87,7 @@ const Pane = struct {
         Displays.center(w, area);
         if (!builtin.is_test) {
             const key = string(switch (p.role) {
+                .rack => "Symbiosis Rack",
                 .mixer => "Symbiosis Mixer",
                 .stage => "Symbiosis Stage Display",
                 .fm1 => "Symbiosis FM-1 Studio",
@@ -157,6 +159,7 @@ const Pane = struct {
         u.interface = owner.interface;
         if (p.role == .emerald) if (emerald.eye) |e| e.restart();
         if (p.role == .stage) Ui.StageWindow.open(u, song);
+        if (p.role == .rack) Ui.RackWindow.reset(u, owner);
         p.redraw = true;
     }
     fn finish(p: *Pane) void {
@@ -166,6 +169,7 @@ const Pane = struct {
         if (p.role == .consoles) console.resign();
         if (p.role == .emerald) emerald.up();
         if (p.role == .fm1 and u.session_generation == owner.session_generation) Ui.FmPanel.resign(u, song);
+        if (p.role == .rack and u.session_generation == owner.session_generation) Ui.RackWindow.resign(u, song);
         if (p.role == .mixer and u.session_generation == owner.session_generation) Ui.MixerWindow.resign(u, song);
         if (p.isTouch() and u.session_generation == owner.session_generation) Ui.Touch.resign(u, song);
     }
@@ -175,6 +179,7 @@ const Pane = struct {
         p.ui = null;
         if (p.role == .consoles) console.close(owner);
         if (p.role == .emerald) emerald.close(song);
+        if (p.role == .rack) u.bundles.deinit();
         u.stage.deinit();
         u.verse.deinit(song.engine.alloc);
         u.screen.deinit();
@@ -191,7 +196,7 @@ const Pane = struct {
         switch (p.role) {
             .consoles => u.screen.resize(Console.width, Console.height),
             .fm1 => u.screen.resize(Ui.FmPanel.width, Ui.FmPanel.height),
-            .mixer, .emerald => Displays.resize(&u.screen, size, .mixer),
+            .mixer, .emerald, .rack => Displays.resize(&u.screen, size, .mixer),
             .stage => Displays.resize(&u.screen, size, .stage),
             .touch_grid, .quick_mix => Displays.resize(&u.screen, size, .touch),
         }
@@ -210,6 +215,7 @@ const Pane = struct {
                 u.fm1_slot = owner.fm1_slot;
                 Ui.FmPanel.draw(u, song, false);
             },
+            .rack => Ui.RackWindow.draw(u, song),
             .mixer => {
                 u.mix.reading = owner.mix.reading;
                 u.mix.heard = owner.mix.heard;
@@ -260,7 +266,7 @@ pub fn start(window: Obj, ui: *Ui, session: *Session, a: std.mem.Allocator, awak
         .{ "mouseDragged:", &pointer },          .{ "mouseUp:", &pointer },
         .{ "undo:", &history },                  .{ "redo:", &history },
         .{ "keyUp:", &keyPressed },              .{ "scrollWheel:", &pointer },
-        .{ "keyDown:", &keyPressed },
+        .{ "keyDown:", &keyPressed },            .{ "magnifyWithEvent:", &magnify },
     }) |entry| _ = class_addMethod(c, selector(entry[0]), @ptrCast(entry[1]), "v@:@");
     _ = class_addMethod(c, selector("updateLayer"), @ptrCast(&updateLayer), "v@:");
     objc_registerClassPair(c);
@@ -351,6 +357,13 @@ pub fn reportStatus(status: []const u8) void {
 }
 
 pub fn refresh(changed: bool) void {
+    if (pane(.rack).ui) |u| {
+        if (u.asked != null and owner.asked == null) {
+            if (owner.session_generation == u.session_generation) owner.asked = u.asked;
+            u.asked = null;
+            wake.* = 3;
+        }
+    }
     if (panes[0].ui) |u| {
         if (u.wants != null and u.wants.? == .mix_report and owner.wants == null) {
             if (u.session_generation == owner.session_generation) owner.wants = .mix_report;
@@ -438,7 +451,7 @@ pub fn toggleLock(w: Obj) void {
     for (&panes) |*p| if (p.native == w) {
         const u = p.ui orelse return;
         u.view_locked = !u.view_locked;
-        if (p.isTouch()) p.finish();
+        if (p.isTouch() or p.role == .rack) p.finish();
         if (p.role == .consoles) console.resign();
         call(void, w, "setTitle:", .{string(p.title())});
         p.redraw = true;
@@ -468,7 +481,7 @@ fn lostFocus(v: Obj, _: Obj, _: Obj) callconv(.c) void {
 }
 fn resize(v: Obj, _: Obj, _: Obj) callconv(.c) void {
     if (byView(v)) |p| {
-        if (p.isTouch()) p.finish();
+        if (p.isTouch() or p.role == .rack) p.finish();
         p.draw();
     }
 }
@@ -476,6 +489,15 @@ fn updateLayer(v: Obj, _: Obj) callconv(.c) void {
     const p = byView(v) orelse return;
     const u = p.ui orelse return;
     if (!p.layers.publish(v, &u.screen)) p.redraw = true;
+}
+fn magnify(v: Obj, _: Obj, event: Obj) callconv(.c) void {
+    const p = byView(v) orelse return;
+    const u = p.ui orelse return;
+    if (p.role != .rack or u.session_generation != owner.session_generation or u.view_locked) return;
+    const at = cocoa.mapped(call(cocoa.Point, v, "convertPoint:fromView:", .{ call(cocoa.Point, event, "locationInWindow", .{}), @as(?Obj, null) }), call(Rect, v, "bounds", .{}), u.screen.w, u.screen.h);
+    u.zoom(song, at[0], at[1], @exp(call(f64, event, "magnification", .{})));
+    p.redraw = true;
+    wake.* = 3;
 }
 fn pointer(v: Obj, sel: Obj, event: Obj) callconv(.c) void {
     const p = byView(v) orelse return;
@@ -485,6 +507,21 @@ fn pointer(v: Obj, sel: Obj, event: Obj) callconv(.c) void {
     const mods = call(usize, event, "modifierFlags", .{});
     u.fine = mods & (1 << 17) != 0;
     u.twin = mods & (1 << 19) != 0;
+    if (p.role == .rack) {
+        if (sel == selector("mouseDown:")) {
+            Ui.RackWindow.down(u, song, at[0], at[1], @intCast(@max(1, call(isize, event, "clickCount", .{}))));
+        } else if (sel == selector("mouseDragged:")) {
+            Ui.RackWindow.move(u, song, at[0], at[1]);
+        } else if (sel == selector("mouseUp:")) {
+            Ui.RackWindow.up(u, song, at[0], at[1]);
+        } else {
+            const k: f64 = if (call(bool, event, "hasPreciseScrollingDeltas", .{})) -1 else -12;
+            u.wheel(song, at[0], at[1], @intFromFloat(call(f64, event, "scrollingDeltaX", .{}) * k), @intFromFloat(call(f64, event, "scrollingDeltaY", .{}) * k));
+        }
+        p.redraw = true;
+        wake.* = 3;
+        return;
+    }
     if (p.isTouch()) {
         if (sel == selector("mouseDown:")) {
             Ui.Touch.down(u, song, owner, at[0], at[1], @intCast(@max(1, call(isize, event, "clickCount", .{}))));
@@ -562,14 +599,26 @@ fn history(v: Obj, sel: Obj, _: ?Obj) callconv(.c) void {
     const p = byView(v) orelse return;
     const u = p.ui orelse return;
     if (p.role == .consoles or p.role == .stage or keyWindow() != p.native or u.drag != .none or owner.drag != .none or owner.typing != .none or owner.preferences.current != null) return;
-    if (p.isTouch()) p.finish();
+    if (p.isTouch() or p.role == .rack) p.finish();
     owner.command(song, if (sel == selector("undo:")) .undo else .redo);
     wake.* = 3;
 }
 fn keyPressed(v: Obj, sel: Obj, event: Obj) callconv(.c) void {
     const p = byView(v) orelse return;
-    if (p.ui == null or p.role == .stage or call(bool, event, "isARepeat", .{})) return;
+    if (p.ui == null or p.role == .stage) return;
+    if (call(bool, event, "isARepeat", .{}) and (p.role != .rack or call(u16, event, "keyCode", .{}) == 49)) return;
     const pressed = sel != selector("keyUp:");
+    if (p.role == .rack and call(u16, event, "keyCode", .{}) != 49) {
+        if (!pressed or p.ui.?.session_generation != owner.session_generation) return;
+        const flags = call(usize, event, "modifierFlags", .{});
+        if (flags & ((1 << 20) | (1 << 19) | (1 << 18)) != 0) return;
+        const str = call(?Obj, event, "charactersIgnoringModifiers", .{}) orelse return;
+        if (call(usize, str, "length", .{}) == 0) return;
+        Ui.RackWindow.key(p.ui.?, song, call(u16, str, "characterAtIndex:", .{@as(usize, 0)}), flags & (1 << 17) != 0);
+        p.redraw = true;
+        wake.* = 3;
+        return;
+    }
     if (p.role == .consoles) {
         if (!pressed or p.ui.?.session_generation != owner.session_generation) return;
         if (call(usize, event, "modifierFlags", .{}) & ((1 << 20) | (1 << 19) | (1 << 18)) != 0) return;
@@ -603,7 +652,7 @@ fn keyPressed(v: Obj, sel: Obj, event: Obj) callconv(.c) void {
 
 const Action = @import("menus.zig").Window;
 const slots = [_]Text{ "Symbiosis Layout 1", "Symbiosis Layout 2", "Symbiosis Layout 3" };
-const keys = [_]Text{ "Mixer", "Stage", "FM-1", "Consoles", "Emerald", "Touch Grid", "Quick Mix" };
+const keys = [_]Text{ "Mixer", "Stage", "FM-1", "Consoles", "Emerald", "Touch Grid", "Quick Mix", "Rack" };
 
 /// Store named native frames, including the original display bounds. The
 /// dictionaries live in app defaults, never in shared project files.
@@ -660,6 +709,32 @@ pub fn act(action: Action) !void {
         .touch_grid => try pane(.touch_grid).open(),
         .quick_mix => try pane(.quick_mix).open(),
         .mixer => try panes[0].open(),
+        .rack => {
+            const p = pane(.rack);
+            const target = owner.rack_window.pending;
+            owner.rack_window.pending = null;
+            // An explicit pop-out also opens on a single display. The same
+            // Drum Station stays visible and editable in the project.
+            try p.open();
+            const u = p.ui orelse return;
+            if (u.session_generation != owner.session_generation) p.reset();
+            if (target) |id| {
+                if (u.view_locked) return error.LockedLayout;
+                Ui.RackWindow.focus(u, song, id);
+                if (u.drum_rack.kit == id) {
+                    u.canyon.page = owner.canyon.page;
+                    u.canyon.key_style = owner.canyon.key_style;
+                    u.canyon.key_color = owner.canyon.key_color;
+                    u.canyon.follow = owner.canyon.follow;
+                    u.canyon.field = owner.canyon.field;
+                    if (owner.low and owner.tab == .canyon and !owner.canyon.modules and !owner.canyon.pads) {
+                        u.drum_rack.mode = .steps;
+                        u.canyon.first_row = owner.canyon.first_row;
+                    }
+                }
+                p.draw();
+            }
+        },
         .stage => try panes[1].open(),
         .consoles => try panes[3].open(),
         .emerald => try panes[4].open(),
@@ -824,6 +899,18 @@ test "display layout recall restores separate windows, respects locks and retire
     const quick = pane(.quick_mix);
     try grid.prepare();
     try quick.prepare();
+    const rack = pane(.rack);
+    try rack.prepare();
+    const ru = rack.ui.?;
+    try std.testing.expect(ru != t.ui and ru.view == .rack and ru.count > 0);
+    try std.testing.expect(ru.screen.pixels.ptr != t.ui.screen.pixels.ptr);
+    const original = t.ui.rack_zoom;
+    const zoom = for (ru.hits[0..ru.count]) |hit| {
+        if (hit.action == .rack_zoom and hit.action.rack_zoom == 25) break hit.at;
+    } else return error.NoRackZoom;
+    call(void, rack.view.?, "mouseDown:", .{mouseEvent(rack, zoom, 1)});
+    call(void, rack.view.?, "mouseUp:", .{mouseEvent(rack, zoom, 2)});
+    try std.testing.expect(ru.rack_zoom == original + 25 and t.ui.rack_zoom == original);
     try std.testing.expect(grid.native != quick.native and grid.ui != quick.ui);
     try std.testing.expect(grid.ui.?.screen.pixels.ptr != quick.ui.?.screen.pixels.ptr);
     try std.testing.expect(emerald.eye != null and emerald.count > 0);

@@ -113,6 +113,12 @@ def panel(device):
     kind = device["kind"]
     if (root / "Docs" / "EffectPanels" / (kind + ".png")).is_file():
         return "EffectPanels.md#" + kind
+    if kind.startswith("foundry_"):
+        return "Foundry.md"
+    if kind == "surround51":
+        return "Surround51.md"
+    if kind == "cc_line":
+        return "DeviceCoverage.md#midi-and-performance"
     if kind == "drums":
         return "DrumStation.md"
     if kind in poly:
@@ -139,7 +145,7 @@ for shelf in order:
         out += ['', '<a id="instruments"></a>']
     out += ["", f"## {titles[shelf]}"]
     if shelf == "drum_synths":
-        out += ["", "[Find a sound by pad](../Instruments/Drums/README.md#studio-46) · [Open Drum Station](DrumStation.md)"]
+        out += ["", "[Find a sound by pad](../Instruments/Drums/README.md#studio-94) · [Kit Rack](KitRack.md) · [Step keys](DrumKeys.md)"]
     for d in shelves[shelf]:
         out += ["", f"### {d['title']}", ""]
         if picture := panel(d):
@@ -147,7 +153,10 @@ for shelf in order:
         if d["in"]:
             out.append(f"**In:** {d['in']}<br>")
         if d["out"]:
-            out.append(f"**Out:** {d['out']}")
+            ports = d["out"]
+            if d["kind"] == "drums":
+                ports = ports.split(", Pad 1 (audio)")[0] + ". [Pad outputs 1–128](KitRack.md#add-a-rack-processor-to-one-pad) are managed by each pad’s rack chain."
+            out.append(f"**Out:** {ports}")
         if d["settings"]:
             out += ["", "| Setting | Values |", "| --- | --- |"]
             group = pad_settings if d["kind"] == "drums" else folded

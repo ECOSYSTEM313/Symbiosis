@@ -4,6 +4,8 @@
 
 Search for a device by name in the browser. Open **Rack → Wide** to see the jacks. For a first performance, add [Pedalboard](../src/fx/Pedals/README.md), choose an amp path and put Loop Loom after Board Return. This records the combined amp sound. Place Loop Loom before the amps if you want to keep changing the tone of the captured part.
 
+[CC Line and MIDI routing](DeviceCoverage.md#midi-and-performance) · [Surround 5.1](Surround51.md) · [Freeze R09](FreezeR09.md) · [Kit Rack](KitRack.md)
+
 ## Out & Back
 
 [Open the panel](EffectPanels.md#send_return) · **Audio effects → Drive**

@@ -336,3 +336,51 @@ test "MAKEUP of Vintage Comp leaves a sound about as loud as it was, in every ce
         try expect(@abs(more) < 5);
     }
 }
+
+test "Spectral Freeze resonates at chromatic pitches between FFT bins and releases by 60 dB" {
+    const s = try t.Sound.init(rate * 2);
+    defer s.deinit();
+    const params = fx.params(.spectral_freeze);
+    try std.testing.expectEqualStrings("MIX", params[11].name);
+    try std.testing.expectEqualStrings("RESONATE", params[12].name);
+    try expect(params[11].initial == 60 and params[12].initial == 0);
+    var r = try rig(.spectral_freeze, &.{ .{ "MIX", 100 }, .{ "BLUR", 0 }, .{ "RESONATE", 100 }, .{ "MIDI NOTE", 69 }, .{ "RING MS", 1000 } });
+    defer r.deinit();
+    try expect(fx.behind(.spectral_freeze, &r.values, rate) == 2048);
+    t.sine(s.x[0 .. rate / 2], 440, 0.25);
+    for (s.x) |*x| x[1] = 0;
+    r.run(s.x, s.y, .{ .block = 17 });
+    try near(0.24, t.tone(s.y[rate * 3 / 8 .. rate / 2], 440, 0), 0.025);
+    // 440 Hz is between bins 18 and 19 at 48 kHz. A bin hold would
+    // produce 421.875 or 445.3125 Hz instead.
+    try near(440, pitch(s.y[rate * 3 / 5 .. rate]), 0.2);
+    const early = t.tone(s.y[rate * 3 / 5 .. rate * 4 / 5], 440, 0);
+    const late = t.tone(s.y[rate * 8 / 5 .. rate * 9 / 5], 440, 0);
+    try expect(early > 0.05);
+    try near(-60, d.decibels(late / early), 0.4);
+    for (s.y) |y| try expect(@abs(y[0]) < 0.3 and @abs(y[1]) < 0.000001);
+    r.set("MIDI NOTE", 70);
+    t.sine(s.x[0 .. rate / 2], 466.164, 0.25);
+    r.run(s.x[0..rate], s.y[0..rate], .{});
+    try near(466.164, pitch(s.y[rate * 3 / 5 .. rate]), 0.2);
+}
+
+test "Spectral Freeze damping shortens upper modes and turning resonance off forgets the tail" {
+    const s = try t.Sound.init(rate);
+    defer s.deinit();
+    var r = try rig(.spectral_freeze, &.{ .{ "MIX", 100 }, .{ "BLUR", 0 }, .{ "RESONATE", 100 }, .{ "MIDI NOTE", 57 }, .{ "RING MS", 1000 }, .{ "DAMPING", 100 } });
+    defer r.deinit();
+    t.sine(s.x[0 .. rate / 2], 220, 0.2);
+    t.sine(s.y[0 .. rate / 2], 660, 0.2);
+    for (s.x[0 .. rate / 2], s.y[0 .. rate / 2]) |*x, y| x[1] = y[1];
+    r.run(s.x, s.y, .{});
+    const fundamental = t.tone(s.y[rate * 4 / 5 ..], 220, 0);
+    const third = t.tone(s.y[rate * 4 / 5 ..], 660, 1);
+    try expect(fundamental > 0.01 and third > 0.0001 and third < 0.1 * fundamental);
+    r.set("RESONATE", 0);
+    @memset(s.x, both(0));
+    r.run(s.x[0..4096], s.y[0..4096], .{});
+    r.set("RESONATE", 100);
+    r.run(s.x[0..4096], s.y[0..4096], .{});
+    try expect(t.power(s.y[0..4096]) == 0);
+}

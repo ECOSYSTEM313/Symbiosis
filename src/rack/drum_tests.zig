@@ -386,3 +386,29 @@ test "Drum Station hears each drum synth as one centered mono source before pad 
         try expect(peak > 0.00001);
     }
 }
+
+test "Kit Rack sends each pad to exactly one post-fader output with a safe main fallback" {
+    var r = try Rack.init();
+    defer r.deinit();
+    try r.add(127);
+    const m = r.m;
+    try equal(Drum.outputs.len + Drum.pads, m.out.len);
+    for (0..m.out.len) |i| try equal(i < Drum.outputs.len, m.shows(true, i));
+    try equal(127, Drum.padAt(Drum.bus(127)));
+    for ([_]u3{ 0, 1, 2, 3, 4, 0 }) |port| {
+        m.state.drums.fed = if (port != 0) @as(u8, 1) << port else 1;
+        m.set(Drum.bus(127), if (port != 0) port else 4);
+        m.set(Drum.control(Drum.side, 127), 100);
+        Drum.audition(m, 127);
+        var peak: f32 = 0;
+        for (0..16) |_| {
+            r.run(0, 13);
+            r.run(13, sig.block);
+            for (m.out, 0..) |out, j| for (out.audio.data[0]) |sample| {
+                try equal(@as(f32, 0), sample[0]);
+                if (j == port) peak = @max(peak, @abs(sample[1])) else try equal(@as(f32, 0), sample[1]);
+            };
+        }
+        try expect(peak > 0.0001);
+    }
+}

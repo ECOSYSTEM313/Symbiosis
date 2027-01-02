@@ -243,6 +243,9 @@ pub fn Effect(comptime kind: Kind) type {
         const Self = @This();
         pub const info: Info = T.info;
         const own = T.info.params.len;
+        // Published MIX can stay at its old automation address when new
+        // settings follow it. Most effects use the automatic final slot.
+        const embedded_mix = @hasDecl(T, "mix_index");
         /// The settings of the effect, then the ones that all have.
         pub const list = blk: {
             var a: [own + 2]Param = undefined;
@@ -252,7 +255,10 @@ pub fn Effect(comptime kind: Kind) type {
                 a[n] = dsp.range("CV AMT", -100, 100, 50);
                 n += 1;
             }
-            if (T.info.mix) |m| {
+            if (embedded_mix) {
+                const mix = T.info.params[T.mix_index];
+                if (!std.mem.eql(u8, mix.name, "MIX") or mix.initial != T.info.mix.?) @compileError("inconsistent MIX slot");
+            } else if (T.info.mix) |m| {
                 a[n] = dsp.knob("MIX", m);
                 n += 1;
             }
@@ -276,7 +282,7 @@ pub fn Effect(comptime kind: Kind) type {
         }
         pub fn run(s: *Self, values: []const f32, in: *const In, out: []Pair, env: ?[]f32) void {
             const amount = if (T.info.whole) 1 else if (T.info.cv != null) values[own] * 0.01 else 0;
-            const target = if (T.info.mix != null) values[list.len - 1] * 0.01 else 1;
+            const target = if (T.info.mix != null) values[if (embedded_mix) T.mix_index else list.len - 1] * 0.01 else 1;
             const from = if (s.mix < 0) target else s.mix;
             const step = (target - from) / @as(f32, @floatFromInt(in.clock.frames));
             const mixes = @hasDecl(T, "mix");

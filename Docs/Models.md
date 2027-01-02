@@ -342,7 +342,7 @@ Browse the [thirteen native processors](../src/fx/80s/README.md) by sound and co
 | Spring R06 | Spring tank |
 | Fossil R07 | Convolution |
 | Wolf Echo R08 | Echo and reverb |
-| Freeze R09 | Spectral freeze |
+| Freeze R09 | [Spectral freeze, delay and tuned resonances](FreezeR09.md) |
 | Sapphire R10 | Around the head |
 
 ## P · Pitch, resonance and tuning
@@ -366,11 +366,11 @@ Browse the [thirteen native processors](../src/fx/80s/README.md) by sound and co
 
 ## Drum voices
 
-[Studio 46 and Circuit 16](../Instruments/Drums/README.md) include playable projects and pad maps. Find these sounds in **Drums → Drum synths**. The letters distinguish circuits (X), electronic voices (E) and physical models (P).
+[Studio 94 and Circuit 16](../Instruments/Drums/README.md) include playable projects and pad maps. Find these sounds in **Drums → Drum synths**. The letters distinguish circuits (X), electronic voices (E) and physical models (P).
 
 | Model | Type |
 | --- | --- |
-| Drum Station | [128-pad drum rack with three inserts per pad](DrumStation.md) |
+| Drum Station | [128-pad drum rack with built-in inserts and user rack chains](KitRack.md) |
 | Millipede | Drum sequencer |
 | Analog Kick X1 | Compact pitch envelope, drive and beater |
 | Analog Kick X2 | Resonant bass voice with a fast pitch transient |
@@ -418,3 +418,51 @@ Browse the [thirteen native processors](../src/fx/80s/README.md) by sound and co
 | Macro Snare E1 | Two skins mixed with filtered wire noise |
 | Macro Hat E1 | Six pulse ratios with an adjustable noise blend |
 | Modal Bell P1 | Twelve struck modes morph from bar to plate |
+| Hybrid Kick X1 | Swept triangle, click and nonlinear rounding |
+| Hybrid Snare X1 | Two pitched skins, wire noise and a separate top tone |
+| Hybrid Tom X1 | Three shell registers with independent pitch and decay |
+| Hybrid Clap X1 | Staggered hand bursts or a short rim impact |
+| Hybrid Hat X1 | Closed, pedal and open hats with variable attack bit depth |
+| Hybrid Ride X1 | Ride, crash or bell with a generated transient and resonant wash |
+| Pocket Kick X1 | Pulse shaping and asymmetric recovery |
+| Pocket Snare X1 | Pulse shaping and asymmetric recovery |
+| Pocket Lo Tom X1 | Pulse shaping and asymmetric recovery |
+| Pocket Hi Tom X1 | Pulse shaping and asymmetric recovery |
+| Pocket Hat X1 | Pulse shaping and asymmetric recovery |
+| Pocket Open Hat | Pulse shaping and asymmetric recovery |
+| Pocket Cymbal X1 | Pulse shaping and asymmetric recovery |
+| Box Kick X1 | Transistor rhythm voice with adjustable shimmer |
+| Box Snare X1 | Transistor rhythm voice with adjustable shimmer |
+| Box Rim X1 | Transistor rhythm voice with adjustable shimmer |
+| Box Lo Conga X1 | Transistor rhythm voice with adjustable shimmer |
+| Box Hi Conga X1 | Transistor rhythm voice with adjustable shimmer |
+| Box Hat X1 | Transistor rhythm voice with adjustable shimmer |
+| Box Open Hat | Transistor rhythm voice with adjustable shimmer |
+| Box Cymbal X1 | Transistor rhythm voice with adjustable shimmer |
+| Box Tamb X1 | Transistor rhythm voice with adjustable shimmer |
+| Box Maraca X1 | Transistor rhythm voice with adjustable shimmer |
+| Box Metal X1 | Transistor rhythm voice with adjustable shimmer |
+| Valve Kick X1 | Switched valve voice with flam, roll and contact controls |
+| Valve Tom X1 | Switched valve voice with flam, roll and contact controls |
+| Valve Temple X1 | Switched valve voice with flam, roll and contact controls |
+| Valve Wood X1 | Switched valve voice with flam, roll and contact controls |
+| Valve Clave X1 | Switched valve voice with flam, roll and contact controls |
+| Valve Tri X1 | Switched valve voice with flam, roll and contact controls |
+| Valve Maraca X1 | Switched valve voice with flam, roll and contact controls |
+| Valve Brush X1 | Switched valve voice with flam, roll and contact controls |
+| Valve Cymbal X1 | Switched valve voice with flam, roll and contact controls |
+| Mod Perc X1 | Ping a four-pole ladder or ring-modulate a swept pair |
+| Partial Drum E2 | Eight partials, harmonic-to-prime spacing, drop and metal modes |
+| Stack FM E1 | Four coupled FM operators with ratio, index and cross modulation |
+| Binary Hat E1 | Clocked shift-register noise with bit depth and grain |
+| Morph Drum E1 | Swept sine, triangle, saw and pulse shapes with folding |
+| Shell Lab P1 | Eight ringing modes between a skin and a plate |
+| Wire Snare P2 | Thresholded wire response driven by a vibrating membrane |
+| Strike Kick X1 | Swept triangle, noisy beater and driven gain stage |
+| Hybrid Drum E1 | Thirteen engines with fixed, round-robin and random choice |
+| Fons Kick | Ladder-filtered drum with a swept fundamental |
+| Resin Snare | Tuned coil and wire split |
+| Shale Clap | Staggered diode-filtered bursts with an optical tail |
+| Pales Hat | Through-zero metal under a low-pass gate |
+| Driftwood Cymbal | Struck plate with a moving wash |
+| Lyrebird Tom | Folded FM and a low-pass gate |

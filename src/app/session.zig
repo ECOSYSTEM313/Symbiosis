@@ -124,6 +124,10 @@ pub const Slot = struct {
 /// the track whose module `owner` names. The master's have no owner.
 pub const Place = struct { id: u32, row: u16, owner: u32, bundle: Bundle = .{} };
 pub const Bundle = @import("bundle.zig");
+pub const PadChain = @import("pad_chain.zig");
+test {
+    _ = PadChain;
+}
 /// A track plays notes or sounds. A return has no clips, and gets what the
 /// others send to it. A group has none either, and its tracks go through it.
 pub const Kind = enum {
@@ -798,6 +802,7 @@ pub fn moveModule(s: *Session, id: u32, row: u16, before: ?u32) void {
 }
 pub fn connect(s: *Session, cable: Patch.Cable) !void {
     if (s.patch.find(cable.from) == null or s.patch.find(cable.to) == null) return;
+    if (try PadChain.busEdit(s, cable, .add)) return;
     try s.patch.connectCable(cable);
     errdefer s.patch.disconnect(cable);
     try s.engine.publish(&s.patch);
@@ -809,11 +814,14 @@ pub fn connect(s: *Session, cable: Patch.Cable) !void {
 pub fn setCable(s: *Session, cable: Patch.Cable, muted: bool, depth: i16) !void {
     for (s.patch.cables.items) |*c| if (c.same(cable)) {
         if (c.muted == muted and c.depth == depth) return;
+        var next = c.*;
+        next.muted = muted;
+        next.depth = depth;
+        if (!next.validDepth()) return error.NoSuchPort;
+        if (try PadChain.busEdit(s, next, .change)) return;
         const before = c.*;
         errdefer c.* = before;
-        c.muted = muted;
-        c.depth = depth;
-        if (!c.validDepth()) return error.NoSuchPort;
+        c.* = next;
         if (muted == before.muted) {
             // Cover both the currently audible plan and a queued replacement.
             if (!muted) for (s.engine.plans.items) |plan| plan.setDepth(c.*);
@@ -827,6 +835,7 @@ pub fn setCable(s: *Session, cable: Patch.Cable, muted: bool, depth: i16) !void 
     return error.NoSuchPort;
 }
 pub fn disconnect(s: *Session, cable: Patch.Cable) !void {
+    if (try PadChain.busEdit(s, cable, .cut)) return;
     s.patch.disconnect(cable);
     s.balance();
     s.attend();

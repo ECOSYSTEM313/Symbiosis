@@ -505,3 +505,44 @@ test "Drum Station touch steps address the selected kit pad, bank H and the shar
     try t.click(cell(127, 14));
     try equal(0, c.count);
 }
+
+test "Drum Station inline pads accept processors on the keys and keep the same clip through every view" {
+    const t = try blank();
+    defer t.deinit();
+    const ui = t.ui;
+    const s = t.s;
+    ui.screen.resize(1570, 1090);
+    const kit = Ui.Canyon.kitOf(ui, s).?;
+    const child = s.patch.onPad(kit.id, 1).?;
+    const clip_id = s.slot().?.clip.id;
+    try t.click(.{ .canyon = .modules });
+    const step = Ui.Action{ .canyon = .{ .keys = .{ .id = child.id, .clip = clip_id, .step = 3, .lane = Track.drum_lane, .pitch = Drum.keyOf(1) } } };
+    const pt = try t.spot(step);
+    const what = Ui.Carried{ .pick = .{ .item = .{ .kind = .utility } } };
+    const goal = ui.aim(s, what, pt[0], pt[1]) orelse return error.MissingTarget;
+    try expect(goal.fits);
+    try equal(kit.id, goal.to.pad.id);
+    try equal(1, goal.to.pad.index);
+    ui.drag = .{ .carry = .{ .what = what, .x = 3, .y = 3, .moved = true } };
+    ui.up(s, pt[0], pt[1]);
+    var items: [Session.PadChain.max]u32 = undefined;
+    const chain = Session.PadChain.list(s, kit.id, 1, &items);
+    try equal(1, chain.len);
+    try equal(.utility, s.patch.find(chain[0]).?.kind);
+    try equal(0, Session.PadChain.list(s, kit.id, 0, &items).len);
+    try equal(1, kit.chosen);
+    try t.click(step);
+    try t.click(.{ .canyon = .{ .key_style = .chrono } });
+    try t.click(.{ .canyon = .steps });
+    try equal(1, s.slot().?.clip.count);
+    try t.click(cell(1, 3));
+    try equal(0, s.slot().?.clip.count);
+    try t.click(.{ .tab = .clip });
+    try equal(.clip, ui.tab);
+    try equal(clip_id, s.slot().?.clip.id);
+    try expect(s.patch.onPad(kit.id, 1).? == child);
+    const fx = chain[0];
+    try @import("../canyon.zig").swap(s, kit.id, 1, 2);
+    try equal(0, Session.PadChain.list(s, kit.id, 1, &items).len);
+    try std.testing.expectEqualSlices(u32, &.{fx}, Session.PadChain.list(s, kit.id, 2, &items));
+}

@@ -49,7 +49,7 @@ fn factory(comptime kind: Module.Kind, comptime folder: []const u8, comptime nam
     return bank;
 }
 const drum_kits = blk: {
-    const names = [_][]const u8{ "Studio 46", "Circuit 16", "Empty 128" };
+    const names = [_][]const u8{ "Studio 94", "Circuit 16", "Hybrid 16", "Array 16", "Pocket 16", "Valve 16", "Sample 8", "Foundry 16", "Empty 128" };
     var bank: [names.len]Preset = undefined;
     for (names, 0..) |name, i| bank[i] = .{
         .sort = .brought,
@@ -551,8 +551,8 @@ test "Drum Station factory kits load offline with all synths, the analog variant
     defer browser.deinit();
     var id = (try s.load(0, .{ .kind = .drums }, null)).id;
     try browser.read(t.allocator, null, s.patch.find(id).?);
-    try t.expectEqual(3, browser.all.len);
-    for (browser.all, [_]usize{ drums.titles.voices.len, 16, 0 }, 0..) |preset, count, i| {
+    try t.expectEqual(drum_kits.len, browser.all.len);
+    for (browser.all, [_]usize{ drums.titles.voices.len, 16, 16, 16, 16, 16, 8, 16, 0 }, 0..) |preset, count, i| {
         id = try browser.load(t.allocator, null, s, id, i);
         var present: std.EnumSet(drums.Kind) = .empty;
         for (0..Drum.pads) |j| {
@@ -580,6 +580,14 @@ test "Drum Station factory kits load offline with all synths, the analog variant
             try t.expectEqualStrings("Crash", Drum.padVariant(metal, true).?);
             metal.set(0, 1);
         }
+        if (i == 2) {
+            for ([_]u8{ 6, 8, 10 }) |pad| {
+                const m = s.patch.onPad(id, pad).?;
+                try t.expect(m.kind == .pulse_hat);
+                try t.expectEqual(1, s.patch.find(id).?.nearest(Drum.control(Drum.choke, pad)));
+            }
+        }
+        if (i == 6) try t.expect(present.count() == 1 and present.contains(.wolf16));
         if (count == 0) continue;
         var buf: [120]u8 = undefined;
         const path = try std.fmt.bufPrint(&buf, "Instruments/Drums/{s}.symbiosis", .{preset.name});
@@ -593,5 +601,58 @@ test "Drum Station factory kits load offline with all synths, the analog variant
             const n: u8 = @intCast(pad);
             try t.expectEqual(s.patch.onPad(id, n).?.kind, project.patch.onPad(kit.id, n).?.kind);
         }
+    }
+}
+
+test "Drum Station Hybrid Patch gives every drum a unique key and a wired mixer slot" {
+    const t = std.testing;
+    const project = try Project.load(t.io, t.allocator, 48000, "Instruments/Drums/Hybrid Patch.symbiosis");
+    defer project.destroy();
+    const patch = &project.patch;
+    try t.expectEqual(38, patch.cables.items.len);
+    for (0..16) |i| {
+        const voice = patch.find(@intCast(10 + i)).?;
+        const bus = patch.find(@intCast(30 + i / 4)).?;
+        try t.expect(Module.synthOf(voice.kind) != null and voice.parent == 0);
+        try t.expectEqual(@as(i32, @intCast(36 + i)), voice.nearest(voice.params.len - 1));
+        try t.expect(bus.kind == .tributary);
+        var notes = false;
+        var hit = false;
+        var mix = false;
+        for (patch.cables.items) |c| {
+            try t.expect(!c.muted);
+            if (c.to == voice.id and c.input == 0 and c.output == 4 and c.from == 2) notes = true;
+            if (c.from == voice.id and c.to == bus.id and c.input == i % 4) hit = true;
+            if (c.from == bus.id and c.to == 3 and c.input == 0) mix = true;
+        }
+        try t.expect(notes and hit and mix);
+    }
+}
+
+test "Kit Rack Hybrid 16 reaches the master once through each of four patched buses" {
+    const t = std.testing;
+    const Drum = @import("../rack/drum.zig");
+    const sig = @import("../rack/signal.zig");
+    for ([_]u8{ 0, 2, 5, 6 }, 1..) |pad, port| {
+        const s = try Project.load(t.io, t.allocator, 48000, "Instruments/Drums/Hybrid 16.symbiosis");
+        defer s.destroy();
+        const plan = try s.patch.compile();
+        defer plan.destroy();
+        const kit = s.patch.find(4).?;
+        try t.expectEqual(@as(i32, @intCast(port)), kit.nearest(Drum.bus(pad)));
+        Drum.audition(kit, pad);
+        var audio: [sig.block]sig.Pair = undefined;
+        var master: f32 = 0;
+        var heard: f32 = 0;
+        for (0..20) |_| {
+            plan.run(&.{ .rate = 48000, .tempo = 120, .position = 0, .increment = 0, .jump = false, .playing = false, .frames = audio.len }, &audio);
+            for (audio) |pair| master = @max(master, @abs(pair[0]));
+            for (kit.out, 0..) |*out, i| {
+                for (out.audio.data[0]) |pair| {
+                    if (i == port) heard = @max(heard, @abs(pair[0])) else try t.expect(pair[0] == 0 and pair[1] == 0);
+                }
+            }
+        }
+        try t.expect(heard > 0.00001 and master > 0.00001);
     }
 }

@@ -9,15 +9,16 @@ const synth = @import("synth");
 const modular = @import("protein").modular;
 const sig = @import("signal.zig");
 const Module = @import("module.zig");
+const Surround51 = @import("surround51.zig");
 const Param = Module.Param;
 const Pair = sig.Pair;
 const both = sig.both;
 const Works = @This();
 
-pub const Kind = enum { orb_weaver, cicada, stepping_stones, beaver, estuary, whirlpool, braided_river, tributary, river_delta, confluence, millipede, shift_r8, fan_q7, gate_echo_d4, shuffle_s6, stutter_p4, polar_j2, compand_c8 };
+pub const Kind = enum { orb_weaver, cicada, stepping_stones, beaver, estuary, whirlpool, braided_river, tributary, river_delta, confluence, millipede, shift_r8, fan_q7, gate_echo_d4, shuffle_s6, stutter_p4, polar_j2, compand_c8, surround51 };
 /// It has as many voices as somebody has plugged in, whatever comes in, or only one.
 pub fn single(kind: Kind) bool {
-    return kind == .river_delta or kind == .confluence or kind == .millipede or kind == .compand_c8;
+    return kind == .river_delta or kind == .confluence or kind == .millipede or kind == .compand_c8 or kind == .surround51;
 }
 
 /// Quarter-note beats per cycle. The index after Off is saved in projects.
@@ -257,6 +258,7 @@ const table = blk: {
             range("X GAIN", -200, 200, 100),
             range("Y GAIN", -200, 200, 100),
         } },
+        .surround51 = .{ .name = "Surround 5.1", .what = "Surround panner", .words = "spatial six channel surround panner azimuth audio pan field lfe subwoofer", .in = &.{ audio("In"), cv("Rotate") }, .out = &.{ audio("Front"), audio("Rear"), audio("C + LFE") }, .params = &Surround51.params },
         .compand_c8 = .{ .name = "Compand C8", .what = "Compander", .words = "mu-law mulaw a-law alaw compress expand codec decode quantize bit crush digital lo-fi", .in = &.{ audio("In"), cv("Curve") }, .out = &.{audio("Out")}, .params = &.{
             range("CURVE", -100, 100, 75),
             choice("LAW", &.{ "Mu-law", "A-law" }, 0),
@@ -562,6 +564,7 @@ pub const State = union(Kind) {
     stutter_p4: [sig.voices]Beat,
     polar_j2,
     compand_c8,
+    surround51: Surround51,
 };
 
 state: State,
@@ -590,6 +593,7 @@ pub fn create(alloc: std.mem.Allocator, kind: Kind, rate: f32) !*Works {
         .stutter_p4 => .{ .stutter_p4 = @splat(.{}) },
         .polar_j2 => .polar_j2,
         .compand_c8 => .compand_c8,
+        .surround51 => .{ .surround51 = .{} },
     } };
     return w;
 }
@@ -917,6 +921,7 @@ pub fn process(w: *Works, m: *Module, in: *const Module.Inputs, ctx: *const sig.
                 m.out[3].cv.data[v][i] = p.angle;
             };
         },
+        .surround51 => |*pan| pan.process(m, in, ctx, from, to),
         .compand_c8 => {
             const law: f32 = @floatFromInt(m.nearest(1));
             const bits = m.nearest(2);
@@ -1078,4 +1083,5 @@ pub fn process(w: *Works, m: *Module, in: *const Module.Inputs, ctx: *const sig.
 }
 test {
     _ = @import("works_tests.zig");
+    _ = Surround51;
 }

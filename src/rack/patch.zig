@@ -325,6 +325,8 @@ pub const Node = struct {
     loop: bool = false,
     /// Its jacks that have a cable, one bit for each of the first eight.
     fed: u8 = 0,
+    /// Connected per-pad processor outputs, beyond the public bus jacks.
+    drum_taps: u128 = 0,
     /// An audio track records it.
     tapped: bool = false,
     /// The voices that somebody hears, and the block for which that is known.
@@ -875,6 +877,17 @@ pub const Plan = struct {
         in.rewired = n.module.wiring != n.wiring;
         n.module.wiring = n.wiring;
         if (n.module.state == .zones) n.module.state.zones.fed = n.fed;
+        if (n.module.state == .drums) {
+            const kit = n.module.state.drums;
+            kit.fed = n.fed;
+            var retired = kit.taps & ~n.drum_taps;
+            while (retired != 0) : (retired &= retired - 1) {
+                const port = Drum.tap(@ctz(retired));
+                n.module.tail[port][0] = sig.both(0);
+                @memset(&n.module.out[port].audio.data[0], sig.both(0));
+            }
+            kit.taps = n.drum_taps;
+        }
         in.asleep = 0;
         in.loop = n.loop;
         in.pads = n.pads;
@@ -1213,7 +1226,9 @@ fn build(p: *const Patch, scratch: std.mem.Allocator, policy: Policy) !*Plan {
             n.* = .{ .module = items[v], .edges = edges, .native = native, .wiring = wiring };
             for (port.outgoing) |wire| {
                 n.tapped = n.tapped or wire.loose;
-                if (wire.cable.output < 8) n.fed |= @as(u8, 1) << @intCast(wire.cable.output);
+                if (items[v].kind == .drums and wire.cable.output >= Drum.outputs.len) {
+                    n.drum_taps |= @as(u128, 1) << @intCast(wire.cable.output - Drum.outputs.len);
+                } else if (wire.cable.output < 8) n.fed |= @as(u8, 1) << @intCast(wire.cable.output);
             }
             if (items[v].kind == .drums) {
                 const pads = try a.create([Drum.pads]?*Module);

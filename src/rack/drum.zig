@@ -15,6 +15,12 @@ const Inputs = Module.Inputs;
 /// full engine name even when several pads use variants of the same engine.
 pub fn padVariant(m: *const Module, compact: bool) ?[]const u8 {
     switch (m.kind) {
+        .pulse_toms => return ([_][]const u8{ "Low tom", "Mid tom", "High tom" })[@intCast(m.nearest(0))],
+        .pulse_hat => {
+            const n: usize = @intCast(m.nearest(0));
+            return if (compact) ([_][]const u8{ "Cl hat", "Open hat", "Ped hat" })[n] else ([_][]const u8{ "Closed hat", "Open hat", "Pedal hat" })[n];
+        },
+        .pulse_clap, .pulse_cymbal, .pulse_lab => return m.about.params[0].labels.?[@intCast(m.nearest(0))],
         .relay_skin, .relay_clap, .relay_metal => {
             const choice: usize = @intCast(m.nearest(0));
             if (m.kind == .relay_metal and choice < 2) return if (choice == 0)
@@ -80,10 +86,29 @@ pub fn insert(pad: usize, slot: usize) usize {
     return legacy + 1 + (pad * slots + slot) * 2;
 }
 pub const legacy = controls.len * pads;
+pub const outputs = [_][]const u8{ "Main", "A", "B", "C", "D" };
+/// The front panel retains the five bus jacks. A dedicated stereo
+/// output per pad is addressed by graph cables in the per-pad editor.
+pub const jacks = blk: {
+    @setEvalBranchQuota(100000);
+    var ports: [outputs.len + pads]Module.Port = undefined;
+    for (outputs, 0..) |name, i| ports[i] = .{ .name = if (i == 0) "Out" else name, .type = .audio };
+    for (0..pads) |i| ports[tap(i)] = .{ .name = std.fmt.comptimePrint("Pad {d}", .{i + 1}), .type = .audio };
+    break :blk ports;
+};
+
+pub fn tap(pad: usize) u8 {
+    return @intCast(outputs.len + pad);
+}
+const buses = legacy + 1 + pads * slots * 2;
+pub fn bus(pad: usize) usize {
+    return buses + pad;
+}
 pub fn control(base: usize, pad: usize) usize {
     return pad / bank * stride + base + pad % bank;
 }
 pub fn padAt(index: usize) usize {
+    if (index >= buses) return index - buses;
     if (index > legacy) return (index - legacy - 1) / (2 * slots);
     return index / stride * bank + index % bank;
 }
@@ -134,9 +159,10 @@ pub fn onPad(kind: drums.Kind, count: usize) usize {
 }
 pub const rack_params = blk: {
     @setEvalBranchQuota(2000000);
-    var a: [legacy + 1 + pads * slots * 2]Param = undefined;
+    var a: [buses + pads]Param = undefined;
     for (0..pads) |i| {
         const suffix = std.fmt.comptimePrint(" {d}", .{i + 1});
+        a[bus(i)] = .{ .name = "BUS" ++ suffix, .max = outputs.len - 1, .initial = 0, .labels = &outputs };
         a[control(level, i)] = .{ .name = "LEVEL" ++ suffix, .max = 125, .initial = 100 };
         a[control(side, i)] = .{ .name = "PAN" ++ suffix, .min = -100, .max = 100, .initial = 0 };
         a[control(choke, i)] = .{ .name = "CHOKE" ++ suffix, .max = groups, .initial = 0, .labels = &.{ "Off", "1", "2", "3", "4" } };
@@ -501,6 +527,11 @@ pub fn audition(m: *Module, pad: usize) void {
 }
 
 pub const Kit = struct {
+    /// Output connections from the active audio plan. Unpatched buses
+    /// return to Main, including in a stereo-only host.
+    fed: u8 = 0,
+    /// Audio thread only. The immutable plan owns the active tap mask.
+    taps: u128 = 0,
     high_hits: @import("wide").Value(u64) = .init(0),
     /// Main thread only. A draft edit may already have moved a voice while
     /// the audio thread is still running the previous plan's pad map.
@@ -570,7 +601,9 @@ pub const Kit = struct {
         const p = &d.mix;
         for (&p.chain, 0..) |*fx, slot| fx.prepare(m, insert(i, slot));
         const shaping = p.shaper.configure(m.heard(control(attack, i)), m.heard(control(sustain, i)), !d.awake);
-        const out = m.out[0].audio.data[0][0..];
+        const selected: u3 = @intCast(m.nearest(bus(i)));
+        const port = if (k.taps & padBit(i) != 0) tap(i) else if (k.fed & (@as(u8, 1) << selected) != 0) selected else 0;
+        const out = m.out[port].audio.data[0][0..];
         var peak: f32 = 0;
         if (k.allowed & padBit(i) == 0) p.choked = true;
         const r = &k.routes[k.route[i]];
@@ -605,8 +638,10 @@ pub const Kit = struct {
     }
 
     pub fn process(k: *Kit, m: *Module, in: *const Inputs, from: usize, to: usize) void {
-        const out = m.out[0].audio.data[0][0..];
-        @memset(out[from..to], both(0));
+        for (m.out[0..outputs.len]) |*out| @memset(out.audio.data[0][from..to], both(0));
+        var live = k.taps;
+        while (live != 0) : (live &= live - 1)
+            @memset(m.out[tap(@ctz(live))].audio.data[0][from..to], both(0));
         const poked: u128 = if (from == 0) @as(u128, m.poked.swap(0, .monotonic)) | (@as(u128, k.high_hits.swap(0, .monotonic)) << 64) else 0;
         var populated: u128 = 0;
         var awake: u128 = 0;

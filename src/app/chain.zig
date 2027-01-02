@@ -538,7 +538,7 @@ pub fn restore(s: *Session, old: []const Patch.Cable) void {
     s.patch.cables.shrinkRetainingCapacity(0);
     s.patch.cables.appendSliceAssumeCapacity(old);
 }
-fn make(s: *Session, item: Item, row: u16, owner: u32) !*Module {
+pub fn make(s: *Session, item: Item, row: u16, owner: u32) !*Module {
     switch (item) {
         .kind => |k| return if (k == .drums) s.putKit(row, owner) else s.put(k, row, owner),
         .voice, .ready, .premade => unreachable,
@@ -730,7 +730,7 @@ fn bridge(s: *Session, m: *const Module) void {
         const to = s.patch.find(b.to).?;
         // Every jack of a device hands on what came in, sorted like before.
         const output = if (role == .effect) (if (b.output == 0) a.output else continue) else if (!m.speaks(b.output)) continue else if (b.output == m.mouth()) a.output else if (a.output == from.mouth()) alike(from, m, b.output) else if (a.output == b.output) b.output else continue;
-        if (output >= Module.describe(from.kind).out.len) continue;
+        if (output >= Module.describe(from.kind).out.len or Session.PadChain.finalReturn(s, from, output, b)) continue;
         // In a loop of two, nothing would be left to slow it down.
         if (from == to or from.id == m.id) continue;
         var joined = b;

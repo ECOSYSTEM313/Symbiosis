@@ -36,18 +36,30 @@ Look at each picture before it replaces an old one. Those with a state of their 
 
 ## Drum Station
 
-To capture [the grid](../../Docs/DrumStation.png), [rack strip](../../Docs/DrumStationStrip.png) and [touch sequencer](../../Docs/DrumStationTouch.png), follow steps 1–2 above with [drum_station.zig](drum_station.zig), then run
+Capture the modular panels and detached sequencer with the built app. These commands light the keys in a temporary copy of a project. Factory projects retain their empty clips.
+
+```sh
+python3 tools/pictures/drum_rack.py
+python3 tools/pictures/drum_rack.py --view drum-chrono --image Docs/Foundry16.png
+python3 tools/pictures/drum_rack.py --view rack-steps --image Docs/KitSteps.png
+```
+
+To capture [the grid](../../Docs/DrumStation.png), [rack strip](../../Docs/DrumStationStrip.png), [two-row strip](../../Docs/DrumStationPair.png) and [touch sequencer](../../Docs/DrumStationTouch.png), follow steps 1–2 above with [drum_station.zig](drum_station.zig), then run
 
 ```sh
 CL1/Tools/zig build test-app -Doptimize=Debug -- "Drum Station picture"
-for view in grid strip touch; do
+for view in grid strip pair chrono touch; do
   case "$view" in
     grid) suffix= tag= ;;
     strip) suffix=-strip tag=Strip ;;
+    pair) suffix=-pair tag=Pair ;;
+    chrono) suffix=-chrono tag=Chrono ;;
     touch) suffix=-touch tag=Touch ;;
   esac
   ffmpeg -y -i "/tmp/symbiosis-pictures/drum-station$suffix.ppm" -vf scale=2000:-1:flags=lanczos -frames:v 1 "Docs/DrumStation$tag.png"
 done
+ffmpeg -y -i /tmp/symbiosis-pictures/keys-chrono.ppm -frames:v 1 Docs/DrumKeysChrono.png
+ffmpeg -y -i /tmp/symbiosis-pictures/keys-classic.ppm -i /tmp/symbiosis-pictures/keys-neon.ppm -i /tmp/symbiosis-pictures/keys-rainbow.ppm -filter_complex 'vstack=inputs=3' -frames:v 1 Docs/DrumKeys.png
 ```
 
 ## Native effects

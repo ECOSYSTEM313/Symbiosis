@@ -79,6 +79,8 @@ pub const StageWindow = @import("ui/stage_window.zig");
 pub const EmeraldWindow = @import("ui/emerald.zig");
 pub const Touch = @import("ui/touch.zig");
 pub const MixerWindow = @import("ui/mixer_window.zig");
+pub const RackWindow = @import("ui/rack_window.zig");
+pub const KnobKeys = @import("ui/knob_keys.zig");
 pub const Show = @import("ui/show.zig");
 const Trial = @import("ui/trial.zig");
 const papers = @import("papers.zig");
@@ -159,6 +161,7 @@ pub const Action = union(enum) {
     clip_step: Workspace.Step,
     tab: Tab,
     canyon: Canyon.Press,
+    drum_rack: @import("ui/drum_rack.zig").Press,
     chrono: Chrono.Press,
     players: Players.Press,
     row: Row.Press,
@@ -215,6 +218,7 @@ pub const Action = union(enum) {
     rack_fold: usize,
     rack_mode: rack.Mode,
     rack_zoom: i32,
+    rack_window: RackWindow.Press,
     remove: u32,
     /// Switches an effect off and on.
     power: u32,
@@ -559,6 +563,7 @@ session_generation: u64 = 0,
 page: View = .grid,
 tab: Tab = .clip,
 canyon: Canyon = .{},
+drum_rack: @import("ui/drum_rack.zig") = .{},
 chrono: Chrono = .{},
 players: Players = .{},
 fm1_slot: u3 = 0,
@@ -627,6 +632,8 @@ turned: i32 = 0,
 boxes: [Patch.max_modules]rack.Box = undefined,
 box_count: usize = 0,
 cables: Cables = .{},
+rack_window: RackWindow = .{},
+knob_keys: KnobKeys = .{},
 /// The rack shows its modules as faceplates and not as wide panels.
 faceplates: bool = false,
 rack_mode: rack.Mode = .panels,
@@ -780,6 +787,9 @@ pub fn reset(ui: *Ui, s: *Session) void {
     ui.discovery = .{};
     ui.console_input = null;
     ui.session_generation +%= 1;
+    ui.drum_rack = .{};
+    ui.rack_window = .{};
+    ui.knob_keys = .{};
     ui.asked = null;
     Preferences.reset(ui);
     if (ui.interface) |x| {
@@ -843,6 +853,8 @@ pub fn reset(ui: *Ui, s: *Session) void {
 }
 /// Another version of the song is on the screen. What is open stays open.
 pub fn renew(ui: *Ui, s: *const Session) void {
+    ui.knob_keys = .{};
+    ui.rack_window.pending = null;
     ui.session_generation +%= 1;
     ui.asked = null;
     ui.players.close();
@@ -1008,6 +1020,11 @@ pub fn say(ui: *Ui, result: anyerror!void) void {
         ui.status = switch (e) {
             error.NoTuning => "This is no scale or keyboard of Scala. Those files end in .scl and .kbm.",
             error.ScaleTooLong => "This scale is too long. 512 notes fit, and 128 keys.",
+            error.NoPadProcessor, error.AmbiguousPadPorts => "Use a rack effect or a group with one audio input and one audio output.",
+            error.PadAlreadyWired => "Choose an unpatched processor on this track.",
+            error.UnpatchedKit => "Connect the Drum Station output to a channel first.",
+            error.PadChainFull => "The pad chain is full.",
+            error.PadChainRepatched => "This pad has custom wiring. Edit its cables in PATCH.",
             error.NoPadSample => "Drop a sample on the pad name, then choose SLICE.",
             error.NotEnoughPads => "Choose fewer slices or a lower pad. All pieces must fit through pad 128.",
             error.EmptyPad => "Choose a pad that has a sound.",
@@ -1339,6 +1356,7 @@ pub fn nextLaunchTiming(ui: *Ui, s: *Session) void {
 }
 pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
     ui.status = "";
+    ui.knob_keys = .{};
     Control.yield(ui, s);
     // A word that is offered goes into what is being written, and that goes on.
     if (ui.typing == .code) if (ui.over(x, y)) |h| {
@@ -1431,6 +1449,7 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
         .pane => |p| ui.sizePane(s, p),
         .generator_key => |x_| clip.keyPress(ui, s, x_),
         .canyon => |p| Canyon.press(ui, s, p, y, twice),
+        .drum_rack => |p| ui.drum_rack.press(ui, s, p),
         .tab => |t| {
             if (t == .chrono) return Row.open(ui, s, s.open.scene);
             if (t == .canyon) return Canyon.open(ui, s, null);
@@ -1518,6 +1537,7 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
         .find_sound => |n| ui.wants = .{ .lost = n },
 
         .rack_mode => |to| rack.mode(ui, s, to, false),
+        .rack_window => |what| RackWindow.press(ui, s, what),
         .rack_fold => |i| rack.Rows.flip(ui, s, i),
         .rack_open => |id| {
             // A click opens any panel. Dragging a chained device uses the
@@ -1619,6 +1639,8 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
             Drum.audition(to, m.pad);
         },
         .knob => |k| if (s.patch.find(k.id)) |m| {
+            if (k.index >= m.about.params.len) return;
+            ui.knob_keys.select(k, m);
             if (m.kind == .courier) m.chosen = @intCast(k.index);
             ui.turn(.{ .setting = k }, m.shareAt(k.index, m.baseValue(k.index)), x, y, if (m.kind == .cv_in and k.index == 1) 1175 else 180);
             Automation.touch(ui, s, knobOf(k));
@@ -1636,7 +1658,10 @@ pub fn down(ui: *Ui, s: *Session, x: i32, y: i32, clicks: usize) void {
         .choice => |c| if (s.patch.find(c.setting.id)) |m| {
             const n: i32 = @intCast(m.about.params[c.setting.index].labels.?.len);
             const k = knobOf(c.setting);
-            Hands.pick(s, k, @mod(m.baseNearest(k.index) + c.by, n));
+            const value = @mod(m.baseNearest(k.index) + c.by, n);
+            if (m.kind == .drums and k.index >= Drum.bus(0)) {
+                Session.PadChain.route(s, m.id, @intCast(k.index - Drum.bus(0)), @intCast(value)) catch |err| return ui.say(err);
+            } else Hands.pick(s, k, value);
             ui.owns(s, k);
             Automation.touch(ui, s, k);
             s.balance();
@@ -2369,11 +2394,26 @@ pub fn aim(ui: *Ui, s: *const Session, what: Carried, x: i32, y: i32) ?Goal {
         .timeline => .{ .to = .fresh, .at = Timeline.free(ui, s) },
         .rack, .lab, .dj, .controls => null,
     } else null;
-    if (cargo == .file or cargo == .synth) {
-        if (Canyon.targetOf(s, h.action)) |pad| return .{ .to = .{ .pad = pad }, .at = h.at };
-        if (h.action == .canyon and h.action.canyon == .cell) {
-            const rack_id = (Canyon.kitOf(ui, s) orelse return null).id;
-            return .{ .to = .{ .pad = .{ .id = rack_id, .index = h.action.canyon.cell.pad } }, .at = h.at };
+    if (cargo == .file or cargo == .synth or cargo == .effect or cargo == .part) {
+        const card = ui.drum_rack.editor.under(ui, s, x, y);
+        const target: ?Setting = if (card) |pad| pad else if (h.action == .canyon and h.action.canyon == .cell)
+            .{ .id = (Canyon.kitOf(ui, s) orelse return null).id, .index = h.action.canyon.cell.pad }
+        else
+            Canyon.targetOf(s, h.action);
+        if (target) |pad| {
+            if (cargo == .file or cargo == .synth) return .{ .to = .{ .pad = pad }, .at = h.at };
+            // A drop over a pad must never silently insert on the whole track.
+            const fits = switch (what) {
+                .pick => |p| switch (p) {
+                    .item => |item| Session.PadChain.supports(item),
+                    .protein => |shape| Session.PadChain.supports(Lab.itemOf(shape.sort, false)),
+                    .kept => true,
+                    else => false,
+                },
+                .module => |id| Session.PadChain.available(s, pad.id, id),
+                else => return null,
+            };
+            return .{ .to = .{ .pad = pad }, .at = h.at, .fits = fits and s.patch.onPad(pad.id, @intCast(pad.index)) != null };
         }
     }
     if (what == .pick and what.pick == .file and cargo == .instrument) if (moduleOf(h.action)) |id| if (s.patch.find(id)) |m| if (m.kind == .sample_keys) return .{ .to = .{ .sampler = id }, .at = h.at };
@@ -2523,9 +2563,24 @@ fn deliver(ui: *Ui, s: *Session, what: Carried, to: Target) !void {
             .protein => |x| {
                 const last = Lab.newest(s);
                 try ui.give(s, Lab.itemOf(x.sort, to == .rack), to);
-                _ = try Lab.dress(ui, s, x, last);
+                _ = Lab.dress(ui, s, x, last) catch |err| {
+                    const id = Lab.newest(s);
+                    if (to == .pad and id > last) {
+                        try Session.PadChain.remove(s, to.pad.id, @intCast(to.pad.index), id);
+                        s.drop(id);
+                        try s.engine.publish(&s.patch);
+                    }
+                    return err;
+                };
             },
-            .kept => |k| if (to == .rack) try Bundles.load(ui, s, k, to.rack.row, to.rack.before) else return error.NeedsRack,
+            .kept => |k| switch (to) {
+                .rack => |r| try Bundles.load(ui, s, k, r.row, r.before),
+                .pad => |pad| {
+                    try Bundles.loadPad(ui, s, k, pad);
+                    ui.padAdded(s, pad);
+                },
+                else => return error.NeedsRack,
+            },
         },
         .bundle => |n| if (to == .rack) Session.Bundle.move(s, n, to.rack.row, to.rack.before),
         .cell => |from| {
@@ -2548,6 +2603,10 @@ fn deliver(ui: *Ui, s: *Session, what: Carried, to: Target) !void {
         .track => |from| if (to == .gap) try ui.place(s, from, to.gap),
         .module => |id| switch (to) {
             .rack => |r| s.moveModule(id, r.row, r.before),
+            .pad => |p| {
+                try Session.PadChain.attach(s, p.id, @intCast(p.index), id);
+                ui.padAdded(s, p);
+            },
             .chain => |c| {
                 const m = s.patch.find(id) orelse return;
                 if (!m.switches()) return;
@@ -2569,13 +2628,23 @@ fn place(ui: *Ui, s: *Session, from: usize, to: Groups.Gap) !void {
     const it = style.fit(s.title(i, &names[0]), 28);
     ui.status = if (Groups.over(s, i)) |k| style.print(&ui.words, "{s} is in {s} now, and goes through it.", .{ it, style.fit(s.title(k, &names[1]), 28) }) else style.print(&ui.words, "{s} is in no group any more.", .{it});
 }
+fn padAdded(ui: *Ui, s: *Session, p: Setting) void {
+    if (s.patch.find(p.id)) |kit| Canyon.select(ui, kit, p.index);
+    ui.drum_rack.editor.page = Session.PadChain.max;
+    ui.status = "Processor added to the pad. Open MODULES to inspect its chain.";
+}
 /// Puts something from the browser where it was let go of.
 fn give(ui: *Ui, s: *Session, item: Session.Item, to: Target) !void {
     switch (to) {
         .pad => |p| {
             const kind = if (item == .kind) Module.synthOf(item.kind) else null;
-            try s.setPad(p.id, @intCast(p.index), kind orelse return error.NeedsDrum);
-            s.patch.find(p.id).?.chosen = @intCast(p.index);
+            if (kind) |k| {
+                try s.setPad(p.id, @intCast(p.index), k);
+                Canyon.select(ui, s.patch.find(p.id).?, p.index);
+            } else {
+                _ = try Session.PadChain.load(s, p.id, @intCast(p.index), item);
+                ui.padAdded(s, p);
+            }
         },
         .rack => |r| {
             const m = try s.loose(devices.strip(ui, s), item, r.row);
@@ -3219,6 +3288,7 @@ pub fn wheel(ui: *Ui, s: *Session, x: i32, y: i32, dx: i32, dy: i32) void {
     if (ui.finder.on) return Finder.wheel(ui, dy);
     if (Board.covers(ui, s, x, y)) return;
     if (ui.expandedClip() and ui.areas().main.has(x, y)) return;
+    if (ui.drum_rack.editor.wheel(ui, s, x, y, dx, dy)) return;
     if (@abs(dy) > @abs(dx) and Canyon.wheelAt(ui, s, x, y, dy)) return;
     const a = ui.areas();
     // Drawing brings back what went too far.
@@ -3393,6 +3463,7 @@ fn letter(ui: *Ui, s: *Session, ch: u16, text: []const u8) void {
 pub fn key(ui: *Ui, s: *Session, ch: u16, mods: Mods) bool {
     ui.status = "";
     defer ui.mark(s);
+    if (KnobKeys.key(ui, s, ch, mods)) return true;
     if (ui.slice_x4 != null and ui.preferences.current == null) {
         if (ch == 27) SliceX4.close(ui, s) else if (ch == ' ') ui.playOrStop(s) else return false;
         return true;
@@ -4209,6 +4280,7 @@ pub fn draw(ui: *Ui, s: *const Session) void {
     if (!g.ensure()) return;
     ui.count = 0;
     ui.window = null;
+    defer KnobKeys.draw(ui, s);
     ui.look.begin(g);
     if (ui.spectral) |id| if (ui.preferences.current == null) {
         if (s.patch.find(id)) |m| if (m.kind == .cl1_morph) return Spectral.draw(ui, s, m);
@@ -4567,6 +4639,8 @@ test {
     _ = StageWindow;
     _ = EmeraldWindow;
     _ = MixerWindow;
+    _ = RackWindow;
+    _ = KnobKeys;
     _ = Touch;
     _ = @import("ui/tests.zig");
     _ = @import("ui/preferences_tests.zig");

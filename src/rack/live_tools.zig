@@ -69,7 +69,75 @@ pub const Entry = packed struct(u64) {
     per_note: bool = false,
     reserved: u5 = 0,
 };
+// Cache successful sends only. The highest assigned slot wins a duplicate
+// controller, so automating an earlier slot cannot fight the effective one.
+const Line = struct {
+    last: [120]u8 = @splat(0),
+    sent: u128 = 0,
+    lane: u4 = 0,
+    sustain: ?u4 = null,
+
+    fn send(m: *Mod, lane: u4, number: u8, value: u8, released: bool) bool {
+        const all = &m.out[0].notes;
+        const part = &m.out[1 + @as(usize, lane)].notes;
+        // The input has already been copied. Do not let Notes.turn's
+        // overflow coalescing replace an incoming move or a pedal release.
+        if (all.turns == all.turned.len or part.turns == part.turned.len) return false;
+        const t = sig.Turn{ .frame = 0, .lane = lane, .number = number, .value = @as(f32, @floatFromInt(value)) / 127 };
+        for ([_]*sig.Notes{ all, part }) |out| {
+            // Across lanes, restore the old pedal before any new pedal-down.
+            const i: usize = @intFromBool(released and out == all);
+            std.mem.copyBackwards(sig.Turn, out.turned[i + 1 .. out.turns + 1], out.moves()[i..]);
+            out.turned[i] = t;
+            out.turns += 1;
+        }
+        return true;
+    }
+
+    fn inject(self: *Line, m: *Mod, active: bool, rewired: bool) void {
+        const lane: u4 = @intCast(m.nearest(0));
+        if (rewired or self.lane != lane or !active) self.sent = 0;
+        self.lane = lane;
+        var assigned: u128 = 0;
+        var numbers: [8]i32 = @splat(-1);
+        if (active) for (&numbers, 0..) |*num, i| {
+            num.* = m.nearest(i * 2 + 1);
+            if (num.* >= 0) assigned |= @as(u128, 1) << @intCast(num.*);
+        };
+        self.sent &= assigned;
+        var released = false;
+        var budget: u8 = 8;
+        if (self.sustain) |held| {
+            if (held != lane or assigned & (@as(u128, 1) << midi.pedal) == 0) {
+                if (!send(m, held, midi.pedal, 0, false)) return;
+                released = true;
+                self.sustain = null;
+                budget -= 1;
+            }
+        }
+        // Prepend in reverse slot order. Existing frame-zero gestures retain
+        // the last word, and all other events stay in chronological order.
+        for (0..8) |offset| {
+            if (budget == 0) break;
+            const index = 7 - offset;
+            if (numbers[index] < 0) continue;
+            const number: u8 = @intCast(numbers[index]);
+            const bit = @as(u128, 1) << @intCast(number);
+            if (assigned & bit == 0) continue;
+            assigned &= ~bit;
+            const value: u8 = @intCast(m.nearest(2 + index * 2));
+            if (self.sent & bit != 0 and self.last[number] == value) continue;
+            if (!send(m, lane, number, value, released)) break;
+            budget -= 1;
+            self.sent |= bit;
+            self.last[number] = value;
+            if (number == midi.pedal) self.sustain = if (value >= 64) lane else null;
+        }
+    }
+};
+
 pub const Events = struct {
+    line: Line = .{},
     slots: [8]Atomic(u64) = @splat(.init(0)),
     written: Atomic(u32) = .init(0),
     seen: u32 = 0,
@@ -124,6 +192,7 @@ pub const Events = struct {
                 if (meter and m.nearest(1) != 1) self.push(.{ .frame = t.frame, .lane = t.lane, .channel = t.member.channel, .per_note = t.member.id != 0, .note = if (t.pitch) |p| p else 255, .control = t.number, .value = @intFromFloat(@round(std.math.clamp(if (std.math.isFinite(t.value)) t.value else 0, -1, 1) * 8191)), .kind = .turn });
             };
         }
+        if (m.kind == .cc_line and frames > 0) self.line.inject(m, active, in.rewired);
     }
 };
 
@@ -334,4 +403,76 @@ test "live tools delay offsets in frames and centimetres and neutral three band 
     t.set(0, 0);
     for (0..100) |_| t.process(in, &testing_context, 0, 64);
     for (t.out[0].audio.data[0], in.values[0][0]) |out, x| try T.expectApproxEqAbs(x[0], out[0], 0.00001);
+}
+
+test "CC Line inserts once, splits by lane, resolves duplicate knobs and preserves the original performance" {
+    const m = try Mod.create(T.allocator, .cc_line, 1, 48000);
+    defer m.release();
+    const in = try inputBlock();
+    defer T.allocator.destroy(in);
+    var notes: sig.Notes = .{};
+    try T.expect(notes.push(.{ .frame = 17, .on = true, .drum = false, .pitch = 62, .velocity = 91, .lane = 2 }));
+    try T.expect(notes.turn(.{ .frame = 16, .number = 74, .value = 0.3, .lane = 2, .member = .{ .id = 9, .channel = 3 } }));
+    in.note_count = 1;
+    in.notes[0] = &notes;
+    const all = &m.out[0].notes;
+    m.process(in, &testing_context, 0, 64);
+    try T.expectEqual(1, all.turns);
+    m.set(0, 1);
+    m.set(1, 74);
+    m.set(2, 33);
+    m.set(3, 74);
+    m.set(4, 91);
+    m.process(in, &testing_context, 0, 64);
+    try T.expectEqual(2, all.turns);
+    try T.expectEqual(1, m.out[2].notes.turns);
+    try T.expectEqual(0, all.moves()[0].frame);
+    try T.expectEqual([3]u8{ 0xb0, 74, 91 }, all.moves()[0].message(0));
+    try T.expectEqualDeep(notes.moves()[0], all.moves()[1]);
+    try T.expectEqualDeep(notes.slice()[0], all.slice()[0]);
+    m.process(in, &testing_context, 0, 64);
+    try T.expectEqual(1, all.turns);
+    m.set(3, -1);
+    m.process(in, &testing_context, 0, 64);
+    try T.expectEqual(33, all.moves()[0].message(0)[2]);
+    in.rewired = true;
+    m.process(in, &testing_context, 0, 64);
+    try T.expectEqual(2, all.turns);
+}
+
+test "CC Line retries a full block without displacing incoming controllers and releases its pedal on bypass" {
+    const m = try Mod.create(T.allocator, .cc_line, 1, 48000);
+    defer m.release();
+    const in = try inputBlock();
+    defer T.allocator.destroy(in);
+    var source: sig.Notes = .{};
+    in.note_count = 1;
+    in.notes[0] = &source;
+    for (0..8) |i| {
+        m.set(1 + i * 2, @intCast(64 + i));
+        m.set(2 + i * 2, 127);
+    }
+    const all = &m.out[0].notes;
+    m.process(in, &testing_context, 0, 64);
+    try T.expectEqual(8, all.turns);
+    for (0..source.turned.len) |i| try T.expect(source.turn(.{ .frame = @intCast(i), .lane = 0, .number = @intCast(i + 1), .value = 0 }));
+    m.off.store(true, .monotonic);
+    m.process(in, &testing_context, 0, 64);
+    try T.expectEqualDeep(source.moves(), all.moves());
+    source.clear();
+    m.process(in, &testing_context, 0, 64);
+    try T.expectEqual(1, all.turns);
+    try T.expectEqual([3]u8{ 0xb0, 64, 0 }, all.moves()[0].message(0));
+    m.process(in, &testing_context, 0, 64);
+    try T.expectEqual(0, all.turns);
+    m.off.store(false, .monotonic);
+    m.process(in, &testing_context, 0, 64);
+    try T.expectEqual(8, all.turns);
+    m.set(0, 3);
+    m.process(in, &testing_context, 0, 64);
+    try T.expectEqual(1, m.out[1].notes.turns);
+    try T.expectEqual(7, m.out[4].notes.turns);
+    try T.expectEqual([3]u8{ 0xb0, 64, 0 }, all.moves()[0].message(0));
+    m.process(in, &testing_context, 0, 64);
+    try T.expectEqual(1, m.out[4].notes.turns);
 }

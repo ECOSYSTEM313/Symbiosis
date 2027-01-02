@@ -39,7 +39,7 @@ const usage = Fm1.help ++
     \\                                   file. Without bars or options these are 8 bars, 2
     \\                                   seconds more, and 16 bits. "saved" takes the
     \\                                   options that the project was exported with.
-    \\Symbiosis picture FILE.bmp [BEAT] [grid|timeline|rack|rack-3u|circuit-bench|circuit-test|rack-core|rack-strips|rack-zoom=PERCENT|patch-bay|cables|lab|studio|clip-view|session|dj|controls|controls-mixer|controls-steps|set-list|preflight|reference=SONG|touch-grid|quick-mix|touch-size=0..4|clip-style=NAME|mixer-window|stage-display|fm1-panel|slice-x4|slice-x4-rack|s5|s5-matrix|s5-color|s5-vector|s5-stack|poly-editor|poly-card=KIND|ion-p8|ion-p8-circuit|ion-p8-env|ion-p8-matrix|ion-p8-motion|ion-p8-presets|ion-p8-cards|ion-p8-rack|wave16|wave16-matrix|wave16-presets|wave16-rack|wing-setup|wing-remote|wing-patch|model24] [locked] [clip|notes|chord-pads|chrono|chrono-tracks|players|canyon|canyon-pads|groovebox|tracker|score|automation|chords|chord-sheet|tuning|tuning=NAME|lyrics|devices|mix|hardware-stack|midi|audio|cv|cv-in|cv-tune|settings-audio|settings-midi|settings-sh4d|settings-xd|settings-pro800|pro800-widget|pro8000-widget|pro8000-capture|pro800-library|pro800-morph|analog-setup|analog-kobol|analog-cat|analog-k2|analog-model-d|analog-widget|analog-library|analog-settings|wing-daw|deepmind-setup|deepmind-editor|deepmind-widget|opsix-editor|opsix-widget|opsix-motion|synth-sounds|pro800-motion|pro800-voices|mappings|xd-widget|settings-dj|settings-plugins|settings-drums|settings-look|skin=NAME|export|versions] [WIDTHxHEIGHT] [PROJECT.symbiosis]
+    \\Symbiosis picture FILE.bmp [BEAT] [grid|timeline|rack|rack-3u|rack-kit|rack-steps|rack-rows|drum-modules|drum-chrono|circuit-bench|circuit-test|rack-core|rack-strips|rack-zoom=PERCENT|patch-bay|cables|lab|studio|clip-view|session|dj|controls|controls-mixer|controls-steps|set-list|preflight|reference=SONG|touch-grid|quick-mix|touch-size=0..4|clip-style=NAME|mixer-window|stage-display|fm1-panel|slice-x4|slice-x4-rack|s5|s5-matrix|s5-color|s5-vector|s5-stack|poly-editor|poly-card=KIND|ion-p8|ion-p8-circuit|ion-p8-env|ion-p8-matrix|ion-p8-motion|ion-p8-presets|ion-p8-cards|ion-p8-rack|wave16|wave16-matrix|wave16-presets|wave16-rack|wing-setup|wing-remote|wing-patch|model24] [locked] [clip|notes|chord-pads|chrono|chrono-tracks|players|canyon|canyon-pads|groovebox|tracker|score|automation|chords|chord-sheet|tuning|tuning=NAME|lyrics|devices|mix|hardware-stack|midi|audio|cv|cv-in|cv-tune|settings-audio|settings-midi|settings-sh4d|settings-xd|settings-pro800|pro800-widget|pro8000-widget|pro8000-capture|pro800-library|pro800-morph|analog-setup|analog-kobol|analog-cat|analog-k2|analog-model-d|analog-widget|analog-library|analog-settings|wing-daw|deepmind-setup|deepmind-editor|deepmind-widget|opsix-editor|opsix-widget|opsix-motion|synth-sounds|pro800-motion|pro800-voices|mappings|xd-widget|settings-dj|settings-plugins|settings-drums|settings-look|skin=NAME|export|versions] [WIDTHxHEIGHT] [PROJECT.symbiosis]
     \\                                   draw the window without opening it
     \\Symbiosis save PROJECT.symbiosis   write the song that the window opens with
     \\Symbiosis circuit-lab measure JOB_JSON
@@ -473,7 +473,7 @@ fn picture(init: std.process.Init, alloc: std.mem.Allocator, path: []const u8, h
     var beat: f64 = 0;
     const Console = @import("app/ui/console.zig");
     var preview_card: ?Module.Kind = null;
-    var companion: enum { none, mixer, stage, fm1, consoles, emerald, touch_grid, quick_mix } = .none;
+    var companion: enum { none, rack, mixer, stage, fm1, consoles, emerald, touch_grid, quick_mix } = .none;
     var emerald: Ui.EmeraldWindow = .{};
     defer emerald.close(s);
     var console: Console = .{};
@@ -501,6 +501,32 @@ fn picture(init: std.process.Init, alloc: std.mem.Allocator, path: []const u8, h
             ui.visit(s, .lab);
             ui.lab.bench.visible = true;
             ui.low = false;
+            continue;
+        }
+        if (std.mem.eql(u8, x, "drum-modules") or std.mem.eql(u8, x, "drum-chrono")) {
+            ui.visit(s, .grid);
+            ui.low = true;
+            ui.tab = .canyon;
+            ui.canyon.modules = true;
+            ui.canyon.key_style = if (std.mem.eql(u8, x, "drum-chrono")) .chrono else .retro;
+            ui.sizePane(s, .maximum);
+            continue;
+        }
+        if (std.mem.eql(u8, x, "rack-kit") or std.mem.eql(u8, x, "rack-rows") or std.mem.eql(u8, x, "rack-steps")) {
+            companion = .rack;
+            ui.rack_window.detached = true;
+            ui.low = false;
+            ui.side = false;
+            ui.visit(s, .rack);
+            const kit = for (s.patch.modules.items) |m| {
+                if (m.kind == .drums) break m;
+            } else return error.MissingKit;
+            @import("app/ui/drum_rack.zig").focus(ui, s, kit.id);
+            if (std.mem.eql(u8, x, "rack-rows")) ui.drum_rack.mode = .rows;
+            if (std.mem.eql(u8, x, "rack-steps")) {
+                ui.drum_rack.mode = .steps;
+                ui.canyon.key_style = .chrono;
+            }
             continue;
         }
         if (std.mem.eql(u8, x, "rack-3u") or std.mem.eql(u8, x, "rack-core") or std.mem.eql(u8, x, "rack-strips")) {
@@ -1053,6 +1079,7 @@ fn picture(init: std.process.Init, alloc: std.mem.Allocator, path: []const u8, h
     }
     if (ui.tab == .mix) _ = Ui.Mix.tick(ui, s);
     switch (companion) {
+        .rack => Ui.RackWindow.draw(ui, s),
         .none => {
             ui.draw(s);
             if (preview_card) |kind| {

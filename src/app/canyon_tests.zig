@@ -131,6 +131,7 @@ test "Drum Station copies synths and loaded sounds independently and swaps pad m
     const src = s.patch.onPad(rack.id, 2).?;
     rack.set(Drum.mute + 2, 1);
     rack.set(Drum.side + 2, 19);
+    rack.set(Drum.bus(2), 4);
     rack.set(Drum.insert(2, 1), 8);
     rack.set(Drum.insert(2, 1) + 1, 96);
     try expect(src.setNamed("SOUND", 1));
@@ -149,6 +150,8 @@ test "Drum Station copies synths and loaded sounds independently and swaps pad m
     try equal(dup, s.patch.onPad(rack.id, 0).?);
     try equal(1, rack.get(Drum.mute));
     try equal(19, rack.get(Drum.side));
+    try equal(4, rack.get(Drum.bus(0)));
+    try equal(0, rack.get(Drum.bus(1)));
     try equal(8, rack.get(Drum.insert(0, 1)));
     try equal(96, rack.get(Drum.insert(0, 1) + 1));
     try equal(0, rack.get(Drum.insert(1, 1)));

@@ -2408,7 +2408,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 [View full panel](DrumStation.md)
 
 **In:** Notes (notes)<br>
-**Out:** Out (audio)
+**Out:** Out (audio), A (audio), B (audio), C (audio), D (audio). [Pad outputs 1–128](KitRack.md#add-a-rack-processor-to-one-pad) are managed by each pad’s rack chain.
 
 | Setting | Values |
 | --- | --- |
@@ -2425,6 +2425,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | AMOUNT 1 to 128 · slot 2 | 0 to 100, 50 |
 | INSERT 1 to 128 · slot 3 | Off*, Drive, Fold, Crush, Low pass, High pass, Band pass, Punch, Squash, Ring |
 | AMOUNT 1 to 128 · slot 3 | 0 to 100, 50 |
+| BUS 1 to 128 | Main*, A, B, C, D |
 
 ### Millipede, Drum sequencer
 
@@ -2447,7 +2448,7 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 
 ## Drum synths
 
-[Find a sound by pad](../Instruments/Drums/README.md#studio-46) · [Open Drum Station](DrumStation.md)
+[Find a sound by pad](../Instruments/Drums/README.md#studio-94) · [Kit Rack](KitRack.md) · [Step keys](DrumKeys.md)
 
 ### LPG Kick X1, Kick
 
@@ -3459,6 +3460,921 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | KEYS | Fixed*, Follow |
 | KEY | 0 to 127, 0 |
 
+### Hybrid Kick X1, Pitch sweep
+
+**In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)<br>
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| PITCH HZ | 22 to 190, 52 |
+| DECAY MS | 32 to 2400, 670 |
+| SWEEP | 0 to 4.2, 2.4 |
+| FALL MS | 5 to 420, 86 |
+| SHAPE | 0 to 100, 54 |
+| ATTACK | 0 to 100, 34 |
+| COLOR | 0 to 100, 58 |
+| DRIVE | 0 to 100, 25 |
+| LEVEL | 0 to 100, 80 |
+| KEYS | Fixed*, Follow |
+| KEY | 0 to 127, 0 |
+
+### Hybrid Snare X1, Twin skin
+
+**In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)<br>
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| PITCH HZ | 80 to 420, 180 |
+| DECAY MS | 32 to 2400, 190 |
+| SWEEP | 0 to 4.2, 0.27 |
+| FALL MS | 5 to 420, 44 |
+| UPPER | 0 to 100, 54 |
+| WIRES | 0 to 100, 64 |
+| COLOR | 0 to 100, 58 |
+| DRIVE | 0 to 100, 25 |
+| LEVEL | 0 to 100, 80 |
+| KEYS | Fixed*, Follow |
+| KEY | 0 to 127, 0 |
+
+### Hybrid Tom X1, Tuned shell
+
+**In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)<br>
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| SOUND | Low*, Mid, High |
+| TUNE | -1.5 to 1.5, 0 |
+| DECAY MS | 32 to 2400, 480 |
+| SWEEP | 0 to 4.2, 0.6 |
+| FALL MS | 5 to 420, 136 |
+| SHAPE | 0 to 100, 54 |
+| ATTACK | 0 to 100, 28 |
+| COLOR | 0 to 100, 58 |
+| DRIVE | 0 to 100, 25 |
+| LEVEL | 0 to 100, 80 |
+| KEYS | Fixed*, Follow |
+| KEY | 0 to 127, 0 |
+
+### Hybrid Clap X1, Burst train
+
+**In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)<br>
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| SOUND | Clap*, Rim |
+| TUNE | -1.5 to 1.5, 0 |
+| SPACE MS | 3 to 24, 9 |
+| TAIL MS | 48 to 980, 280 |
+| BODY | 0 to 100, 56 |
+| COLOR | 0 to 100, 57 |
+| DRIVE | 0 to 100, 25 |
+| LEVEL | 0 to 100, 80 |
+| KEYS | Fixed*, Follow |
+| KEY | 0 to 127, 0 |
+
+### Hybrid Hat X1, Metal clock
+
+**In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)<br>
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| SOUND | Closed*, Open, Pedal |
+| TUNE | -1.5 to 1.5, 0 |
+| LIFE % | 15 to 230, 100 |
+| BITS | 4 to 8, 6 |
+| STICK | 0 to 100, 64 |
+| WASH | 0 to 100, 55 |
+| COLOR | 0 to 100, 55 |
+| DRIVE | 0 to 100, 25 |
+| LEVEL | 0 to 100, 80 |
+| KEYS | Fixed*, Follow |
+| KEY | 0 to 127, 0 |
+
+### Hybrid Ride X1, Metal wash
+
+**In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)<br>
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| SOUND | Ride*, Crash, Bell |
+| TUNE | -1.5 to 1.5, 0 |
+| LIFE % | 15 to 230, 100 |
+| BITS | 4 to 8, 6 |
+| STICK | 0 to 100, 64 |
+| WASH | 0 to 100, 55 |
+| COLOR | 0 to 100, 55 |
+| DRIVE | 0 to 100, 25 |
+| LEVEL | 0 to 100, 80 |
+| KEYS | Fixed*, Follow |
+| KEY | 0 to 127, 0 |
+
+### Pocket Kick X1, RC pulse
+
+**In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)<br>
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| TUNE | -1.5 to 1.5, 0 |
+| LIFE % | 15 to 230, 100 |
+| COLOR | 0 to 100, 50 |
+| ACCENT | 0 to 100, 50 |
+| SNAP | 0 to 100, 42 |
+| DRIVE | 0 to 100, 25 |
+| LEVEL | 0 to 100, 80 |
+| KEYS | Fixed*, Follow |
+| KEY | 0 to 127, 0 |
+
+### Pocket Snare X1, RC pulse
+
+**In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)<br>
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| TUNE | -1.5 to 1.5, 0 |
+| LIFE % | 15 to 230, 100 |
+| COLOR | 0 to 100, 50 |
+| ACCENT | 0 to 100, 50 |
+| SNAP | 0 to 100, 42 |
+| DRIVE | 0 to 100, 25 |
+| LEVEL | 0 to 100, 80 |
+| KEYS | Fixed*, Follow |
+| KEY | 0 to 127, 0 |
+
+### Pocket Lo Tom X1, RC pulse
+
+**In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)<br>
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| TUNE | -1.5 to 1.5, 0 |
+| LIFE % | 15 to 230, 100 |
+| COLOR | 0 to 100, 50 |
+| ACCENT | 0 to 100, 50 |
+| SNAP | 0 to 100, 42 |
+| DRIVE | 0 to 100, 25 |
+| LEVEL | 0 to 100, 80 |
+| KEYS | Fixed*, Follow |
+| KEY | 0 to 127, 0 |
+
+### Pocket Hi Tom X1, RC pulse
+
+**In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)<br>
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| TUNE | -1.5 to 1.5, 0 |
+| LIFE % | 15 to 230, 100 |
+| COLOR | 0 to 100, 50 |
+| ACCENT | 0 to 100, 50 |
+| SNAP | 0 to 100, 42 |
+| DRIVE | 0 to 100, 25 |
+| LEVEL | 0 to 100, 80 |
+| KEYS | Fixed*, Follow |
+| KEY | 0 to 127, 0 |
+
+### Pocket Hat X1, RC pulse
+
+**In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)<br>
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| TUNE | -1.5 to 1.5, 0 |
+| LIFE % | 15 to 230, 100 |
+| COLOR | 0 to 100, 50 |
+| ACCENT | 0 to 100, 50 |
+| SNAP | 0 to 100, 42 |
+| DRIVE | 0 to 100, 25 |
+| LEVEL | 0 to 100, 80 |
+| KEYS | Fixed*, Follow |
+| KEY | 0 to 127, 0 |
+
+### Pocket Open Hat, RC pulse
+
+**In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)<br>
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| TUNE | -1.5 to 1.5, 0 |
+| LIFE % | 15 to 230, 100 |
+| COLOR | 0 to 100, 50 |
+| ACCENT | 0 to 100, 50 |
+| SNAP | 0 to 100, 42 |
+| DRIVE | 0 to 100, 25 |
+| LEVEL | 0 to 100, 80 |
+| KEYS | Fixed*, Follow |
+| KEY | 0 to 127, 0 |
+
+### Pocket Cymbal X1, RC pulse
+
+**In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)<br>
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| TUNE | -1.5 to 1.5, 0 |
+| LIFE % | 15 to 230, 100 |
+| COLOR | 0 to 100, 50 |
+| ACCENT | 0 to 100, 50 |
+| SNAP | 0 to 100, 42 |
+| DRIVE | 0 to 100, 25 |
+| LEVEL | 0 to 100, 80 |
+| KEYS | Fixed*, Follow |
+| KEY | 0 to 127, 0 |
+
+### Box Kick X1, Tone pairs
+
+**In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)<br>
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| TUNE | -1.5 to 1.5, 0 |
+| LIFE % | 15 to 230, 100 |
+| COLOR | 0 to 100, 50 |
+| ACCENT | 0 to 100, 50 |
+| SHIMMER | 0 to 100, 42 |
+| DRIVE | 0 to 100, 25 |
+| LEVEL | 0 to 100, 80 |
+| KEYS | Fixed*, Follow |
+| KEY | 0 to 127, 0 |
+
+### Box Snare X1, Tone pairs
+
+**In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)<br>
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| TUNE | -1.5 to 1.5, 0 |
+| LIFE % | 15 to 230, 100 |
+| COLOR | 0 to 100, 50 |
+| ACCENT | 0 to 100, 50 |
+| SHIMMER | 0 to 100, 42 |
+| DRIVE | 0 to 100, 25 |
+| LEVEL | 0 to 100, 80 |
+| KEYS | Fixed*, Follow |
+| KEY | 0 to 127, 0 |
+
+### Box Rim X1, Tone pairs
+
+**In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)<br>
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| TUNE | -1.5 to 1.5, 0 |
+| LIFE % | 15 to 230, 100 |
+| COLOR | 0 to 100, 50 |
+| ACCENT | 0 to 100, 50 |
+| SHIMMER | 0 to 100, 42 |
+| DRIVE | 0 to 100, 25 |
+| LEVEL | 0 to 100, 80 |
+| KEYS | Fixed*, Follow |
+| KEY | 0 to 127, 0 |
+
+### Box Lo Conga X1, Tone pairs
+
+**In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)<br>
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| TUNE | -1.5 to 1.5, 0 |
+| LIFE % | 15 to 230, 100 |
+| COLOR | 0 to 100, 50 |
+| ACCENT | 0 to 100, 50 |
+| SHIMMER | 0 to 100, 42 |
+| DRIVE | 0 to 100, 25 |
+| LEVEL | 0 to 100, 80 |
+| KEYS | Fixed*, Follow |
+| KEY | 0 to 127, 0 |
+
+### Box Hi Conga X1, Tone pairs
+
+**In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)<br>
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| TUNE | -1.5 to 1.5, 0 |
+| LIFE % | 15 to 230, 100 |
+| COLOR | 0 to 100, 50 |
+| ACCENT | 0 to 100, 50 |
+| SHIMMER | 0 to 100, 42 |
+| DRIVE | 0 to 100, 25 |
+| LEVEL | 0 to 100, 80 |
+| KEYS | Fixed*, Follow |
+| KEY | 0 to 127, 0 |
+
+### Box Hat X1, Tone pairs
+
+**In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)<br>
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| TUNE | -1.5 to 1.5, 0 |
+| LIFE % | 15 to 230, 100 |
+| COLOR | 0 to 100, 50 |
+| ACCENT | 0 to 100, 50 |
+| SHIMMER | 0 to 100, 42 |
+| DRIVE | 0 to 100, 25 |
+| LEVEL | 0 to 100, 80 |
+| KEYS | Fixed*, Follow |
+| KEY | 0 to 127, 0 |
+
+### Box Open Hat, Tone pairs
+
+**In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)<br>
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| TUNE | -1.5 to 1.5, 0 |
+| LIFE % | 15 to 230, 100 |
+| COLOR | 0 to 100, 50 |
+| ACCENT | 0 to 100, 50 |
+| SHIMMER | 0 to 100, 42 |
+| DRIVE | 0 to 100, 25 |
+| LEVEL | 0 to 100, 80 |
+| KEYS | Fixed*, Follow |
+| KEY | 0 to 127, 0 |
+
+### Box Cymbal X1, Tone pairs
+
+**In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)<br>
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| TUNE | -1.5 to 1.5, 0 |
+| LIFE % | 15 to 230, 100 |
+| COLOR | 0 to 100, 50 |
+| ACCENT | 0 to 100, 50 |
+| SHIMMER | 0 to 100, 42 |
+| DRIVE | 0 to 100, 25 |
+| LEVEL | 0 to 100, 80 |
+| KEYS | Fixed*, Follow |
+| KEY | 0 to 127, 0 |
+
+### Box Tamb X1, Tone pairs
+
+**In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)<br>
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| TUNE | -1.5 to 1.5, 0 |
+| LIFE % | 15 to 230, 100 |
+| COLOR | 0 to 100, 50 |
+| ACCENT | 0 to 100, 50 |
+| SHIMMER | 0 to 100, 42 |
+| DRIVE | 0 to 100, 25 |
+| LEVEL | 0 to 100, 80 |
+| KEYS | Fixed*, Follow |
+| KEY | 0 to 127, 0 |
+
+### Box Maraca X1, Tone pairs
+
+**In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)<br>
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| TUNE | -1.5 to 1.5, 0 |
+| LIFE % | 15 to 230, 100 |
+| COLOR | 0 to 100, 50 |
+| ACCENT | 0 to 100, 50 |
+| SHIMMER | 0 to 100, 42 |
+| DRIVE | 0 to 100, 25 |
+| LEVEL | 0 to 100, 80 |
+| KEYS | Fixed*, Follow |
+| KEY | 0 to 127, 0 |
+
+### Box Metal X1, Tone pairs
+
+**In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)<br>
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| TUNE | -1.5 to 1.5, 0 |
+| LIFE % | 15 to 230, 100 |
+| COLOR | 0 to 100, 50 |
+| ACCENT | 0 to 100, 50 |
+| SHIMMER | 0 to 100, 42 |
+| DRIVE | 0 to 100, 25 |
+| LEVEL | 0 to 100, 80 |
+| KEYS | Fixed*, Follow |
+| KEY | 0 to 127, 0 |
+
+### Valve Kick X1, Rotary contact
+
+**In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)<br>
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| TUNE | -1.5 to 1.5, 0 |
+| LIFE % | 15 to 230, 100 |
+| COLOR | 0 to 100, 50 |
+| ACCENT | 0 to 100, 50 |
+| CONTACT | 0 to 100, 42 |
+| WIPER | Single*, Flam, Roll |
+| DRIVE | 0 to 100, 25 |
+| LEVEL | 0 to 100, 80 |
+| KEYS | Fixed*, Follow |
+| KEY | 0 to 127, 0 |
+
+### Valve Tom X1, Rotary contact
+
+**In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)<br>
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| TUNE | -1.5 to 1.5, 0 |
+| LIFE % | 15 to 230, 100 |
+| COLOR | 0 to 100, 50 |
+| ACCENT | 0 to 100, 50 |
+| CONTACT | 0 to 100, 42 |
+| WIPER | Single*, Flam, Roll |
+| DRIVE | 0 to 100, 25 |
+| LEVEL | 0 to 100, 80 |
+| KEYS | Fixed*, Follow |
+| KEY | 0 to 127, 0 |
+
+### Valve Temple X1, Rotary contact
+
+**In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)<br>
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| TUNE | -1.5 to 1.5, 0 |
+| LIFE % | 15 to 230, 100 |
+| COLOR | 0 to 100, 50 |
+| ACCENT | 0 to 100, 50 |
+| CONTACT | 0 to 100, 42 |
+| WIPER | Single*, Flam, Roll |
+| DRIVE | 0 to 100, 25 |
+| LEVEL | 0 to 100, 80 |
+| KEYS | Fixed*, Follow |
+| KEY | 0 to 127, 0 |
+
+### Valve Wood X1, Rotary contact
+
+**In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)<br>
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| TUNE | -1.5 to 1.5, 0 |
+| LIFE % | 15 to 230, 100 |
+| COLOR | 0 to 100, 50 |
+| ACCENT | 0 to 100, 50 |
+| CONTACT | 0 to 100, 42 |
+| WIPER | Single*, Flam, Roll |
+| DRIVE | 0 to 100, 25 |
+| LEVEL | 0 to 100, 80 |
+| KEYS | Fixed*, Follow |
+| KEY | 0 to 127, 0 |
+
+### Valve Clave X1, Rotary contact
+
+**In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)<br>
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| TUNE | -1.5 to 1.5, 0 |
+| LIFE % | 15 to 230, 100 |
+| COLOR | 0 to 100, 50 |
+| ACCENT | 0 to 100, 50 |
+| CONTACT | 0 to 100, 42 |
+| WIPER | Single*, Flam, Roll |
+| DRIVE | 0 to 100, 25 |
+| LEVEL | 0 to 100, 80 |
+| KEYS | Fixed*, Follow |
+| KEY | 0 to 127, 0 |
+
+### Valve Tri X1, Rotary contact
+
+**In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)<br>
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| TUNE | -1.5 to 1.5, 0 |
+| LIFE % | 15 to 230, 100 |
+| COLOR | 0 to 100, 50 |
+| ACCENT | 0 to 100, 50 |
+| CONTACT | 0 to 100, 42 |
+| WIPER | Single*, Flam, Roll |
+| DRIVE | 0 to 100, 25 |
+| LEVEL | 0 to 100, 80 |
+| KEYS | Fixed*, Follow |
+| KEY | 0 to 127, 0 |
+
+### Valve Maraca X1, Rotary contact
+
+**In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)<br>
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| TUNE | -1.5 to 1.5, 0 |
+| LIFE % | 15 to 230, 100 |
+| COLOR | 0 to 100, 50 |
+| ACCENT | 0 to 100, 50 |
+| CONTACT | 0 to 100, 42 |
+| WIPER | Single*, Flam, Roll |
+| DRIVE | 0 to 100, 25 |
+| LEVEL | 0 to 100, 80 |
+| KEYS | Fixed*, Follow |
+| KEY | 0 to 127, 0 |
+
+### Valve Brush X1, Rotary contact
+
+**In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)<br>
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| TUNE | -1.5 to 1.5, 0 |
+| LIFE % | 15 to 230, 100 |
+| COLOR | 0 to 100, 50 |
+| ACCENT | 0 to 100, 50 |
+| CONTACT | 0 to 100, 42 |
+| WIPER | Single*, Flam, Roll |
+| DRIVE | 0 to 100, 25 |
+| LEVEL | 0 to 100, 80 |
+| KEYS | Fixed*, Follow |
+| KEY | 0 to 127, 0 |
+
+### Valve Cymbal X1, Rotary contact
+
+**In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)<br>
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| TUNE | -1.5 to 1.5, 0 |
+| LIFE % | 15 to 230, 100 |
+| COLOR | 0 to 100, 50 |
+| ACCENT | 0 to 100, 50 |
+| CONTACT | 0 to 100, 42 |
+| WIPER | Single*, Flam, Roll |
+| DRIVE | 0 to 100, 25 |
+| LEVEL | 0 to 100, 80 |
+| KEYS | Fixed*, Follow |
+| KEY | 0 to 127, 0 |
+
+### Mod Perc X1, Filter drum
+
+**In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)<br>
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| SOUND | Ladder*, Ring |
+| PITCH HZ | 30 to 1400, 62 |
+| RATIO | 0.2 to 8, 1.47 |
+| SWEEP | 0 to 4.6, 2.4 |
+| FALL MS | 12 to 800, 140 |
+| DECAY MS | 25 to 2600, 720 |
+| RESO | 0 to 100, 90 |
+| NOISE | 0 to 100, 42 |
+| PINK | 0 to 100, 50 |
+| TOUCH | 0 to 100, 45 |
+| DRIVE | 0 to 100, 25 |
+| LEVEL | 0 to 100, 80 |
+| KEYS | Fixed*, Follow |
+| KEY | 0 to 127, 0 |
+
+### Partial Drum E2, Eight modes
+
+**In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)<br>
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| MODE | Skin*, Drop, Metal |
+| PITCH HZ | 24 to 2400, 97 |
+| DECAY MS | 40 to 3600, 620 |
+| SWEEP | 0 to 100, 15 |
+| FALL MS | 4 to 850, 62 |
+| SPREAD | 0 to 100, 33 |
+| MORPH | 0 to 100, 47 |
+| FOLD | 0 to 100, 21 |
+| ATTACK | 0 to 100, 50 |
+| FILTER | Low*, Band, High |
+| CUTOFF | 80 to 20000, 11200 |
+| DRIVE | 0 to 100, 25 |
+| LEVEL | 0 to 100, 80 |
+| KEYS | Fixed*, Follow |
+| KEY | 0 to 127, 0 |
+
+### Stack FM E1, Coupled FM
+
+**In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)<br>
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| PITCH HZ | 24 to 2400, 138 |
+| DECAY MS | 40 to 3600, 470 |
+| SWEEP | 0 to 100, 15 |
+| FALL MS | 4 to 850, 62 |
+| RATIO | 0 to 100, 33 |
+| INDEX | 0 to 100, 47 |
+| CROSS | 0 to 100, 21 |
+| ATTACK | 0 to 100, 50 |
+| FILTER | Low*, Band, High |
+| CUTOFF | 80 to 20000, 11200 |
+| DRIVE | 0 to 100, 25 |
+| LEVEL | 0 to 100, 80 |
+| KEYS | Fixed*, Follow |
+| KEY | 0 to 127, 0 |
+
+### Binary Hat E1, Logic noise
+
+**In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)<br>
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| PITCH HZ | 24 to 2400, 740 |
+| DECAY MS | 40 to 3600, 135 |
+| SWEEP | 0 to 100, 15 |
+| FALL MS | 4 to 850, 62 |
+| CLOCK | 0 to 100, 33 |
+| BITS | 0 to 100, 47 |
+| GRAIN | 0 to 100, 21 |
+| ATTACK | 0 to 100, 50 |
+| FILTER | Low*, Band, High |
+| CUTOFF | 80 to 20000, 11200 |
+| DRIVE | 0 to 100, 25 |
+| LEVEL | 0 to 100, 80 |
+| KEYS | Fixed*, Follow |
+| KEY | 0 to 127, 0 |
+
+### Morph Drum E1, Wave morph
+
+**In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)<br>
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| PITCH HZ | 24 to 2400, 170 |
+| DECAY MS | 40 to 3600, 390 |
+| SWEEP | 0 to 100, 15 |
+| FALL MS | 4 to 850, 62 |
+| SHAPE | 0 to 100, 33 |
+| DRIFT | 0 to 100, 47 |
+| FOLD | 0 to 100, 21 |
+| ATTACK | 0 to 100, 50 |
+| FILTER | Low*, Band, High |
+| CUTOFF | 80 to 20000, 11200 |
+| DRIVE | 0 to 100, 25 |
+| LEVEL | 0 to 100, 80 |
+| KEYS | Fixed*, Follow |
+| KEY | 0 to 127, 0 |
+
+### Shell Lab P1, Modal body
+
+**In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)<br>
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| PITCH HZ | 24 to 2400, 124 |
+| DECAY MS | 40 to 3600, 780 |
+| SWEEP | 0 to 100, 15 |
+| FALL MS | 4 to 850, 62 |
+| SHELL | 0 to 100, 33 |
+| PLACE | 0 to 100, 47 |
+| LOSS | 0 to 100, 21 |
+| ATTACK | 0 to 100, 50 |
+| FILTER | Low*, Band, High |
+| CUTOFF | 80 to 20000, 11200 |
+| DRIVE | 0 to 100, 25 |
+| LEVEL | 0 to 100, 80 |
+| KEYS | Fixed*, Follow |
+| KEY | 0 to 127, 0 |
+
+### Wire Snare P2, Wire contact
+
+**In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)<br>
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| PITCH HZ | 24 to 2400, 177 |
+| DECAY MS | 40 to 3600, 320 |
+| SWEEP | 0 to 100, 15 |
+| FALL MS | 4 to 850, 62 |
+| TENSION | 0 to 100, 33 |
+| WIRES | 0 to 100, 47 |
+| SNAP | 0 to 100, 21 |
+| ATTACK | 0 to 100, 50 |
+| FILTER | Low*, Band, High |
+| CUTOFF | 80 to 20000, 11200 |
+| DRIVE | 0 to 100, 25 |
+| LEVEL | 0 to 100, 80 |
+| KEYS | Fixed*, Follow |
+| KEY | 0 to 127, 0 |
+
+### Strike Kick X1, Driven body
+
+**In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)<br>
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| PITCH HZ | 24 to 2400, 48 |
+| DECAY MS | 40 to 3600, 855 |
+| SWEEP | 0 to 100, 85 |
+| FALL MS | 4 to 850, 62 |
+| BEATER | 0 to 100, 33 |
+| BEND | 0 to 100, 47 |
+| RAILS | 0 to 100, 21 |
+| ATTACK | 0 to 100, 50 |
+| FILTER | Low*, Band, High |
+| CUTOFF | 80 to 20000, 11200 |
+| DRIVE | 0 to 100, 25 |
+| LEVEL | 0 to 100, 80 |
+| KEYS | Fixed*, Follow |
+| KEY | 0 to 127, 0 |
+
+### Hybrid Drum E1, 13 engines
+
+**In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)<br>
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| ENGINE | Fold*, Stack FM, Morph, Pulse, Impact, Wire, Space, Slap, String, Plate, Binary, Loop, Click |
+| ADVANCE | Fixed*, Rotate, Random |
+| PITCH HZ | 24 to 2400, 118 |
+| DECAY MS | 40 to 3600, 420 |
+| SWEEP | 0 to 100, 15 |
+| FALL MS | 4 to 850, 62 |
+| COLOR | 0 to 100, 33 |
+| SHAPE | 0 to 100, 47 |
+| EDGE | 0 to 100, 21 |
+| ATTACK | 0 to 100, 50 |
+| FILTER | Low*, Band, High |
+| CUTOFF | 80 to 20000, 11200 |
+| DRIVE | 0 to 100, 25 |
+| LEVEL | 0 to 100, 80 |
+| KEYS | Fixed*, Follow |
+| KEY | 0 to 127, 0 |
+
+### Fons Kick, Ladder kick
+
+[View full panel](Foundry.md)
+
+**In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)<br>
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| PITCH HZ | 26 to 180, 49 |
+| DECAY MS | 90 to 2400, 760 |
+| SWEEP | 0 to 100, 64 |
+| FALL | 0 to 100, 33 |
+| BODY | 0 to 100, 63 |
+| BEATER | 0 to 100, 42 |
+| LADDER | 0 to 100, 57 |
+| LEAN | 0 to 100, 33 |
+| DRIVE | 0 to 100, 25 |
+| LEVEL | 0 to 100, 80 |
+| KEYS | Fixed*, Follow |
+| KEY | 0 to 127, 0 |
+
+### Resin Snare, Coil and wires
+
+[View full panel](Foundry.md)
+
+**In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)<br>
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| PITCH HZ | 85 to 490, 183 |
+| DECAY MS | 55 to 1300, 305 |
+| TENSION | 0 to 100, 56 |
+| COIL | 0 to 100, 48 |
+| WIRES | 0 to 100, 65 |
+| SNAP | 0 to 100, 56 |
+| COLOR | 0 to 100, 63 |
+| DAMP | 0 to 100, 39 |
+| DRIVE | 0 to 100, 25 |
+| LEVEL | 0 to 100, 80 |
+| KEYS | Fixed*, Follow |
+| KEY | 0 to 127, 0 |
+
+### Shale Clap, Diode bursts
+
+[View full panel](Foundry.md)
+
+**In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)<br>
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| PITCH HZ | 360 to 3000, 1040 |
+| DECAY MS | 90 to 1500, 330 |
+| FLAM | 0 to 100, 42 |
+| SCATTER | 0 to 100, 31 |
+| PALM | 0 to 100, 58 |
+| AIR | 0 to 100, 42 |
+| COLOR | 0 to 100, 65 |
+| ROOM | 0 to 100, 45 |
+| DRIVE | 0 to 100, 25 |
+| LEVEL | 0 to 100, 80 |
+| KEYS | Fixed*, Follow |
+| KEY | 0 to 127, 0 |
+
+### Pales Hat, LPG metal
+
+[View full panel](Foundry.md)
+
+**In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)<br>
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| PITCH HZ | 320 to 3600, 1440 |
+| DECAY MS | 30 to 1300, 105 |
+| OPEN | 0 to 100, 26 |
+| RATIO | 0 to 100, 53 |
+| METAL | 0 to 100, 68 |
+| DUST | 0 to 100, 41 |
+| COLOR | 0 to 100, 61 |
+| GATE | 0 to 100, 42 |
+| DRIVE | 0 to 100, 25 |
+| LEVEL | 0 to 100, 80 |
+| KEYS | Fixed*, Follow |
+| KEY | 0 to 127, 0 |
+
+### Driftwood Cymbal, Plate wash
+
+[View full panel](Foundry.md)
+
+**In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)<br>
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| PITCH HZ | 180 to 1700, 523 |
+| DECAY MS | 200 to 3900, 1670 |
+| STICK | 0 to 100, 69 |
+| PLACE | 0 to 100, 43 |
+| SPLIT | 0 to 100, 57 |
+| WASH | 0 to 100, 62 |
+| COLOR | 0 to 100, 64 |
+| TEETH | 0 to 100, 39 |
+| DRIVE | 0 to 100, 25 |
+| LEVEL | 0 to 100, 80 |
+| KEYS | Fixed*, Follow |
+| KEY | 0 to 127, 0 |
+
+### Lyrebird Tom, Folded FM
+
+[View full panel](Foundry.md)
+
+**In:** Notes (notes), Gate (cv), Velo (cv), Pitch (cv)<br>
+**Out:** Out (audio)
+
+| Setting | Values |
+| --- | --- |
+| PITCH HZ | 45 to 420, 122 |
+| DECAY MS | 75 to 1900, 555 |
+| SWEEP | 0 to 100, 39 |
+| RATIO | 0 to 100, 32 |
+| INDEX | 0 to 100, 41 |
+| FOLD | 0 to 100, 29 |
+| WOOD | 0 to 100, 48 |
+| GATE | 0 to 100, 54 |
+| DRIVE | 0 to 100, 25 |
+| LEVEL | 0 to 100, 80 |
+| KEYS | Fixed*, Follow |
+| KEY | 0 to 127, 0 |
+
 ## MIDI effects
 
 ### Ibex N01, Arpeggiator
@@ -3870,6 +4786,33 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | B CURVE | -100 to 100, 0 |
 | TIMBRE | 0 to 200, 100 |
 | T CURVE | -100 to 100, 0 |
+
+### CC Line, Inline MIDI controllers
+
+[View full panel](DeviceCoverage.md#midi-and-performance)
+
+**In:** Notes (notes)<br>
+**Out:** All (notes), Melody (notes), Bass (notes), Chords (notes), Drums (notes)
+
+| Setting | Values |
+| --- | --- |
+| LANE | Melody*, Bass, Chords, Drums |
+| CC 1 | -1 to 119, -1 |
+| VALUE 1 | 0 to 127, 0 |
+| CC 2 | -1 to 119, -1 |
+| VALUE 2 | 0 to 127, 0 |
+| CC 3 | -1 to 119, -1 |
+| VALUE 3 | 0 to 127, 0 |
+| CC 4 | -1 to 119, -1 |
+| VALUE 4 | 0 to 127, 0 |
+| CC 5 | -1 to 119, -1 |
+| VALUE 5 | 0 to 127, 0 |
+| CC 6 | -1 to 119, -1 |
+| VALUE 6 | 0 to 127, 0 |
+| CC 7 | -1 to 119, -1 |
+| VALUE 7 | 0 to 127, 0 |
+| CC 8 | -1 to 119, -1 |
+| VALUE 8 | 0 to 127, 0 |
 
 ## Dynamics
 
@@ -6169,6 +7112,10 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | FEEDBACK | 0 to 95, 50 |
 | OUT DB | -24 to 24, 0 |
 | MIX | 0 to 100, 60 |
+| RESONATE | 0 to 100, 0 |
+| MIDI NOTE | 36 to 96, 57 |
+| RING MS | 60 to 8000, 1200 |
+| DAMPING | 0 to 100, 35 |
 
 ### Rattle T07, Stutter
 
@@ -6458,6 +7405,24 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | C MUTE | Off*, On |
 | D LENGTH | 1 to 16, 16 |
 | D MUTE | Off*, On |
+| CHAOS | 0 to 100, 0 |
+| JUMP | 0 to 100, 0 |
+| STUTTER | 0 to 100, 0 |
+| FLIP | 0 to 100, 0 |
+| WARP | 0 to 100, 0 |
+| BITS | 0 to 100, 0 |
+| PAD X4 | Off*, On |
+| PAD X8 | Off*, On |
+| PAD X16 | Off*, On |
+| PAD LOOP | Off*, On |
+| PAD REVERSE | Off*, On |
+| PAD HALF | Off*, On |
+| PAD OCTAVE | Off*, On |
+| PAD STOP | Off*, On |
+| PAD SCATTER | Off*, On |
+| PAD CRUSH | Off*, On |
+| PAD FREEZE | Off*, On |
+| PAD THROW | Off*, On |
 
 ### Loop Loom, Live looper
 
@@ -12567,6 +13532,25 @@ This file is written by `tools/device_reference.py`. Do not edit it by hand.
 | PPQN | 1, 2, 4*, 8, 12, 24, 48 |
 | THRESH | 1 to 100, 50 |
 | SMOOTH | 0 to 100, 50 |
+
+### Surround 5.1, Surround panner
+
+[View full panel](Surround51.md)
+
+**In:** In (audio), Rotate (cv)<br>
+**Out:** Front (audio), Rear (audio), C + LFE (audio)
+
+| Setting | Values |
+| --- | --- |
+| AZIMUTH | -180 to 180, 0 |
+| INPUT | Mono*, Stereo |
+| WIDTH | 0 to 180, 60 |
+| CENTER | 0 to 100, 100 |
+| SPREAD | 0 to 100, 0 |
+| LFE | 0 to 100, 0 |
+| LFE HZ | 40 to 120, 100 |
+| LEVEL | 0 to 100, 100 |
+| CV DEG | -180 to 180, 180 |
 
 ## Proteins
 

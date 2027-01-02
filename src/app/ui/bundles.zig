@@ -98,6 +98,14 @@ fn scan(x: *const Bundles, a: std.mem.Allocator, io: std.Io) ![]const Kept {
     return list.items;
 }
 /// Puts one from the folder on a row. It belongs to a track, or to the master.
+pub fn loadPad(ui: *Ui, s: *Session, kept: *const Kept, pad: Ui.Setting) !void {
+    const io = ui.io orelse return error.NoPreset;
+    const alloc = s.engine.alloc;
+    const text = std.Io.Dir.cwd().readFileAlloc(io, kept.path, alloc, .limited(most_bytes)) catch |e| return if (e == error.OutOfMemory) e else error.NoPreset;
+    defer alloc.free(text);
+    _ = try Session.PadChain.kept(s, pad.id, @intCast(pad.index), text, kept.name);
+}
+
 pub fn load(ui: *Ui, s: *Session, kept: *const Kept, row: u16, before: ?u32) !void {
     const io = ui.io orelse return;
     const alloc = s.engine.alloc;
@@ -233,7 +241,8 @@ pub fn bar(ui: *Ui, x: i32, y: i32) i32 {
     if (!b.picking) {
         const main = ui.areas().main;
         const space = main.x + main.w - x;
-        const wide = space >= 198;
+        // Leave room for the main Rack's WINDOW button at intermediate widths.
+        const wide = space >= 198 and (!Ui.RackWindow.native or ui.rack_window.detached or space >= 244);
         const w: i32 = if (wide) 108 else 58;
         ui.small(x, y, w, 20, if (wide) "MAKE A MODULE" else "MODULE", color, false, .{ .bundle = .choose });
         if (space < w + 85) return x + w + 8;

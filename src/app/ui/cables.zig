@@ -206,14 +206,22 @@ pub fn bar(ui: *Ui, s: *const Session) void {
     ui.small(a.x + 316, y + 4, 24, 20, "-", style.dim, false, .{ .rack_zoom = -25 });
     ui.small(a.x + 344, y + 4, 50, 20, style.print(&buf, "{d}%", .{ui.rack_zoom}), style.bright, false, .{ .rack_zoom = 0 });
     ui.small(a.x + 398, y + 4, 24, 20, "+", style.dim, false, .{ .rack_zoom = 25 });
+    const separate = Ui.RackWindow.native and !ui.rack_window.detached;
     if (ui.rack_mode != .panels) {
+        if (separate) ui.small(a.x + 432, y + 4, 70, 20, "WINDOW", style.teal, false, .{ .rack_window = .open });
+        const start: i32 = if (separate) 514 else 436;
         const tip = if (ui.rack_mode == .core) "Select a device title for its 3U panel." else "Use + to open a channel's devices.";
-        if (style.small(a.w - 440) >= tip.len) g.text(.small, a.x + 436, y + 8, style.dim, tip);
+        if (style.small(a.w - start - 4) >= tip.len) g.text(.small, a.x + start, y + 8, style.dim, tip);
         return;
     }
     ui.small(a.x + 432, y + 4, 134, 20, if (ui.cables.hide_plugins) "SHOW PLUG-IN WIRES" else "HIDE PLUG-IN WIRES", style.audio, ui.cables.hide_plugins, .{ .cables = .visibility });
     const cv = ui.drag == .cable and ui.drag.cable.cv;
-    const x = Ui.Bundles.bar(ui, a.x + 572, y + 4);
+    var x = Ui.Bundles.bar(ui, a.x + 572, y + 4);
+    if (separate) {
+        const w: i32 = if (a.x + a.w - x >= 70) 64 else 40;
+        ui.small(x, y + 4, w, 20, if (w >= 64) "WINDOW" else "WIN", style.teal, false, .{ .rack_window = .open });
+        x += w + 5;
+    }
     const hint = Ui.Bundles.hint(ui) orelse if (cv) "Drop on a highlighted control or input." else "Drag a CV output to a knob or input.";
     if (style.small(a.x + a.w - x - 6) >= hint.len) g.text(.small, x + 4, y + 8, if (cv) style.cv else style.dim, hint);
 }

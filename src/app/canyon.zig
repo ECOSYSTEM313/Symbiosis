@@ -50,7 +50,17 @@ fn place(p: *Patch, src: *const Module, dst: u8) !*Module {
     return m;
 }
 
-fn mix(rack: *Module, a: usize, b: usize, exchange: bool) void {
+fn tapped(s: *const Session, id: u32, pad: usize) bool {
+    for (s.patch.cables.items) |c| if (c.from == id and c.output == Drum.tap(pad)) return true;
+    return false;
+}
+
+/// Copying a voice into a wired pad keeps its existing rack chain and
+/// destination. Swapping two pads moves both paths with their voices.
+fn mix(s: *const Session, rack: *Module, a: usize, b: usize, exchange: bool) void {
+    const dest_bus = rack.get(Drum.bus(b));
+    if (exchange or !tapped(s, rack.id, b)) rack.set(Drum.bus(b), rack.get(Drum.bus(a)));
+    if (exchange) rack.set(Drum.bus(a), dest_bus);
     for (0..Drum.slots * 2) |i| {
         const src = Drum.insert(a, 0) + i;
         const dst = Drum.insert(b, 0) + i;
@@ -99,7 +109,7 @@ pub fn copy(s: *Session, id: u32, src: u8, dst: u8, replace: bool) !void {
         Session.sampler(to).?.load(x);
     };
     try publish(s, next);
-    mix(rack, src, dst, false);
+    mix(s, rack, src, dst, false);
 }
 
 /// With an empty destination this is a move. Module identities and links
@@ -113,8 +123,14 @@ pub fn swap(s: *Session, id: u32, src: u8, dst: u8) !void {
         from.pad = src;
         if (to) |m| m.pad = dst;
     }
-    try s.engine.publish(&s.patch);
-    mix(rack, src, dst, true);
+    var next = try draft(&s.patch);
+    errdefer next.deinit();
+    for (next.cables.items) |*c| {
+        if (c.from != id) continue;
+        if (c.output == Drum.tap(src)) c.output = Drum.tap(dst) else if (c.output == Drum.tap(dst)) c.output = Drum.tap(src);
+    }
+    try publish(s, next);
+    mix(s, rack, src, dst, true);
 }
 
 fn knob(comptime name: []const u8) usize {
@@ -214,7 +230,7 @@ pub fn slice(s: *Session, id: u32, source: u8, count: usize, mode: Mode, replace
         to.set(knob("end"), 100);
     }
     try publish(s, next);
-    for (1..count) |i| mix(rack, source, source + i, false);
+    for (1..count) |i| mix(s, rack, source, source + i, false);
 }
 
 /// Samples for the pads of a rack, from the first one on, instead of all that it had. It
@@ -241,6 +257,9 @@ pub fn fill(s: *Session, id: u32, all: []const *Wolf.Own, tune: i32) !void {
         m.set(knob("tune"), tune);
     }
     try publish(s, next);
+    for (0..Drum.pads) |i| if (!tapped(s, rack.id, i)) {
+        rack.set(Drum.bus(i), 0);
+    };
     for (0..Drum.pads) |i| for (Drum.controls) |base| {
         const k = Drum.control(base, i);
         rack.set(k, if (i >= all.len) rack.about.params[k].initial else if (base == Drum.choke) 1 else if (base == Drum.level) 125 else rack.about.params[k].initial);

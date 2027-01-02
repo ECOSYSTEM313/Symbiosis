@@ -1,8 +1,12 @@
 # Drum Station
 
-Use **DRUMS** in the clip editor or **STEPS** on a Drum Station rack to open the familiar step lanes. **PAD GRID** puts the kit and the sound inspector side by side. **TOUCH** opens the performance controls. All three views and **BOX** share the same kit and MIDI clip.
+Select a MIDI track with Drum Station and open **DRUMS** in the clip editor. Choose **STEPS** for lanes, **PAD GRID** for a kit with a sound inspector or **MODULES** for the same drums as individual panels. These views share the selected pad and clip. **TOUCH** opens the performance controls.
 
 ![Drum Station rack strip with compact pads, a bank map, three inserts and Wolf 16 controls](DrumStationStrip.png)
+
+In the device strip, **4x4 PADS** pairs a bank of pads with one row of sixteen steps. Choose **32 STEPS** for a second editable row. The pads, mixer and inserts stay in place. The arrows now turn 32 steps at a time. The numbers above the keys show the clip range on this page.
+
+![Thirty-two editable steps for one pad, grouped into fours across two rows](DrumStationPair.png)
 
 The small map on the left shows all 128 pads. The outline marks the visible range. Click or drag there to select a pad silently, or scroll over the pads to move one bank at a time. The rack shows 16 pads. The expanded grid fits two adjacent banks in eight rows when the window is tall enough.
 
@@ -10,9 +14,23 @@ Tap a pad’s name to select and play it. Tap **▶** to hear a different pad wh
 
 ![Drum Station in Symbiosis with Wolf 16 selected on pad 8, showing its envelope, filter and three insert effects](DrumStation.png)
 
+## Open the kit as modules
+
+Use **A–H** to change banks in the 4×4 rack. Tap the [step keys](DrumKeys.md) on any voice to edit its clip lane. The selected panel also has two rows of keys on the right. Choose **STEPS** for timing, repeats or velocity. On macOS, **[POP OUT](KitRack.md)** opens the current sequencer or kit in a [second window](RackWindow.md). Leave **CLIP** visible on the main screen.
+
+[![Foundry 16 modular panels and selected kick in Chrono style](Foundry16.png)](KitRack.md)
+
+Drag a processor from the project browser onto a loaded pad or press **+ FX** to [attach a custom rack chain](KitRack.md#add-a-rack-processor-to-one-pad). Try [Foundry 16](Foundry.md) for original percussion built from existing rack circuits.
+
+## Switch sequencer styles
+
+**RETRO** lights the step keys and **CHRONO** shows flat tiles with per-hit bars. The switch changes how the keys and the **STEPS** table look. In either style, choose **VELOCITY** and drag a hit vertically to change its strength. The ordinary MIDI clip editor still opens from **CLIP**.
+
+![Drum Station in Chrono style showing the editable velocities of a pattern](DrumStationChrono.png)
+
 ## Build a kit
 
-Choose **Studio 46**, **Circuit 16** or **Empty 128** from Drum Station’s preset menu. [The drum library](../Instruments/Drums/README.md) lists each pad, its MIDI key and a link to the sound model. Save your kit before replacing it.
+Choose **Studio 94** to try every voice, **Hybrid 16** for a smaller kit or **Empty 128** for a fresh start. [The drum library](../Instruments/Drums/README.md) lists each pad, its MIDI key and a link to the sound model. Save your kit before replacing it.
 
 For guided composition, open [Chrono’s drum editor](ChronoDrums.md). On drum-only tracks the clip controls focus on rhythm and groove. You can also sequence pads from the [hardware grid](PUSH_1.md).
 
@@ -56,7 +74,7 @@ Three stereo insert slots run from top to bottom after the transient shaper and 
 | Squash | Envelope-dependent compression |
 | Ring | Modulator frequency |
 
-For example, try **Drive → High pass → Punch** on a snare, then move Punch before Drive to soften its peak. Each pad owns its processor state. These slots hold the nine built-in processors. Use the track chain for general rack devices and hosted plug-ins. Automation for an insert stays with its slot when you reorder the settings. Physical CV cabling reaches the first 128 rack parameters. Use clip automation, MIDI mapping or macros for later controls.
+For example, try **Drive → High pass → Punch** on a snare, then move Punch before Drive to soften its peak. Each pad owns its processor state. These slots hold the nine built-in processors. For more processing on this pad, [attach rack effects, plug-ins or custom modules](KitRack.md#add-a-rack-processor-to-one-pad) after its mixer. Use the track chain for effects that should process the combined kit. Automation for an insert stays with its slot when you reorder the settings. Physical CV cabling reaches the first 128 rack parameters. Use clip automation, MIDI mapping or macros for later controls.
 
 ## MIDI notes
 

@@ -9,7 +9,8 @@ import argparse
 root = Path(__file__).resolve().parents[1]
 docs = root / "Docs"
 pages = ["EffectPanels.md", "PolyPanels.md", "RackPanels.md", "DEVICE_REFERENCE.md", "CircuitBench.md",
-         "DrumStation.md", "ChronoDrums.md", "TrackBoxes.md", "LoopLoom.md", "LiveTools.md"]
+         "DrumStation.md", "DrumKeys.md", "KitRack.md", "RackWindow.md", "DeviceCoverage.md",
+         "Foundry.md", "Surround51.md", "FreezeR09.md", "ChronoDrums.md", "TrackBoxes.md", "LoopLoom.md", "LiveTools.md"]
 files_lab = list((root / "tools" / "circuit_lab").glob("*.md"))
 fx = root / "src" / "fx" / "80s"
 files_lab.extend(p for p in fx.rglob("*.md") if "clap-1.2.6" not in p.parts)

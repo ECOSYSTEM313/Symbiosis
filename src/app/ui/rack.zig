@@ -84,6 +84,7 @@ pub fn pan(ui: *Ui, s: *const Session, dx: i32, dy: i32) void {
     scroll(ui, s, delta[0], delta[1]);
 }
 pub fn mode(ui: *Ui, s: *const Session, to: Mode, plates: bool) void {
+    ui.drum_rack = .{};
     const same = ui.rack_mode == .panels and to == .panels;
     const row = @divTrunc(ui.scroll_y + @divTrunc(pitch(ui), 2), pitch(ui));
     ui.rack_mode = to;
@@ -220,6 +221,10 @@ fn boxOf(ui: *const Ui, s: *const Session, id: u32) ?*const Box {
 }
 /// Where a cable ends.
 fn socket(s: *const Session, m: *const Module, b: *const Box, output: bool, index: u8) ?[2]i32 {
+    // Per-pad returns are grouped at the rack's output edge. The individual
+    // endpoints are named in Cables and edited in the pad chain.
+    if (m.kind == .drums and output and !m.shows(true, index) and b.sort != .folded)
+        return .{ b.x + b.w - 8, jackY(b, true) - 24 };
     return if (b.sort == .folded) Bundles.where(s, b, .{ .id = m.id, .output = output, .index = index }) else jackAt(m, b, output, index);
 }
 /// How many of the first jacks are on the panel.
@@ -285,6 +290,7 @@ pub fn drop(ui: *Ui, s: *Session, lead: Lead, x: i32, y: i32) void {
 }
 
 pub fn scroll(ui: *Ui, s: *const Session, dx: i32, dy: i32) void {
+    if (ui.drum_rack.scroll(ui, s, dx, dy)) return;
     if (ui.rack_mode != .panels) return Rows.scroll(ui, s, dx, dy);
     const a = viewport(ui);
     place(ui, s);
@@ -313,6 +319,7 @@ pub fn home(ui: *Ui, s: *const Session) void {
 }
 /// Brings a module into sight.
 pub fn reveal(ui: *Ui, s: *const Session, id: u32) void {
+    if (id != ui.drum_rack.kit) ui.drum_rack = .{};
     if (ui.rack_mode != .panels) return Rows.reveal(ui, s, id);
     place(ui, s);
     const a = viewport(ui);
@@ -426,6 +433,7 @@ pub fn draw(ui: *Ui, s: *const Session) void {
         g.zoom = .{};
         ui.whole();
     }
+    if (ui.drum_rack.draw(ui, s)) return;
     if (ui.rack_mode != .panels) return Rows.draw(ui, s);
     place(ui, s);
     for (0..Session.rows) |i| {
@@ -605,7 +613,7 @@ pub fn drawHead(ui: *Ui, s: *const Session, m: *const Module, x: i32, y: i32, w:
     g.rect(x + 1, y + 20, @intFromFloat(@min(1, @max(0, loud)) * @as(f32, @floatFromInt(w - 2))), 2, color);
 }
 /// The bar that faceplates are screwed to.
-fn drawRail(g: *Screen, x: i32, y: i32, w: i32) void {
+pub fn drawRail(g: *Screen, x: i32, y: i32, w: i32) void {
     g.rect(x, y, w, rail, style.raised);
     g.rect(x, y, w, 1, style.edge);
     g.rect(x, y + rail - 1, w, 1, style.back);
@@ -627,7 +635,7 @@ fn drawFoot(g: *Screen, m: *const Module, b: *const Box, color: u32) void {
     // Only at the foot. At the head they would cover the title and its buttons.
     for ([_]i32{ b.x + 8, b.x + b.w - 7 }, 0..) |x, side| screw(g, x, b.y + plate_h - 8, side == 0);
 }
-fn screw(g: *Screen, x: i32, y: i32, leans: bool) void {
+pub fn screw(g: *Screen, x: i32, y: i32, leans: bool) void {
     const cx: f32 = @floatFromInt(x * 2);
     const cy: f32 = @floatFromInt(y * 2);
     g.disc(cx, cy, 7, style.edge, 1);

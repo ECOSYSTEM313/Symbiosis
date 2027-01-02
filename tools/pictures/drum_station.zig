@@ -34,14 +34,53 @@ test "Drum Station picture" {
     for ([_]u4{ 0, 3, 6, 10, 12 }) |step| try t.click(.{ .board = .{ .sequence = .{ .step = step } } });
     ui.draw(t.s);
     try save(ui, "drum-station-touch", null);
-    ui.screen.resize(2048, 800);
+    ui.screen.resize(2560, 800);
     try t.click(.{ .canyon = .sound });
     ui.draw(t.s);
-    for (ui.hits[0..ui.count]) |h| if (h.action == .title and h.action.title == rack.id) {
+    for (ui.hits[0..ui.count]) |h| {
+        if (h.action != .title or h.action.title != rack.id) continue;
         try std.testing.expect(h.at.w >= Ui.panel.pads.w);
-        return save(ui, "drum-station-strip", h.at);
-    };
-    return error.NoDeviceStrip;
+        try save(ui, "drum-station-strip", h.at);
+        break;
+    } else return error.NoDeviceStrip;
+    try t.click(.{ .canyon = .{ .strip_steps = true } });
+    for ([_]u16{ 16, 19, 21, 25, 26, 30 }) |step| {
+        try t.click(.{ .canyon = .{ .keys = .{ .id = rack.id, .clip = t.s.slot().?.clip.id, .step = step, .lane = @import("../../rack/track.zig").drum_lane, .pitch = Drum.keyOf(rack.chosen) } } });
+    }
+    ui.draw(t.s);
+    for (ui.hits[0..ui.count]) |h| {
+        if (h.action != .title or h.action.title != rack.id) continue;
+        try save(ui, "drum-station-pair", h.at);
+        break;
+    } else return error.NoDeviceStrip;
+    inline for ([_]@import("drum_keys.zig").Palette{ .classic, .neon, .rainbow }) |palette| {
+        try t.click(.{ .canyon = .{ .key_color = palette } });
+        ui.draw(t.s);
+        for (ui.hits[0..ui.count]) |h| {
+            if (h.action != .canyon or h.action.canyon != .keys or h.action.canyon.keys.step != 0) continue;
+            try save(ui, "keys-" ++ @tagName(palette), .{ .x = h.at.x - 6, .y = h.at.y - 26, .w = 417, .h = 120 });
+            break;
+        } else return error.NoStepKeys;
+    }
+    try t.click(.{ .canyon = .{ .key_style = .chrono } });
+    ui.draw(t.s);
+    for (ui.hits[0..ui.count]) |h| {
+        if (h.action != .canyon or h.action.canyon != .keys or h.action.canyon.keys.step != 0) continue;
+        try save(ui, "keys-chrono", .{ .x = h.at.x - 6, .y = h.at.y - 26, .w = 417, .h = 120 });
+        break;
+    } else return error.NoStepKeys;
+    try t.click(.{ .canyon = .{ .open = rack.id } });
+    ui.screen.resize(1280, 800);
+    try t.click(.{ .canyon = .{ .page = -1 } });
+    for ([_]u8{ 0, 1, 2, 3, 6, 9, 13 }, [_]u16{ 0x1111, 0x1010, 0x4040, 0x2102, 0x4444, 0x0880, 0x8080 }) |pad, pattern| {
+        for (0..16) |i| if (pattern & (@as(u16, 1) << @intCast(i)) != 0) {
+            ui.canyon.box.velocity = @intCast(56 + (i * 9 + pad * 5) % 69);
+            _ = Ui.Canyon.paint(ui, t.s, &t.s.slot().?.clip, .{ .pad = pad, .step = @intCast(i) }, false);
+        };
+    }
+    try t.click(.{ .canyon = .{ .field = .vel } });
+    ui.draw(t.s);
+    try save(ui, "drum-station-chrono", null);
 }
 fn save(ui: *Ui, comptime name: []const u8, clip: ?Area) !void {
     const g = &ui.screen;

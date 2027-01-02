@@ -202,13 +202,19 @@ Many instruments are patches of rack modules, so every cable can be changed. The
 | **Pulsar 8, Felucca** | Small synths shared with the FM-1 hardware |
 | **Homing Pigeon** | A hardware synth outside the computer, as the instrument of a track |
 
-**[Drum Station](Docs/DrumStation.md)** puts 128 pads on a map beside the compact four-column grid. Drag a recording onto a pad for Wolf 16 or choose from **[46 drum synths](Instruments/Drums/README.md)**. Each pad has three reorderable effects, level, pan and a choke group. Write hits in the Drum Canyon lanes, tap the touch sequencer or use the clip editor. [Chrono](Docs/ChronoDrums.md) shows rhythm and groove tools for drum clips.
+**[Drum Station](Docs/DrumStation.md)** puts 128 pads on a map beside the compact four-column grid. Drag a recording onto a pad for Wolf 16 or choose from **[94 drum synths](Instruments/Drums/README.md)**. Each pad has three reorderable effects, level, pan and a choke group. Choose **DRUMS → MODULES** to edit a 4×4 bank, or **STEPS** for lanes. Choose Retro or Chrono and press **POP OUT** on macOS to put the sequencer or the rack on another display. Both edit the same MIDI clip. [Attach your own rack processors](Docs/KitRack.md#add-a-rack-processor-to-one-pad) to individual pads. [Chrono](Docs/ChronoDrums.md) shows rhythm and groove tools for drum clips.
 
 [![Compact Drum Station rack with mute, preview, solo and a map of all eight banks](Docs/DrumStationStrip.png)](Docs/DrumStation.md)
 
 | [![Expanded grid](Docs/DrumStation.png)](Docs/DrumStation.md) | [![Touch sequencer](Docs/DrumStationTouch.png)](Docs/DrumStation.md#sequence-by-touch) |
 | --- | --- |
-| [Studio 46](Instruments/Drums/Studio%2046.symbiosis) · One of each synth | [Circuit 16](Instruments/Drums/Circuit%2016.symbiosis) · Analog percussion |
+| [Studio 94](Instruments/Drums/Studio%2094.symbiosis) · One of each synth | [Circuit 16](Instruments/Drums/Circuit%2016.symbiosis) · Analog percussion |
+| [![Kit Rack showing individual voices with four mixer buses](Docs/KitRack.png)](Docs/KitRack.md) | [![Three step-key lighting schemes](Docs/DrumKeys.png)](Docs/DrumKeys.md) |
+| [Hybrid 16](Instruments/Drums/Hybrid%2016.symbiosis) · [Retro module panels](Docs/KitRack.md) | [Hybrid Patch](Instruments/Drums/Hybrid%20Patch.symbiosis) · [Sequencer styles](Docs/DrumKeys.md) |
+| [![Foundry 16 in the inline module view](Docs/Foundry16.png)](Docs/Foundry.md) | [![Chrono steps on a second display](Docs/KitSteps.png)](Docs/KitRack.md#pop-out-the-current-view) |
+| [Foundry 16](Instruments/Drums/Foundry%2016.symbiosis) · [Six original drum circuits](Docs/Foundry.md) | [Chrono steps](Docs/KitSteps.png) · [Second window](Docs/RackWindow.md) |
+
+[Device coverage and patch recipes](Docs/DeviceCoverage.md) · [Surround 5.1](Docs/Surround51.md) · [Tuned spectral resonance](Docs/FreezeR09.md)
 
 [Original starter kit](Docs/DRUM_CANYON.md) · [Drum circuits, Millipede and Barnyard](Docs/DRUM_MODULES.md)
 

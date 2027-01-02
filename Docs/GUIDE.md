@@ -881,6 +881,8 @@ Out among the clips, the cross goes from one to the next, **A** opens one or mak
 
 ### Drum Station
 
+On a Drum Station MIDI track, open **DRUMS → [MODULES](KitRack.md)** for a 4×4 bank. Drop your own processor onto a loaded pad to add it to that chain. [Step keys](DrumKeys.md) and **STEPS** edit the same MIDI clip. Choose **RETRO** or **CHRONO** and click **[POP OUT](RackWindow.md)** on macOS to put the rack or sequencer on another screen. **CLIP** keeps the standard MIDI editor.
+
 [Drum Station](DrumStation.md) keeps the original Drum Canyon pad grid, Steps and Box views. Each pad has three insert slots. Choose a processor, drag the amount and use its arrow to change the order. See the [Wolf 16 envelope and multimode filter](DrumStation.md#play-and-shape-wolf-16).
 
 Open [Canyon48.symbiosis](Canyon48.symbiosis) for a playable kit with 40 sounds in the first three banks, 88 free slots and a blank clip. Use **DRUMS → PAD GRID** to play the kit. **CONTROLS** gives you eight performance macros, a mix bank, Wolf controls and instrument controls. See the [kit guide and workflow review](DRUM_CANYON.md).
@@ -1483,7 +1485,7 @@ Twelve oscillators run at the top, one for each note of the scale, and below eac
 
 Click a [Drum Station](#drum-station) pad to play it and show its settings. The arrows put another synth on it or leave it empty. **LEVEL** and **PAN** belong to the pad. A hit silences the other pads with the same **CHOKE** number, as a closed hi-hat does with an open one. The pad mixer’s **ATTACK** and **SUSTAIN** shape the strike and tail of samples and synths. Old kits keep General MIDI aliases until you load a sound on the corresponding upper pad.
 
-Open **Drums → Drum synths** for all 46 voices. [Studio 46 and Circuit 16](../Instruments/Drums/README.md) are ready to play. **TOUCH** opens the large step buttons. On drum-only tracks, [Chrono](ChronoDrums.md) shows rhythm and groove tools. Several of the original voices began as independent plug-ins.
+Open **Drums → Drum synths** for all 94 voices. [Studio 94 and Circuit 16](../Instruments/Drums/README.md) are ready to play. **TOUCH** opens the large step buttons. On drum-only tracks, [Chrono](ChronoDrums.md) shows rhythm and groove tools. Several of the original voices began as independent plug-ins.
 
 | Synth | Sound |
 | --- | --- |
@@ -2848,6 +2850,8 @@ To revisit a mapped instrument, select its track and choose **CONTROLS → Widge
 
 ### MIDI Control
 
+For an internal MIDI cable use **CC Line**. Put **Note Glass** after it, choose a lane, set **CC 1** to 74 and move **VALUE 1**. See [control and routing recipes](DeviceCoverage.md#midi-and-performance). The following instructions concern external hardware.
+
 ![MIDI Control with eight assigned knobs and a preview of NRPN 17 on channel 2](../src/app/assets/midi-control.png)
 
 Add **MIDI Control** from **MIDI effects** to a MIDI track. For a hardware synth, put it before **Homing Pigeon** and choose the same output and channel on both. MIDI Control can also send to a separate device, such as an effects processor. It leaves the port’s **NOTES** switch alone.
@@ -3564,6 +3568,20 @@ All sequencers share CLOCK (Off to 8/1), RATE HZ, SEED, SCALE, ROOT, LOW KEY, SP
 
 
 Every drum device in Symbiosis. Most take notes, a gate and velocity, and send audio to **Out**. The drum modules that begin with a hit also take **Pitch**. Settings named in capitals are the knobs in the app.
+
+#### Hybrid, transistor, valve and electronic voices
+
+[Kit maps and module source](../Instruments/Drums/README.md#studio-94) · [Controls for every voice](DEVICE_REFERENCE.md#drum-synths)
+
+| Family | Modules | Try |
+| --- | --- | --- |
+| Hybrid | Kick, snare, tom, clap, hat and ride | **BITS** and **WASH** split the metallic attack from its tail |
+| Pocket | Kick, snare, low and high tom, hat, open hat and cymbal | **SNAP** shapes the trigger |
+| Box | Kick, snare, rim, two congas, two hats, cymbal, tambourine, maraca and metal | Adjust **SHIMMER** |
+| Valve | Kick, tom, temple, wood, clave, triangle, maraca, brush and cymbal | Choose **WIPER → Roll** to strike four times |
+| Mod Perc | Ladder and ring modes | Sweep **RATIO** in Ring mode |
+| [Foundry](Foundry.md) | Fons Kick, Resin Snare, Shale Clap, Pales Hat, Driftwood Cymbal and Lyrebird Tom | Adjust **LADDER** for kick grit and **SCATTER** for clap spacing |
+| Array | Partial Drum, Stack FM, Binary Hat, Morph Drum, Shell Lab, Wire Snare, Strike Kick and Hybrid Drum | Choose **ADVANCE → Rotate** in Hybrid Drum to hear all thirteen engines |
 
 #### Circuit, optical and macro percussion
 

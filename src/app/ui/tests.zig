@@ -944,8 +944,21 @@ test "folders of sounds open, are searched, and give their files away" {
     folder.open = false;
     try t.click(.search);
     t.type_("two");
-    try t.gone(one);
-    _ = try t.spot(.{ .pick = .{ .file = folder.files[2] } });
+    // Device names also match this substring. Check the whole result
+    // list so the test does not depend on how many instruments precede Sounds.
+    const side = t.ui.areas().side;
+    var seen = false;
+    while (true) {
+        try t.gone(one);
+        if (t.spot(.{ .pick = .{ .file = folder.files[2] } })) |_| {
+            seen = true;
+        } else |err| if (err != error.NotOnScreen) return err;
+        const old = b.top;
+        t.ui.wheel(s, side.x + 8, side.y + 42, 0, @max(Browser.line, side.h - 60));
+        t.ui.draw(s);
+        if (b.top == old) break;
+    }
+    try expect(seen);
     try t.click(.forget);
     try t.gone(.{ .pick = .{ .file = folder.files[2] } });
 }
@@ -1038,7 +1051,12 @@ test "pads are chosen, played, and get another synth" {
         var cells: [128]Panel.Cell = undefined;
         try expect(Panel.pads.synth + Panel.arrange(null, params[0..Drum.onPad(Module.synthOf(synth.kind).?, params.len)], 2, &cells)[1] * Panel.unit <= Panel.pads.w);
         for (cells[0..1]) |c| if (params[c.index].labels == null) {
+            // The step keys and inserts sit between the mixer and the pad synth.
+            // Pan to the synth, then bring its selector back for the next click.
+            const area = t.ui.areas().main;
+            t.ui.wheel(s, area.x + 10, area.y + 20, Panel.pads.synth - Panel.unit, 0);
             _ = try t.spot(.{ .knob = .{ .id = synth.id, .index = c.index } });
+            rack.reveal(t.ui, s, m.id);
         };
     }
     try equal(1, empty);
